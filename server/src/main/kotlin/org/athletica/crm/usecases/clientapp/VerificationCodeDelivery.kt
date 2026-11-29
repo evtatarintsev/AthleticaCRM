@@ -37,6 +37,7 @@ class VerificationCodeDelivery(
         code: VerificationCode,
         viaSms: Boolean,
     ) {
+        logger.debug("Код входа в кабинет для {}: {}", phone.value, code.value)
         either<AppError, Unit> {
             if (!payable(phone)) {
                 return@either

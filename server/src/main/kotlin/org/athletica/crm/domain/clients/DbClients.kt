@@ -128,7 +128,7 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
             customFields = validatedFields,
             orgId = ctx.orgId,
             definitions = definitions,
-            loadedDocIds = emptySet(),
+            loadedDocNames = emptyMap(),
         )
     }
 
@@ -151,7 +151,7 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
         if (archived) {
             DbArchivedClient(id, name, createdAt, avatarId, birthday, gender, groups, docs, leadSourceId, customFields)
         } else {
-            DbActiveClient(id, name, createdAt, avatarId, birthday, gender, groups, docs, leadSourceId, customFields, ctx.orgId, definitions, docs.map { it.id }.toSet())
+            DbActiveClient(id, name, createdAt, avatarId, birthday, gender, groups, docs, leadSourceId, customFields, ctx.orgId, definitions, docs.associate { it.id to it.name })
         }
 
     private fun io.r2dbc.spi.Row.toScalarClient(): ScalarClient =
@@ -171,7 +171,7 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
         ClientDoc(
             id = asUuid("id").toClientDocId(),
             uploadId = asUuid("upload_id").toUploadId(),
-            name = asString("name"),
+            name = ClientDocName.fromDb(asString("name")),
             createdAt = asInstant("created_at"),
         )
 }

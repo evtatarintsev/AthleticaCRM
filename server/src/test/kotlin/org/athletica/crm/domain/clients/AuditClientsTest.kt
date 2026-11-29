@@ -72,6 +72,9 @@ private data class ClientStub(
     context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
     override fun deleteDoc(docId: ClientDocId) = copy(docs = docs.filterNot { it.id == docId })
 
+    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    override fun renameDoc(docId: ClientDocId, name: ClientDocName) = this
+
     context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
     override suspend fun withNew(
         newName: NonBlankName,

@@ -33,4 +33,4 @@
   `AssistantService.kt` (операция `help_article` в `ToolRegistry`), `HelpArticles` из
   `help-center` в зависимостях `AssistantService` (`Di.kt`).
 - **shared / web / БД**: без изменений.
-- **Зависимости**: `help-center` — `HelpArticles` и стартовые статьи (задачи 1.1 и 2.1).
+- **Зависимости**: `help-center` — `HelpArticles` и стартовые статьи (задачи 1.1, 2.1 и 2.2).

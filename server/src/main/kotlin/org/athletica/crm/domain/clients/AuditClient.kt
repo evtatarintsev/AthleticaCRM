@@ -71,6 +71,26 @@ data class AuditActiveClient(
         return AuditActiveClient(client.deleteDoc(docId), audit, auditEvents + auditEvent)
     }
 
+    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    override fun renameDoc(docId: ClientDocId, name: ClientDocName): ActiveClient {
+        val docToRename = client.docs.firstOrNull { it.id == docId }
+        if (docToRename == null) {
+            raise(CommonDomainError("DOC_NOT_FOUND", Messages.UploadNotFound.localize()))
+        }
+        if (docToRename.name == name) {
+            return this
+        }
+        val auditEvent =
+            AuditEvent(
+                ctx,
+                AuditActionType.UPDATE,
+                "client_doc",
+                docToRename.id.value,
+                Json.encodeToString(docToRename.copy(name = name).auditData()),
+            )
+        return AuditActiveClient(client.renameDoc(docId, name), audit, auditEvents + auditEvent)
+    }
+
     context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
     override suspend fun withNew(
         newName: NonBlankName,
@@ -130,7 +150,7 @@ private data class ClientDocAuditData(
 )
 
 /** Снимок документа для журнала аудита. */
-private fun ClientDoc.auditData() = ClientDocAuditData(uploadId, name)
+private fun ClientDoc.auditData() = ClientDocAuditData(uploadId, name.value)
 
 data class AuditArchivedClient(
     private val client: ArchivedClient,

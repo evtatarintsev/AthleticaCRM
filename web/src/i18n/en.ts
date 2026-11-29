@@ -860,6 +860,7 @@ export const en: Messages<typeof ru> = {
   "clients.detail.uploadDocument": "Upload document",
   "clients.detail.uploading": "Uploading…",
   "clients.detail.deleteDoc": "Delete “{name}”",
+  "clients.detail.renameDoc": "Rename “{name}”",
   "clients.detail.deleteDocTitle": "Delete document?",
   "clients.detail.deleteDocMessage": "“{name}” will be permanently deleted.",
   "clients.detail.loadError": "Failed to load data",

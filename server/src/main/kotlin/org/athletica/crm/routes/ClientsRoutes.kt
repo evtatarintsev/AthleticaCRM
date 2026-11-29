@@ -26,6 +26,7 @@ import org.athletica.crm.api.schemas.clients.CreateClientRequest
 import org.athletica.crm.api.schemas.clients.DeleteClientDocRequest
 import org.athletica.crm.api.schemas.clients.EditClientRequest
 import org.athletica.crm.api.schemas.clients.RemoveClientFromGroupRequest
+import org.athletica.crm.api.schemas.clients.RenameClientDocRequest
 import org.athletica.crm.api.schemas.clients.RestoreClientRequest
 import org.athletica.crm.api.schemas.clients.field
 import org.athletica.crm.api.schemas.export.ExportFormat
@@ -45,6 +46,7 @@ import org.athletica.crm.domain.clientcontacts.ClientContacts
 import org.athletica.crm.domain.clients.ActiveClient
 import org.athletica.crm.domain.clients.ArchivedClient
 import org.athletica.crm.domain.clients.Client
+import org.athletica.crm.domain.clients.ClientDocName
 import org.athletica.crm.domain.clients.Clients
 import org.athletica.crm.domain.clients.activeById
 import org.athletica.crm.domain.clients.archive
@@ -168,7 +170,16 @@ fun RouteWithContext.clientsRoutes(
         db.transaction {
             clients
                 .activeById(request.clientId)
-                .attachDoc(clientDoc(request.uploadId, request.name, request.docId))
+                .attachDoc(clientDoc(request.uploadId, ClientDocName.from(request.name), request.docId))
+                .save()
+        }
+    }
+
+    post<RenameClientDocRequest, Unit>("/clients/docs/rename") { request ->
+        db.transaction {
+            clients
+                .activeById(request.clientId)
+                .renameDoc(request.docId, ClientDocName.from(request.name))
                 .save()
         }
     }
@@ -205,7 +216,7 @@ fun Client.detailResponse(balance: Money, contacts: List<ClientContact>) =
         gender = gender,
         groups = groups.map { ClientGroup(it.id, it.name) },
         balance = balance,
-        docs = docs.map { ClientDoc(it.id, it.uploadId, it.name, it.createdAt) },
+        docs = docs.map { ClientDoc(it.id, it.uploadId, it.name.value, it.createdAt) },
         leadSourceId = leadSourceId,
         customFields = customFields,
         contacts = contacts.map { it.toSchema() },

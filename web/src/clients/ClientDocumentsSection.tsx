@@ -14,9 +14,12 @@ import { AttachmentList } from "@/ui/attachments/AttachmentList";
 import { ConfirmDialog } from "@/ui/ConfirmDialog";
 import { ClientCardBlock } from "./card/ClientCardBlock";
 
+/** Наибольшая длина названия документа — как на сервере (`ClientDocName.MAX_LENGTH`). */
+const DOC_NAME_MAX_LENGTH = 255;
+
 /**
  * Блок документов клиента: загрузка файла, миниатюры и просмотр по подписанным ссылкам,
- * удаление с подтверждением.
+ * переименование на месте, удаление с подтверждением.
  */
 export function ClientDocumentsSection({
   api,
@@ -52,7 +55,7 @@ export function ClientDocumentsSection({
       docId: ClientDocIdSchema.parse(uuidv7()),
       clientId,
       uploadId: uploaded.value.id,
-      name: file.name,
+      name: file.name.slice(0, DOC_NAME_MAX_LENGTH),
     });
     setUploading(false);
     if (!attached.ok) {
@@ -60,6 +63,15 @@ export function ClientDocumentsSection({
       return;
     }
     await onChanged();
+  };
+
+  const renameDoc = async (docId: ClientDoc["id"], name: string): Promise<string | null> => {
+    const result = await api.call("clients/docs/rename", { clientId, docId, name });
+    if (!result.ok) {
+      return apiErrorMessage(t, result.error);
+    }
+    await onChanged();
+    return null;
   };
 
   const deleteDoc = async (doc: ClientDoc) => {
@@ -129,6 +141,8 @@ export function ClientDocumentsSection({
                 setDocToDelete(docs.find((doc) => doc.id === item.key) ?? null);
               }}
               removeLabel={(name) => t("clients.detail.deleteDoc", { name })}
+              onRename={(item, name) => renameDoc(ClientDocIdSchema.parse(item.key), name)}
+              renameLabel={(name) => t("clients.detail.renameDoc", { name })}
             />
           </div>
         )}

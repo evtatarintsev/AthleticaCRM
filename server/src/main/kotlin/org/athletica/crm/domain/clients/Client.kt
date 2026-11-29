@@ -75,6 +75,10 @@ interface ActiveClient : Client {
     context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
     fun deleteDoc(docId: ClientDocId): ActiveClient
 
+    /** Возвращает копию, в которой документ [docId] называется [name] (без записи в БД). */
+    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    fun renameDoc(docId: ClientDocId, name: ClientDocName): ActiveClient
+
     /** Возвращает копию с новыми значениями полей (без записи в БД). */
     context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
     suspend fun withNew(
@@ -106,11 +110,14 @@ data class ClientGroup(
 )
 
 /** Документ, прикреплённый к клиенту. */
-
 data class ClientDoc(
+    /** Идентификатор документа. */
     val id: ClientDocId,
+    /** Загруженный файл документа. */
     val uploadId: UploadId,
-    val name: String,
+    /** Название документа. */
+    val name: ClientDocName,
+    /** Момент прикрепления документа. */
     val createdAt: Instant,
 )
 
@@ -118,7 +125,7 @@ data class ClientDoc(
  * Новый документ клиента для файла [uploadId] с названием [name].
  * [id] — идентификатор документа; веб-клиент генерирует его сам, по умолчанию — новый UUID v7.
  */
-fun clientDoc(uploadId: UploadId, name: String, id: ClientDocId = ClientDocId.new()) =
+fun clientDoc(uploadId: UploadId, name: ClientDocName, id: ClientDocId = ClientDocId.new()) =
     ClientDoc(
         id,
         uploadId,

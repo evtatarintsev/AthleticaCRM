@@ -43,6 +43,7 @@ import org.athletica.crm.employeeContext
 import org.athletica.crm.routes.detailResponse
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asLong
+import org.athletica.crm.testDocName
 import org.athletica.crm.testName
 import org.athletica.crm.usecases.finance.ClientPayments
 import org.junit.Before
@@ -468,7 +469,7 @@ class DbClientsTest {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         val client = clients.new(id, testName("Клиент"), null, null, Gender.MALE)
-                        context(ctx) { client.attachDoc(clientDoc(uploadId, "Договор")) }.save()
+                        context(ctx) { client.attachDoc(clientDoc(uploadId, testDocName("Договор"))) }.save()
                     }
                 }
             }.getOrElse { fail("Setup failed: $it") }
@@ -481,7 +482,7 @@ class DbClientsTest {
                 }.getOrElse { fail("Unexpected error: $it") }
 
             assertEquals(1, client.docs.size)
-            assertEquals("Договор", client.docs.first().name)
+            assertEquals("Договор", client.docs.first().name.value)
             assertEquals(uploadId, client.docs.first().uploadId)
         }
 
@@ -564,7 +565,7 @@ class DbClientsTest {
             either {
                 TestPostgres.db.transaction {
                     context(ctx) {
-                        context(ctx) { (clients.byId(id) as ActiveClient).attachDoc(clientDoc(uploadId, "Паспорт")) }.save()
+                        context(ctx) { (clients.byId(id) as ActiveClient).attachDoc(clientDoc(uploadId, testDocName("Паспорт"))) }.save()
                     }
                 }
             }.getOrElse { fail("Unexpected error: $it") }
@@ -577,7 +578,7 @@ class DbClientsTest {
         runTest {
             val id = ClientId.new()
             val uploadId = insertUpload()
-            val doc = clientDoc(uploadId, "Документ на удаление")
+            val doc = clientDoc(uploadId, testDocName("Документ на удаление"))
 
             either {
                 TestPostgres.db.transaction {
@@ -612,8 +613,8 @@ class DbClientsTest {
                     context(ctx) {
                         context(ctx) {
                             clients.new(id, testName("Клиент"), null, null, Gender.MALE)
-                                .attachDoc(clientDoc(upload1, "Первый"))
-                                .attachDoc(clientDoc(upload2, "Второй"))
+                                .attachDoc(clientDoc(upload1, testDocName("Первый")))
+                                .attachDoc(clientDoc(upload2, testDocName("Второй")))
                         }.save()
                     }
                 }
@@ -623,7 +624,7 @@ class DbClientsTest {
             either {
                 TestPostgres.db.transaction {
                     context(ctx) {
-                        val doc3 = clientDoc(upload3, "Третий")
+                        val doc3 = clientDoc(upload3, testDocName("Третий"))
                         context(ctx) {
                             // удаляем все старые, добавляем один новый
                             (clients.byId(id) as ActiveClient)
@@ -680,7 +681,7 @@ class DbClientsTest {
                     TestPostgres.db.transaction { context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) } }
                 }
             orThrow {
-                TestPostgres.db.transaction { context(ctx) { clients.activeById(id).attachDoc(clientDoc(uploadId, "Договор")).save() } }
+                TestPostgres.db.transaction { context(ctx) { clients.activeById(id).attachDoc(clientDoc(uploadId, testDocName("Договор"))).save() } }
             }
 
             orThrow {
@@ -689,7 +690,7 @@ class DbClientsTest {
 
             val client = orThrow { TestPostgres.db.transaction { context(ctx) { clients.activeById(id) } } }
             assertEquals("Новое имя", client.name)
-            assertEquals(listOf("Договор"), client.docs.map { it.name })
+            assertEquals(listOf("Договор"), client.docs.map { it.name.value })
         }
 
     @Test
@@ -703,8 +704,8 @@ class DbClientsTest {
                     TestPostgres.db.transaction { context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) } }
                 }
 
-            orThrow { TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(upload1, "Первый")).save() } } }
-            orThrow { TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(upload2, "Второй")).save() } } }
+            orThrow { TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(upload1, testDocName("Первый"))).save() } } }
+            orThrow { TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(upload2, testDocName("Второй"))).save() } } }
 
             assertEquals(2L, countDocsInDb(id))
         }
@@ -722,7 +723,7 @@ class DbClientsTest {
 
             val attach =
                 either {
-                    TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(uploadId, "Договор")).save() } }
+                    TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(uploadId, testDocName("Договор"))).save() } }
                 }
             val edit =
                 either {

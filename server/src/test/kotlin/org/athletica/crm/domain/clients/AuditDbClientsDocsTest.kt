@@ -1,5 +1,6 @@
 package org.athletica.crm.domain.clients
 
+import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
@@ -7,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.Lang
+import org.athletica.crm.core.entityids.ClientDocId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
@@ -14,6 +16,7 @@ import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toBranchId
 import org.athletica.crm.core.entityids.toUploadId
+import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.audit.PostgresAuditLog
@@ -21,10 +24,12 @@ import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asString
+import org.athletica.crm.testDocName
 import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.uuid.Uuid
 
@@ -111,7 +116,7 @@ class AuditDbClientsDocsTest {
             runTest {
                 val clientId = newClient()
                 val uploadId = insertUpload()
-                val doc = clientDoc(uploadId, "scan.jpg")
+                val doc = clientDoc(uploadId, testDocName("scan.jpg"))
 
                 either {
                     TestPostgres.db.transaction {
@@ -135,7 +140,7 @@ class AuditDbClientsDocsTest {
         orThrow {
             runTest {
                 val clientId = newClient()
-                val doc = clientDoc(insertUpload(), "scan.jpg")
+                val doc = clientDoc(insertUpload(), testDocName("scan.jpg"))
                 either {
                     TestPostgres.db.transaction {
                         context(ctx) { (clients.byId(clientId) as ActiveClient).attachDoc(doc).save() }
@@ -155,5 +160,70 @@ class AuditDbClientsDocsTest {
                         .list { it.asString("action_type") }
                 assertEquals(listOf("create", "delete"), auditTypes)
             }
+        }
+
+    /** Прикрепляет к клиенту [clientId] документ с файлом `scan.jpg` и возвращает его. */
+    private suspend fun attachScan(clientId: ClientId): ClientDoc {
+        val doc = clientDoc(insertUpload(), testDocName("scan.jpg"))
+        either {
+            TestPostgres.db.transaction {
+                context(ctx) { (clients.byId(clientId) as ActiveClient).attachDoc(doc).save() }
+            }
+        }.getOrElse { fail("Setup failed: $it") }
+        return doc
+    }
+
+    /** Переименовывает документ [docId] клиента [clientId] в [name]. */
+    private suspend fun rename(clientId: ClientId, docId: ClientDocId, name: String) =
+        either {
+            TestPostgres.db.transaction {
+                context(ctx) { (clients.byId(clientId) as ActiveClient).renameDoc(docId, testDocName(name)).save() }
+            }
+        }
+
+    /** Типы событий аудита документа [docId] по порядку. */
+    private suspend fun auditTypes(docId: ClientDocId): List<String> =
+        orThrow {
+            TestPostgres.db.sql("SELECT action_type FROM audit_logs WHERE entity_type = 'client_doc' AND entity_id = :id ORDER BY created_at")
+                .bind("id", docId)
+                .list { it.asString("action_type") }
+        }
+
+    @Test
+    fun `renameDoc и save меняют только название и пишут событие аудита`() =
+        runTest {
+            val clientId = newClient()
+            val doc = attachScan(clientId)
+
+            rename(clientId, doc.id, "Справка от врача").getOrElse { fail("Unexpected error: $it") }
+
+            val saved = orThrow { TestPostgres.db.transaction { context(ctx) { clients.byId(clientId) } } }.docs.single()
+            assertEquals("Справка от врача", saved.name.value)
+            assertEquals(doc.uploadId, saved.uploadId)
+            assertEquals(doc.createdAt.toEpochMilliseconds(), saved.createdAt.toEpochMilliseconds())
+            assertEquals(listOf("create", "update"), auditTypes(doc.id))
+        }
+
+    @Test
+    fun `renameDoc с тем же названием не пишет событие аудита`() =
+        runTest {
+            val clientId = newClient()
+            val doc = attachScan(clientId)
+
+            rename(clientId, doc.id, "scan.jpg").getOrElse { fail("Unexpected error: $it") }
+
+            assertEquals(listOf("create"), auditTypes(doc.id))
+        }
+
+    @Test
+    fun `renameDoc чужого документа возвращает DOC_NOT_FOUND`() =
+        runTest {
+            val clientId = newClient()
+            val otherDoc = attachScan(newClient())
+            attachScan(clientId)
+
+            val error = assertIs<Either.Left<*>>(rename(clientId, otherDoc.id, "Договор")).value
+            assertEquals("DOC_NOT_FOUND", assertIs<CommonDomainError>(error).code)
+            assertEquals(listOf("create"), auditTypes(otherDoc.id))
         }
 }

@@ -36,8 +36,8 @@ internal data class DbActiveClient(
     override val customFields: List<CustomFieldValue>,
     private val orgId: OrgId,
     private val definitions: CustomFieldDefinitions,
-    /** Идентификаторы документов на момент загрузки; по ним [save] пишет только добавленные и удалённые документы. */
-    private val loadedDocIds: Set<ClientDocId>,
+    /** Названия документов на момент загрузки; по ним [save] пишет только добавленные, удалённые и переименованные документы. */
+    private val loadedDocNames: Map<ClientDocId, ClientDocName>,
 ) : ActiveClient {
     context(tr: Transaction, raise: Raise<AppError>)
     override suspend fun save() {
@@ -62,14 +62,22 @@ internal data class DbActiveClient(
         ensure(updated == 1L) { clientArchived() }
 
         val currentDocIds = docs.map { it.id }.toSet()
-        (loadedDocIds - currentDocIds).forEach { docId ->
+        (loadedDocNames.keys - currentDocIds).forEach { docId ->
             tr.sql("DELETE FROM client_docs WHERE id = :id AND client_id = :clientId")
                 .bind("id", docId)
                 .bind("clientId", id)
                 .execute()
         }
 
-        docs.filterNot { it.id in loadedDocIds }.forEach { doc ->
+        docs.filter { it.id in loadedDocNames && loadedDocNames[it.id] != it.name }.forEach { doc ->
+            tr.sql("UPDATE client_docs SET name = :name WHERE id = :id AND client_id = :clientId")
+                .bind("name", doc.name.value)
+                .bind("id", doc.id)
+                .bind("clientId", id)
+                .execute()
+        }
+
+        docs.filterNot { it.id in loadedDocNames }.forEach { doc ->
             tr.sql(
                 """
                 INSERT INTO client_docs (id, client_id, org_id, upload_id, name, created_at)
@@ -80,7 +88,7 @@ internal data class DbActiveClient(
                 .bind("clientId", id)
                 .bind("orgId", orgId)
                 .bind("uploadId", doc.uploadId)
-                .bind("name", doc.name)
+                .bind("name", doc.name.value)
                 .bind("createdAt", doc.createdAt)
                 .execute()
         }
@@ -101,6 +109,19 @@ internal data class DbActiveClient(
 
     context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
     override fun deleteDoc(docId: ClientDocId) = copy(docs = docs.filterNot { it.id == docId })
+
+    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    override fun renameDoc(docId: ClientDocId, name: ClientDocName) =
+        copy(
+            docs =
+                docs.map {
+                    if (it.id == docId) {
+                        it.copy(name = name)
+                    } else {
+                        it
+                    }
+                },
+        )
 
     context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
     override suspend fun withNew(

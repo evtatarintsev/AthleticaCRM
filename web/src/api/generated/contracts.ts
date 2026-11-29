@@ -3409,6 +3409,15 @@ export const RemoveClientFromGroupRequestSchema = z
   .readonly();
 export type RemoveClientFromGroupRequest = z.output<typeof RemoveClientFromGroupRequestSchema>;
 
+export const RenameClientDocRequestSchema = z
+  .object({
+    clientId: ClientIdSchema,
+    docId: ClientDocIdSchema,
+    name: z.string(),
+  })
+  .readonly();
+export type RenameClientDocRequest = z.output<typeof RenameClientDocRequestSchema>;
+
 export const RepayDebtRequestSchema = z
   .object({
     membershipId: MembershipIdSchema,
@@ -4872,6 +4881,13 @@ export const endpoints = {
     method: "POST",
     in: "body",
     request: DeleteClientDocRequestSchema,
+    out: "empty",
+    response: z.undefined(),
+  },
+  "clients/docs/rename": {
+    method: "POST",
+    in: "body",
+    request: RenameClientDocRequestSchema,
     out: "empty",
     response: z.undefined(),
   },

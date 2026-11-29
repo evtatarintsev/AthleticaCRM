@@ -596,6 +596,16 @@ object Messages {
         override val en = "Lead source not found"
     }
 
+    object ClientDocNameRequired : LocalizationKey {
+        override val ru = "Название документа не может быть пустым"
+        override val en = "Document name cannot be empty"
+    }
+
+    object ClientDocNameTooLong : LocalizationTemplate1<Int> {
+        override val ru = { max: Int -> "Название документа не может быть длиннее $max символов" }
+        override val en = { max: Int -> "Document name cannot be longer than $max characters" }
+    }
+
     object LeadSourceDescriptionTooLong : LocalizationTemplate1<Int> {
         override val ru = { max: Int -> "Пояснение не может быть длиннее $max символов" }
         override val en = { max: Int -> "Description cannot be longer than $max characters" }

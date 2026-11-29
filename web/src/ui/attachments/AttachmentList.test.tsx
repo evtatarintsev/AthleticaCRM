@@ -222,3 +222,116 @@ describe("просмотрщик вложений", () => {
     expect(tile).toHaveFocus();
   });
 });
+
+describe("подпись и переименование", () => {
+  /** Подпись кнопки переименования вложения [name]. */
+  const renameLabel = (name: string) => `Переименовать «${name}»`;
+
+  /** Список из одного [photo] с обработчиком переименования [onRename]. */
+  const renderRenamable = (
+    onRename: (item: AttachmentItem, name: string) => Promise<string | null>,
+  ) => renderPage(<AttachmentList items={[photo]} onRename={onRename} renameLabel={renameLabel} />);
+
+  /** Открывает поле названия нажатием на подпись и возвращает его. */
+  const startEditing = async () => {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: renameLabel("photo.jpg") }));
+    const field = screen.getByRole("textbox", { name: renameLabel("photo.jpg") });
+    return { user, field };
+  };
+
+  it("подпись не обрезается, а без обработчика переименования её нельзя изменить", async () => {
+    renderPage(<AttachmentList items={[photo]} />);
+    const caption = await screen.findByText("photo.jpg");
+    expect(caption).not.toHaveClass("truncate");
+    expect(caption).toHaveClass("wrap-anywhere");
+    expect(screen.queryByRole("button", { name: renameLabel("photo.jpg") })).toBeNull();
+  });
+
+  it("нажатие на подпись открывает поле с выделенным названием, а не просмотрщик", async () => {
+    renderRenamable(vi.fn());
+    const { field } = await startEditing();
+
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("photo.jpg");
+    if (field instanceof HTMLTextAreaElement) {
+      expect([field.selectionStart, field.selectionEnd]).toEqual([0, "photo.jpg".length]);
+    }
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("Enter сохраняет название без пробелов по краям", async () => {
+    const onRename = vi.fn(() => Promise.resolve(null));
+    renderRenamable(onRename);
+    const { user, field } = await startEditing();
+
+    await user.clear(field);
+    await user.type(field, "  Справка от врача {Enter}");
+
+    expect(onRename).toHaveBeenCalledWith(photo, "Справка от врача");
+    await waitFor(() => {
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    });
+  });
+
+  it("потеря фокуса сохраняет название", async () => {
+    const onRename = vi.fn(() => Promise.resolve(null));
+    renderRenamable(onRename);
+    const { user, field } = await startEditing();
+
+    await user.clear(field);
+    await user.type(field, "Договор");
+    await user.click(document.body);
+
+    expect(onRename).toHaveBeenCalledWith(photo, "Договор");
+  });
+
+  it("Esc отменяет правку без запроса", async () => {
+    const onRename = vi.fn();
+    renderRenamable(onRename);
+    const { user, field } = await startEditing();
+
+    await user.type(field, "новое{Escape}");
+
+    expect(onRename).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByText("photo.jpg")).toBeVisible();
+  });
+
+  it("пустое или неизменённое название закрывает поле без запроса", async () => {
+    const onRename = vi.fn();
+    renderRenamable(onRename);
+    const first = await startEditing();
+    await first.user.type(first.field, "{Enter}");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+
+    const second = await startEditing();
+    await second.user.clear(second.field);
+    await second.user.type(second.field, "   {Enter}");
+
+    expect(onRename).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("во время сохранения поле недоступно, ошибка оставляет поле с введённым текстом", async () => {
+    let finish: (error: string | null) => void = () => undefined;
+    const onRename = vi.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderRenamable(onRename);
+    const { user, field } = await startEditing();
+
+    await user.clear(field);
+    await user.type(field, "Договор{Enter}");
+    expect(field).toBeDisabled();
+
+    finish("Название слишком длинное");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Название слишком длинное");
+    expect(field).toBeEnabled();
+    expect(field).toHaveValue("Договор");
+  });
+});

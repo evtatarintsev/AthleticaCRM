@@ -923,6 +923,7 @@ export const ru = {
   "clients.detail.uploadDocument": "Загрузить документ",
   "clients.detail.uploading": "Загрузка…",
   "clients.detail.deleteDoc": "Удалить «{name}»",
+  "clients.detail.renameDoc": "Переименовать «{name}»",
   "clients.detail.deleteDocTitle": "Удалить документ?",
   "clients.detail.deleteDocMessage": "«{name}» будет удалён без возможности восстановления.",
   "clients.detail.loadError": "Ошибка загрузки данных",

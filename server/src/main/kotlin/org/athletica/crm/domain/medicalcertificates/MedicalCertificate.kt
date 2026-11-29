@@ -76,7 +76,10 @@ data class MedicalCertificateChange(
 
 /** Репозиторий справок клиентов. */
 interface MedicalCertificates {
-    /** Справка клиента [clientId] организации из [ctx]; строки нет — справка без срока. */
+    /**
+     * Справка клиента [clientId] организации из [ctx]; строки нет — справка без срока. Строка справки
+     * блокируется до конца транзакции, чтобы параллельные изменения одного клиента шли по очереди.
+     */
     context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
     suspend fun byClient(clientId: ClientId): MedicalCertificate
 

@@ -14,6 +14,13 @@ interface MedicalCertificateSettings {
     context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
     suspend fun enabled(): Boolean
 
+    /**
+     * Включена ли настройка, как [enabled], но строка настройки блокируется до конца транзакции:
+     * выключение и создание задачи на подтверждение не проходят одновременно.
+     */
+    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    suspend fun lockedEnabled(): Boolean
+
     /** Сохраняет настройку организации из [ctx]: включена, если [enabled]. */
     context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
     suspend fun save(enabled: Boolean)

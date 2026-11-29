@@ -15,12 +15,23 @@ import org.athletica.crm.storage.asUuidOrNull
 /** Справки клиентов в таблице `client_medical_certificates`. */
 class DbMedicalCertificates : MedicalCertificates {
     context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
-    override suspend fun byClient(clientId: ClientId): MedicalCertificate =
+    override suspend fun byClient(clientId: ClientId): MedicalCertificate {
         tr.sql(
+            """
+            INSERT INTO client_medical_certificates (client_id, org_id)
+            SELECT c.id, c.org_id FROM clients c WHERE c.id = :clientId AND c.org_id = :orgId
+            ON CONFLICT (client_id) DO NOTHING
+            """.trimIndent(),
+        )
+            .bind("clientId", clientId)
+            .bind("orgId", ctx.orgId)
+            .execute()
+        return tr.sql(
             """
             SELECT valid_until, doc_id, pending_upload_id, pending_task_id
             FROM client_medical_certificates
             WHERE client_id = :clientId AND org_id = :orgId
+            FOR UPDATE
             """.trimIndent(),
         )
             .bind("clientId", clientId)
@@ -35,6 +46,7 @@ class DbMedicalCertificates : MedicalCertificates {
                 )
             }
             ?: DbMedicalCertificate(clientId)
+    }
 
     context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
     override suspend fun openTaskCount(): Int =

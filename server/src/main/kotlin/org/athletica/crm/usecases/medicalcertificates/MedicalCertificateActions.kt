@@ -59,7 +59,7 @@ class MedicalCertificateActions(
     context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
     suspend fun updateSettings(enabled: Boolean) {
         db.transaction {
-            if (!enabled) {
+            if (!enabled && settings.lockedEnabled()) {
                 val open = certificates.openTaskCount()
                 ensure(open == 0) {
                     CommonDomainError("MEDICAL_CERTIFICATES_HAS_OPEN_TASKS", Messages.MedicalCertificatesHasOpenTasks.localize(open))
@@ -127,20 +127,20 @@ class MedicalCertificateActions(
      * Загрузка справки клиентом из кабинета: файл [bytes] становится справкой на проверке вместо прежней,
      * в «Документы» и журнал действий не попадает. Если открытой задачи на подтверждение нет, система
      * создаёт задачу «Подтвердите медицинскую справку». Выключенная настройка — `MEDICAL_CERTIFICATES_DISABLED`
-     * до сохранения файла. Файл уже проверен на тип и размер маршрутом.
+     * до сохранения файла и ещё раз под блокировкой настройки перед записью, если её выключили во время
+     * загрузки. Файл уже проверен на тип и размер маршрутом.
      */
     context(profile: ClientProfileContext, raise: Raise<AppError>)
     suspend fun upload(bytes: ByteArray, originalName: String, contentType: String) {
         db.transaction {
             context(SystemContexts.forOrg(profile.orgId)) {
-                ensure(settings.enabled()) {
-                    CommonDomainError("MEDICAL_CERTIFICATES_DISABLED", Messages.MedicalCertificatesDisabled.localize(profile.lang))
-                }
+                ensure(settings.enabled()) { uploadDisabled() }
             }
         }
         val stored = context(minio) { storedUpload(profile.orgId, bytes, originalName, contentType, profile.lang) }
         db.transaction {
             context(SystemContexts.forOrg(profile.orgId)) {
+                ensure(settings.lockedEnabled()) { uploadDisabled() }
                 stored.record(UploadAuthor.ClientAccount(profile.accountId))
                 val certificate = certificates.byClient(profile.clientId).withPending(stored.id).certificate
                 certificate.save()
@@ -176,6 +176,10 @@ class MedicalCertificateActions(
         val taskId = pendingTaskId ?: return
         context(SystemContexts.forOrg(ctx.orgId)) { tasks.completeBySystem(taskId) }
     }
+
+    /** Ошибка `MEDICAL_CERTIFICATES_DISABLED` на языке клиента [profile]. */
+    context(profile: ClientProfileContext)
+    private fun uploadDisabled() = CommonDomainError("MEDICAL_CERTIFICATES_DISABLED", Messages.MedicalCertificatesDisabled.localize(profile.lang))
 
     /** Ошибка `NO_PENDING_MEDICAL_CERTIFICATE`. */
     context(ctx: RequestContext)

@@ -2,6 +2,10 @@ package org.athletica.crm.usecases.medicalcertificates
 
 import arrow.core.Either
 import arrow.core.raise.context.either
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestMinio
@@ -163,6 +167,17 @@ class MedicalCertificateActionsTest {
             assertTrue(first != second)
             assertEquals(listOf("PENDING"), tasks())
             assertEquals(emptyList(), docs())
+        }
+
+    @Test
+    fun `параллельные загрузки создают одну задачу`() =
+        runTest {
+            given()
+
+            coroutineScope { List(5) { async(Dispatchers.IO) { upload() } }.awaitAll() }
+
+            assertEquals(listOf("PENDING"), tasks())
+            assertNotNull(stored()?.pendingUploadId)
         }
 
     @Test

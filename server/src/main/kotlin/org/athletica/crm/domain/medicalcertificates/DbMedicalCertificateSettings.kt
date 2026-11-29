@@ -16,6 +16,13 @@ class DbMedicalCertificateSettings : MedicalCertificateSettings {
             ?: false
 
     context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    override suspend fun lockedEnabled(): Boolean =
+        tr.sql("SELECT enabled FROM medical_certificate_settings WHERE org_id = :orgId FOR UPDATE")
+            .bind("orgId", ctx.orgId)
+            .firstOrNull { it.asBoolean("enabled") }
+            ?: false
+
+    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
     override suspend fun save(enabled: Boolean) {
         tr.sql(
             """

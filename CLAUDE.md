@@ -620,7 +620,7 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
 
 - Модули `:mobile` и `:mobile:androidApp`, Android-таргет `shared` и репозиторий `google()` включаются
   свойством `athletica.mobile=true` (в `~/.gradle/gradle.properties` или `-P`). Без него `./gradlew build`
-  и Docker собираются без Android SDK; мобильную сборку держит CI `mobile.yml`.
+  и Docker собираются без Android SDK; в CI мобильная сборка не идёт — проверки из «Mandatory Checks» прогоняет автор изменения.
 - AGP 9 не допускает KMP и `com.android.application` в одном модуле: экраны и платформенный код — в
   `:mobile` (`com.android.kotlin.multiplatform.library`), Activity и манифест — в `:mobile:androidApp`.
 - Схемы запросов и ответов, `Money`, ID берутся из `shared` напрямую — контракты не генерируются.

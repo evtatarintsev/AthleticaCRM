@@ -4,6 +4,7 @@ import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
+import org.athletica.crm.core.SystemRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.tasks.TaskId
@@ -38,4 +39,11 @@ interface Tasks {
         dueDate: Instant?,
         dueDateEnd: Instant?,
     ): Task
+
+    /**
+     * Завершает задачу [id] от имени системы, без проверки прав сотрудника: так система закрывает
+     * задачи, которые сама создала. Уже завершённая или удалённая задача не меняется.
+     */
+    context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
+    suspend fun completeBySystem(id: TaskId)
 }

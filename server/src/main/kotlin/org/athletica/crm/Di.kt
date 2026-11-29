@@ -123,6 +123,10 @@ import org.athletica.crm.domain.mail.DbOrgEmails
 import org.athletica.crm.domain.mail.EmailDispatcher
 import org.athletica.crm.domain.mail.Mailbox
 import org.athletica.crm.domain.mail.OrgEmails
+import org.athletica.crm.domain.medicalcertificates.DbMedicalCertificateSettings
+import org.athletica.crm.domain.medicalcertificates.DbMedicalCertificates
+import org.athletica.crm.domain.medicalcertificates.MedicalCertificateSettings
+import org.athletica.crm.domain.medicalcertificates.MedicalCertificates
 import org.athletica.crm.domain.memberships.AuditMemberships
 import org.athletica.crm.domain.memberships.DbMemberships
 import org.athletica.crm.domain.memberships.Memberships
@@ -175,6 +179,7 @@ import org.athletica.crm.usecases.clientapp.VerificationCodeDelivery
 import org.athletica.crm.usecases.finance.CashOperations
 import org.athletica.crm.usecases.finance.ClientPayments
 import org.athletica.crm.usecases.finance.SaleActions
+import org.athletica.crm.usecases.medicalcertificates.MedicalCertificateActions
 import org.athletica.crm.usecases.memberships.DebitReconciliation
 import org.athletica.crm.usecases.memberships.MembershipScheduler
 import org.athletica.crm.usecases.messaging.InboundStores
@@ -299,6 +304,10 @@ data class Di(
         MembershipScheduler(database, memberships, notifications, employees, orgCalendar, views.unpaidSessions, tasks)
     val clientCardSections: ClientCardSectionSettings = DbClientCardSectionSettings()
     val attendanceControls: AttendanceControls = DbAttendanceControls()
+    val medicalCertificateSettings: MedicalCertificateSettings = DbMedicalCertificateSettings()
+    val medicalCertificates: MedicalCertificates = DbMedicalCertificates()
+    val medicalCertificateActions =
+        MedicalCertificateActions(database, medicalCertificateSettings, medicalCertificates, clients, tasks, minio, audit)
     val overdueJournalScheduler: OverdueJournalScheduler = OverdueJournalScheduler(database, tasks)
     val channelBindings: ChannelBindings = DbChannelBindings()
     val inboundReceipts: InboundReceipts = DbInboundReceipts()

@@ -19,10 +19,12 @@ import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toUploadId
 import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.medicalcertificates.MedicalCertificateRule
 import org.athletica.crm.core.subscription.ActivationMode
 import org.athletica.crm.core.subscription.ActiveStatus
 import org.athletica.crm.storage.QueryBuilder
 import org.athletica.crm.storage.Transaction
+import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asLocalDateOrNull
 import org.athletica.crm.storage.asLong
@@ -52,7 +54,7 @@ class DbClientListView : ClientListView {
     context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
     private suspend fun countMatching(query: ClientListQuery): Int =
         tr
-            .sql("$BAL_CTE\nSELECT COUNT(*) AS total\n$FROM_WHERE")
+            .sql("$BAL_CTE\nSELECT COUNT(*) AS total\n$FROM_WHERE\n${query.medicalCertificateCondition()}")
             .bindFilters(query)
             .firstOrNull { row -> row.asLong("total").toInt() }
             ?: 0
@@ -68,6 +70,7 @@ class DbClientListView : ClientListView {
                         ClientSortColumn.NAME -> listOf("c.name")
                         ClientSortColumn.BALANCE -> listOf("balance")
                         ClientSortColumn.BIRTHDAY -> listOf("c.birthday")
+                        ClientSortColumn.MEDICAL_CERTIFICATE -> listOf("mc.valid_until")
                         ClientSortColumn.NEXT_BIRTHDAY ->
                             listOf(
                                 "($BIRTHDAY_MD < :birthdayFromMd::int)",
@@ -89,8 +92,11 @@ class DbClientListView : ClientListView {
                 (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', cc.id, 'type', cc.type, 'value', cc.value, 'label', cc.label, 'isPrimary', cc.is_primary) ORDER BY cc.position), '[]'::jsonb)
                    FROM client_contacts cc
                   WHERE cc.client_id = c.id AND cc.org_id = c.org_id) AS contacts,
+                COALESCE(mcs.enabled, false) AS mc_enabled, mc.valid_until AS mc_valid_until,
+                mc.pending_upload_id IS NOT NULL AS mc_pending,
                 ${if (query.withMemberships) MEMBERSHIPS_SQL else "'[]'::jsonb AS memberships, 0 AS unpaid_sessions"}
             $FROM_WHERE
+            ${query.medicalCertificateCondition()}
             ORDER BY $order
             ${if (query.limit != null) "LIMIT :limit OFFSET :offset" else ""}
             """.trimIndent()
@@ -98,7 +104,7 @@ class DbClientListView : ClientListView {
         return tr
             .sql(sql)
             .bindFilters(query)
-            .let { q -> if (query.withMemberships) q.bind("today", query.today).bind("branchId", ctx.branchId) else q }
+            .let { q -> if (query.withMemberships) q.bind("branchId", ctx.branchId) else q }
             .let { q -> query.limit?.let { q.bind("limit", it).bind("offset", query.offset) } ?: q }
             .list { row -> row.toListItem(query.today) }
     }
@@ -116,6 +122,12 @@ class DbClientListView : ClientListView {
         }
     }
 
+    /**
+     * Условие фильтра по справке из [MedicalCertificateRule]; при выключенной настройке организации
+     * фильтр не действует. Пусто — фильтра нет.
+     */
+    private fun ClientListQuery.medicalCertificateCondition(): String = medicalCertificate?.let { "AND (NOT COALESCE(mcs.enabled, false) OR ${MedicalCertificateRule.sql(it)})" } ?: ""
+
     /** Привязывает общие для обоих запросов параметры фильтрации. */
     context(ctx: EmployeeRequestContext)
     private fun QueryBuilder.bindFilters(query: ClientListQuery): QueryBuilder {
@@ -127,6 +139,7 @@ class DbClientListView : ClientListView {
         val birthdayFromMd: Int? = query.birthday?.from?.run { (month.ordinal + 1) * 100 + day }
         val birthdayToMd: Int? = query.birthday?.to?.run { (month.ordinal + 1) * 100 + day }
         return bind("orgId", ctx.orgId)
+            .bind("today", query.today)
             .bind("state", if (query.archived) "ARCHIVED" else "ACTIVE")
             .bind("gender", query.gender?.name)
             .bind("hasDebt", query.hasDebt)
@@ -158,6 +171,8 @@ class DbClientListView : ClientListView {
             state = if (asString("state") == "ARCHIVED") ClientState.ARCHIVED else ClientState.ACTIVE,
             memberships = memberships(today),
             unpaidSessions = asInt("unpaid_sessions"),
+            medicalCertificate = if (asBoolean("mc_enabled")) MedicalCertificateRule.state(asLocalDateOrNull("mc_valid_until"), today) else null,
+            medicalCertificatePending = asBoolean("mc_enabled") && asBoolean("mc_pending"),
         )
 
     /** Абонементы клиента из JSONB-массива в порядке SQL с признаками на дату [today]. */
@@ -260,6 +275,8 @@ class DbClientListView : ClientListView {
             """
             FROM clients c
             LEFT JOIN bal b ON b.client_id = c.id
+            LEFT JOIN client_medical_certificates mc ON mc.client_id = c.id AND mc.org_id = c.org_id
+            LEFT JOIN medical_certificate_settings mcs ON mcs.org_id = c.org_id
             WHERE c.org_id = :orgId
               AND c.state = :state::client_state
               AND (:gender::gender IS NULL OR c.gender = :gender::gender)

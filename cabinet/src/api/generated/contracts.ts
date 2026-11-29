@@ -107,6 +107,63 @@ export const ClientAppLoginRequestSchema = z
   .readonly();
 export type ClientAppLoginRequest = z.output<typeof ClientAppLoginRequestSchema>;
 
+export const MedicalCertificateStateSchemaExpiredSchema = z
+  .object({
+    type: z.literal("expired"),
+    until: LocalDateSchema,
+  })
+  .readonly();
+export type MedicalCertificateStateSchemaExpired = z.output<typeof MedicalCertificateStateSchemaExpiredSchema>;
+
+export const MedicalCertificateStateSchemaMissingSchema = z
+  .object({
+    type: z.literal("missing"),
+  })
+  .readonly();
+export type MedicalCertificateStateSchemaMissing = z.output<typeof MedicalCertificateStateSchemaMissingSchema>;
+
+export const MedicalCertificateStateSchemaValidSchema = z
+  .object({
+    type: z.literal("valid"),
+    until: LocalDateSchema,
+    expiringSoon: z.boolean(),
+  })
+  .readonly();
+export type MedicalCertificateStateSchemaValid = z.output<typeof MedicalCertificateStateSchemaValidSchema>;
+
+export const MedicalCertificateStateSchemaSchema = z.discriminatedUnion("type", [MedicalCertificateStateSchemaExpiredSchema, MedicalCertificateStateSchemaMissingSchema, MedicalCertificateStateSchemaValidSchema]);
+export type MedicalCertificateStateSchema = z.output<typeof MedicalCertificateStateSchemaSchema>;
+
+export const UploadIdSchema = z.uuid().brand<"UploadId">();
+export type UploadId = z.output<typeof UploadIdSchema>;
+
+export const UploadResponseSchema = z
+  .object({
+    id: UploadIdSchema,
+    url: z.string(),
+    originalName: z.string(),
+    contentType: z.string(),
+    sizeBytes: z.int(),
+  })
+  .readonly();
+export type UploadResponse = z.output<typeof UploadResponseSchema>;
+
+export const MedicalCertificateSchemaSchema = z
+  .object({
+    state: MedicalCertificateStateSchemaSchema,
+    document: UploadResponseSchema.nullable(),
+    pendingDocument: UploadResponseSchema.nullable(),
+  })
+  .readonly();
+export type MedicalCertificateSchema = z.output<typeof MedicalCertificateSchemaSchema>;
+
+export const ClientAppMedicalCertificateResponseSchema = z
+  .object({
+    certificate: MedicalCertificateSchemaSchema.nullable(),
+  })
+  .readonly();
+export type ClientAppMedicalCertificateResponse = z.output<typeof ClientAppMedicalCertificateResponseSchema>;
+
 export const ClientAppMembershipDebitSchemaSchema = z
   .object({
     sessionId: SessionIdSchema,
@@ -433,6 +490,20 @@ export const endpoints = {
     request: z.undefined(),
     out: "json",
     response: ClientAppInvitationsResponseSchema,
+  },
+  "client-app/medical-certificate": {
+    method: "GET",
+    in: "query",
+    request: ClientAppProfileRequestSchema,
+    out: "json",
+    response: ClientAppMedicalCertificateResponseSchema,
+  },
+  "client-app/medical-certificate/upload": {
+    method: "POST",
+    in: "multipart",
+    request: z.instanceof(FormData),
+    out: "empty",
+    response: z.undefined(),
   },
   "client-app/memberships": {
     method: "GET",

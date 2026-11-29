@@ -2,6 +2,7 @@ package org.athletica.crm.api.schemas.clients
 
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
+import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateStateSchema
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.contacts.ContactType
 import org.athletica.crm.core.customfields.CustomFieldValue
@@ -39,6 +40,10 @@ data class ClientListItem(
     val memberships: List<ClientListMembership>,
     /** Число неоплаченных занятий клиента в группах текущего филиала. */
     val unpaidSessions: Int,
+    /** Состояние медицинской справки; `null` — настройка «Медицинские справки» выключена. */
+    val medicalCertificate: MedicalCertificateStateSchema? = null,
+    /** Есть справка, загруженная клиентом и ждущая подтверждения. */
+    val medicalCertificatePending: Boolean = false,
 )
 
 /** Возвращает значение кастомного поля по его ключу, либо null если поле не найдено. */

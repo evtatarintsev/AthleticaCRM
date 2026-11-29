@@ -3,6 +3,7 @@ package org.athletica.crm.read.clients
 import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.clients.ClientListResponse
+import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateFilter
 import org.athletica.crm.core.DateRange
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Gender
@@ -27,6 +28,9 @@ enum class ClientSortColumn {
 
     /** По месяцу и дню относительно начала диапазона дней рождения. */
     NEXT_BIRTHDAY,
+
+    /** По последнему дню действия медицинской справки; без справки — в конце. */
+    MEDICAL_CERTIFICATE,
 }
 
 /** Критерий сортировки read-проекции клиентов. */
@@ -62,6 +66,8 @@ data class ClientListQuery(
     val groupId: GroupId? = null,
     /** Фильтр по дню рождения (диапазон дат по месяцу/дню). `null` — без фильтра. */
     val birthday: DateRange? = null,
+    /** Фильтр по медицинской справке; `null` — без фильтра. При выключенной настройке не действует. */
+    val medicalCertificate: MedicalCertificateFilter? = null,
     /** Критерии сортировки в порядке приоритета. */
     val sort: List<ClientSortCriterion> = listOf(ClientSortCriterion(ClientSortColumn.NAME)),
     /** Размер страницы; `null` — без ограничения (используется для выгрузки целиком). */

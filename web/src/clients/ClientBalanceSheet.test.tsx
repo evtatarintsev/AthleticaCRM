@@ -19,6 +19,7 @@ const bob = ClientDetailResponseSchema.parse({
   groups: [],
   balance: { minorUnits: 10000, currency: "RUB" },
   docs: [],
+  medicalCertificate: null,
   leadSourceId: null,
   customFields: [],
   contacts: [],

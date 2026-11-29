@@ -2,6 +2,7 @@ import {
   LocalDateSchema,
   type ClientDetailResponse,
   type LocalDate,
+  type MedicalCertificateStateSchema,
   type MembershipSchema,
   type Money,
   type TaskListResponse,
@@ -19,6 +20,11 @@ export type ClientAlert =
       readonly repayLimit: number;
     }
   | { readonly type: "noActiveSubscription" }
+  | {
+      readonly type: "medicalCertificate";
+      readonly state: MedicalCertificateStateSchema;
+      readonly pending: boolean;
+    }
   | {
       readonly type: "overdueTasks";
       readonly count: number;
@@ -81,6 +87,19 @@ export function clientAlerts({
     unpaid?.length === 0
   ) {
     alerts.push({ type: "noActiveSubscription" });
+  }
+  const certificate = client.medicalCertificate;
+  if (
+    certificate !== null &&
+    (certificate.pendingDocument !== null ||
+      certificate.state.type !== "valid" ||
+      certificate.state.expiringSoon)
+  ) {
+    alerts.push({
+      type: "medicalCertificate",
+      state: certificate.state,
+      pending: certificate.pendingDocument !== null,
+    });
   }
   if (overdue !== undefined && overdue.total > 0) {
     alerts.push({ type: "overdueTasks", count: overdue.total, first: overdue.tasks[0] });

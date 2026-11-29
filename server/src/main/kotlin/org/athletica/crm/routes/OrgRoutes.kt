@@ -2,6 +2,8 @@ package org.athletica.crm.routes
 
 import org.athletica.crm.api.schemas.attendancecontrol.AttendanceControlSettingsResponse
 import org.athletica.crm.api.schemas.attendancecontrol.UpdateAttendanceControlSettingsRequest
+import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateSettingsResponse
+import org.athletica.crm.api.schemas.medicalcertificates.UpdateMedicalCertificateSettingsRequest
 import org.athletica.crm.api.schemas.org.ClientCardSectionsResponse
 import org.athletica.crm.api.schemas.org.OrgSettingsResponse
 import org.athletica.crm.api.schemas.org.UpdateClientCardSectionsRequest
@@ -11,15 +13,19 @@ import org.athletica.crm.domain.attendancecontrol.AttendanceControls
 import org.athletica.crm.domain.attendancecontrol.JournalCloseDelay
 import org.athletica.crm.domain.clientcard.ClientCardSectionSettings
 import org.athletica.crm.domain.clientcard.ClientCardSections
+import org.athletica.crm.domain.medicalcertificates.MedicalCertificateSettings
 import org.athletica.crm.domain.org.Organization
 import org.athletica.crm.domain.org.Organizations
 import org.athletica.crm.storage.Database
+import org.athletica.crm.usecases.medicalcertificates.MedicalCertificateActions
 
 context(db: Database)
 fun RouteWithContext.orgRoutes(
     organizations: Organizations,
     attendanceControls: AttendanceControls,
     clientCardSections: ClientCardSectionSettings,
+    medicalCertificateSettings: MedicalCertificateSettings,
+    medicalCertificates: MedicalCertificateActions,
 ) {
     route("/org") {
         get<Unit, ClientCardSectionsResponse>("/client-card") {
@@ -51,6 +57,15 @@ fun RouteWithContext.orgRoutes(
                     .apply { save() }
                     .toResponse()
             }
+        }
+
+        get<Unit, MedicalCertificateSettingsResponse>("/medical-certificates") {
+            db.transaction { MedicalCertificateSettingsResponse(medicalCertificateSettings.enabled()) }
+        }
+
+        post<UpdateMedicalCertificateSettingsRequest, MedicalCertificateSettingsResponse>("/medical-certificates/update") { request ->
+            medicalCertificates.updateSettings(request.enabled)
+            MedicalCertificateSettingsResponse(request.enabled)
         }
 
         get<Unit, AttendanceControlSettingsResponse>("/attendance-control") {

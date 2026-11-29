@@ -2,6 +2,7 @@ package org.athletica.crm.routes
 
 import arrow.core.raise.context.Raise
 import arrow.core.raise.context.either
+import io.ktor.http.HttpMethod
 import io.ktor.server.auth.authenticate
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -17,6 +18,7 @@ import org.athletica.crm.api.schemas.clientapp.ClientAppScheduleRequest
 import org.athletica.crm.api.schemas.clientapp.ClientAppScheduleResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppVisitsRequest
 import org.athletica.crm.api.schemas.clientapp.ClientAppVisitsResponse
+import org.athletica.crm.api.schemas.medicalcertificates.ClientAppMedicalCertificateResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.errors.AppError
@@ -27,15 +29,18 @@ import org.athletica.crm.read.clientapp.ClientAppMembershipsQuery
 import org.athletica.crm.read.clientapp.ClientAppScheduleQuery
 import org.athletica.crm.read.clientapp.ClientAppVisitsQuery
 import org.athletica.crm.storage.Database
+import org.athletica.crm.storage.MinioService
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.usecases.clientapp.ClientAppConnections
+import org.athletica.crm.usecases.medicalcertificates.MedicalCertificateActions
 import kotlin.time.Clock
 
 /**
  * Клиентское API кабинета `/client-app/...` под [CLIENT_JWT]: приглашения и ответ на них, профили
  * аккаунта, данные выбранного профиля (главная, баланс, абонементы, расписание, посещения) и «Не придём» через [notices].
  * Запрос по профилю отвечает только по подключённому доступу (`CLIENT_NOT_FOUND` иначе) и после ответа
- * отмечает активность доступа в [accesses].
+ * отмечает активность доступа в [accesses]. Медицинская справка: чтение и загрузка фото через [certificates],
+ * ссылки на файлы подписывает [minio].
  */
 fun Route.clientAppRoutes(
     db: Database,
@@ -43,6 +48,8 @@ fun Route.clientAppRoutes(
     connections: ClientAppConnections,
     accesses: ClientAppAccesses,
     notices: ClientAppAbsenceNotices,
+    certificates: MedicalCertificateActions,
+    minio: MinioService,
 ) {
     authenticate(CLIENT_JWT) {
         route("/client-app") {
@@ -81,6 +88,23 @@ fun Route.clientAppRoutes(
             profileGet<ClientAppVisitsRequest, ClientAppVisitsResponse>("/visits", db, accesses, { ClientAppProfileRequest(it.orgId, it.clientId) }) {
                 views.clientAppVisits.visits(ClientAppVisitsQuery(it.monthOf, Clock.System.now()))
             }
+
+            profileGet("/medical-certificate", db, accesses) {
+                ClientAppMedicalCertificateResponse(views.clientAppMedicalCertificate.certificate(Clock.System.now())?.toSchema(minio))
+            }
+
+            post("/medical-certificate/upload") {
+                either<AppError, Unit> {
+                    val account = call.clientAccountContext()
+                    context(account) {
+                        val upload = call.medicalCertificateUpload(account.lang)
+                        val profile = db.transaction { ClientProfileContexts.profile(upload.orgId, upload.clientId) }
+                        context(profile) { certificates.upload(upload.bytes, upload.originalName, upload.contentType) }
+                        call.respond(Unit)
+                        context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
+                    }
+                }.onLeft { call.respondError(it) }
+            }.contract(ApiContract(HttpMethod.Post, ApiRequest.Multipart, jsonResponse<Unit>()))
 
             profilePost<ClientAppAbsenceNoticeRequest>("/absence-notices/create", db, accesses, { ClientAppProfileRequest(it.orgId, it.clientId) }) {
                 notices.notify(it.sessionId, Clock.System.now())

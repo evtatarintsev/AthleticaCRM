@@ -10,7 +10,11 @@ import {
 } from "@/components/ui/sheet";
 import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/utils";
-import type { ClientListFilters } from "./clientListSearch";
+import {
+  certificateFilterLabelKey,
+  type ClientCertificateFilter,
+  type ClientListFilters,
+} from "./clientListSearch";
 
 /**
  * Панель фильтров списка клиентов справа (паритет с `ClientsFilterContent` KMP-клиента):
@@ -21,6 +25,7 @@ import type { ClientListFilters } from "./clientListSearch";
 export function ClientsFiltersSheet({
   open,
   filters,
+  medicalCertificates,
   onOpenChange,
   onApply,
 }: {
@@ -28,6 +33,8 @@ export function ClientsFiltersSheet({
   readonly open: boolean;
   /** Фильтры, от которых начинается черновик при открытии панели. */
   readonly filters: ClientListFilters;
+  /** Включена настройка «Медицинские справки»: показывается фильтр «Справка». */
+  readonly medicalCertificates: boolean;
   /** Смена состояния панели. */
   readonly onOpenChange: (open: boolean) => void;
   /** Применяет фильтры [filters]. */
@@ -106,6 +113,22 @@ export function ClientsFiltersSheet({
               setDraft((current) => ({ ...current, birthday }));
             }}
           />
+          {medicalCertificates && (
+            <SegmentedFilter
+              label={t("clients.filter.medicalCertificate")}
+              options={[
+                { value: "none", label: t("clients.filter.medicalCertificateAll") },
+                ...CERTIFICATE_FILTERS.map((value) => ({
+                  value,
+                  label: t(certificateFilterLabelKey(value)),
+                })),
+              ]}
+              selected={draft.certificate}
+              onSelect={(certificate) => {
+                setDraft((current) => ({ ...current, certificate }));
+              }}
+            />
+          )}
         </div>
         <SheetFooter className="flex-row border-t">
           <Button
@@ -118,6 +141,7 @@ export function ClientsFiltersSheet({
                 debt: false,
                 noGroup: false,
                 birthday: "none",
+                certificate: "none",
               }));
             }}
           >
@@ -137,6 +161,14 @@ export function ClientsFiltersSheet({
     </Sheet>
   );
 }
+
+/** Варианты фильтра «Справка» в порядке панели. */
+const CERTIFICATE_FILTERS: readonly Exclude<ClientCertificateFilter, "none">[] = [
+  "missing",
+  "expiring",
+  "expired",
+  "pending",
+];
 
 /** Группа взаимоисключающих вариантов фильтра: подпись [label] и кнопки-сегменты. */
 function SegmentedFilter<V extends string>({

@@ -39,6 +39,7 @@ const alice = ClientDetailResponseSchema.parse({
   groups: [{ id: "0199a0b2-7c3e-7d2a-9f10-000000000901", name: "Утренняя группа" }],
   balance: { minorUnits: 0, currency: "RUB" },
   docs: [],
+  medicalCertificate: null,
   leadSourceId: null,
   customFields: [],
   contacts: [

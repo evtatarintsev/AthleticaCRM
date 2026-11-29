@@ -1,6 +1,7 @@
 package org.athletica.crm.api.schemas.clients
 
 import kotlinx.serialization.Serializable
+import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateFilter
 import org.athletica.crm.api.schemas.settings.SortDirectionSchema
 import org.athletica.crm.core.DateRange
 import org.athletica.crm.core.Gender
@@ -37,6 +38,8 @@ data class ClientListRequest(
     val birthday: DateRange? = null,
     /** Критерии по приоритету. Непустой список заменяет [sortField]/[sortDirection]; null и пустой список используют старые поля. */
     val sort: List<ClientSort>? = null,
+    /** Фильтр по медицинской справке; `null` — без фильтра. При выключенной настройке игнорируется. */
+    val medicalCertificate: MedicalCertificateFilter? = null,
 )
 
 /** Один критерий серверной сортировки клиентов. */

@@ -31,7 +31,7 @@ function profile(clientId: string, clientName: string) {
 
 /**
  * Фейковый сервер: маршрут `client-app/...` → обработчик; неизвестный маршрут — 404.
- * Посещения по умолчанию — пустой месяц, чтобы блок главной не мешал остальным сценариям.
+ * Посещения по умолчанию — пустой месяц, справки нет, чтобы блоки главной не мешали остальным сценариям.
  */
 function server(routes: Readonly<Record<string, Handler>>) {
   const calls: { path: string; body: unknown; query: URLSearchParams }[] = [];
@@ -42,6 +42,7 @@ function server(routes: Readonly<Record<string, Handler>>) {
     calls.push({ path, body, query: url.searchParams });
     const withDefaults: Readonly<Record<string, Handler>> = {
       "client-app/visits": () => json(month([])),
+      "client-app/medical-certificate": () => json({ certificate: null }),
       ...routes,
     };
     const handler = withDefaults[path];
@@ -783,5 +784,86 @@ describe("посещения", () => {
         (it) => it.path === "client-app/visits" && it.query.get("monthOf") === "2029-12-01",
       ),
     ).toBe(true);
+  });
+});
+
+describe("медицинская справка", () => {
+  /** Сервер главной Ивана со справкой в состоянии [certificateState]; загрузка ставит справку на проверку. */
+  function certificateServer(certificateState: Readonly<Record<string, unknown>> | null) {
+    let pending = false;
+    const file = {
+      id: "0190a000-0000-7000-8000-000000000010",
+      url: "https://files.example.com/spravka.pdf",
+      originalName: "spravka.pdf",
+      contentType: "application/pdf",
+      sizeBytes: 10,
+    };
+    return server({
+      "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
+      "client-app/home": home({ [IVAN]: "Иван" }),
+      "client-app/balance": () =>
+        json({ balance: { minorUnits: 0, currency: "RUB" }, unpaidSessions: 0, entries: [] }),
+      "client-app/memberships": () => json({ memberships: [] }),
+      "client-app/schedule": () => json(week([])),
+      "client-app/medical-certificate": () =>
+        json({
+          certificate:
+            certificateState === null
+              ? null
+              : { state: certificateState, document: file, pendingDocument: pending ? file : null },
+        }),
+      "client-app/medical-certificate/upload": () => {
+        pending = true;
+        return ok();
+      },
+    });
+  }
+
+  it("текущая справка действует, после загрузки — новая на проверке", async () => {
+    const { fetch, calls } = certificateServer({
+      type: "valid",
+      until: "2026-12-10",
+      expiringSoon: true,
+    });
+    renderApp(fetch);
+
+    expect(await screen.findByText("Действительна до 10 декабря 2026 г.")).toBeInTheDocument();
+    expect(screen.getByText("Скоро закончится")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Скачать справку" })).toHaveAttribute(
+      "href",
+      "https://files.example.com/spravka.pdf",
+    );
+    const input = screen.getByLabelText("Загрузить фото или PDF справки");
+    expect(input).toHaveAttribute("accept", "image/*,application/pdf");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "photo.jpg", { type: "image/jpeg" })] },
+    });
+
+    expect(await screen.findByText("Новая справка на проверке")).toBeInTheDocument();
+    expect(screen.getByText("Действительна до 10 декабря 2026 г.")).toBeInTheDocument();
+    expect(calls.filter((it) => it.path === "client-app/medical-certificate/upload")).toHaveLength(
+      1,
+    );
+  });
+
+  it("файл больше 10 МБ не отправляется", async () => {
+    const { fetch, calls } = certificateServer({ type: "missing" });
+    renderApp(fetch);
+
+    const input = await screen.findByLabelText("Загрузить фото или PDF справки");
+    fireEvent.change(input, {
+      target: { files: [new File([new Uint8Array(10 * 1024 * 1024 + 1)], "big.jpg")] },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Файл больше 10 МБ");
+    expect(calls.some((it) => it.path === "client-app/medical-certificate/upload")).toBe(false);
+  });
+
+  it("организация не ведёт справки — блока нет", async () => {
+    const { fetch } = certificateServer(null);
+    renderApp(fetch);
+
+    expect(await screen.findByText("Это кабинет клиента Иван")).toBeInTheDocument();
+    expect(screen.queryByText("Медицинская справка")).not.toBeInTheDocument();
   });
 });

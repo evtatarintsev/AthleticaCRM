@@ -19,6 +19,7 @@ import {
   SendIcon,
   SettingsIcon,
   SparklesIcon,
+  StethoscopeIcon,
   ShieldCheckIcon,
   SmartphoneIcon,
   StoreIcon,
@@ -47,6 +48,7 @@ import { branches, disciplines, halls, leadSources } from "./directories";
 import { DirectorySheet } from "./directory/DirectorySheet";
 import { OrgBalanceSheet } from "./org/OrgBalanceSheet";
 import { OrgSettingsSheet } from "./org/OrgSettingsSheet";
+import { MedicalCertificatesSheet } from "./medicalCertificates/MedicalCertificatesSheet";
 import { RolesSheet } from "./roles/RolesSheet";
 import { TariffsSheet } from "./tariffs/TariffsSheet";
 import { ScheduleWidgetsSheet } from "./widgets/ScheduleWidgetsSheet";
@@ -198,6 +200,12 @@ const SETTINGS: readonly SettingSection[] = [
         target: panel("client-additional-attributes"),
       },
       {
+        title: "settings.itemMedicalCertificates",
+        subtitle: "settings.itemMedicalCertificatesSubtitle",
+        icon: StethoscopeIcon,
+        target: panel("medical-certificates"),
+      },
+      {
         title: "settings.itemClientImport",
         subtitle: "settings.itemClientImportSubtitle",
         icon: FileUpIcon,
@@ -304,6 +312,7 @@ const SHEETS: Readonly<Record<SettingsPanel, ComponentType<SettingsSheetProps>>>
   tariffs: TariffsSheet,
   "attendance-control": AttendanceControlSheet,
   "client-card": ClientCardSectionsSheet,
+  "medical-certificates": MedicalCertificatesSheet,
   "schedule-widgets": ScheduleWidgetsSheet,
   "telegram-gateway": TelegramGatewaySheet,
   "client-app": ClientAppSheet,

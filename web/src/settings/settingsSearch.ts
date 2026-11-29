@@ -18,6 +18,7 @@ export const SettingsPanelSchema = z.enum([
   "tariffs",
   "attendance-control",
   "client-card",
+  "medical-certificates",
   "schedule-widgets",
   "telegram-gateway",
   "client-app",

@@ -5,6 +5,7 @@ import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.clientapp.ClientAppFixture
+import org.athletica.crm.clientapp.StubCallCheck
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.orThrow
@@ -33,7 +34,7 @@ class ClientAppSignInTest {
     }
 
     /** Вход с текущей версией условий [terms]. */
-    private fun signIn(terms: String = "v2") = ClientAppSignIn(TestPostgres.db, DbClientAppCodes(), DbClientAppAccounts(), DbClientAppSessions(), terms, 60.days)
+    private fun signIn(terms: String = "v2") = ClientAppSignIn(TestPostgres.db, DbClientAppCodes(), DbClientAppAccounts(), DbClientAppSessions(), StubCallCheck(), ClientAppFixture.billing(), terms, 60.days)
 
     /** Выпускает код на [phone] номер [rawPhone]. */
     private suspend fun issued(rawPhone: String = phone, sign: ClientAppSignIn = signIn()): CodeIssue.Issued = assertIs<CodeIssue.Issued>(orThrow { sign.requestCode(rawPhone, Lang.RU, Clock.System.now()) })

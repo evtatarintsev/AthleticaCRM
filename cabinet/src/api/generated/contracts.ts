@@ -101,7 +101,7 @@ export type ClientAppInvitationsResponse = z.output<typeof ClientAppInvitationsR
 export const ClientAppLoginRequestSchema = z
   .object({
     phone: z.string(),
-    code: z.string(),
+    code: z.string().nullable().optional(),
     acceptedTermsVersion: z.string().nullable().optional(),
   })
   .readonly();
@@ -203,10 +203,28 @@ export const ClientAppRefreshRequestSchema = z
   .readonly();
 export type ClientAppRefreshRequest = z.output<typeof ClientAppRefreshRequestSchema>;
 
+export const ClientAppRequestCallRequestSchema = z
+  .object({
+    phone: z.string(),
+  })
+  .readonly();
+export type ClientAppRequestCallRequest = z.output<typeof ClientAppRequestCallRequestSchema>;
+
+export const ClientAppRequestCallResponseSchema = z
+  .object({
+    started: z.boolean(),
+    retryAfterSeconds: z.int(),
+    callPhone: z.string().nullable(),
+    callPhoneHtml: z.string().nullable(),
+    expiresInSeconds: z.int(),
+    termsVersion: z.string(),
+  })
+  .readonly();
+export type ClientAppRequestCallResponse = z.output<typeof ClientAppRequestCallResponseSchema>;
+
 export const ClientAppRequestCodeRequestSchema = z
   .object({
     phone: z.string(),
-    viaSms: z.boolean().optional(),
   })
   .readonly();
 export type ClientAppRequestCodeRequest = z.output<typeof ClientAppRequestCodeRequestSchema>;
@@ -398,6 +416,13 @@ export const endpoints = {
     request: z.undefined(),
     out: "empty",
     response: z.undefined(),
+  },
+  "client-app/auth/request-call": {
+    method: "POST",
+    in: "body",
+    request: ClientAppRequestCallRequestSchema,
+    out: "json",
+    response: ClientAppRequestCallResponseSchema,
   },
   "client-app/auth/request-code": {
     method: "POST",

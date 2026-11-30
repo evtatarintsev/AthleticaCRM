@@ -25,4 +25,8 @@ enum class OrgBalanceOperationType(val code: String) {
     /** Административное списание. */
     @SerialName("admin_debit")
     ADMIN_DEBIT("admin_debit"),
+
+    /** Списание за подтверждение входа в кабинет клиента. */
+    @SerialName("login_verification")
+    LOGIN_VERIFICATION("login_verification"),
 }

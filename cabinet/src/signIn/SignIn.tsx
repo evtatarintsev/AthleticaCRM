@@ -1,22 +1,31 @@
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useEffect, useEffectEvent, useState, type SyntheticEvent } from "react";
 import type { CabinetApi } from "../api/cabinetApi";
 import { errorText } from "../api/errorText";
 import { useI18n } from "../i18n/context";
 
-/** Шаг входа: номер, код или принятие условий перед повтором входа. */
-type Step =
-  | { readonly kind: "phone" }
-  | {
-      readonly kind: "code" | "terms";
-      readonly phone: string;
-      readonly termsVersion: string;
-      readonly retryAt: number;
-    };
+/** Как часто экран звонка спрашивает сервер о входе. */
+const POLL_MS = 2_500;
 
 /**
- * Вход в кабинет по номеру и одноразовому коду через [api]. Условия показываются, только если
- * сервер ответил `CLIENT_APP_TERMS_REQUIRED`: тогда вход повторяется с принятой версией.
- * [onSignedIn] — сеанс открыт.
+ * Начатое подтверждение номера [phone]: [termsVersion] — текущая версия условий, [retryAt] — когда можно
+ * запросить новый код или звонок, [callPhone] — номер для звонка (`null` — код в Telegram).
+ */
+interface Verification {
+  readonly phone: string;
+  readonly termsVersion: string;
+  readonly retryAt: number;
+  readonly callPhone: string | null;
+}
+
+/** Шаг входа: номер, ввод кода, ожидание звонка или принятие условий перед повтором входа. */
+type Step =
+  { readonly kind: "phone" } | ({ readonly kind: "code" | "call" | "terms" } & Verification);
+
+/**
+ * Вход в кабинет по номеру через [api]: подтверждением звонком (основной способ) или кодом в Telegram.
+ * Экран звонка показывает номер ссылкой `tel:` и спрашивает сервер о входе раз в [POLL_MS], пока звонка нет.
+ * Условия показываются, только если сервер ответил `CLIENT_APP_TERMS_REQUIRED`: тогда вход повторяется
+ * с принятой версией. [onSignedIn] — сеанс открыт.
  */
 export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () => void }) {
   const { t } = useI18n();
@@ -25,12 +34,13 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
 
-  /** Запрашивает код на номер [target]; [viaSms] — по SMS вместо Telegram. */
-  async function requestCode(target: string, viaSms: boolean) {
+  /** Запрашивает код в Telegram на номер [target]. */
+  async function requestCode(target: string) {
     setBusy(true);
     setError(null);
-    const result = await api.call("client-app/auth/request-code", { phone: target, viaSms });
+    const result = await api.call("client-app/auth/request-code", { phone: target });
     setBusy(false);
     if (!result.ok) {
       setError(errorText(result.error, t));
@@ -42,19 +52,48 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
       phone: target,
       termsVersion: result.value.termsVersion,
       retryAt: Date.now() + result.value.retryAfterSeconds * 1000,
+      callPhone: null,
     });
   }
 
-  /** Входит номером и кодом формы; [acceptedTermsVersion] — принятая версия условий. */
-  async function login(acceptedTermsVersion: string | null) {
-    if (step.kind === "phone") {
-      return;
-    }
+  /** Запрашивает звонок для номера [target]; лимит частоты — ошибка с временем до повтора. */
+  async function requestCall(target: string) {
     setBusy(true);
     setError(null);
+    const result = await api.call("client-app/auth/request-call", { phone: target });
+    setBusy(false);
+    if (!result.ok) {
+      setError(errorText(result.error, t));
+      return;
+    }
+    const { callPhone, retryAfterSeconds, termsVersion } = result.value;
+    if (callPhone === null) {
+      setError(t("signIn.retryIn", { time: duration(retryAfterSeconds) }));
+      return;
+    }
+    setWaiting(true);
+    setStep({
+      kind: "call",
+      phone: target,
+      termsVersion,
+      retryAt: Date.now() + retryAfterSeconds * 1000,
+      callPhone,
+    });
+  }
+
+  /**
+   * Входит номером шага [current] — с кодом формы или по звонку; [acceptedTermsVersion] — принятая версия
+   * условий. Пока звонка нет, [quiet] — повторный опрос без ошибки на экране.
+   */
+  async function login(current: Verification, acceptedTermsVersion: string | null, quiet: boolean) {
+    if (!quiet) {
+      setBusy(true);
+      setError(null);
+    }
+    const byCall = current.callPhone !== null;
     const result = await api.call("client-app/auth/login", {
-      phone: step.phone,
-      code,
+      phone: current.phone,
+      code: byCall ? null : code,
       acceptedTermsVersion,
     });
     setBusy(false);
@@ -62,15 +101,46 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
       onSignedIn();
       return;
     }
-    if (result.error.kind === "business" && result.error.code === "CLIENT_APP_TERMS_REQUIRED") {
-      setStep({ ...step, kind: "terms" });
+    const errorCode = result.error.kind === "business" ? result.error.code : null;
+    if (errorCode === "CLIENT_APP_TERMS_REQUIRED") {
+      setWaiting(false);
+      setStep({ ...current, kind: "terms" });
       return;
     }
-    if (step.kind === "terms" && result.error.kind === "business") {
-      setStep({ ...step, kind: "code" });
+    if (
+      byCall &&
+      (errorCode === "CLIENT_APP_CALL_PENDING" || result.error.kind === "unavailable")
+    ) {
+      setWaiting(true);
+      setStep({ ...current, kind: "call" });
+      return;
     }
-    setError(errorText(result.error, t));
+    setWaiting(false);
+    if (errorCode !== null) {
+      setStep({ ...current, kind: byCall ? "call" : "code" });
+    }
+    setError(
+      byCall && errorCode === "CLIENT_APP_CODE_EXPIRED"
+        ? t("signIn.callExpired")
+        : errorText(result.error, t),
+    );
   }
+
+  const poll = useEffectEvent((current: Verification) => {
+    void login(current, null, true);
+  });
+
+  useEffect(() => {
+    if (step.kind !== "call" || !waiting) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      poll(step);
+    }, POLL_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [step, waiting]);
 
   /** Обработчик формы: действие [action] без перезагрузки страницы. */
   function submit(event: SyntheticEvent, action: () => Promise<void>) {
@@ -78,13 +148,28 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
     void action();
   }
 
+  /** Возврат к вводу номера. */
+  const changePhone = (
+    <button
+      type="button"
+      className="link"
+      onClick={() => {
+        setError(null);
+        setWaiting(false);
+        setStep({ kind: "phone" });
+      }}
+    >
+      {t("signIn.changePhone")}
+    </button>
+  );
+
   switch (step.kind) {
     case "phone":
       return (
         <form
           className="card"
           onSubmit={(event) => {
-            submit(event, () => requestCode(phone, false));
+            submit(event, () => requestCall(phone));
           }}
         >
           <h1>{t("signIn.phoneTitle")}</h1>
@@ -103,7 +188,15 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
           </label>
           {error !== null && <p role="alert">{error}</p>}
           <button type="submit" disabled={busy}>
-            {t("signIn.getCode")}
+            {t("signIn.byCall")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || phone.trim() === ""}
+            onClick={() => void requestCode(phone)}
+          >
+            {t("signIn.byTelegram")}
           </button>
         </form>
       );
@@ -112,7 +205,7 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
         <form
           className="card"
           onSubmit={(event) => {
-            submit(event, () => login(null));
+            submit(event, () => login(step, null, false));
           }}
         >
           <h1>{t("signIn.codeTitle")}</h1>
@@ -134,29 +227,46 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
           <button type="submit" disabled={busy}>
             {t("signIn.login")}
           </button>
-          <Resend
+          <Retry
             retryAt={step.retryAt}
             busy={busy}
-            onResend={(viaSms) => void requestCode(step.phone, viaSms)}
+            actions={[
+              { label: t("signIn.resend"), run: () => void requestCode(step.phone) },
+              { label: t("signIn.byCall"), run: () => void requestCall(step.phone) },
+            ]}
           />
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
-              setError(null);
-              setStep({ kind: "phone" });
-            }}
-          >
-            {t("signIn.changePhone")}
-          </button>
+          {changePhone}
         </form>
+      );
+    case "call":
+      return (
+        <div className="card">
+          <h1>{t("signIn.callTitle")}</h1>
+          <p className="muted">{t("signIn.callHint", { phone: step.phone })}</p>
+          <p>
+            <a className="call-phone" href={`tel:+${step.callPhone ?? ""}`}>
+              {formatPhone(step.callPhone ?? "")}
+            </a>
+          </p>
+          {waiting && <p className="muted">{t("signIn.callWaiting")}</p>}
+          {error !== null && <p role="alert">{error}</p>}
+          <Retry
+            retryAt={step.retryAt}
+            busy={busy}
+            actions={[
+              { label: t("signIn.callAgain"), run: () => void requestCall(step.phone) },
+              { label: t("signIn.byTelegram"), run: () => void requestCode(step.phone) },
+            ]}
+          />
+          {changePhone}
+        </div>
       );
     case "terms":
       return (
         <form
           className="card"
           onSubmit={(event) => {
-            submit(event, () => login(step.termsVersion));
+            submit(event, () => login(step, step.termsVersion, false));
           }}
         >
           <h1>{t("signIn.termsTitle")}</h1>
@@ -170,18 +280,31 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
   }
 }
 
+/** Время `м:сс` из [seconds]. */
+function duration(seconds: number): string {
+  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** Номер из цифр [digits] с кодом страны для показа: `+7 800 500-82-75`; другой формат — `+` и цифры. */
+function formatPhone(digits: string): string {
+  const match = /^7(\d{3})(\d{3})(\d{2})(\d{2})$/.exec(digits);
+  return match === null
+    ? `+${digits}`
+    : `+7 ${match[1] ?? ""} ${match[2] ?? ""}-${match[3] ?? ""}-${match[4] ?? ""}`;
+}
+
 /**
- * Повторная отправка кода: отсчёт до [retryAt], затем «Отправить ещё раз» и «Отправить по SMS».
- * [onResend] получает признак SMS. Переход к условиям и обратно не сбрасывает отсчёт.
+ * Повторный запрос: отсчёт до [retryAt], затем кнопки [actions] — повтор этим же способом и переход
+ * к другому. Переход к условиям и обратно не сбрасывает отсчёт.
  */
-function Resend({
+function Retry({
   retryAt,
   busy,
-  onResend,
+  actions,
 }: {
   retryAt: number;
   busy: boolean;
-  onResend: (viaSms: boolean) => void;
+  actions: readonly { readonly label: string; readonly run: () => void }[];
 }) {
   const { t } = useI18n();
   const [now, setNow] = useState(() => Date.now());
@@ -200,31 +323,21 @@ function Resend({
   }, [left]);
 
   if (left > 0) {
-    const time = `${String(Math.floor(left / 60))}:${String(left % 60).padStart(2, "0")}`;
-    return <p className="muted">{t("signIn.retryIn", { time })}</p>;
+    return <p className="muted">{t("signIn.retryIn", { time: duration(left) })}</p>;
   }
   return (
     <div className="row">
-      <button
-        type="button"
-        className="secondary"
-        disabled={busy}
-        onClick={() => {
-          onResend(false);
-        }}
-      >
-        {t("signIn.resend")}
-      </button>
-      <button
-        type="button"
-        className="secondary"
-        disabled={busy}
-        onClick={() => {
-          onResend(true);
-        }}
-      >
-        {t("signIn.viaSms")}
-      </button>
+      {actions.map((action) => (
+        <button
+          key={action.label}
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={action.run}
+        >
+          {action.label}
+        </button>
+      ))}
     </div>
   );
 }

@@ -133,4 +133,49 @@ class DbClientAppCodesTest {
 
             assertEquals(codeHash(issued.id, issued.code), sqlHash)
         }
+
+    @Test
+    fun `звонок через 20 секунд после кода — лимит общий`() =
+        runTest {
+            assertIs<CodeIssue.Issued>(issue(t0))
+
+            val call = orThrow { TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 20.seconds) } }
+
+            assertEquals(40.seconds, assertIs<CallIssue.RateLimited>(call).retryAfter)
+        }
+
+    @Test
+    fun `исходы — способ, исход и причина в строке`() =
+        runTest {
+            val code = assertIs<CodeIssue.Issued>(issue(t0))
+            val call = assertIs<CallIssue.Issued>(orThrow { TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 2.minutes) } })
+            val started = assertIs<CallIssue.Issued>(orThrow { TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 4.minutes) } })
+            orThrow {
+                TestPostgres.db.transaction {
+                    codes.recordOutcome(code.id, CodeOutcome.PROVIDER_ERROR, "BALANCE_NOT_ENOUGH")
+                    codes.recordOutcome(call.id, CodeOutcome.PROVIDER_ERROR, "TIMEOUT")
+                    codes.callStarted(started.id, "check-1")
+                }
+            }
+
+            val rows =
+                orThrow {
+                    TestPostgres.db.sql("SELECT channel, outcome, coalesce(failure_reason, check_id) AS r FROM client_app_codes ORDER BY created_at")
+                        .list { listOf(it.asString("channel"), it.asString("outcome"), it.asString("r")) }
+                }
+            assertEquals(
+                listOf(listOf("TELEGRAM", "PROVIDER_ERROR", "BALANCE_NOT_ENOUGH"), listOf("CALL", "PROVIDER_ERROR", "TIMEOUT"), listOf("CALL", "SENT", "check-1")),
+                rows,
+            )
+            assertEquals("check-1", orThrow { TestPostgres.db.transaction { codes.latestCall(stranger) } }?.checkId)
+        }
+
+    @Test
+    fun `код проверяется по последнему коду, а не по звонку`() =
+        runTest {
+            val code = assertIs<CodeIssue.Issued>(issue(t0))
+            orThrow { TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 1.minutes) } }
+
+            assertEquals(CodeCheck.ACCEPTED, check(code.code, t0 + 2.minutes))
+        }
 }

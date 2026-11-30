@@ -8,18 +8,18 @@ import {
 import { ru } from "@/i18n/ru";
 import { appServer, center, json, openApp, session } from "@/test/app";
 
-/** Сервер настроек кабинета [initial]; включение без способа доставки отклоняется, как на сервере. */
+/** Сервер настроек кабинета [initial]; включение при долге до порога отклоняется, как на сервере. */
 function cabinetServer(initial: ClientAppSettingsResponse) {
   let settings = initial;
   return appServer({
     "auth/me": () => json(session("Иван Петров", null, center, ["CAN_MANAGE_CLIENT_APP"])),
     "client-app-admin/settings": () => json(settings),
     "client-app-admin/set-enabled": () => {
-      if (!settings.codeTransportAvailable) {
+      if (settings.loginSuspended) {
         return json(
           {
-            code: "CLIENT_APP_NO_CODE_TRANSPORT",
-            message: "Подключите Telegram Gateway или SMS-канал",
+            code: "CLIENT_APP_BALANCE_BELOW_THRESHOLD",
+            message: "Пополните баланс: при долге до порога клиенты не могут войти в кабинет",
             fields: null,
           },
           400,
@@ -49,32 +49,25 @@ describe("настройки «Клиентский кабинет»", () => {
     expect(screen.queryByText(ru["settings.itemClientApp"])).not.toBeInTheDocument();
   });
 
-  it("включение без способа доставки показывает ошибку со ссылками на настройки", async () => {
+  it("включение при долге до порога показывает ошибку со ссылкой на баланс", async () => {
     const user = userEvent.setup();
-    const dialog = await openSheet(
-      cabinetServer({ enabled: false, codeTransportAvailable: false }).fetch,
-    );
+    const dialog = await openSheet(cabinetServer({ enabled: false, loginSuspended: true }).fetch);
 
     await user.click(await within(dialog).findByRole("switch"));
 
-    expect(await within(dialog).findByText(/Подключите Telegram Gateway/)).toBeVisible();
-    expect(
-      within(dialog).getByRole("link", { name: ru["settings.itemTelegramGateway"] }),
-    ).toBeVisible();
-    expect(within(dialog).getByRole("link", { name: ru["settings.itemChannels"] })).toBeVisible();
+    expect(await within(dialog).findByText(/Пополните баланс/)).toBeVisible();
+    expect(within(dialog).getByRole("link", { name: ru["clientApp.topUpBalance"] })).toBeVisible();
   });
 
-  it("включённый кабинет без способа доставки предупреждает", async () => {
-    const dialog = await openSheet(
-      cabinetServer({ enabled: true, codeTransportAvailable: false }).fetch,
-    );
+  it("включённый кабинет при долге до порога предупреждает, что клиенты не могут войти", async () => {
+    const dialog = await openSheet(cabinetServer({ enabled: true, loginSuspended: true }).fetch);
 
-    expect(await within(dialog).findByText(ru["clientApp.noCodeTransport"])).toBeVisible();
+    expect(await within(dialog).findByText(ru["clientApp.loginSuspended"])).toBeVisible();
   });
 
   it("массовое приглашение показывает счётчики и приглашает всех", async () => {
     const user = userEvent.setup();
-    const server = cabinetServer({ enabled: true, codeTransportAvailable: true });
+    const server = cabinetServer({ enabled: true, loginSuspended: false });
     const dialog = await openSheet(server.fetch);
 
     expect(await within(dialog).findByText(/Готовы 202 клиента/)).toBeVisible();

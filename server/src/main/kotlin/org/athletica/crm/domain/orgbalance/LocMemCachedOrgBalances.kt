@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  * При конкурентном промахе несколько корутин могут одновременно обратиться к [delegate]
  * и записать результат — это допустимо: лишний запрос безвреден, зато нет блокировок.
  *
- * После вызова [OrgBalance.adjust] кэш для соответствующей организации инвалидируется.
+ * После записи ([OrgBalance.adjust], [OrgBalance.replenish], [OrgBalance.charge]) кэш для соответствующей организации инвалидируется.
  *
  * **Память:** ~150 байт на организацию (ключ + объект баланса с пустым журналом).
  * При 2000 организаций — порядка 300 КБ, даже с заполненными журналами не более
@@ -40,6 +40,13 @@ class LocMemCachedOrgBalances(private val delegate: OrgBalances) : OrgBalances {
         context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
         override suspend fun replenish(amount: Money, description: String): OrgBalance {
             val updated = inner.replenish(amount, description)
+            orgs.remove(ctx.orgId)
+            return CachedOrgBalance(updated)
+        }
+
+        context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
+        override suspend fun charge(amount: Money, description: String): OrgBalance {
+            val updated = inner.charge(amount, description)
             orgs.remove(ctx.orgId)
             return CachedOrgBalance(updated)
         }

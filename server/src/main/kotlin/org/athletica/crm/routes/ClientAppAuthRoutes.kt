@@ -24,6 +24,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.athletica.crm.api.schemas.clientapp.ClientAppLoginRequest
 import org.athletica.crm.api.schemas.clientapp.ClientAppRefreshRequest
+import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCallRequest
+import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCallResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCodeRequest
 import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCodeResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppSessionsResponse
@@ -45,6 +47,7 @@ import org.athletica.crm.read.clientapp.ClientAppSessionsQuery
 import org.athletica.crm.security.ClientAppJwtConfig
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.storage.Database
+import org.athletica.crm.usecases.clientapp.CallRequest
 import org.athletica.crm.usecases.clientapp.ClientAppAccountDeletion
 import org.athletica.crm.usecases.clientapp.ClientAppSignIn
 import org.athletica.crm.usecases.clientapp.SignedIn
@@ -57,7 +60,7 @@ import kotlin.uuid.Uuid
 const val CLIENT_JWT = "client-jwt"
 
 /**
- * Маршруты входа в кабинет `/client-app/auth/...`: запрос кода, вход и обновление — без токена,
+ * Маршруты входа в кабинет `/client-app/auth/...`: запрос кода и звонка, вход и обновление — без токена,
  * выход — под [CLIENT_JWT]. Вход и обновление веб-кабинета отдают токены в cookie, мобильного
  * приложения (`/mobile/login`, `/mobile/refresh`) — в теле ответа. Доставку кода [delivery] запускает в фоне [scope] после ответа.
  * Под [CLIENT_JWT] здесь же сеансы аккаунта из [views] с их завершением и удаление аккаунта [deletion]:
@@ -105,10 +108,26 @@ fun Route.clientAppAuthRoutes(
                 val issue = signIn.requestCode(request.phone, call.langFromRequest(), Clock.System.now())
                 call.respond(ClientAppRequestCodeResponse(issue is CodeIssue.Issued, issue.retryAfter.inWholeSeconds, config.termsVersion))
                 if (issue is CodeIssue.Issued) {
-                    PhoneDigits.from(request.phone)?.let { phone -> scope.launch { delivery.deliver(phone, issue.id, issue.code, request.viaSms) } }
+                    PhoneDigits.from(request.phone)?.let { phone -> scope.launch { delivery.deliver(phone, issue.id, issue.code) } }
                 }
             }.onLeft { call.respondError(it) }
         }.contract(postContract<ClientAppRequestCodeRequest, ClientAppRequestCodeResponse>())
+
+        post("/request-call") {
+            either {
+                val request = call.body<ClientAppRequestCallRequest>()
+                val result = signIn.requestCall(request.phone, call.request.clientIp(), call.langFromRequest(), Clock.System.now())
+                val started = result as? CallRequest.Started
+                ClientAppRequestCallResponse(
+                    started = started != null,
+                    retryAfterSeconds = result.retryAfter.inWholeSeconds,
+                    callPhone = started?.callPhone,
+                    callPhoneHtml = started?.callPhoneHtml,
+                    expiresInSeconds = started?.expiresIn?.inWholeSeconds ?: 0,
+                    termsVersion = config.termsVersion,
+                )
+            }.fold({ call.respondError(it) }, { call.respond(it) })
+        }.contract(postContract<ClientAppRequestCallRequest, ClientAppRequestCallResponse>())
 
         post("/login") {
             either {
@@ -172,7 +191,13 @@ fun ApplicationRequest.clientAppAuthHeader(): HttpAuthHeader? =
     cookies[ClientAppJwtConfig.COOKIE_ACCESS_TOKEN]?.let { HttpAuthHeader.Single("Bearer", it) }
         ?: header(HttpHeaders.Authorization)?.let { runCatching { parseAuthorizationHeader(it) }.getOrNull() }
 
-/** Вход по коду из тела [ClientAppLoginRequest] запроса: сеанс называется по `User-Agent`. */
+/**
+ * IP клиента: последний адрес `X-Forwarded-For` — его дописывает наш nginx (`$proxy_add_x_forwarded_for`),
+ * а начало заголовка клиент может подделать. Без заголовка — адрес соединения.
+ */
+private fun ApplicationRequest.clientIp(): String? = header("X-Forwarded-For")?.substringAfterLast(',')?.trim()?.ifEmpty { null } ?: local.remoteAddress
+
+/** Вход по коду или звонку из тела [ClientAppLoginRequest] запроса: сеанс называется по `User-Agent`. */
 context(raise: Raise<AppError>)
 private suspend fun RoutingCall.signIn(signIn: ClientAppSignIn): SignedIn {
     val request = body<ClientAppLoginRequest>()

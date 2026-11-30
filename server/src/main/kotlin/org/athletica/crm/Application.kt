@@ -88,7 +88,6 @@ import org.athletica.crm.routes.sportCatalogRoutes
 import org.athletica.crm.routes.switchBranchRoute
 import org.athletica.crm.routes.tariffsRoutes
 import org.athletica.crm.routes.tasks.taskRoutes
-import org.athletica.crm.routes.telegramGatewayRoutes
 import org.athletica.crm.routes.uploadRoutes
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.storage.asUuid
@@ -259,7 +258,6 @@ fun Application.configureServer() {
                         reportsRoutes(di.orgCalendar, di.views)
                         clientNotesRoutes(di.clientNotes)
                         channelsRoutes(di.channelIntegrations, di.channelConfigVerifier, di.views)
-                        telegramGatewayRoutes(di.telegramGatewayIntegrations, di.telegramGateway)
                         clientAppAdminRoutes(di.clientAppAdmin, di.clientAppSettings, di.clientAppAccesses, di.views)
                         messagingRoutes(
                             di.channelIntegrations,

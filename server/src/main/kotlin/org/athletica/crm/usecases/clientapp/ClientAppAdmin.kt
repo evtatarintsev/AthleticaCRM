@@ -9,6 +9,7 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.permissions.requireManageClientApp
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logUpdate
@@ -29,7 +30,6 @@ import org.athletica.crm.domain.conversations.Author
 import org.athletica.crm.domain.conversations.Conversations
 import org.athletica.crm.domain.messagedelivery.Deliveries
 import org.athletica.crm.domain.org.Organizations
-import org.athletica.crm.domain.telegramgateway.TelegramGatewayIntegrations
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 
@@ -42,7 +42,7 @@ import org.athletica.crm.storage.Transaction
 class ClientAppAdmin(
     private val settings: ClientAppSettings,
     private val accesses: ClientAppAccesses,
-    private val gateway: TelegramGatewayIntegrations,
+    private val billing: VerificationBilling,
     private val channels: ChannelIntegrations,
     private val conversations: Conversations,
     private val deliveries: Deliveries,
@@ -50,20 +50,26 @@ class ClientAppAdmin(
     private val config: ClientAppConfig,
     private val audit: AuditLog,
 ) {
-    /** Есть ли у организации способ доставки кодов входа: включённый Telegram Gateway или канал, пишущий на номер. */
+    /**
+     * Не могут ли клиенты войти в кабинет из-за долга: вход оплачивает организация, и при балансе
+     * не выше минус порога долга она не платит.
+     */
     context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
-    suspend fun codeTransportAvailable(): Boolean = gateway.current()?.enabled == true || channels.enabledFor(ContactType.PHONE).isNotEmpty()
+    suspend fun loginSuspended(): Boolean = !billing.solvent(ctx.orgId)
 
     /**
-     * Включает или выключает кабинет; нужно право `CAN_MANAGE_CLIENT_APP`. Включить можно только при способе
-     * доставки кодов ([codeTransportAvailable]), иначе `CLIENT_APP_NO_CODE_TRANSPORT`.
+     * Включает или выключает кабинет; нужно право `CAN_MANAGE_CLIENT_APP`. Включить можно только организации
+     * в рублях (`CLIENT_APP_CURRENCY_UNSUPPORTED`) с балансом выше минус порога долга (`CLIENT_APP_BALANCE_BELOW_THRESHOLD`).
      */
     context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
     suspend fun setEnabled(enabled: Boolean) {
         requireManageClientApp()
         if (enabled) {
-            ensure(codeTransportAvailable()) {
-                CommonDomainError("CLIENT_APP_NO_CODE_TRANSPORT", Messages.ClientAppNoCodeTransport.localize())
+            ensure(ctx.currency == Currency.RUB) {
+                CommonDomainError("CLIENT_APP_CURRENCY_UNSUPPORTED", Messages.ClientAppCurrencyUnsupported.localize())
+            }
+            ensure(!loginSuspended()) {
+                CommonDomainError("CLIENT_APP_BALANCE_BELOW_THRESHOLD", Messages.ClientAppBalanceBelowThreshold.localize())
             }
         }
         settings.setEnabled(enabled)

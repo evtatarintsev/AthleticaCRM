@@ -500,10 +500,6 @@ export const en: Messages<typeof ru> = {
   "permission.CAN_MANAGE_WIDGETS.name": "Can manage schedule widgets",
   "permission.CAN_MANAGE_WIDGETS.description":
     "Employee can create and configure schedule widgets for the website and VK",
-  "permission.CAN_MANAGE_TELEGRAM_GATEWAY.label": "Telegram Gateway",
-  "permission.CAN_MANAGE_TELEGRAM_GATEWAY.name": "Can manage Telegram Gateway",
-  "permission.CAN_MANAGE_TELEGRAM_GATEWAY.description":
-    "Employee can connect Telegram Gateway and send test codes paid from its balance",
   "permission.CAN_MANAGE_CLIENT_APP.label": "Client cabinet",
   "permission.CAN_MANAGE_CLIENT_APP.name": "Can manage the client cabinet",
   "permission.CAN_MANAGE_CLIENT_APP.description":
@@ -535,9 +531,9 @@ export const en: Messages<typeof ru> = {
   "clientApp.hint":
     "Clients sign in with their phone number and a code and see their schedule, memberships and balance. Sign-in is by invitation only.",
   "clientApp.loadError": "Could not load client cabinet settings",
+  "clientApp.loginSuspended": "Clients cannot sign in to the portal — top up the balance",
+  "clientApp.topUpBalance": "Organization balance",
   "clientApp.enabled": "Client cabinet is enabled",
-  "clientApp.noCodeTransport":
-    "Clients will not receive a sign-in code — connect Telegram Gateway or an SMS channel",
   "clientApp.bulkTitle": "Invite clients",
   "clientApp.byGroups": "Only members of selected groups",
   "clientApp.ready": { one: "{count} client ready", other: "{count} clients ready" },
@@ -566,8 +562,6 @@ export const en: Messages<typeof ru> = {
   "clientApp.status.DISABLED": "Disabled",
   "settings.itemClientApp": "Client cabinet",
   "settings.itemClientAppSubtitle": "Client sign-in by phone number and invitations",
-  "settings.itemTelegramGateway": "Telegram Gateway",
-  "settings.itemTelegramGatewaySubtitle": "Sign-in codes in Telegram by phone number",
   "settings.itemScheduleWidgets": "Schedule widgets",
   "settings.itemScheduleWidgetsSubtitle": "Schedule for the club website and VK",
   "widgets.title": "Schedule widgets",
@@ -1428,21 +1422,6 @@ export const en: Messages<typeof ru> = {
   "taskStatus.PAUSED": "Paused",
   "taskStatus.COMPLETED": "Completed",
 
-  "telegramGateway.title": "Telegram Gateway",
-  "telegramGateway.hint":
-    "Sign-in codes are sent to Telegram by phone number and paid from your Telegram Gateway account.",
-  "telegramGateway.loadError": "Could not load Telegram Gateway settings",
-  "telegramGateway.token": "Gateway token",
-  "telegramGateway.connect": "Connect",
-  "telegramGateway.changeToken": "Change",
-  "telegramGateway.enabled": "Send codes via Telegram Gateway",
-  "telegramGateway.balance": "Balance: {amount} as of {at}",
-  "telegramGateway.testPhone": "Phone number for a test code",
-  "telegramGateway.sendTestCode": "Send test code",
-  "telegramGateway.outcome.sent": "Code sent",
-  "telegramGateway.outcome.undeliverable": "Telegram cannot deliver a code to this number",
-  "telegramGateway.outcome.notConfigured": "The integration is turned off",
-  "telegramGateway.outcome.failed": "Code not sent",
   "channels.title": "Channels",
   "channels.create": "New channel",
   "channels.edit": "Edit channel",
@@ -1557,6 +1536,7 @@ export const en: Messages<typeof ru> = {
   "orgBalance.operation.system_fee": "Service fee",
   "orgBalance.operation.replenishment": "Top-up",
   "orgBalance.operation.bonus": "Bonus",
+  "orgBalance.operation.login_verification": "Portal sign-in",
 
   "import.title": "Import clients",
   "import.stepUpload": "File",

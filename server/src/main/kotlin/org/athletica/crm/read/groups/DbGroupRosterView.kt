@@ -1,7 +1,5 @@
 package org.athletica.crm.read.groups
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.groups.GroupClientAttention
@@ -12,7 +10,6 @@ import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toMembershipId
 import org.athletica.crm.core.entityids.toUploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.subscription.ActiveStatus
 import org.athletica.crm.core.subscription.Remaining
@@ -36,7 +33,7 @@ import org.athletica.crm.storage.asUuidOrNull
  * невелик и не постраничный.
  */
 class DbGroupRosterView : GroupRosterView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(query: GroupRosterQuery): GroupRosterResponse {
         val today =
             tr
@@ -53,7 +50,7 @@ class DbGroupRosterView : GroupRosterView {
                 .bind("orgId", ctx.orgId)
                 .bind("branchId", ctx.branchId)
                 .firstOrNull { it.asLocalDate("today") }
-                ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+                ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
         val clients =
             tr
                 .sql(SQL)

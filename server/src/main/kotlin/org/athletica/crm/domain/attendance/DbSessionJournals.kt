@@ -1,11 +1,8 @@
 package org.athletica.crm.domain.attendance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toGroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.events.DomainEvents
@@ -22,7 +19,7 @@ class DbSessionJournals(
     private val labels: AttendanceLabels,
     private val events: DomainEvents,
 ) : SessionJournals {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(sessionId: SessionId): SessionJournal {
         val header =
             tr
@@ -36,7 +33,7 @@ class DbSessionJournals(
                         SessionStatus.valueOf(row.asString("status").uppercase()),
                     )
                 }
-                ?: raise(CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено"))
+                ?: throw CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено")
         val (groupId, date, status) = header
         return DbSessionJournal(
             sessionId = sessionId,

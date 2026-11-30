@@ -1,7 +1,5 @@
 package org.athletica.crm.demo
 
-import arrow.core.Either
-import arrow.core.getOrElse
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DatePeriod
@@ -18,7 +16,6 @@ import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toSaleId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.finance.LedgerKind
 import org.athletica.crm.core.subscription.CloseReason
 import org.athletica.crm.core.subscription.Remaining
@@ -45,6 +42,7 @@ import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -85,7 +83,7 @@ class DemoDataTest {
                 val today = DemoFixture.today()
                 val orgId = DemoFixture.signup()
                 val startedAt = Clock.System.now()
-                val summary = DemoFixture.fill(orgId, today = today).getOrElse { error(it) }
+                val summary = DemoFixture.fill(orgId, today = today)
                 val late = lateColumns(orgId, startedAt)
                 DemoFixture.processAfterCommit()
                 Filled(orgId, today, startedAt, summary, late)
@@ -106,7 +104,7 @@ class DemoDataTest {
                     } else {
                         "SELECT count(*) AS n FROM $table c JOIN ${parent.first} p ON p.id = c.${parent.second} WHERE p.org_id = :org AND c.$column >= :at"
                     }
-                "$table.$column" to orThrow { TestPostgres.db.sql(sql).bind("org", orgId).bind("at", at).firstOrNull { it.asLong("n") } ?: 0 }
+                "$table.$column" to (TestPostgres.db.sql(sql).bind("org", orgId).bind("at", at).firstOrNull { it.asLong("n") } ?: 0L)
             }
         }
 
@@ -116,18 +114,18 @@ class DemoDataTest {
 
     /** Значение `n` запроса [sql] с параметрами `:org`, `:today`, `:start` наполненной организации. */
     private suspend fun num(sql: String, orgId: OrgId = filled.orgId): Long =
-        orThrow {
+        run {
             TestPostgres.db.sql(sql).bind("org", orgId)
                 .let { if (":today" in sql) it.bind("today", filled.today) else it }
                 .let { if (":start" in sql) it.bind("start", filled.start) else it }
-                .firstOrNull { it.asLong("n") } ?: 0
+                .firstOrNull { it.asLong("n") } ?: 0L
         }
 
     /** Клиенты организации [orgId]. */
-    private suspend fun clientIds(orgId: OrgId = filled.orgId): List<ClientId> = orThrow { TestPostgres.db.sql("SELECT id FROM clients WHERE org_id = :org ORDER BY id").bind("org", orgId).list { it.asUuid("id").toClientId() } }
+    private suspend fun clientIds(orgId: OrgId = filled.orgId): List<ClientId> = TestPostgres.db.sql("SELECT id FROM clients WHERE org_id = :org ORDER BY id").bind("org", orgId).list { it.asUuid("id").toClientId() }
 
     /** Выполняет [block] от имени владельца наполненной организации. */
-    private suspend fun <T> asOwner(block: suspend context(org.athletica.crm.core.EmployeeRequestContext, Transaction, arrow.core.raise.Raise<AppError>) () -> T): T = DemoFixture.asOwner(filled.orgId, block)
+    private suspend fun <T> asOwner(block: suspend context(org.athletica.crm.core.EmployeeRequestContext, Transaction) () -> T): T = DemoFixture.asOwner(filled.orgId, block)
 
     /** Все абонементы наполненной организации. */
     private suspend fun allMemberships(): List<Membership> {
@@ -187,7 +185,7 @@ class DemoDataTest {
         runTest(timeout = 10.minutes) {
             val today = filled.today
             val start = filled.start
-            val saleId = orThrow { TestPostgres.db.sql("SELECT id FROM sales WHERE org_id = :org LIMIT 1").bind("org", filled.orgId).firstOrNull { it.asUuid("id").toSaleId() } }
+            val saleId = TestPostgres.db.sql("SELECT id FROM sales WHERE org_id = :org LIMIT 1").bind("org", filled.orgId).firstOrNull { it.asUuid("id").toSaleId() }
             checkNotNull(saleId)
             asOwner {
                 assertTrue(views.clientList.page(ClientListQuery(today = today)).total > 0u, "клиенты")
@@ -208,7 +206,7 @@ class DemoDataTest {
     fun `у группы с начала истории проведены занятия за несколько месяцев с журналами`() =
         runTest(timeout = 10.minutes) {
             val groupId =
-                orThrow {
+                run {
                     TestPostgres.db.sql(
                         """
                         SELECT g.id FROM groups g JOIN sessions s ON s.group_id = g.id
@@ -278,7 +276,7 @@ class DemoDataTest {
         runTest(timeout = 10.minutes) {
             val today = filled.today
             val churned =
-                orThrow {
+                run {
                     TestPostgres.db.sql(
                         """
                         SELECT c.id FROM clients c WHERE c.org_id = :org
@@ -351,7 +349,7 @@ class DemoDataTest {
     fun `история small не короче трёх месяцев, деловые даты не позже сегодня`() =
         runTest(timeout = 10.minutes) {
             val threeMonthsAgo = filled.today.minus(DatePeriod(months = 3))
-            val earliest = orThrow { TestPostgres.db.sql("SELECT min(date) AS d FROM sessions WHERE org_id = :org AND status = 'completed'").bind("org", filled.orgId).firstOrNull { it.asLocalDate("d") } }
+            val earliest = TestPostgres.db.sql("SELECT min(date) AS d FROM sessions WHERE org_id = :org AND status = 'completed'").bind("org", filled.orgId).firstOrNull { it.asLocalDate("d") }
             assertTrue(checkNotNull(earliest) <= threeMonthsAgo)
             assertEquals(0, num("SELECT count(*) AS n FROM sales WHERE org_id = :org AND sold_on > :today"))
             assertEquals(0, num("SELECT count(*) AS n FROM ledger_transactions WHERE org_id = :org AND occurred_on > :today"))
@@ -364,20 +362,20 @@ class DemoDataTest {
         runTest(timeout = 10.minutes) {
             filled
             val withClient = DemoFixture.signup("С клиентом")
-            orThrow {
+            run {
                 TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :org, 'Клиент', 'MALE')").bind("id", ClientId.new()).bind("org", withClient).execute()
             }
             val withGroup = DemoFixture.signup("С группой")
-            orThrow {
+            run {
                 TestPostgres.db.sql("INSERT INTO groups (org_id, name, branch_id) SELECT :org, 'Группа', id FROM branches WHERE org_id = :org").bind("org", withGroup).execute()
             }
             val withCash = DemoFixture.signup("С кассой")
-            orThrow {
+            run {
                 TestPostgres.db.sql("INSERT INTO cash_accounts (id, org_id, name, kind) VALUES (:id, :org, 'Касса', 'cash')").bind("id", Uuid.generateV7()).bind("org", withCash).execute()
             }
             listOf(withClient, withGroup, withCash).forEach { orgId ->
                 val counts = listOf("clients", "groups", "branches").map { num("SELECT count(*) AS n FROM $it WHERE org_id = :org", orgId) }
-                val error = assertIs<Either.Left<AppError>>(DemoFixture.fill(orgId)).value
+                val error = assertFailsWith<AppError> { DemoFixture.fill(orgId) }
                 assertIs<CommonDomainError>(error)
                 assertEquals("DEMO_ORG_NOT_EMPTY", error.code)
                 assertEquals(counts, listOf("clients", "groups", "branches").map { num("SELECT count(*) AS n FROM $it WHERE org_id = :org", orgId) })
@@ -389,10 +387,10 @@ class DemoDataTest {
         runTest(timeout = 10.minutes) {
             filled
             val orgId = DemoFixture.signup("Без меток")
-            orThrow {
+            run {
                 TestPostgres.db.sql("UPDATE attendance_labels SET archived_at = now() WHERE org_id = :org AND scope = 'absent'").bind("org", orgId).execute()
             }
-            DemoFixture.fill(orgId, history = DatePeriod(days = 21)).getOrElse { error(it) }
+            DemoFixture.fill(orgId, history = DatePeriod(days = 21))
             val marked =
                 num(
                     """
@@ -413,7 +411,7 @@ class DemoDataTest {
             val foreign = Uuid.generateV7()
             DemoFixture.asOwner(orgId) {
                 DemoTimestamps.shift(DemoFixture.today().minus(10, DateTimeUnit.DAY))
-                orThrow {
+                run {
                     TestPostgres.db.sql("INSERT INTO audit_logs (id, org_id, username, action_type) VALUES (:id, :org, 'other', 'LOGIN')")
                         .bind("id", foreign)
                         .bind("org", orgId)
@@ -422,10 +420,10 @@ class DemoDataTest {
                 DemoTimestamps.shift(DemoFixture.today().minus(10, DateTimeUnit.DAY))
             }
             val recent =
-                orThrow {
+                run {
                     TestPostgres.db.sql("SELECT count(*) AS n FROM audit_logs WHERE id = :id AND created_at > now() - interval '1 hour'")
                         .bind("id", foreign)
-                        .firstOrNull { it.asLong("n") } ?: 0
+                        .firstOrNull { it.asLong("n") } ?: 0L
                 }
             assertEquals(1, recent)
         }
@@ -437,8 +435,8 @@ class DemoDataTest {
             val short = DatePeriod(days = 14)
             val small = DemoFixture.signup("Small")
             val medium = DemoFixture.signup("Medium")
-            DemoFixture.fill(small, DemoProfile.SMALL, history = short).getOrElse { error(it) }
-            DemoFixture.fill(medium, DemoProfile.MEDIUM, history = short).getOrElse { error(it) }
+            DemoFixture.fill(small, DemoProfile.SMALL, history = short)
+            DemoFixture.fill(medium, DemoProfile.MEDIUM, history = short)
             listOf("clients", "groups").forEach { table ->
                 assertTrue(num("SELECT count(*) AS n FROM $table WHERE org_id = :org", medium) > num("SELECT count(*) AS n FROM $table WHERE org_id = :org", small), table)
             }
@@ -446,7 +444,7 @@ class DemoDataTest {
             assertTrue(DemoProfile.SMALL.historyMonths >= 3)
 
             val large = DemoFixture.signup("Large")
-            DemoFixture.fill(large, DemoProfile.LARGE, history = DatePeriod(days = 7)).getOrElse { error(it) }
+            DemoFixture.fill(large, DemoProfile.LARGE, history = DatePeriod(days = 7))
             assertTrue(num("SELECT count(*) AS n FROM clients WHERE org_id = :org", large) >= 1000)
         }
 
@@ -457,15 +455,15 @@ class DemoDataTest {
             val history = DatePeriod(days = 21)
             val first = DemoFixture.signup("Первая")
             val second = DemoFixture.signup("Вторая")
-            DemoFixture.fill(first, seed = 5, history = history).getOrElse { error(it) }
-            DemoFixture.fill(second, seed = 5, history = history).getOrElse { error(it) }
+            DemoFixture.fill(first, seed = 5, history = history)
+            DemoFixture.fill(second, seed = 5, history = history)
             listOf(
                 "SELECT name AS v FROM clients WHERE org_id = :org",
                 "SELECT name AS v FROM groups WHERE org_id = :org",
                 "SELECT s.sold_on || ' ' || sum(i.amount) AS v FROM sales s JOIN sale_items i ON i.sale_id = s.id WHERE s.org_id = :org GROUP BY s.id",
                 "SELECT t.occurred_on || ' ' || sum(p.amount) FILTER (WHERE p.amount > 0) AS v FROM ledger_transactions t JOIN ledger_postings p ON p.transaction_id = t.id WHERE t.org_id = :org AND t.kind = 'payment' GROUP BY t.id",
             ).forEach { sql ->
-                fun values(orgId: OrgId) = runBlocking { orThrow { TestPostgres.db.sql(sql).bind("org", orgId).list { it.asString("v") } } }.sorted()
+                fun values(orgId: OrgId) = runBlocking { TestPostgres.db.sql(sql).bind("org", orgId).list { it.asString("v") } }.sorted()
                 val expected = values(first)
                 assertTrue(expected.isNotEmpty(), sql)
                 assertEquals(expected, values(second), sql)
@@ -477,8 +475,8 @@ class DemoDataTest {
         runTest(timeout = 10.minutes) {
             filled
             val orgId = DemoFixture.signup("Сбой")
-            val result = DemoFixture.fill(orgId, history = DatePeriod(days = 21), demoData = DemoData(tasks = DemoFixture.failingTasks))
-            assertEquals("BOOM", assertIs<CommonDomainError>(assertIs<Either.Left<AppError>>(result).value).code)
+            val result = assertFailsWith<AppError> { DemoFixture.fill(orgId, history = DatePeriod(days = 21), demoData = DemoData(tasks = DemoFixture.failingTasks)) }
+            assertEquals("BOOM", assertIs<CommonDomainError>(result).code)
             listOf("clients", "groups", "sales", "sessions", "tasks").forEach { table ->
                 assertEquals(0, num("SELECT count(*) AS n FROM $table WHERE org_id = :org", orgId), table)
             }

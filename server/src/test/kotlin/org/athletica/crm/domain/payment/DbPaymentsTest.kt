@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.payment
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
@@ -10,7 +8,6 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.employees.EmployeePermission
@@ -18,7 +15,7 @@ import org.athletica.crm.employeeContext
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.uuid.Uuid
@@ -47,7 +44,7 @@ class DbPaymentsTest {
             val ctx = ctx(orgId, empId)
 
             val payment =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             payments.create(
@@ -61,8 +58,7 @@ class DbPaymentsTest {
                     }
                 }
 
-            assertIs<Either.Right<Payment>>(payment)
-            val p = payment.value
+            val p = payment
             assertEquals(PaymentStatus.PENDING, p.status)
             assertNull(p.confirmedAt)
             assertEquals("ext_001", p.externalPaymentId)
@@ -79,7 +75,7 @@ class DbPaymentsTest {
             insertEmployee(orgId, UserId.new(), empId)
             val ctx = ctx(orgId, empId)
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         payments.create(
@@ -94,15 +90,14 @@ class DbPaymentsTest {
             }
 
             val paid =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         payments.markAsPaid("yookassa", "ext_002")
                     }
                 }
 
-            assertIs<Either.Right<Payment>>(paid)
-            assertEquals(PaymentStatus.PAID, paid.value.status)
-            assertNotNull(paid.value.confirmedAt)
+            assertEquals(PaymentStatus.PAID, paid.status)
+            assertNotNull(paid.confirmedAt)
         }
 
     @Test
@@ -113,7 +108,7 @@ class DbPaymentsTest {
             insertEmployee(orgId, UserId.new(), empId)
             val ctx = ctx(orgId, empId)
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         payments.create(
@@ -128,7 +123,7 @@ class DbPaymentsTest {
             }
 
             // Первый вызов — успех
-            either {
+            run {
                 TestPostgres.db.transaction {
                     payments.markAsPaid("yookassa", "ext_003")
                 }
@@ -136,32 +131,32 @@ class DbPaymentsTest {
 
             // Второй вызов — ошибка: уже обработан
             val result =
-                either {
+                assertFailsWith<PaymentAlreadyProcessed> {
                     TestPostgres.db.transaction {
                         payments.markAsPaid("yookassa", "ext_003")
                     }
                 }
 
-            assertIs<Either.Left<PaymentAlreadyProcessed>>(result)
+            result
         }
 
     @Test
     fun `markAsPaid на несуществующей транзакции возвращает PaymentAlreadyProcessed`() =
         runTest {
             val result =
-                either {
+                assertFailsWith<PaymentAlreadyProcessed> {
                     TestPostgres.db.transaction {
                         payments.markAsPaid("yookassa", "nonexistent_id")
                     }
                 }
 
-            assertIs<Either.Left<PaymentAlreadyProcessed>>(result)
+            result
         }
 
     // ── Хелперы ──────────────────────────────────────────────────────────────
 
     private suspend fun insertOrg(name: String = "Тестовая организация"): Uuid =
-        orThrow {
+        run {
             val orgId = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
@@ -176,20 +171,18 @@ class DbPaymentsTest {
         userId: UserId,
         employeeId: EmployeeId,
     ) {
-        orThrow {
-            TestPostgres.db
-                .sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash) ON CONFLICT DO NOTHING")
-                .bind("id", userId)
-                .bind("login", "${userId.value}@test.com")
-                .bind("hash", "hash")
-                .execute()
-            TestPostgres.db
-                .sql("INSERT INTO employees (id, org_id, user_id, name) VALUES (:id, :orgId, :userId, 'Тест')")
-                .bind("id", employeeId)
-                .bind("orgId", orgId)
-                .bind("userId", userId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash) ON CONFLICT DO NOTHING")
+            .bind("id", userId)
+            .bind("login", "${userId.value}@test.com")
+            .bind("hash", "hash")
+            .execute()
+        TestPostgres.db
+            .sql("INSERT INTO employees (id, org_id, user_id, name) VALUES (:id, :orgId, :userId, 'Тест')")
+            .bind("id", employeeId)
+            .bind("orgId", orgId)
+            .bind("userId", userId)
+            .execute()
     }
 
     private fun ctx(

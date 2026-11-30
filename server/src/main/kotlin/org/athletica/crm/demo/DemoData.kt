@@ -1,7 +1,5 @@
 package org.athletica.crm.demo
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -39,8 +37,8 @@ import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.SaleId
 import org.athletica.crm.core.entityids.TariffPlanId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.CashAccountKind
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.permissions.UserPermission
@@ -174,7 +172,7 @@ class DemoData(
      * периода истории, по умолчанию из профиля. Уже заполненная организация (см. [ensureEmpty])
      * отклоняется ошибкой `DEMO_ORG_NOT_EMPTY` до первой записи.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun fill(
         profile: DemoProfile,
         random: Random,
@@ -204,7 +202,7 @@ class DemoData(
      * с названием из наполнения. Иначе наполнение упало бы посередине на уникальности названий
      * или перезаписало бы настройки организации.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun ensureEmpty() {
         val busy =
             tr.sql(
@@ -230,7 +228,7 @@ class DemoData(
     }
 
     /** Часовой пояс организации контекста. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun timezone(): TimeZone =
         TimeZone.of(
             tr.sql("SELECT timezone FROM organizations WHERE id = :org").bind("org", ctx.orgId).firstOrNull { it.asString("timezone") } ?: "UTC",
@@ -262,7 +260,7 @@ class DemoData(
          * Справочники и структура до цикла по дням: филиалы и залы, роли и сотрудники,
          * дисциплины, источники лидов, кастомные поля, тарифы, метки, кассы и план групп.
          */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         suspend fun setUp() {
             val trainerRole = role("Тренер", emptySet())
             val adminRole = role("Администратор", setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE, UserPermission.CAN_ACCEPT_PAYMENTS, UserPermission.CAN_MANAGE_TASKS))
@@ -327,7 +325,7 @@ class DemoData(
         }
 
         /** Шаги одного дня [day] в порядке, в котором их выполнила бы организация. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         suspend fun simulate(day: LocalDate) {
             openGroups(day)
             DbScheduleSync(DemoCalendar(day)).sync(day)
@@ -344,7 +342,7 @@ class DemoData(
         }
 
         /** Планирует группы: половина открыта с первого дня, остальные — в первые две трети истории. */
-        context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext)
         private fun planGroups(disciplineIds: List<Pair<DisciplineId, String>>) {
             val names = disciplineIds.flatMap { (id, name) -> GROUP_LEVELS.map { level -> id to "$name · $level" } }.shuffled(random).take(profile.groups)
             val laterDays = maxOf(0, start.daysUntil(today) * 2 / 3 - 7)
@@ -372,7 +370,7 @@ class DemoData(
         }
 
         /** Открывает группы, запланированные на [day]: создание, расписание с этого дня и запись «клиента всех групп». */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun openGroups(day: LocalDate) {
             world.groups.filter { it.opensOn == day }.forEach { group ->
                 context(ctx.copy(branchId = group.branchId)) {
@@ -386,7 +384,7 @@ class DemoData(
         }
 
         /** Новые клиенты дня [day] с контактами, заметками и кастомными полями; часть записывается в группы. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun arrive(day: LocalDate) {
             arrivals.withIndex().filter { it.value == day }.forEach { (index, _) ->
                 val openBranches = world.branches.filter { branch -> world.groups.any { it.opened && it.branchId == branch.id } }
@@ -461,14 +459,14 @@ class DemoData(
         }
 
         /** Записывает клиента [client] в группу [groupId]. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun enroll(client: DemoClient, groupId: GroupId) {
             enrollments.add(groupId, listOf(client.id))
             client.groups += groupId
         }
 
         /** Уход клиентов в день [day]: выход из всех групп. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun churn(day: LocalDate) {
             world.clients.filter { it.churnOn == day }.forEach { client ->
                 client.groups.forEach { enrollments.remove(it, listOf(client.id)) }
@@ -488,7 +486,7 @@ class DemoData(
          * Заморозки дня [day]: изредка у действующих абонементов; за три дня до сегодняшнего —
          * обязательно, если иначе на сегодня не будет замороженного абонемента.
          */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun freeze(day: LocalDate) {
             val candidates =
                 world.clients.filter { client ->
@@ -508,7 +506,7 @@ class DemoData(
         }
 
         /** Продажи дня [day] тем, кому запланирована покупка; сегодняшние — с активацией по первому посещению. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun sell(day: LocalDate) {
             world.clients.filter { it.buyOn != null && checkNotNull(it.buyOn) <= day && it.groups.isNotEmpty() && !it.churnedBy(day) }.forEach { client ->
                 client.buyOn = null
@@ -556,7 +554,7 @@ class DemoData(
         }
 
         /** Принимает оплаты, запланированные на [day]. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun collect(day: LocalDate) {
             val due = world.payments.filter { it.day == day }
             world.payments.removeAll { it.day == day }
@@ -571,7 +569,7 @@ class DemoData(
          * закрытие журнала. В последние три дня до сегодняшнего часть журналов остаётся открытой;
          * сегодняшние занятия не трогаются.
          */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun hold(day: LocalDate) {
             if (day >= today) {
                 return
@@ -595,7 +593,7 @@ class DemoData(
         private var openJournalLeft = false
 
         /** Проводит занятие [session] дня [day]; при [leaveOpen] отмечает часть участников и не закрывает журнал. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun holdSession(session: ScheduledSession, day: LocalDate, leaveOpen: Boolean) {
             val group = world.group(session.groupId)
             val regular = journals.byId(session.id).participants.map { it.clientId }.toSet()
@@ -640,7 +638,7 @@ class DemoData(
         }
 
         /** Задачи дня [day]: новые с исполнителями и закрытие запланированных; последняя неделя остаётся открытой. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun work(day: LocalDate) {
             world.tasks.filter { it.closeOn == day }.forEach { tasks.byId(it.id).complete().save() }
             val candidates = world.clients.filter { it.groups.isNotEmpty() }
@@ -658,11 +656,11 @@ class DemoData(
         }
 
         /** Создаёт роль [name] с правами [permissions]. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun role(name: String, permissions: Set<UserPermission>): EmployeeRole = EmployeeRole(Uuid.generateV7(), NonBlankName.from(name), permissions).also { roles.new(it) }
 
         /** Создаёт сотрудника без учётной записи с ролью [role] и доступом [access]. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun employee(role: EmployeeRole, access: EmployeeBranchAccess): Employee {
             val person = random.person()
             return employees.new(
@@ -672,7 +670,7 @@ class DemoData(
         }
 
         /** Создаёт тариф и возвращает его вместе с режимом закрытия абонементов. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun tariff(
             name: String,
             sessionCount: Int?,
@@ -687,7 +685,7 @@ class DemoData(
         }
 
         /** Создаёт кассу организации. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun cashAccount(name: String, kind: CashAccountKind): CashAccountId = CashAccountId.new().also { cashAccounts.save(it, name, kind, null, null, null) }
     }
 

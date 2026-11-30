@@ -1,13 +1,9 @@
 package org.athletica.crm.usecases.payments
 
-import arrow.core.Either
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.orgbalance.DbOrgBalances
@@ -16,7 +12,7 @@ import org.athletica.crm.domain.payment.PaymentAlreadyProcessed
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 /** Тесты сценария [confirmPayment]: атомарность подтверждения и зачисления, повторное уведомление. */
 class ConfirmPaymentTest {
@@ -34,12 +30,11 @@ class ConfirmPaymentTest {
             val ctx = paymentTestContext()
             insertPendingPayment(ctx, "ext_ok", Money(1_000_00, Currency.RUB))
 
-            val result = either { confirm("ext_ok") }
+            val result = confirm("ext_ok")
 
-            assertIs<Either.Right<Unit>>(result)
             assertEquals("paid", paymentStatus("ext_ok"))
             assertEquals(1, orgBalanceEntryCount(ctx.orgId))
-            val balance = orThrow { TestPostgres.db.transaction { context(ctx) { orgBalances.current() } } }
+            val balance = TestPostgres.db.transaction { context(ctx) { orgBalances.current() } }
             assertEquals(Money(1_000_00, Currency.RUB), balance.totalAmount)
         }
 
@@ -49,9 +44,9 @@ class ConfirmPaymentTest {
             val ctx = paymentTestContext()
             insertPendingPayment(ctx, "ext_usd", Money(1_000_00, Currency.USD))
 
-            val result = either { confirm("ext_usd") }
+            val result = assertFailsWith<AppError> { confirm("ext_usd") }
 
-            val error = assertIs<Either.Left<AppError>>(result).value
+            val error = result
             assertEquals("BALANCE_CURRENCY_MISMATCH", error.code)
             assertEquals("pending", paymentStatus("ext_usd"))
             assertEquals(0, orgBalanceEntryCount(ctx.orgId))
@@ -63,10 +58,10 @@ class ConfirmPaymentTest {
             val ctx = paymentTestContext()
             insertPendingPayment(ctx, "ext_twice", Money(500_00, Currency.RUB))
 
-            assertIs<Either.Right<Unit>>(either { confirm("ext_twice") })
-            val second = either { confirm("ext_twice") }
+            confirm("ext_twice")
+            val second = assertFailsWith<PaymentAlreadyProcessed> { confirm("ext_twice") }
 
-            assertIs<Either.Left<PaymentAlreadyProcessed>>(second)
+            second
             assertEquals("paid", paymentStatus("ext_twice"))
             assertEquals(1, orgBalanceEntryCount(ctx.orgId))
         }
@@ -76,13 +71,12 @@ class ConfirmPaymentTest {
         runTest {
             val ctx = paymentTestContext()
 
-            val result = either { confirm("ext_unknown") }
+            val result = assertFailsWith<PaymentAlreadyProcessed> { confirm("ext_unknown") }
 
-            assertIs<Either.Left<PaymentAlreadyProcessed>>(result)
+            result
             assertEquals(0, orgBalanceEntryCount(ctx.orgId))
         }
 
-    context(raise: Raise<AppError>)
     private suspend fun confirm(externalPaymentId: String) = confirmPayment(TestPostgres.db, payments, orgBalances, "yookassa", externalPaymentId)
 
     private suspend fun insertPendingPayment(
@@ -90,17 +84,15 @@ class ConfirmPaymentTest {
         externalPaymentId: String,
         amount: Money,
     ) {
-        orThrow {
-            TestPostgres.db.transaction {
-                context(ctx) {
-                    payments.create(
-                        gatewayName = "yookassa",
-                        externalPaymentId = externalPaymentId,
-                        amount = amount,
-                        description = "Пополнение",
-                        confirmationUrl = "https://yookassa.ru/pay/$externalPaymentId",
-                    )
-                }
+        TestPostgres.db.transaction {
+            context(ctx) {
+                payments.create(
+                    gatewayName = "yookassa",
+                    externalPaymentId = externalPaymentId,
+                    amount = amount,
+                    description = "Пополнение",
+                    confirmationUrl = "https://yookassa.ru/pay/$externalPaymentId",
+                )
             }
         }
     }

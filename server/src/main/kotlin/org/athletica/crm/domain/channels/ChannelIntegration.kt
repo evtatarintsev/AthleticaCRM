@@ -1,11 +1,9 @@
 package org.athletica.crm.domain.channels
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.ClientContactId
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 
 /**
@@ -31,7 +29,7 @@ interface ChannelIntegration {
      * [contactId] — выбранный контакт-адресат для прямых каналов (`null` — взять первый подходящий);
      * связанные каналы (Telegram/VK) его игнорируют и берут адрес из связки.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun recipientAddress(clientId: ClientId, contactId: ClientContactId?): String
 
     /**

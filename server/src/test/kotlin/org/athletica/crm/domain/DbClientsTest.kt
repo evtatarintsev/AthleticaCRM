@@ -1,8 +1,5 @@
 package org.athletica.crm.domain
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -23,7 +20,6 @@ import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toBranchId
 import org.athletica.crm.core.entityids.toUploadId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.audit.PostgresAuditLog
@@ -49,10 +45,10 @@ import org.athletica.crm.usecases.finance.ClientPayments
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.uuid.Uuid
 
 class DbClientsTest {
@@ -70,25 +66,23 @@ class DbClientsTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org 1").execute()
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", otherOrgId).bind("name", "Org 2").execute()
-                TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
-                    .bind("id", userId).bind("login", "test@example.com").bind("hash", "hash").execute()
-                TestPostgres.db.sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", branchId).bind("orgId", orgId).bind("name", "Основной").execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org 1").execute()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", otherOrgId).bind("name", "Org 2").execute()
+            TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
+                .bind("id", userId).bind("login", "test@example.com").bind("hash", "hash").execute()
+            TestPostgres.db.sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", branchId).bind("orgId", orgId).bind("name", "Основной").execute()
         }
     }
 
     // ─── helpers ──────────────────────────────────────────────────────────────
 
     private suspend fun insertUpload(orgId: OrgId = this.orgId): UploadId =
-        orThrow {
+        run {
             val id = Uuid.generateV7()
             TestPostgres.db.sql(
                 """
@@ -106,14 +100,14 @@ class DbClientsTest {
         }
 
     private suspend fun countClientsInDb(): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) FROM clients")
                 .firstOrNull { row -> row.asLong(0) } ?: 0L
         }
 
     private suspend fun countDocsInDb(clientId: ClientId): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) FROM client_docs WHERE client_id = :id")
                 .bind("id", clientId)
@@ -127,13 +121,13 @@ class DbClientsTest {
             val id = ClientId.new()
             val other = ClientId.new()
             val (selection, oldValue, newRequired) =
-                orThrow {
+                run {
                     val key = CustomFieldKey.from("sport")
                     val selection = CustomFieldDefinition.Select(key, "Спорт", isRequired = true, options = listOf("Йога", "Танцы"))
                     val required = CustomFieldDefinition.Text(CustomFieldKey.from("note"), "Примечание", isRequired = true)
                     Triple(selection, CustomFieldValue.Select(key, "Йога"), required)
                 }
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         fields.saveAll(CLIENT_CUSTOM_FIELD_ENTITY_TYPE, listOf(selection))
@@ -152,14 +146,14 @@ class DbClientsTest {
                 }
             }
             val cleared =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) { clients.activeById(id).withNew(testName("Первый"), null, null, Gender.MALE).save() }
                     }
                 }
-            assertEquals("CUSTOM_FIELD_REQUIRED", assertIs<Either.Left<AppError>>(cleared).value.code)
+            assertEquals("CUSTOM_FIELD_REQUIRED", cleared.code)
             val selected =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             clients.activeById(other).withNew(
@@ -168,14 +162,14 @@ class DbClientsTest {
                         }
                     }
                 }
-            assertEquals("CUSTOM_FIELD_INVALID_OPTION", assertIs<Either.Left<AppError>>(selected).value.code)
+            assertEquals("CUSTOM_FIELD_INVALID_OPTION", selected.code)
             val created =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) { clients.new(ClientId.new(), testName("Новый"), null, null, Gender.MALE) }
                     }
                 }
-            assertEquals("CUSTOM_FIELD_REQUIRED", assertIs<Either.Left<AppError>>(created).value.code)
+            assertEquals("CUSTOM_FIELD_REQUIRED", created.code)
             assertEquals(2L, countClientsInDb())
         }
 
@@ -185,25 +179,23 @@ class DbClientsTest {
             val audited = AuditClients(clients, PostgresAuditLog())
             val id = ClientId.new()
             val stale =
-                orThrow {
+                run {
                     TestPostgres.db.transaction { context(ctx) { audited.new(id, testName("Клиент"), null, null, Gender.MALE) } }
                 }
             val archived = CompletableDeferred<Unit>()
             val retryStarted = CompletableDeferred<Unit>()
             val first =
                 async {
-                    orThrow {
-                        TestPostgres.db.transaction {
-                            context(ctx) { audited.archive(id) }
-                            archived.complete(Unit)
-                            retryStarted.await()
-                        }
+                    TestPostgres.db.transaction {
+                        context(ctx) { audited.archive(id) }
+                        archived.complete(Unit)
+                        retryStarted.await()
                     }
                 }
             val retry =
                 async {
                     archived.await()
-                    either {
+                    run {
                         TestPostgres.db.transaction {
                             retryStarted.complete(Unit)
                             context(ctx) { stale.archive() }
@@ -211,9 +203,9 @@ class DbClientsTest {
                     }
                 }
             first.await()
-            assertEquals("CLIENT_ALREADY_ARCHIVED", assertIs<Either.Left<AppError>>(retry.await()).value.code)
+            assertEquals("CLIENT_ALREADY_ARCHIVED", assertFailsWith<AppError> { retry.await() }.code)
 
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     assertEquals(
                         1L,
@@ -225,10 +217,10 @@ class DbClientsTest {
                 }
             }
             val restored =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { context(ctx) { audited.restore(id) } }
                 }
-            assertEquals("CLIENT_NOT_ARCHIVED", assertIs<Either.Left<AppError>>(restored).value.code)
+            assertEquals("CLIENT_NOT_ARCHIVED", restored.code)
         }
 
     @Test
@@ -236,7 +228,7 @@ class DbClientsTest {
         runTest {
             val id = ClientId.new()
             val stale =
-                orThrow {
+                run {
                     TestPostgres.db.transaction { context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) } }
                 }
             val balances = ClientPayments()
@@ -245,19 +237,17 @@ class DbClientsTest {
             val profileStarted = CompletableDeferred<Unit>()
             val archive =
                 async {
-                    orThrow {
-                        TestPostgres.db.transaction {
-                            context(ctx) { clients.archive(id) }
-                            archived.complete(Unit)
-                            balanceStarted.await()
-                            profileStarted.await()
-                        }
+                    TestPostgres.db.transaction {
+                        context(ctx) { clients.archive(id) }
+                        archived.complete(Unit)
+                        balanceStarted.await()
+                        profileStarted.await()
                     }
                 }
             val balance =
                 async {
                     archived.await()
-                    either {
+                    run {
                         TestPostgres.db.transaction {
                             balanceStarted.complete(Unit)
                             val manager = ctx.copy(employee = org.athletica.crm.domain.EmployeeStub(id = employeeId, permissionSettings = EmployeePermission(emptyList(), setOf(org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_FINANCE), emptySet())))
@@ -268,7 +258,7 @@ class DbClientsTest {
             val profile =
                 async {
                     archived.await()
-                    either {
+                    run {
                         TestPostgres.db.transaction {
                             profileStarted.complete(Unit)
                             context(ctx) { stale.withNew(testName("Новое имя"), null, null, Gender.MALE).save() }
@@ -276,20 +266,20 @@ class DbClientsTest {
                     }
                 }
             archive.await()
-            assertEquals("CLIENT_ARCHIVED", assertIs<Either.Left<AppError>>(balance.await()).value.code)
-            assertEquals("CLIENT_ARCHIVED", assertIs<Either.Left<AppError>>(profile.await()).value.code)
+            assertEquals("CLIENT_ARCHIVED", assertFailsWith<AppError> { balance.await() }.code)
+            assertEquals("CLIENT_ARCHIVED", assertFailsWith<AppError> { profile.await() }.code)
 
             val contacts =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { context(ctx) { DbClientContacts().replace(stale, emptyList()) } }
                 }
-            assertEquals("CLIENT_ARCHIVED", assertIs<Either.Left<AppError>>(contacts).value.code)
+            assertEquals("CLIENT_ARCHIVED", contacts.code)
             val active =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { context(ctx) { clients.activeById(id) } }
                 }
-            assertEquals("CLIENT_ARCHIVED", assertIs<Either.Left<AppError>>(active).value.code)
-            orThrow {
+            assertEquals("CLIENT_ARCHIVED", active.code)
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         val client = assertIs<ArchivedClient>(clients.byId(id))
@@ -306,11 +296,11 @@ class DbClientsTest {
     fun `new создаёт клиента в базе данных`() =
         runTest {
             val id = ClientId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { clients.new(id, testName("Иван Петров"), null, null, Gender.MALE) }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             assertEquals(1L, countClientsInDb())
         }
@@ -321,23 +311,23 @@ class DbClientsTest {
             val id = ClientId.new()
             val birthday = LocalDate(1990, 5, 15)
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             clients.new(id, testName("Мария Иванова"), null, birthday, Gender.FEMALE)
                         }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(id, result.id)
             assertEquals("Мария Иванова", result.name)
             val storedCreatedAt =
-                orThrow {
+                run {
                     TestPostgres.db.sql("SELECT created_at FROM clients WHERE id = :id")
                         .bind("id", id).firstOrNull { it.asInstant("created_at") }
                 }
             assertEquals(storedCreatedAt, result.createdAt)
-            val loaded = orThrow { TestPostgres.db.transaction { context(ctx) { clients.byId(id) } } }
+            val loaded = TestPostgres.db.transaction { context(ctx) { clients.byId(id) } }
             assertEquals(result.createdAt, loaded.createdAt)
             assertEquals(result.createdAt, loaded.detailResponse(Money(0, Currency.RUB), emptyList()).createdAt)
             assertEquals(birthday, result.birthday)
@@ -352,13 +342,13 @@ class DbClientsTest {
         runTest {
             val uploadId = insertUpload()
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             clients.new(ClientId.new(), testName("Клиент"), uploadId, null, Gender.MALE)
                         }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(uploadId, result.avatarId)
         }
@@ -367,19 +357,19 @@ class DbClientsTest {
     fun `new возвращает ошибку CLIENT_ALREADY_EXISTS при дублировании id`() =
         runTest {
             val id = ClientId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { clients.new(id, testName("Первый"), null, null, Gender.MALE) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) { clients.new(id, testName("Второй"), null, null, Gender.MALE) }
                     }
                 }
-            assertEquals("CLIENT_ALREADY_EXISTS", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("CLIENT_ALREADY_EXISTS", result.code)
             assertEquals(1L, countClientsInDb()) // в базе по-прежнему один клиент
         }
 
@@ -388,19 +378,19 @@ class DbClientsTest {
         runTest {
             // один и тот же id нельзя использовать дважды — PK глобальный
             val id = ClientId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { clients.new(id, testName("Клиент орг 1"), null, null, Gender.MALE) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(otherCtx) { clients.new(id, testName("Клиент орг 2"), null, null, Gender.MALE) }
                     }
                 }
-            assertIs<Either.Left<AppError>>(result)
+            result
         }
 
     // ─── byId() ───────────────────────────────────────────────────────────────
@@ -410,18 +400,18 @@ class DbClientsTest {
         runTest {
             val id = ClientId.new()
             val birthday = LocalDate(1985, 3, 22)
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { clients.new(id, testName("Пётр Сидоров"), null, birthday, Gender.MALE) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val client =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { clients.byId(id) }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(id, client.id)
             assertEquals("Пётр Сидоров", client.name)
@@ -433,31 +423,31 @@ class DbClientsTest {
     fun `byId возвращает CLIENT_NOT_FOUND для несуществующего id`() =
         runTest {
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) { clients.byId(ClientId.new()) }
                     }
                 }
-            assertEquals("CLIENT_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("CLIENT_NOT_FOUND", result.code)
         }
 
     @Test
     fun `byId не возвращает клиента другой организации`() =
         runTest {
             val id = ClientId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { clients.new(id, testName("Чужой клиент"), null, null, Gender.FEMALE) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(otherCtx) { clients.byId(id) }
                     }
                 }
-            assertEquals("CLIENT_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("CLIENT_NOT_FOUND", result.code)
         }
 
     @Test
@@ -465,21 +455,21 @@ class DbClientsTest {
         runTest {
             val id = ClientId.new()
             val uploadId = insertUpload()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         val client = clients.new(id, testName("Клиент"), null, null, Gender.MALE)
                         context(ctx) { client.attachDoc(clientDoc(uploadId, testDocName("Договор"))) }.save()
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val client =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { clients.byId(id) }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(1, client.docs.size)
             assertEquals("Договор", client.docs.first().name.value)
@@ -488,15 +478,15 @@ class DbClientsTest {
 
     @Test
     fun `byId загружает группы клиента`() =
-        orThrow {
+        run {
             runTest {
                 val id = ClientId.new()
                 val groupId = Uuid.generateV7()
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) }
                     }
-                }.getOrElse { fail("Setup failed: $it") }
+                }
                 runBlocking {
                     TestPostgres.db.sql("INSERT INTO groups (id, org_id, name, branch_id) VALUES (:id, :orgId, :name, :branchId)")
                         .bind("id", groupId).bind("orgId", orgId).bind("name", "Группа А").bind("branchId", branchId).execute()
@@ -505,11 +495,11 @@ class DbClientsTest {
                 }
 
                 val client =
-                    either {
+                    run {
                         TestPostgres.db.transaction {
                             context(ctx) { clients.byId(id) }
                         }
-                    }.getOrElse { fail("Unexpected error: $it") }
+                    }
 
                 assertEquals(1, client.groups.size)
                 assertEquals("Группа А", client.groups.first().name)
@@ -523,13 +513,13 @@ class DbClientsTest {
         runTest {
             val id = ClientId.new()
             val newBirthday = LocalDate(2000, 1, 1)
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { clients.new(id, testName("Старое имя"), null, null, Gender.MALE) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         (clients.byId(id) as ActiveClient)
@@ -537,14 +527,14 @@ class DbClientsTest {
                             .save()
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val updated =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { clients.byId(id) }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals("Новое имя", updated.name)
             assertEquals(newBirthday, updated.birthday)
@@ -556,19 +546,19 @@ class DbClientsTest {
         runTest {
             val id = ClientId.new()
             val uploadId = insertUpload()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         context(ctx) { (clients.byId(id) as ActiveClient).attachDoc(clientDoc(uploadId, testDocName("Паспорт"))) }.save()
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             assertEquals(1L, countDocsInDb(id))
         }
@@ -580,22 +570,22 @@ class DbClientsTest {
             val uploadId = insertUpload()
             val doc = clientDoc(uploadId, testDocName("Документ на удаление"))
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE).attachDoc(doc) }.save()
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
             assertEquals(1L, countDocsInDb(id))
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         context(ctx) { (clients.byId(id) as ActiveClient).deleteDoc(doc.id) }.save()
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             assertEquals(0L, countDocsInDb(id))
         }
@@ -608,7 +598,7 @@ class DbClientsTest {
             val upload2 = insertUpload()
             val upload3 = insertUpload()
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         context(ctx) {
@@ -618,10 +608,10 @@ class DbClientsTest {
                         }.save()
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
             assertEquals(2L, countDocsInDb(id))
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         val doc3 = clientDoc(upload3, testDocName("Третий"))
@@ -633,7 +623,7 @@ class DbClientsTest {
                         }.save()
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             assertEquals(1L, countDocsInDb(id))
         }
@@ -643,29 +633,29 @@ class DbClientsTest {
         runTest {
             val id1 = ClientId.new()
             val id2 = ClientId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         clients.new(id1, testName("Клиент 1"), null, null, Gender.MALE)
                         clients.new(id2, testName("Клиент 2"), null, null, Gender.FEMALE)
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         (clients.byId(id1) as ActiveClient).withNew(testName("Изменённый"), null, null, Gender.MALE).save()
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val client2 =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { clients.byId(id2) }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals("Клиент 2", client2.name)
             assertEquals(Gender.FEMALE, client2.gender)
@@ -677,18 +667,18 @@ class DbClientsTest {
             val id = ClientId.new()
             val uploadId = insertUpload()
             val stale =
-                orThrow {
+                run {
                     TestPostgres.db.transaction { context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) } }
                 }
-            orThrow {
+            run {
                 TestPostgres.db.transaction { context(ctx) { clients.activeById(id).attachDoc(clientDoc(uploadId, testDocName("Договор"))).save() } }
             }
 
-            orThrow {
+            run {
                 TestPostgres.db.transaction { context(ctx) { stale.withNew(testName("Новое имя"), null, null, Gender.MALE).save() } }
             }
 
-            val client = orThrow { TestPostgres.db.transaction { context(ctx) { clients.activeById(id) } } }
+            val client = TestPostgres.db.transaction { context(ctx) { clients.activeById(id) } }
             assertEquals("Новое имя", client.name)
             assertEquals(listOf("Договор"), client.docs.map { it.name.value })
         }
@@ -700,12 +690,12 @@ class DbClientsTest {
             val upload1 = insertUpload()
             val upload2 = insertUpload()
             val stale =
-                orThrow {
+                run {
                     TestPostgres.db.transaction { context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) } }
                 }
 
-            orThrow { TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(upload1, testDocName("Первый"))).save() } } }
-            orThrow { TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(upload2, testDocName("Второй"))).save() } } }
+            TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(upload1, testDocName("Первый"))).save() } }
+            TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(upload2, testDocName("Второй"))).save() } }
 
             assertEquals(2L, countDocsInDb(id))
         }
@@ -716,22 +706,22 @@ class DbClientsTest {
             val id = ClientId.new()
             val uploadId = insertUpload()
             val stale =
-                orThrow {
+                run {
                     TestPostgres.db.transaction { context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) } }
                 }
-            orThrow { TestPostgres.db.transaction { context(ctx) { clients.archive(id) } } }
+            TestPostgres.db.transaction { context(ctx) { clients.archive(id) } }
 
             val attach =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { context(ctx) { stale.attachDoc(clientDoc(uploadId, testDocName("Договор"))).save() } }
                 }
             val edit =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { context(ctx) { stale.withNew(testName("Новое имя"), null, null, Gender.MALE).save() } }
                 }
 
-            assertEquals("CLIENT_ARCHIVED", assertIs<Either.Left<AppError>>(attach).value.code)
-            assertEquals("CLIENT_ARCHIVED", assertIs<Either.Left<AppError>>(edit).value.code)
+            assertEquals("CLIENT_ARCHIVED", attach.code)
+            assertEquals("CLIENT_ARCHIVED", edit.code)
             assertEquals(0L, countDocsInDb(id))
         }
 
@@ -741,16 +731,16 @@ class DbClientsTest {
     fun `byId возвращает ActiveClient для нового клиента`() =
         runTest {
             val id = ClientId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val client =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { clients.byId(id) } }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertIs<ActiveClient>(client)
         }
@@ -759,34 +749,34 @@ class DbClientsTest {
     fun `archive переводит клиента в ArchivedClient, restore возвращает обратно`() =
         runTest {
             val id = ClientId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { clients.new(id, testName("Клиент"), null, null, Gender.MALE) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { (clients.byId(id) as ActiveClient).archive() }
                 }
-            }.getOrElse { fail("Archive failed: $it") }
+            }
 
             val archived =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { clients.byId(id) } }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
             assertIs<ArchivedClient>(archived)
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { (clients.byId(id) as ArchivedClient).restore() }
                 }
-            }.getOrElse { fail("Restore failed: $it") }
+            }
 
             val restored =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { clients.byId(id) } }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
             assertIs<ActiveClient>(restored)
             assertEquals(archived.createdAt, restored.createdAt)
         }

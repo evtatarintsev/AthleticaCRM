@@ -1,12 +1,10 @@
 package org.athletica.crm.read.home
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import org.athletica.crm.api.schemas.home.UnclosedSessionItem
 import org.athletica.crm.api.schemas.home.UnclosedSessionsResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLocalDate
 import org.athletica.crm.storage.asLocalTime
@@ -19,7 +17,7 @@ import org.athletica.crm.storage.asUuid
  * времени организации в момент времени в SQL; филиал определяется группой занятия.
  */
 class DbUnclosedSessionsView : UnclosedSessionsView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun unclosed(query: UnclosedSessionsQuery): UnclosedSessionsResponse {
         val sessions =
             tr

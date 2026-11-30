@@ -9,7 +9,6 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.SystemRequestContext
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.storage.asString
@@ -30,7 +29,7 @@ class OrgBalanceChargeTest {
 
     /** Списывает [amount] с баланса [orgId] отдельной транзакцией; возвращает баланс после списания. */
     private suspend fun charge(orgId: OrgId, amount: Money): Money =
-        orThrow {
+        run {
             TestPostgres.db.transaction {
                 context(SystemRequestContext(orgId = orgId, currency = Currency.RUB)) {
                     balances.current().charge(amount, "Код входа в кабинет, Telegram").totalAmount
@@ -40,7 +39,7 @@ class OrgBalanceChargeTest {
 
     /** Пары (тип операции, остаток после неё) журнала [orgId] в порядке остатка по убыванию. */
     private suspend fun journal(orgId: OrgId): List<Pair<String, String>> =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT operation_type::text AS t, balance_after::text AS b FROM org_balance_journal WHERE org_id = :orgId ORDER BY balance_after DESC")
                 .bind("orgId", orgId)
                 .list { it.asString("t") to it.asString("b") }
@@ -49,7 +48,7 @@ class OrgBalanceChargeTest {
     @Test
     fun `списание уводит баланс в минус и пишет остаток`() =
         runBlocking {
-            val orgId = orThrow { ClientAppFixture.org("Волна") }
+            val orgId = ClientAppFixture.org("Волна")
 
             assertEquals(rub(-1_50), charge(orgId, rub(1_50)))
             assertEquals(listOf("login_verification" to "-1.50"), journal(orgId))
@@ -58,8 +57,8 @@ class OrgBalanceChargeTest {
     @Test
     fun `два параллельных списания — у обоих верный остаток`() =
         runBlocking {
-            val orgId = orThrow { ClientAppFixture.org("Волна") }
-            orThrow { ClientAppFixture.balance(orgId, "10.00") }
+            val orgId = ClientAppFixture.org("Волна")
+            ClientAppFixture.balance(orgId, "10.00")
 
             withContext(Dispatchers.IO) { List(2) { async { charge(orgId, rub(1_50)) } }.awaitAll() }
 

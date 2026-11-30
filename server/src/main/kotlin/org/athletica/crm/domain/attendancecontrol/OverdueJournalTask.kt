@@ -1,11 +1,9 @@
 package org.athletica.crm.domain.attendancecontrol
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLocalDate
@@ -24,7 +22,7 @@ internal data class OverdueJournalTask(
 )
 
 /** Блокирует занятие, проверяет актуальный срок и резервирует единственную задачу. */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 internal suspend fun reserveOverdueJournalTask(
     sessionId: SessionId,
     taskId: TaskId,

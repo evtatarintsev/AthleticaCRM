@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.employees
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.audit.AuditActionType
@@ -9,7 +7,6 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.toEmailAddress
 import org.athletica.crm.domain.EmployeesStub
@@ -34,7 +31,7 @@ private object FakeTransaction : Transaction {
 private class AuditLogStub : AuditLog {
     val events: MutableList<AuditEvent> = mutableListOf()
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun log(event: AuditEvent) {
         events.add(event)
     }
@@ -64,11 +61,11 @@ class AuditEmployeesTest {
             val id = EmployeeId.new()
 
             val employee =
-                either {
+                run {
                     context(ctx, tr) {
                         subject.new(id, testName("Иван Иванов"), "+71234567890", "ivan@example.com".toEmailAddress(), null, emptyPermission)
                     }
-                }.getOrNull()
+                }
 
             assertNotNull(employee)
             assertEquals(id, employee.id)
@@ -84,7 +81,7 @@ class AuditEmployeesTest {
             val subject = makeSubject(stub, audit)
             val id = EmployeeId.new()
 
-            either {
+            run {
                 context(ctx, tr) {
                     subject.new(id, testName("Мария"), null, null, null, emptyPermission)
                 }
@@ -107,7 +104,7 @@ class AuditEmployeesTest {
             val subject = makeSubject(stub, audit)
             val id = EmployeeId.new()
 
-            either {
+            run {
                 context(ctx, tr) {
                     subject.new(id, testName("Сергей"), "+79001234567", "sergey@example.com".toEmailAddress(), null, emptyPermission)
                 }
@@ -128,7 +125,7 @@ class AuditEmployeesTest {
             val audit = AuditLogStub()
             val subject = makeSubject(stub, audit)
 
-            either {
+            run {
                 context(ctx, tr) {
                     subject.new(EmployeeId.new(), testName("Без контактов"), null, null, null, emptyPermission)
                 }
@@ -148,10 +145,8 @@ class AuditEmployeesTest {
             val subject = makeSubject(stub, audit)
 
             repeat(3) {
-                either {
-                    context(ctx, tr) {
-                        subject.new(EmployeeId.new(), testName("Сотрудник $it"), null, null, null, emptyPermission)
-                    }
+                context(ctx, tr) {
+                    subject.new(EmployeeId.new(), testName("Сотрудник $it"), null, null, null, emptyPermission)
                 }
             }
 

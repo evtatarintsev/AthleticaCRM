@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.memberships.ActiveMembershipStateSchema
 import org.athletica.crm.api.schemas.memberships.CloseMembershipRequest
@@ -27,7 +25,6 @@ import org.athletica.crm.api.schemas.memberships.UnpaidSessionsRequest
 import org.athletica.crm.api.schemas.memberships.UnpaidSessionsResponse
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.SaleId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.subscription.ActivationMode
 import org.athletica.crm.domain.memberships.Activation
@@ -138,13 +135,13 @@ fun RouteWithContext.membershipsRoutes(
 }
 
 /** Режим активации запроса с его датой; дата обязательна для режима «с даты». */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 private fun IssueMembershipRequest.activation(): Activation =
     when (activationMode) {
         ActivationMode.IMMEDIATE -> Activation.Immediate
         ActivationMode.ON_DATE ->
             Activation.OnDate(
-                activateOn ?: raise(CommonDomainError("ACTIVATION_DATE_REQUIRED", Messages.MembershipActivationDateRequired.localize())),
+                activateOn ?: throw CommonDomainError("ACTIVATION_DATE_REQUIRED", Messages.MembershipActivationDateRequired.localize()),
             )
         ActivationMode.ON_FIRST_VISIT -> Activation.OnFirstVisit(activationDeadline)
     }

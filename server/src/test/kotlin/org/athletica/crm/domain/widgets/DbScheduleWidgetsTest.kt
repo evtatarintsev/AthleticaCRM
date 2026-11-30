@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.widgets
 
-import arrow.core.Either
-import arrow.core.raise.Raise
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -13,7 +11,6 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.ScheduleWidgetId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.widgets.WidgetHorizon
 import org.athletica.crm.domain.audit.AuditEvent
@@ -41,16 +38,16 @@ class DbScheduleWidgetsTest {
         TestPostgres.truncate()
     }
 
-    private fun codeOf(result: Either<AppError, *>): String = assertIs<CommonDomainError>(assertIs<Either.Left<AppError>>(result).value).code
+    private inline fun codeOf(block: () -> Unit): String = assertIs<CommonDomainError>(assertFailsWith<AppError> { block() }).code
 
     private suspend fun widgetCount(): Long =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT COUNT(*) AS cnt FROM schedule_widgets").firstOrNull { it.asLong("cnt") } ?: 0L
         }
 
     /** Создаёт группу [name] в новом филиале той же организации. */
     private suspend fun insertGroupInOtherBranch(name: String): GroupId =
-        orThrow {
+        run {
             val branchId = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, 'Север')")
@@ -122,13 +119,13 @@ class DbScheduleWidgetsTest {
             val foreign = insertGroupInOtherBranch("Северные")
             val id = ScheduleWidgetId.new()
 
-            assertEquals("GROUP_NOT_FOUND", codeOf(manager.runInContext { widgets.new(id, testName("Сайт"), WidgetSettings(excludedGroups = listOf(foreign))).save() }))
+            assertEquals("GROUP_NOT_FOUND", codeOf { manager.inContext { widgets.new(id, testName("Сайт"), WidgetSettings(excludedGroups = listOf(foreign))).save() } })
             assertEquals(0L, widgetCount())
 
             manager.inContext { widgets.new(id, testName("Сайт")).save() }
             assertEquals(
                 "GROUP_NOT_FOUND",
-                codeOf(manager.runInContext { widgets.byId(id).withNew(testName("Другое"), WidgetSettings(excludedGroups = listOf(foreign))).save() }),
+                codeOf { manager.inContext { widgets.byId(id).withNew(testName("Другое"), WidgetSettings(excludedGroups = listOf(foreign))).save() } },
             )
             val widget = manager.inContext { widgets.byId(id) }
             assertEquals("Сайт", widget.name)
@@ -148,7 +145,7 @@ class DbScheduleWidgetsTest {
 
             assertEquals(
                 "WIDGET_NOT_FOUND",
-                codeOf(stranger.runInContext { widgets.new(id, testName("Захват"), WidgetSettings(excludedGroups = listOf(strangerGroup))).save() }),
+                codeOf { stranger.inContext { widgets.new(id, testName("Захват"), WidgetSettings(excludedGroups = listOf(strangerGroup))).save() } },
             )
             val widget = manager.inContext { widgets.byId(id) }
             assertEquals("Сайт", widget.name)
@@ -180,7 +177,7 @@ class DbScheduleWidgetsTest {
 
             manager.inContext { widgets.byId(id).delete() }
 
-            assertEquals("WIDGET_NOT_FOUND", codeOf(manager.runInContext { widgets.byId(id) }))
+            assertEquals("WIDGET_NOT_FOUND", codeOf { manager.inContext { widgets.byId(id) } })
             assertEquals(0L, widgetCount())
         }
 
@@ -190,7 +187,7 @@ class DbScheduleWidgetsTest {
             manager.setUp()
             manager.inContext { widgets.new(ScheduleWidgetId.new(), testName("Сайт")).save() }
 
-            orThrow {
+            run {
                 TestPostgres.db.sql("DELETE FROM branches WHERE id = :id").bind("id", manager.branchId).execute()
             }
 
@@ -204,9 +201,9 @@ class DbScheduleWidgetsTest {
             val id = ScheduleWidgetId.new()
             manager.inContext { widgets.new(id, testName("Сайт")).save() }
             val noRights = manager.withPermissions(EmployeePermission())
-            assertEquals("PERMISSION_DENIED", codeOf(noRights.runInContext { widgets.new(ScheduleWidgetId.new(), testName("ВК")).save() }))
-            assertEquals("PERMISSION_DENIED", codeOf(noRights.runInContext { widgets.byId(id).regenerateKey() }))
-            assertEquals("PERMISSION_DENIED", codeOf(noRights.runInContext { widgets.byId(id).delete() }))
+            assertEquals("PERMISSION_DENIED", codeOf { noRights.inContext { widgets.new(ScheduleWidgetId.new(), testName("ВК")).save() } })
+            assertEquals("PERMISSION_DENIED", codeOf { noRights.inContext { widgets.byId(id).regenerateKey() } })
+            assertEquals("PERMISSION_DENIED", codeOf { noRights.inContext { widgets.byId(id).delete() } })
             assertEquals(1L, widgetCount())
         }
 
@@ -230,7 +227,7 @@ class DbScheduleWidgetsTest {
 private class AuditLogStub : AuditLog {
     val events: MutableList<AuditEvent> = mutableListOf()
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun log(event: AuditEvent) {
         events.add(event)
     }

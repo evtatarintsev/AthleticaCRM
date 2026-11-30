@@ -1,11 +1,9 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.api.schemas.clientapp.ClientAppSessionSchema
 import org.athletica.crm.api.schemas.clientapp.ClientAppSessionsResponse
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.entityids.toClientAppSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asStringOrNull
@@ -13,7 +11,7 @@ import org.athletica.crm.storage.asUuid
 
 /** [ClientAppSessionsView] одним SQL по `client_app_sessions` действующего аккаунта. */
 class DbClientAppSessionsView : ClientAppSessionsView {
-    context(ctx: ClientAccountContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientAccountContext, tr: Transaction)
     override suspend fun sessions(query: ClientAppSessionsQuery): ClientAppSessionsResponse =
         ClientAppSessionsResponse(
             tr.sql(

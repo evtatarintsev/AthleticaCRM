@@ -27,7 +27,6 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.TariffPlanId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.messaging.toJson
 import org.athletica.crm.domain.mail.EmailDispatcher
 import org.athletica.crm.security.ClientAppJwtConfig
@@ -113,7 +112,7 @@ class ApplicationTest {
             assertEquals(HttpStatusCode.OK, logout.status)
 
             val actions =
-                orThrow {
+                run {
                     TestPostgres.db
                         .sql("SELECT action_type FROM audit_logs WHERE username = :login ORDER BY action_type")
                         .bind("login", login)
@@ -263,14 +262,14 @@ class ApplicationTest {
             val cookies = cabinet.signIn(STRANGER)
             val orgId = serverJson.decodeFromString<ClientAppInvitationsResponse>(cabinet.cabinetGet("invitations", cookies).bodyAsText()).invitations.single().orgId
             assertEquals(HttpStatusCode.OK, cabinet.cabinetPost("not-me", """{"orgId":"$orgId"}""", cookies).status)
-            val tasks = orThrow { TestPostgres.db.sql("SELECT title FROM tasks WHERE client_id = :id").bind("id", clientId).list { it.asString("title") } }
+            val tasks = TestPostgres.db.sql("SELECT title FROM tasks WHERE client_id = :id").bind("id", clientId).list { it.asString("title") }
             assertEquals(listOf("Проверьте номер телефона"), tasks)
 
             assertEquals(HttpStatusCode.OK, cabinet.crm("clients/edit", cabinet.client(clientId, MOM)).status)
             val card = cabinet.crmGet("client-app-admin/client?clientId=$clientId").bodyAsText()
             val phones = serverJson.decodeFromString<ClientAppClientAccessResponse>(card).phones
             assertEquals(listOf("79031234567" to ClientAppAccessStatus.NOT_INVITED), phones.map { it.phone to it.status })
-            val old = orThrow { TestPostgres.db.sql("SELECT status FROM client_app_access WHERE phone_digits = '79990000000'").firstOrNull { it.asString("status") } }
+            val old = TestPostgres.db.sql("SELECT status FROM client_app_access WHERE phone_digits = '79990000000'").firstOrNull { it.asString("status") }
             assertEquals("DISABLED", old)
         }
 
@@ -286,7 +285,7 @@ class ApplicationTest {
                     setBody("""{"companyName":"Динамо","userName":"Owner","login":"owner@example.com","password":"password123","timezone":"UTC","currency":"RUB"}""")
                 }
             token = serverJson.decodeFromString<LoginResponse>(signup.bodyAsText()).accessToken
-            orThrow {
+            run {
                 TestPostgres.db.sql("INSERT INTO channel_integrations (id, org_id, name, config, enabled) SELECT :id, id, 'SMS', :config::jsonb, true FROM organizations")
                     .bind("id", Uuid.generateV7()).bind("config", ClientAppFixture.SMS_CONFIG.toJson()).execute()
             }
@@ -310,7 +309,7 @@ class ApplicationTest {
         /** Вход в кабинет номером [phone] с подменой кода на известный; возвращает cookie access-токена. */
         suspend fun signIn(phone: String): String {
             cabinetPost("auth/request-code", """{"phone":"$phone"}""", null)
-            orThrow { TestPostgres.db.sql("UPDATE client_app_codes SET code_hash = encode(sha256(convert_to(id::text || '123456', 'UTF8')), 'hex')").execute() }
+            TestPostgres.db.sql("UPDATE client_app_codes SET code_hash = encode(sha256(convert_to(id::text || '123456', 'UTF8')), 'hex')").execute()
             val login = cabinetPost("auth/login", """{"phone":"$phone","code":"123456","acceptedTermsVersion":"dev"}""", null)
             assertEquals(HttpStatusCode.OK, login.status, login.bodyAsText())
             val access = login.headers.getAll(HttpHeaders.SetCookie).orEmpty().map { parseServerSetCookieHeader(it) }.single { it.name == ClientAppJwtConfig.COOKIE_ACCESS_TOKEN }

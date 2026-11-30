@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.export.ExportFormat
 import org.athletica.crm.api.schemas.finance.AdjustAdvanceRequest
@@ -29,8 +27,8 @@ import org.athletica.crm.api.schemas.finance.SaveCashArticleRequest
 import org.athletica.crm.api.schemas.finance.TopUpAdvanceRequest
 import org.athletica.crm.api.schemas.finance.TransferCashRequest
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.CashDirection
 import org.athletica.crm.domain.cashaccounts.CashAccounts
 import org.athletica.crm.domain.casharticles.CashArticles
@@ -181,21 +179,21 @@ fun RouteWithContext.financeRoutes(
 }
 
 /** Нормализованный запрос журнала со страницей [limit]/[offset] и сегодняшней датой [today]. */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext)
 private fun CashJournalRequest.toQuery(today: LocalDate, limit: Int, offset: Int): CashJournalQuery {
     ensurePeriod(from, to)
     return CashJournalQuery(from, to, cashAccountIds, articleIds, kinds, clientId, employeeId, includeReversed, limit, offset, today)
 }
 
 /** Нормализованный запрос ДДС. */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext)
 private fun CashFlowReportRequest.toQuery(): CashFlowReportQuery {
     ensurePeriod(from, to)
     return CashFlowReportQuery(from, to, cashAccountIds)
 }
 
 /** Проверяет, что период [from]..[to] не перевёрнут. */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext)
 private fun ensurePeriod(from: LocalDate, to: LocalDate) {
     ensure(from <= to) { CommonDomainError("FINANCE_PERIOD_INVALID", FinancePeriodInvalid.localize()) }
 }

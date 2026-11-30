@@ -1,14 +1,11 @@
 package org.athletica.crm.usecases.sessions
 
-import arrow.core.raise.context.Raise
 import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.SystemContexts
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.domain.attendancecontrol.JournalCloseDelay
 import org.athletica.crm.domain.attendancecontrol.reserveOverdueJournalTask
@@ -63,18 +60,16 @@ class OverdueJournalScheduler(
     suspend fun processDue() {
         val due =
             db.transaction {
-                orThrow {
-                    val now = clock.now()
-                    val fromDate =
-                        (now - JournalCloseDelay.MAX_MINUTES.minutes - LOOKBACK - 2.days)
-                            .toLocalDateTime(TimeZone.UTC)
-                            .date
-                    dueJournalSessions(
-                        now,
-                        fromDate,
-                        LOOKBACK,
-                    )
-                }
+                val now = clock.now()
+                val fromDate =
+                    (now - JournalCloseDelay.MAX_MINUTES.minutes - LOOKBACK - 2.days)
+                        .toLocalDateTime(TimeZone.UTC)
+                        .date
+                dueJournalSessions(
+                    now,
+                    fromDate,
+                    LOOKBACK,
+                )
             }
         due.forEach { session ->
             try {
@@ -86,15 +81,13 @@ class OverdueJournalScheduler(
     }
 
     internal suspend fun processCandidate(session: DueSession) =
-        orThrow {
-            db.transaction {
-                context(SystemContexts.forOrg(session.orgId)) {
-                    createTask(session)
-                }
+        db.transaction {
+            context(SystemContexts.forOrg(session.orgId)) {
+                createTask(session)
             }
         }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun createTask(candidate: DueSession) {
         val taskId = TaskId.new()
         val session = reserveOverdueJournalTask(candidate.id, taskId, clock.now(), LOOKBACK) ?: return

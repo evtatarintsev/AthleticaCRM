@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -16,7 +14,6 @@ import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
-import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
@@ -29,7 +26,6 @@ import org.dhatim.fastexcel.reader.ReadableWorkbook
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Выгрузка клиентов: CSV экранирует текст, xlsx — настоящая книга с числовым балансом. */
@@ -40,24 +36,22 @@ class ClientExportRoutesTest {
             TestPostgres.truncate()
             val di = testDi()
             val owner =
-                assertIs<Either.Right<AuthenticatedUser>>(
-                    either {
-                        di.database.transaction {
-                            di.auth.signup(
-                                SignUp(
-                                    companyName = testName("Acme"),
-                                    userName = testName("John"),
-                                    login = "owner@example.com",
-                                    password = "password123",
-                                    timezone = "UTC",
-                                    currency = Currency.RUB,
-                                ),
-                                lang = Lang.RU,
-                                clientIp = null,
-                            )
-                        }
-                    },
-                ).value
+                run {
+                    di.database.transaction {
+                        di.auth.signup(
+                            SignUp(
+                                companyName = testName("Acme"),
+                                userName = testName("John"),
+                                login = "owner@example.com",
+                                password = "password123",
+                                timezone = "UTC",
+                                currency = Currency.RUB,
+                            ),
+                            lang = Lang.RU,
+                            clientIp = null,
+                        )
+                    }
+                }
             val token = testJwtConfig.sessionAccessToken(owner)
             testApplication {
                 application { context(di) { configureServer() } }
@@ -78,7 +72,7 @@ class ClientExportRoutesTest {
                     }
                 assertEquals(HttpStatusCode.OK, csv.status)
                 assertTrue(csv.headers[HttpHeaders.ContentDisposition].orEmpty().contains("clients.csv"))
-                val lines = csv.bodyAsText().removePrefix("﻿").trim().lines()
+                val lines = csv.bodyAsText().removePrefix("").trim().lines()
                 assertEquals(listOf("Имя,Пол,Баланс", "\"'=Иванов, Пётр\",М,0.00"), lines)
 
                 val xlsx =

@@ -1,12 +1,10 @@
 package org.athletica.crm.domain.orgbalance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import org.athletica.crm.core.AdminRequestContext
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.SystemRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.orgbalance.OrgBalanceOperationType
 import org.athletica.crm.i18n.Messages
@@ -19,7 +17,7 @@ data class DbOrgBalance(
     override val totalAmount: Money,
     override val history: List<OrgBalanceEntry>,
 ) : OrgBalance {
-    context(ctx: AdminRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: AdminRequestContext, tr: Transaction)
     override suspend fun adjust(amount: Money, description: String): OrgBalance {
         ensure(amount.currency == ctx.currency) {
             CommonDomainError("BALANCE_CURRENCY_MISMATCH", Messages.BalanceCurrencyMismatch.localize())
@@ -34,7 +32,7 @@ data class DbOrgBalance(
         return DbOrgBalance(journaled(amount, operationType, description), history)
     }
 
-    context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: SystemRequestContext, tr: Transaction)
     override suspend fun replenish(amount: Money, description: String): OrgBalance {
         ensure(amount.currency == ctx.currency) {
             CommonDomainError("BALANCE_CURRENCY_MISMATCH", Messages.BalanceCurrencyMismatch.localize())
@@ -48,7 +46,7 @@ data class DbOrgBalance(
         return DbOrgBalance(journaled(amount, OrgBalanceOperationType.REPLENISHMENT, description), history)
     }
 
-    context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: SystemRequestContext, tr: Transaction)
     override suspend fun charge(amount: Money, description: String): OrgBalance {
         ensure(amount.currency == ctx.currency) {
             CommonDomainError("BALANCE_CURRENCY_MISMATCH", Messages.BalanceCurrencyMismatch.localize())
@@ -64,7 +62,7 @@ data class DbOrgBalance(
      * Записи одной организации идут по очереди под `pg_advisory_xact_lock`, поэтому `balance_after`
      * каждой записи учитывает все предыдущие, даже параллельные.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun journaled(amount: Money, type: OrgBalanceOperationType, description: String): Money {
         tr.sql("SELECT pg_advisory_xact_lock(hashtext('org_balance'), hashtext(:orgId::text))").bind("orgId", ctx.orgId).firstOrNull { true }
         return checkNotNull(

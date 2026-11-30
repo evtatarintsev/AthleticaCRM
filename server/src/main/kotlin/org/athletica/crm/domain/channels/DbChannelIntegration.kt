@@ -1,12 +1,9 @@
 package org.athletica.crm.domain.channels
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.ClientContactId
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.messaging.ChannelAddressing
 import org.athletica.crm.domain.clientcontacts.ClientContacts
@@ -26,7 +23,7 @@ class DbChannelIntegration(
     private val contacts: ClientContacts,
     private val bindings: ChannelBindings,
 ) : ChannelIntegration {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun recipientAddress(clientId: ClientId, contactId: ClientContactId?): String =
         when (addressing) {
             is ChannelAddressing.ByContact -> contactAddress(clientId, contactId, addressing)
@@ -40,7 +37,7 @@ class DbChannelIntegration(
      * `CONTACT_NOT_FOUND` — выбранный контакт не найден или не подходит; `CLIENT_HAS_NO_CONTACT` —
      * подходящих контактов нет.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun contactAddress(
         clientId: ClientId,
         contactId: ClientContactId?,
@@ -51,16 +48,16 @@ class DbChannelIntegration(
             contactId
                 ?.let { id ->
                     candidates.firstOrNull { it.id == id }
-                        ?: raise(CommonDomainError("CONTACT_NOT_FOUND", "Контакт не найден или не подходит для канала"))
+                        ?: throw CommonDomainError("CONTACT_NOT_FOUND", "Контакт не найден или не подходит для канала")
                 }
                 ?: candidates.firstOrNull()
-                ?: raise(CommonDomainError("CLIENT_HAS_NO_CONTACT", "У клиента нет контакта для этого канала"))
+                ?: throw CommonDomainError("CLIENT_HAS_NO_CONTACT", "У клиента нет контакта для этого канала")
         return chosen.value
     }
 
     /** Адрес связанного канала из связки клиента [clientId]; `CLIENT_NOT_LINKED`, если связки нет. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun bindingAddress(clientId: ClientId): String =
         bindings.addressFor(id, clientId)
-            ?: raise(CommonDomainError("CLIENT_NOT_LINKED", "Клиент не привязан к этому каналу"))
+            ?: throw CommonDomainError("CLIENT_NOT_LINKED", "Клиент не привязан к этому каналу")
 }

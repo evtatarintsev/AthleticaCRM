@@ -1,11 +1,9 @@
 package org.athletica.crm.domain.tariffs
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.PositiveInt
 import org.athletica.crm.core.entityids.TariffPlanId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.subscription.DurationUnit
 import org.athletica.crm.storage.Transaction
@@ -23,7 +21,7 @@ data class DbTariffPlan(
     override val price: Money,
     override val archived: Boolean,
 ) : TariffPlan {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun save() {
         tr.sql(
             """
@@ -49,13 +47,13 @@ data class DbTariffPlan(
             .execute()
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun archive() = setArchived(true)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun unarchive() = setArchived(false)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun setArchived(value: Boolean) {
         tr.sql("UPDATE subscription_tariffs SET is_archived = :archived WHERE id = :id AND org_id = :orgId")
             .bind("id", id)

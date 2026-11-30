@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.groups
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.core.DayOfWeek
@@ -13,7 +10,6 @@ import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toHallId
 import org.athletica.crm.core.entityids.toSlotId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.time.Validity
 import org.athletica.crm.domain.org.DbOrgCalendar
@@ -33,7 +29,7 @@ class DbGroupSchedule(
     private val calendar: OrgCalendar = DbOrgCalendar(),
     private val sync: ScheduleSync = DbScheduleSync(calendar),
 ) : GroupSchedule {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun slotsOn(groupId: GroupId, date: LocalDate): List<ScheduleSlot> =
         tr
             .sql("$SELECT_SLOTS AND ss.validity @> :date::date ORDER BY ss.day_of_week, ss.start_time")
@@ -42,7 +38,7 @@ class DbGroupSchedule(
             .bind("date", date)
             .list { row -> row.toSlot() }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun slotsDuring(groupId: GroupId, from: LocalDate, to: LocalDate): List<ScheduleSlot> =
         tr
             .sql(
@@ -55,12 +51,12 @@ class DbGroupSchedule(
             .bind("to", to)
             .list { row -> row.toSlot() }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun setFrom(groupId: GroupId, effectiveFrom: LocalDate?, slots: List<NewSlot>): LocalDate {
         val today = calendar.today()
         val from = effectiveFrom ?: today
         if (from < today) {
-            raise(CommonDomainError("SCHEDULE_EFFECTIVE_FROM_IN_PAST", Messages.ScheduleEffectiveFromInPast.localize()))
+            throw CommonDomainError("SCHEDULE_EFFECTIVE_FROM_IN_PAST", Messages.ScheduleEffectiveFromInPast.localize())
         }
         slots.validated()
         requireGroupExists(groupId)
@@ -87,7 +83,7 @@ class DbGroupSchedule(
     }
 
     /** Отклоняет повторяющиеся правила и правила с некорректным временем. */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     private fun List<NewSlot>.validated() {
         forEach { it.validate() }
         groupingBy { it.key }
@@ -95,28 +91,26 @@ class DbGroupSchedule(
             .entries
             .firstOrNull { it.value > 1 }
             ?.let { (key, _) ->
-                raise(
-                    CommonDomainError(
-                        "DUPLICATE_SCHEDULE_SLOT",
-                        Messages.DuplicateScheduleSlot.localize(key.first.name, key.second),
-                    ),
+                throw CommonDomainError(
+                    "DUPLICATE_SCHEDULE_SLOT",
+                    Messages.DuplicateScheduleSlot.localize(key.first.name, key.second),
                 )
             }
     }
 
     /** Убеждается, что группа существует в организации контекста. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun requireGroupExists(groupId: GroupId) {
         tr
             .sql("SELECT 1 AS ok FROM groups WHERE id = :groupId AND org_id = :orgId")
             .bind("groupId", groupId)
             .bind("orgId", ctx.orgId)
             .firstOrNull { 1 }
-            ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+            ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
     }
 
     /** Убеждается, что зал слота принадлежит филиалу группы. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun requireHallBelongsToGroup(groupId: GroupId, slot: NewSlot) {
         tr
             .sql(
@@ -131,11 +125,11 @@ class DbGroupSchedule(
             .bind("groupId", groupId)
             .bind("orgId", ctx.orgId)
             .firstOrNull { 1 }
-            ?: raise(CommonDomainError("HALL_NOT_FOUND", Messages.HallNotFound.localize()))
+            ?: throw CommonDomainError("HALL_NOT_FOUND", Messages.HallNotFound.localize())
     }
 
     /** Версии, которые начинают действовать строго позже [from] — отложенные изменения. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun plannedAfter(groupId: GroupId, from: LocalDate): List<SlotId> =
         tr
             .sql(
@@ -151,7 +145,7 @@ class DbGroupSchedule(
             .list { row -> row.asUuid("id").toSlotId() }
 
     /** Снимает ограничение периода сверху: версия действует бессрочно. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun extendForever(slot: ScheduleSlot) {
         if (slot.validity.to == null) {
             return
@@ -163,7 +157,7 @@ class DbGroupSchedule(
     }
 
     /** Закрывает версию датой [date]: она перестаёт действовать с этого дня. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun closeAt(slot: ScheduleSlot, date: LocalDate) {
         tr
             .sql("UPDATE schedule_slots SET validity = daterange(lower(validity), :date::date) WHERE id = :id")
@@ -177,7 +171,7 @@ class DbGroupSchedule(
      * нетронутые удаляются вместе с правилом, изменённые человеком теряют происхождение и остаются.
      * Без открепления `ON DELETE RESTRICT` уронил бы транзакцию.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun dropVersion(slotId: SlotId) {
         tr
             .sql("DELETE FROM sessions s WHERE s.origin_slot_id = :slotId AND ${UntouchedSessions.predicate("s")}")
@@ -194,7 +188,7 @@ class DbGroupSchedule(
     }
 
     /** Создаёт новую бессрочную версию правила [slot], действующую с [from]. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun insert(groupId: GroupId, slot: NewSlot, from: LocalDate) {
         tr
             .sql(
@@ -240,6 +234,6 @@ private fun io.r2dbc.spi.Row.toSlot(): ScheduleSlot {
         startAt = asLocalTime("start_time"),
         endAt = asLocalTime("end_time"),
         hallId = asUuid("hall_id").toHallId(),
-        validity = either { Validity.of(from, to) }.getOrNull()!!,
+        validity = Validity.of(from, to),
     )
 }

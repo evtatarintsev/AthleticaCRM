@@ -1,7 +1,5 @@
 package org.athletica.crm.usecases.clients.import
 
-import arrow.core.Either
-import arrow.core.raise.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestMinio
 import org.athletica.crm.TestPostgres
@@ -22,7 +20,6 @@ import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_FINANCE
 import org.athletica.crm.domain.clients.DbClients
@@ -38,7 +35,7 @@ import org.athletica.crm.usecases.finance.ClientPayments
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.uuid.Uuid
 
 class ImportClientsCommitTest {
@@ -48,7 +45,7 @@ class ImportClientsCommitTest {
     private data class TestOrg(val orgId: Uuid, val userId: Uuid, val employeeId: Uuid)
 
     private suspend fun setupOrg(): TestOrg =
-        orThrow {
+        run {
             val orgId = Uuid.generateV7()
             val userId = Uuid.generateV7()
             val employeeId = Uuid.generateV7()
@@ -82,7 +79,7 @@ class ImportClientsCommitTest {
         content: String,
         filename: String = "clients.csv",
     ): UploadId =
-        orThrow {
+        run {
             val uploadId = UploadId.new()
             val objectKey = "${org.orgId}/$uploadId/$filename"
             val bytes = content.toByteArray(Charsets.UTF_8)
@@ -123,8 +120,8 @@ class ImportClientsCommitTest {
         org: TestOrg,
         request: ClientImportCommitRequest,
         permissions: EmployeePermission = EmployeePermission(emptyList(), setOf(CAN_MANAGE_FINANCE), emptySet()),
-    ): Either<AppError, ClientImportCommitResponse> =
-        either {
+    ): ClientImportCommitResponse =
+        run {
             context(TestPostgres.db, TestMinio.minioService, ctx(org, permissions)) {
                 importClientsCommit(
                     request = request,
@@ -138,7 +135,7 @@ class ImportClientsCommitTest {
 
     @Test
     fun `вариант вне списка одинаково отклоняется при создании и в обоих режимах импорта`() =
-        orThrow {
+        run {
             runTest {
                 val org = setupOrg()
                 val key = CustomFieldKey.from("sport")
@@ -153,7 +150,7 @@ class ImportClientsCommitTest {
                     }
                 }
                 val created =
-                    either {
+                    assertFailsWith<AppError> {
                         TestPostgres.db.transaction {
                             context(actor) {
                                 DbClients().new(
@@ -163,7 +160,7 @@ class ImportClientsCommitTest {
                             }
                         }
                     }
-                val code = assertIs<Either.Left<AppError>>(created).value.code
+                val code = created.code
                 assertEquals("CUSTOM_FIELD_INVALID_OPTION", code)
                 val upload = uploadCsv(org, "ФИО;Спорт\nИван;Танцы\n")
                 val request =
@@ -174,7 +171,7 @@ class ImportClientsCommitTest {
                         dryRun = true,
                     )
                 for (dryRun in listOf(true, false)) {
-                    val result = assertIs<Either.Right<ClientImportCommitResponse>>(runImport(org, request.copy(dryRun = dryRun))).value
+                    val result = runImport(org, request.copy(dryRun = dryRun))
                     assertEquals(0, result.imported)
                     assertEquals(code, result.rows.single().errors.single().substringBefore(':'))
                 }
@@ -183,7 +180,7 @@ class ImportClientsCommitTest {
 
     @Test
     fun `dryRun не пишет клиентов в БД`() =
-        orThrow {
+        run {
             runTest {
                 val org = setupOrg()
                 val uploadId =
@@ -210,7 +207,7 @@ class ImportClientsCommitTest {
                                 dryRun = true,
                             ),
                     )
-                val result = assertIs<Either.Right<ClientImportCommitResponse>>(response).value
+                val result = response
                 assertEquals(2, result.totalRows)
                 assertEquals(2, result.imported)
                 assertEquals(0, result.skipped)
@@ -226,7 +223,7 @@ class ImportClientsCommitTest {
 
     @Test
     fun `создаёт клиентов и баланс по admin_credit, отрицательный → admin_debit`() =
-        orThrow {
+        run {
             runTest {
                 val org = setupOrg()
                 val uploadId =
@@ -254,7 +251,7 @@ class ImportClientsCommitTest {
                                 dryRun = false,
                             ),
                     )
-                val result = assertIs<Either.Right<ClientImportCommitResponse>>(response).value
+                val result = response
                 assertEquals(3, result.imported)
 
                 val ivanovBalance =
@@ -311,23 +308,25 @@ class ImportClientsCommitTest {
 
     @Test
     fun `колонка баланса без права управления финансами отклоняет импорт целиком`() =
-        orThrow {
+        run {
             runTest {
                 val org = setupOrg()
                 val uploadId = uploadCsv(org, "ФИО;Баланс\nИванов;3056.00")
                 val response =
-                    runImport(
-                        org = org,
-                        request =
-                            ClientImportCommitRequest(
-                                uploadId = uploadId,
-                                columnMapping = listOf(ColumnMapping("ФИО", ImportTarget.Name), ColumnMapping("Баланс", ImportTarget.Balance)),
-                                defaultGender = Gender.MALE,
-                                dryRun = false,
-                            ),
-                        permissions = EmployeePermission(emptyList(), emptySet(), emptySet()),
-                    )
-                assertEquals("PERMISSION_DENIED", assertIs<Either.Left<AppError>>(response).value.code)
+                    assertFailsWith<AppError> {
+                        runImport(
+                            org = org,
+                            request =
+                                ClientImportCommitRequest(
+                                    uploadId = uploadId,
+                                    columnMapping = listOf(ColumnMapping("ФИО", ImportTarget.Name), ColumnMapping("Баланс", ImportTarget.Balance)),
+                                    defaultGender = Gender.MALE,
+                                    dryRun = false,
+                                ),
+                            permissions = EmployeePermission(emptyList(), emptySet(), emptySet()),
+                        )
+                    }
+                assertEquals("PERMISSION_DENIED", response.code)
                 val clients =
                     TestPostgres.db.sql("SELECT COUNT(*)::text AS c FROM clients WHERE org_id = :orgId")
                         .bind("orgId", org.orgId).firstOrNull { it.asString("c") }
@@ -359,13 +358,13 @@ class ImportClientsCommitTest {
                             dryRun = false,
                         ),
                 )
-            val result = assertIs<Either.Right<ClientImportCommitResponse>>(response).value
+            val result = response
             assertEquals(1, result.imported)
         }
 
     @Test
     fun `создаёт новые LeadSource через CreateNew и привязывает клиентов`() =
-        orThrow {
+        run {
             runTest {
                 val org = setupOrg()
                 val uploadId =
@@ -393,7 +392,7 @@ class ImportClientsCommitTest {
                                 dryRun = false,
                             ),
                     )
-                val result = assertIs<Either.Right<ClientImportCommitResponse>>(response).value
+                val result = response
                 assertEquals(2, result.imported)
                 assertEquals(1, result.createdLeadSources.size)
                 assertEquals("Инстаграм", result.createdLeadSources[0].name)

@@ -1,6 +1,5 @@
 package org.athletica.crm.read.groups
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.groups.GroupDetailResponse
 import org.athletica.crm.api.schemas.groups.GroupListResponse
@@ -11,7 +10,6 @@ import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.DisciplineId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -38,11 +36,11 @@ interface GroupListView {
      * `total` в ответе — общее число групп организации (и филиала, если он задан)
      * без учёта фильтров: список групп не постраничный.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun list(query: GroupListQuery): GroupListResponse
 
     /** Возвращает группы в сокращённом виде для выпадающих списков. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun forSelect(): List<GroupSelectItem>
 }
 
@@ -52,7 +50,7 @@ interface GroupListView {
  */
 interface GroupDetailView {
     /** Возвращает карточку группы [id]; ошибка, если группа не найдена в организации. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun byId(id: GroupId): GroupDetailResponse
 }
 
@@ -75,7 +73,7 @@ interface GroupSessionsView {
      * Возвращает занятия группы и периода из [query]; ошибка `GROUP_NOT_FOUND`, если группы
      * нет в текущем филиале организации.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun list(query: GroupSessionsQuery): GroupSessionsResponse
 }
 
@@ -96,6 +94,6 @@ interface GroupRosterView {
      * Возвращает состав группы из [query], упорядоченный по причине внимания и имени; ошибка
      * `GROUP_NOT_FOUND`, если группы нет в текущем филиале организации.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun list(query: GroupRosterQuery): GroupRosterResponse
 }

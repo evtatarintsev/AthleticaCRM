@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
 import org.athletica.crm.core.EmailAddress
@@ -14,7 +12,6 @@ import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toOrgId
 import org.athletica.crm.core.entityids.toUserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
@@ -40,7 +37,7 @@ class EmailVerifications(
     private val config: EmailVerificationConfig,
     private val clock: Clock = Clock.System,
 ) {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun register(user: AuthenticatedUser, name: String, lang: Lang) {
         val token = newOneTimeToken()
         val now = clock.now()
@@ -55,7 +52,7 @@ class EmailVerifications(
         schedule(user.orgId, user.username, name, lang, token)
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun pending(userId: UserId): Boolean =
         tr.sql(
             """
@@ -63,12 +60,12 @@ class EmailVerifications(
             """.trimIndent(),
         ).bind("userId", userId).firstOrNull { it.asBoolean("pending") } == true
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun resend(): ResendResult {
         val row =
             tr.sql("$select WHERE v.user_id = :userId FOR UPDATE OF v")
                 .bind("userId", ctx.userId).firstOrNull { Verification(it) }
-                ?: raise(CommonDomainError("EMAIL_VERIFICATION_UNAVAILABLE", Messages.EmailVerificationUnavailable.localize()))
+                ?: throw CommonDomainError("EMAIL_VERIFICATION_UNAVAILABLE", Messages.EmailVerificationUnavailable.localize())
         if (row.verifiedAt != null) {
             return ResendResult.AlreadyConfirmed
         }
@@ -90,7 +87,7 @@ class EmailVerifications(
         return ResendResult.Queued(60)
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun confirm(token: String, lang: Lang, clientIp: String?): ConfirmResult {
         if (!token.isOneTimeTokenFormat()) {
             invalid(lang)
@@ -113,7 +110,7 @@ class EmailVerifications(
      * подтверждения (сброс пароля по письму). Без ожидающего подтверждения или при сменившемся
      * логине ничего не делает. [clientIp] попадает в событие audit.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun confirmOwnership(userId: UserId, clientIp: String?) {
         val row = tr.sql("$select WHERE v.user_id = :userId FOR UPDATE OF v").bind("userId", userId).firstOrNull { Verification(it) }
         if (row == null || row.verifiedAt != null || row.email != row.login) {
@@ -122,7 +119,7 @@ class EmailVerifications(
         markVerified(row, clientIp)
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun markVerified(row: Verification, clientIp: String?) {
         tr.sql("UPDATE user_email_verifications SET verified_at = :now WHERE user_id = :userId")
             .bind("now", clock.now()).bind("userId", row.userId).execute()
@@ -141,7 +138,7 @@ class EmailVerifications(
         )
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun schedule(
         orgId: org.athletica.crm.core.entityids.OrgId,
         email: String,
@@ -155,8 +152,7 @@ class EmailVerifications(
         }
     }
 
-    context(raise: Raise<AppError>)
-    private fun invalid(lang: Lang): Nothing = raise(CommonDomainError("INVALID_EMAIL_CONFIRMATION", Messages.InvalidEmailConfirmation.localize(lang)))
+    private fun invalid(lang: Lang): Nothing = throw CommonDomainError("INVALID_EMAIL_CONFIRMATION", Messages.InvalidEmailConfirmation.localize(lang))
 
     private class Verification(row: Row) {
         val userId = row.asUuid("user_id").toUserId()

@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -20,7 +18,6 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.schemas.attendancecontrol.AttendanceControlSettingsResponse
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
-import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.sessionAccessToken
@@ -30,7 +27,6 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Тесты маршрутов настроек контроля посещаемости: значения по умолчанию, сохранение и отказ вне диапазона. */
@@ -48,7 +44,7 @@ class AttendanceControlRoutesTest {
     /** Регистрирует организацию и запоминает токен её владельца. */
     private suspend fun signUp() {
         val result =
-            either {
+            run {
                 di.database.transaction {
                     di.auth.signup(
                         SignUp(
@@ -64,7 +60,7 @@ class AttendanceControlRoutesTest {
                     )
                 }
             }
-        token = testJwtConfig.sessionAccessToken(assertIs<Either.Right<AuthenticatedUser>>(result).value)
+        token = testJwtConfig.sessionAccessToken(result)
     }
 
     private suspend fun ApplicationTestBuilder.settings(): AttendanceControlSettingsResponse {

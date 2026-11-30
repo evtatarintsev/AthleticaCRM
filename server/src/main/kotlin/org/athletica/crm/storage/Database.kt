@@ -1,6 +1,5 @@
 package org.athletica.crm.storage
 
-import arrow.core.raise.Raise
 import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.R2dbcDataIntegrityViolationException
@@ -17,7 +16,6 @@ import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinLocalTime
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.entityids.EntityId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
@@ -185,7 +183,6 @@ class QueryBuilder(
      *
      * [mapper] — функция преобразования строки результата в доменный объект.
      */
-    context(raise: Raise<AppError>)
     suspend fun <T : Any> firstOrNull(mapper: (Row, RowMetadata) -> T): T? = execute(mapper).firstOrNull()
 
     /**
@@ -193,7 +190,6 @@ class QueryBuilder(
      *
      * [mapper] — функция преобразования строки результата в доменный объект.
      */
-    context(raise: Raise<AppError>)
     suspend fun <T : Any> firstOrNull(mapper: (Row) -> T): T? = execute { row, _ -> mapper(row) }.firstOrNull()
 
     /**
@@ -201,7 +197,6 @@ class QueryBuilder(
      *
      * [mapper] — функция преобразования строки результата в доменный объект.
      */
-    context(raise: Raise<AppError>)
     suspend fun <T : Any> list(mapper: (Row, RowMetadata) -> T): List<T> = execute(mapper)
 
     /**
@@ -209,16 +204,13 @@ class QueryBuilder(
      *
      * [mapper] — функция преобразования строки результата в доменный объект.
      */
-    context(raise: Raise<AppError>)
     suspend fun <T : Any> list(mapper: (Row) -> T): List<T> = execute { row, _ -> mapper(row) }
 
     /**
      * Выполняет запрос и возвращает количество затронутых строк (INSERT / UPDATE / DELETE).
      */
-    context(raise: Raise<AppError>)
     suspend fun execute(): Long = guarded { it.executeStatement(sql, bindings) }
 
-    context(raise: Raise<AppError>)
     private suspend fun <T : Any> execute(mapper: (Row, RowMetadata) -> T): List<T> = guarded { it.executeStatement(sql, bindings, mapper) }
 
     /**
@@ -226,7 +218,6 @@ class QueryBuilder(
      * зарегистрированную через [onViolation] доменную или [ConstraintViolation].
      * Прочие исключения драйвера (обрыв соединения, синтаксис SQL) пробрасываются как есть.
      */
-    context(raise: Raise<AppError>)
     private suspend fun <R> guarded(block: suspend (Connection) -> R): R {
         val violation =
             try {
@@ -234,7 +225,7 @@ class QueryBuilder(
             } catch (e: R2dbcDataIntegrityViolationException) {
                 e.toConstraintViolation()
             }
-        raise.raise(violations[violation.constraint]?.invoke() ?: violation)
+        throw violations[violation.constraint]?.invoke() ?: violation
     }
 }
 

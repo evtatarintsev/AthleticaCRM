@@ -1,9 +1,5 @@
 package org.athletica.crm.read.widgets
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.widgets.ScheduleWidgetDetailResponse
@@ -12,7 +8,6 @@ import org.athletica.crm.api.schemas.widgets.ScheduleWidgetListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ScheduleWidgetId
 import org.athletica.crm.core.entityids.toScheduleWidgetId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.requireManageWidgets
 import org.athletica.crm.core.widgets.WidgetHorizon
@@ -25,7 +20,7 @@ import org.athletica.crm.storage.asUuid
 
 /** Реализация [WidgetListView] поверх PostgreSQL со скоупом по `org_id` и `branch_id`. */
 class DbWidgetListView : WidgetListView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(): ScheduleWidgetListResponse {
         requireManageWidgets()
         return tr
@@ -44,7 +39,7 @@ class DbWidgetListView : WidgetListView {
             .let { ScheduleWidgetListResponse(it) }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: ScheduleWidgetId): ScheduleWidgetDetailResponse {
         requireManageWidgets()
         return tr
@@ -63,7 +58,7 @@ class DbWidgetListView : WidgetListView {
             .bind("orgId", ctx.orgId)
             .bind("branchId", ctx.branchId)
             .firstOrNull { row -> row.toDetail() }
-            ?: raise(CommonDomainError("WIDGET_NOT_FOUND", Messages.WidgetNotFound.localize()))
+            ?: throw CommonDomainError("WIDGET_NOT_FOUND", Messages.WidgetNotFound.localize())
     }
 
     /** Собирает карточку виджета; исключённые группы декодируются сериализатором схемы. */
@@ -73,7 +68,7 @@ class DbWidgetListView : WidgetListView {
             name = asString("name"),
             publicKey = asString("public_key"),
             enabled = asBoolean("enabled"),
-            horizon = either { WidgetHorizon.from(asInt("horizon_days")) }.getOrElse { error(it) },
+            horizon = WidgetHorizon.from(asInt("horizon_days")),
             showCoaches = asBoolean("show_coaches"),
             showHall = asBoolean("show_hall"),
             showDisciplines = asBoolean("show_disciplines"),

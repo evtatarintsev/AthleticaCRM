@@ -9,7 +9,6 @@ import kotlinx.coroutines.launch
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.toChannelIntegrationId
 import org.athletica.crm.core.entityids.toOrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.Database
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
@@ -78,7 +77,7 @@ class TelegramPollingSupervisor(
     /** Включённые Telegram-интеграции всех организаций — системный запрос без org-скоупа. */
     private suspend fun enabledIntegrations(): List<PolledIntegration> =
         db.transaction {
-            orThrow {
+            run {
                 sql(
                     """
                     SELECT id, org_id, config ->> 'botToken' AS token

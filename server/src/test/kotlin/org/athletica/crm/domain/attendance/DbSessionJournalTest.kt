@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.attendance
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.attendance.AttendanceFixture
@@ -12,7 +10,6 @@ import org.athletica.crm.core.attendance.ParticipationKind
 import org.athletica.crm.core.entityids.AttendanceLabelId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.events.AttendanceChanged
 import org.athletica.crm.domain.events.AttendanceMarkSnapshot
@@ -42,15 +39,15 @@ class DbSessionJournalTest {
         TestPostgres.truncate()
     }
 
-    private fun absent(labels: Set<AttendanceLabelId>) = either { AttendanceMark.Absent.from(labels) }.getOrElse { error(it) }
+    private fun absent(labels: Set<AttendanceLabelId>) = AttendanceMark.Absent.from(labels)
 
     private suspend fun mark(sessionId: SessionId, clientId: ClientId, mark: AttendanceMark) = fixture.inContext { fixture.journals.byId(sessionId).mark(clientId, mark) }
 
-    private suspend fun tryMark(sessionId: SessionId, clientId: ClientId, mark: AttendanceMark) = fixture.runInContext { fixture.journals.byId(sessionId).mark(clientId, mark) }
+    private suspend fun tryMark(sessionId: SessionId, clientId: ClientId, mark: AttendanceMark) = fixture.inContext { fixture.journals.byId(sessionId).mark(clientId, mark) }
 
-    private suspend fun complete(sessionId: SessionId) = fixture.runInContext { fixture.sessions.byId(sessionId).complete() }
+    private suspend fun complete(sessionId: SessionId) = fixture.inContext { fixture.sessions.byId(sessionId).complete() }
 
-    private suspend fun cancel(sessionId: SessionId) = fixture.runInContext { fixture.sessions.byId(sessionId).cancel() }
+    private suspend fun cancel(sessionId: SessionId) = fixture.inContext { fixture.sessions.byId(sessionId).cancel() }
 
     private suspend fun participants(sessionId: SessionId) = fixture.journal(sessionId).participants.associateBy { it.clientId }
 
@@ -108,7 +105,7 @@ class DbSessionJournalTest {
 
     @Test
     fun `первая отметка создаёт строку журнала с метками`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val (session, clients) = sessionWithThree()
@@ -147,15 +144,15 @@ class DbSessionJournalTest {
             val (session, clients) = sessionWithThree()
             val sick = fixture.insertLabel("Болеет", AttendanceLabelScope.ABSENT)
 
-            val result = tryMark(session, clients[0], AttendanceMark.Present(setOf(sick)))
+            val result = runCatching { tryMark(session, clients[0], AttendanceMark.Present(setOf(sick))) }
 
-            assertEquals("ATTENDANCE_LABEL_NOT_APPLICABLE", fixture.errorCode(result))
+            assertEquals("ATTENDANCE_LABEL_NOT_APPLICABLE", fixture.errorCode { result.getOrThrow() })
             assertEquals(AttendanceMark.Unmarked, participants(session).getValue(clients[0]).mark)
         }
 
     @Test
     fun `архивная метка не назначается новой отметке, но остаётся на проставленной`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val (session, clients) = sessionWithThree()
@@ -164,10 +161,10 @@ class DbSessionJournalTest {
                 mark(session, clients[0], absent(setOf(sick)))
                 TestPostgres.db.sql("UPDATE attendance_labels SET archived_at = now() WHERE id = :id").bind("id", sick).execute()
 
-                val result = tryMark(session, clients[1], absent(setOf(sick)))
+                val result = runCatching { tryMark(session, clients[1], absent(setOf(sick))) }
                 mark(session, clients[0], absent(setOf(sick, truant)))
 
-                assertEquals("ATTENDANCE_LABEL_ARCHIVED", fixture.errorCode(result))
+                assertEquals("ATTENDANCE_LABEL_ARCHIVED", fixture.errorCode { result.getOrThrow() })
                 assertEquals(absent(setOf(sick, truant)), participants(session).getValue(clients[0]).mark)
             }
         }
@@ -179,9 +176,9 @@ class DbSessionJournalTest {
             val (session, _) = sessionWithThree()
             val stranger = fixture.insertClient("Чужой")
 
-            val result = tryMark(session, stranger, AttendanceMark.Present())
+            val result = runCatching { tryMark(session, stranger, AttendanceMark.Present()) }
 
-            assertEquals("ATTENDANCE_PARTICIPANT_NOT_FOUND", fixture.errorCode(result))
+            assertEquals("ATTENDANCE_PARTICIPANT_NOT_FOUND", fixture.errorCode { result.getOrThrow() })
         }
 
     @Test
@@ -192,11 +189,11 @@ class DbSessionJournalTest {
             val guest = fixture.insertClient("Гость")
             fixture.inContext { fixture.journals.byId(session).addOneTime(guest) }
 
-            val regular = fixture.runInContext { fixture.journals.byId(session).addOneTime(clients[0]) }
-            val again = fixture.runInContext { fixture.journals.byId(session).addOneTime(guest) }
+            val regular = runCatching { fixture.inContext { fixture.journals.byId(session).addOneTime(clients[0]) } }
+            val again = runCatching { fixture.inContext { fixture.journals.byId(session).addOneTime(guest) } }
 
-            assertEquals("ATTENDANCE_PARTICIPANT_ALREADY_EXISTS", fixture.errorCode(regular))
-            assertEquals("ATTENDANCE_PARTICIPANT_ALREADY_EXISTS", fixture.errorCode(again))
+            assertEquals("ATTENDANCE_PARTICIPANT_ALREADY_EXISTS", fixture.errorCode { regular.getOrThrow() })
+            assertEquals("ATTENDANCE_PARTICIPANT_ALREADY_EXISTS", fixture.errorCode { again.getOrThrow() })
             assertEquals(4, participants(session).size)
         }
 
@@ -208,11 +205,11 @@ class DbSessionJournalTest {
             val completed = fixture.insertSession(status = "completed")
             val cancelled = fixture.insertSession(date = fixture.today, status = "cancelled")
 
-            val toCompleted = fixture.runInContext { fixture.journals.byId(completed).addOneTime(guest) }
-            val toCancelled = fixture.runInContext { fixture.journals.byId(cancelled).addOneTime(guest) }
+            val toCompleted = runCatching { fixture.inContext { fixture.journals.byId(completed).addOneTime(guest) } }
+            val toCancelled = runCatching { fixture.inContext { fixture.journals.byId(cancelled).addOneTime(guest) } }
 
-            assertEquals("ATTENDANCE_JOURNAL_CLOSED", fixture.errorCode(toCompleted))
-            assertEquals("ATTENDANCE_SESSION_CANCELLED", fixture.errorCode(toCancelled))
+            assertEquals("ATTENDANCE_JOURNAL_CLOSED", fixture.errorCode { toCompleted.getOrThrow() })
+            assertEquals("ATTENDANCE_SESSION_CANCELLED", fixture.errorCode { toCancelled.getOrThrow() })
         }
 
     @Test
@@ -235,9 +232,9 @@ class DbSessionJournalTest {
             fixture.setUp()
             val (session, clients) = sessionWithThree()
 
-            val result = fixture.runInContext { fixture.journals.byId(session).removeOneTime(clients[0]) }
+            val result = runCatching { fixture.inContext { fixture.journals.byId(session).removeOneTime(clients[0]) } }
 
-            assertEquals("ATTENDANCE_CANNOT_REMOVE_REGULAR", fixture.errorCode(result))
+            assertEquals("ATTENDANCE_CANNOT_REMOVE_REGULAR", fixture.errorCode { result.getOrThrow() })
             assertEquals(clients.toSet(), participants(session).keys)
         }
 
@@ -264,9 +261,9 @@ class DbSessionJournalTest {
             val (session, _) = sessionWithThree()
             val late = fixture.insertLabel("Опоздал", AttendanceLabelScope.PRESENT)
 
-            val result = fixture.runInContext { fixture.journals.byId(session).markRemainingAbsent(late) }
+            val result = runCatching { fixture.inContext { fixture.journals.byId(session).markRemainingAbsent(late) } }
 
-            assertEquals("ATTENDANCE_LABEL_NOT_APPLICABLE", fixture.errorCode(result))
+            assertEquals("ATTENDANCE_LABEL_NOT_APPLICABLE", fixture.errorCode { result.getOrThrow() })
         }
 
     @Test
@@ -277,7 +274,7 @@ class DbSessionJournalTest {
             val truant = fixture.insertLabel("Прогул", AttendanceLabelScope.ABSENT)
             val sick = fixture.insertLabel("Болеет", AttendanceLabelScope.ABSENT)
             fixture.inContext { fixture.journals.byId(session).markRemainingAbsent(truant) }
-            complete(session).getOrElse { error(it) }
+            complete(session)
 
             mark(session, clients[0], absent(setOf(sick)))
 
@@ -292,11 +289,11 @@ class DbSessionJournalTest {
             val (session, clients) = sessionWithThree()
             val truant = fixture.insertLabel("Прогул", AttendanceLabelScope.ABSENT)
             fixture.inContext { fixture.journals.byId(session).markRemainingAbsent(truant) }
-            complete(session).getOrElse { error(it) }
+            complete(session)
 
-            val result = tryMark(session, clients[0], AttendanceMark.Unmarked)
+            val result = runCatching { tryMark(session, clients[0], AttendanceMark.Unmarked) }
 
-            assertEquals("ATTENDANCE_CANNOT_UNMARK_COMPLETED", fixture.errorCode(result))
+            assertEquals("ATTENDANCE_CANNOT_UNMARK_COMPLETED", fixture.errorCode { result.getOrThrow() })
         }
 
     @Test
@@ -306,9 +303,9 @@ class DbSessionJournalTest {
             val (session, clients) = sessionWithThree()
             mark(session, clients[0], AttendanceMark.Present())
 
-            val result = complete(session)
+            val result = runCatching { complete(session) }
 
-            assertEquals("SESSION_JOURNAL_INCOMPLETE", fixture.errorCode(result))
+            assertEquals("SESSION_JOURNAL_INCOMPLETE", fixture.errorCode { result.getOrThrow() })
             assertEquals(SessionStatus.SCHEDULED, status(session))
         }
 
@@ -318,7 +315,7 @@ class DbSessionJournalTest {
             fixture.setUp()
             val session = fixture.insertSession()
 
-            complete(session).getOrElse { error(it) }
+            complete(session)
 
             assertEquals(SessionStatus.COMPLETED, status(session))
         }
@@ -329,9 +326,9 @@ class DbSessionJournalTest {
             fixture.setUp()
             val session = fixture.insertSession(date = fixture.today.plusDays(1))
 
-            val result = complete(session)
+            val result = runCatching { complete(session) }
 
-            assertEquals("SESSION_NOT_STARTED", fixture.errorCode(result))
+            assertEquals("SESSION_NOT_STARTED", fixture.errorCode { result.getOrThrow() })
         }
 
     @Test
@@ -339,11 +336,11 @@ class DbSessionJournalTest {
         runTest {
             fixture.setUp()
             val session = fixture.insertSession()
-            complete(session).getOrElse { error(it) }
+            complete(session)
 
-            val result = cancel(session)
+            val result = runCatching { cancel(session) }
 
-            assertEquals("SESSION_CANNOT_CANCEL", fixture.errorCode(result))
+            assertEquals("SESSION_CANNOT_CANCEL", fixture.errorCode { result.getOrThrow() })
             assertEquals(SessionStatus.COMPLETED, status(session))
         }
 
@@ -353,16 +350,16 @@ class DbSessionJournalTest {
             fixture.setUp()
             val (session, clients) = sessionWithThree()
             mark(session, clients[0], AttendanceMark.Present())
-            cancel(session).getOrElse { error(it) }
+            cancel(session)
             val guest = fixture.insertClient("Гость")
 
-            val marking = tryMark(session, clients[0], AttendanceMark.Present(setOf()))
-            val remark = tryMark(session, clients[0], AttendanceMark.Unmarked)
-            val adding = fixture.runInContext { fixture.journals.byId(session).addOneTime(guest) }
+            val marking = runCatching { tryMark(session, clients[0], AttendanceMark.Present(setOf())) }
+            val remark = runCatching { tryMark(session, clients[0], AttendanceMark.Unmarked) }
+            val adding = runCatching { fixture.inContext { fixture.journals.byId(session).addOneTime(guest) } }
 
-            assertEquals("ATTENDANCE_SESSION_CANCELLED", fixture.errorCode(marking))
-            assertEquals("ATTENDANCE_SESSION_CANCELLED", fixture.errorCode(remark))
-            assertEquals("ATTENDANCE_SESSION_CANCELLED", fixture.errorCode(adding))
+            assertEquals("ATTENDANCE_SESSION_CANCELLED", fixture.errorCode { marking.getOrThrow() })
+            assertEquals("ATTENDANCE_SESSION_CANCELLED", fixture.errorCode { remark.getOrThrow() })
+            assertEquals("ATTENDANCE_SESSION_CANCELLED", fixture.errorCode { adding.getOrThrow() })
         }
 
     @Test
@@ -372,7 +369,7 @@ class DbSessionJournalTest {
             val (session, clients) = sessionWithThree()
             val truant = fixture.insertLabel("Прогул", AttendanceLabelScope.ABSENT)
             fixture.inContext { fixture.journals.byId(session).markRemainingAbsent(truant) }
-            complete(session).getOrElse { error(it) }
+            complete(session)
             val newcomer = fixture.insertClient("Новичок")
             fixture.enroll(newcomer, fixture.yesterday.plusDays(-10))
 
@@ -381,13 +378,13 @@ class DbSessionJournalTest {
 
     @Test
     fun `ушедший из группы после закрытия остаётся в составе с отметкой`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val (session, clients) = sessionWithThree()
                 val truant = fixture.insertLabel("Прогул", AttendanceLabelScope.ABSENT)
                 fixture.inContext { fixture.journals.byId(session).markRemainingAbsent(truant) }
-                complete(session).getOrElse { error(it) }
+                complete(session)
                 TestPostgres.db
                     .sql("UPDATE enrollments SET left_at = :d::date::timestamptz WHERE client_id = :c")
                     .bind("d", fixture.yesterday.plusDays(-5))
@@ -442,7 +439,7 @@ class DbSessionJournalTest {
             mark(session, clients[0], AttendanceMark.Present())
             fixture.inContext { fixture.journals.byId(session).markRemainingAbsent(truant) }
 
-            complete(session).getOrElse { error(it) }
+            complete(session)
             mark(session, clients[1], AttendanceMark.Present())
 
             val events = fixture.events()
@@ -466,7 +463,7 @@ class DbSessionJournalTest {
             fixture.setUp()
             val session = fixture.insertSession(date = fixture.today.plusDays(3))
 
-            cancel(session).getOrElse { error(it) }
+            cancel(session)
 
             val event = assertIs<SessionCancelled>(fixture.events().single())
             assertEquals(session, event.sessionId)
@@ -479,10 +476,10 @@ class DbSessionJournalTest {
             fixture.setUp()
             val session = fixture.insertSession()
             val stale = assertIs<ScheduledSession>(fixture.inContext { fixture.sessions.byId(session) })
-            complete(session).getOrElse { error(it) }
+            complete(session)
 
-            assertEquals("SESSION_CANNOT_COMPLETE", fixture.errorCode(fixture.runInContext { stale.complete() }))
-            assertEquals("SESSION_CANNOT_CANCEL", fixture.errorCode(fixture.runInContext { stale.cancel() }))
+            assertEquals("SESSION_CANNOT_COMPLETE", fixture.errorCode { fixture.inContext { stale.complete() } })
+            assertEquals("SESSION_CANNOT_CANCEL", fixture.errorCode { fixture.inContext { stale.cancel() } })
 
             assertEquals(SessionStatus.COMPLETED, status(session))
             assertIs<SessionCompleted>(fixture.events().single())

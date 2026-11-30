@@ -1,15 +1,12 @@
 package org.athletica.crm.usecases.clientapp
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.ClientAppAccountId
 import org.athletica.crm.core.entityids.ClientAppSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.SessionRevoked
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.clientapp.auth.CODE_TTL
 import org.athletica.crm.domain.clientapp.auth.CallAttempt
 import org.athletica.crm.domain.clientapp.auth.CallIssue
@@ -59,7 +56,6 @@ class ClientAppSignIn(
      * номера; доставку кода ([VerificationCodeDelivery]) вызывающий запускает после ответа.
      * [lang] — язык ошибки разбора номера.
      */
-    context(raise: Raise<AppError>)
     suspend fun requestCode(rawPhone: String, lang: Lang, now: Instant): CodeIssue {
         val phone = phone(rawPhone, lang)
         return db.transaction { codes.issue(phone, now) }
@@ -71,7 +67,6 @@ class ClientAppSignIn(
      * запуск тоже расходует лимит. Звонок запускается для любого российского номера; номер не из России
      * и ошибка провайдера — `CLIENT_APP_CALL_UNAVAILABLE`, одинаково для любого номера.
      */
-    context(raise: Raise<AppError>)
     suspend fun requestCall(
         rawPhone: String,
         ip: String?,
@@ -92,7 +87,7 @@ class ClientAppSignIn(
             }
             is CallCheckStart.Failed -> {
                 db.transaction { codes.recordOutcome(issue.id, CodeOutcome.PROVIDER_ERROR, start.reason) }
-                raise(callUnavailable(lang))
+                throw callUnavailable(lang)
             }
         }
     }
@@ -103,7 +98,6 @@ class ClientAppSignIn(
      * версии условий входит, только если [acceptedTermsVersion] — текущая версия; иначе верный код или
      * подтверждённый звонок возвращает `CLIENT_APP_TERMS_REQUIRED` без погашения и траты попытки.
      */
-    context(raise: Raise<AppError>)
     suspend fun login(
         rawPhone: String,
         rawCode: String?,
@@ -139,16 +133,15 @@ class ClientAppSignIn(
      * Меняет токен обновления [presentedJti] сеанса [sessionId] аккаунта [accountId] в момент [now].
      * Завершённый сеанс или повторно предъявленный токен — [SessionRevoked] (HTTP 401); во втором случае сеанс завершается.
      */
-    context(raise: Raise<AppError>)
     suspend fun refresh(
         accountId: ClientAppAccountId,
         sessionId: ClientAppSessionId,
         presentedJti: Uuid,
         now: Instant,
-    ): IssuedClientAppSession = db.transaction { sessions.rotate(sessionId, accountId, presentedJti, now) } ?: raise(SessionRevoked)
+    ): IssuedClientAppSession = db.transaction { sessions.rotate(sessionId, accountId, presentedJti, now) } ?: throw SessionRevoked()
 
     /** Завершает сеанс запроса [ctx]. */
-    context(ctx: ClientAccountContext, raise: Raise<AppError>)
+    context(ctx: ClientAccountContext)
     suspend fun logout() {
         db.transaction { sessions.delete(ctx.sessionId, ctx.accountId) }
     }
@@ -157,7 +150,7 @@ class ClientAppSignIn(
      * Завершает сеанс [sessionId] другого устройства аккаунта запроса: его следующий запрос получит 401.
      * Чужой или уже завершённый сеанс — не ошибка; текущий — `CANNOT_TERMINATE_CURRENT_SESSION` (для него есть выход).
      */
-    context(ctx: ClientAccountContext, raise: Raise<AppError>)
+    context(ctx: ClientAccountContext)
     suspend fun terminate(sessionId: ClientAppSessionId) {
         ensure(sessionId != ctx.sessionId) {
             CommonDomainError("CANNOT_TERMINATE_CURRENT_SESSION", Messages.CannotTerminateCurrentSession.localize(ctx.lang))
@@ -172,7 +165,6 @@ class ClientAppSignIn(
      * входов. Если у номера есть доступы, но платить некому, вход отклоняется `CLIENT_APP_LOGIN_SUSPENDED`;
      * если доступов нет, человек входит в пустой аккаунт за счёт платформы.
      */
-    context(raise: Raise<AppError>)
     private suspend fun callLogin(
         phone: PhoneDigits,
         acceptedTermsVersion: String?,
@@ -180,7 +172,7 @@ class ClientAppSignIn(
         lang: Lang,
         now: Instant,
     ): SignedIn {
-        val call = db.transaction { codes.latestCall(phone) }?.takeIf { it.active(now) } ?: raise(codeExpired(lang))
+        val call = db.transaction { codes.latestCall(phone) }?.takeIf { it.active(now) } ?: throw codeExpired(lang)
         if (call.confirmedAt == null) {
             confirmed(phone, call, lang, now)
         }
@@ -210,7 +202,6 @@ class ClientAppSignIn(
      * Возвращается, только если подтверждён; иначе записывает момент запроса и отвечает
      * `CLIENT_APP_CALL_PENDING` или, если проверка истекла, `CLIENT_APP_CODE_EXPIRED`.
      */
-    context(raise: Raise<AppError>)
     private suspend fun confirmed(
         phone: PhoneDigits,
         call: CallAttempt,
@@ -218,7 +209,7 @@ class ClientAppSignIn(
         now: Instant,
     ) {
         if (call.statusCheckedAt != null && now - call.statusCheckedAt < STATUS_INTERVAL) {
-            raise(callPending(lang))
+            throw callPending(lang)
         }
         val status = callCheck.status(checkNotNull(call.checkId))
         if (status == CallCheckStatus.Confirmed) {
@@ -228,11 +219,11 @@ class ClientAppSignIn(
             logger.warn("Статус звонка входа в кабинет на *{} не получен: {}", phone.value.takeLast(4), status.reason)
         }
         db.transaction { codes.callStatusChecked(call.id, now) }
-        raise(if (status == CallCheckStatus.Expired) codeExpired(lang) else callPending(lang))
+        throw if (status == CallCheckStatus.Expired) codeExpired(lang) else callPending(lang)
     }
 
     /** Открывает сеанс номера [phone] с аккаунтом [account] (`null` — новый аккаунт), принимая текущую версию условий. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun signedIn(
         phone: PhoneDigits,
         account: ClientAppAccount?,
@@ -247,19 +238,17 @@ class ClientAppSignIn(
     }
 
     /** Вход по исходу [this] или ошибка на языке [lang]. */
-    context(raise: Raise<AppError>)
     private fun LoginOutcome.signedIn(lang: Lang): SignedIn =
         when (this) {
             is LoginOutcome.Success -> signedIn
-            LoginOutcome.TermsRequired -> raise(CommonDomainError("CLIENT_APP_TERMS_REQUIRED", Messages.ClientAppTermsRequired.localize(lang)))
-            LoginOutcome.WrongCode -> raise(CommonDomainError("CLIENT_APP_CODE_WRONG", Messages.ClientAppCodeWrong.localize(lang)))
-            LoginOutcome.ExpiredCode -> raise(codeExpired(lang))
-            LoginOutcome.Suspended -> raise(CommonDomainError("CLIENT_APP_LOGIN_SUSPENDED", Messages.ClientAppLoginSuspended.localize(lang)))
+            LoginOutcome.TermsRequired -> throw CommonDomainError("CLIENT_APP_TERMS_REQUIRED", Messages.ClientAppTermsRequired.localize(lang))
+            LoginOutcome.WrongCode -> throw CommonDomainError("CLIENT_APP_CODE_WRONG", Messages.ClientAppCodeWrong.localize(lang))
+            LoginOutcome.ExpiredCode -> throw codeExpired(lang)
+            LoginOutcome.Suspended -> throw CommonDomainError("CLIENT_APP_LOGIN_SUSPENDED", Messages.ClientAppLoginSuspended.localize(lang))
         }
 
     /** Номер из [raw]; `INVALID_PHONE` на языке [lang], если в строке нет цифр. */
-    context(raise: Raise<AppError>)
-    private fun phone(raw: String, lang: Lang): PhoneDigits = PhoneDigits.from(raw) ?: raise(CommonDomainError("INVALID_PHONE", Messages.ClientAppInvalidPhone.localize(lang)))
+    private fun phone(raw: String, lang: Lang): PhoneDigits = PhoneDigits.from(raw) ?: throw CommonDomainError("INVALID_PHONE", Messages.ClientAppInvalidPhone.localize(lang))
 
     /** Действует ли звонок в момент [now]: запущен, не истёк и не погашен. */
     private fun CallAttempt.active(now: Instant): Boolean = checkId != null && usedAt == null && expiresAt > now

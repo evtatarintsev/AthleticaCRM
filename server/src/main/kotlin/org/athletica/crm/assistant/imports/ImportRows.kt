@@ -1,8 +1,5 @@
 package org.athletica.crm.assistant.imports
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.either
-import arrow.core.raise.context.raise
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.athletica.crm.api.schemas.assistant.AssistantClientPayload
@@ -21,7 +18,7 @@ import org.athletica.crm.core.customfields.CustomFieldDefinition
 import org.athletica.crm.core.customfields.CustomFieldValue
 import org.athletica.crm.core.customfields.CustomFieldValues
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
 import org.athletica.crm.usecases.clients.import.ValueParsers
 
@@ -132,24 +129,23 @@ object ImportRows {
     const val NAMES_WITHOUT_GENDER = 150
 
     /** Разбирает строки выбранного листа [source] по [args] и доп. полям [fields]. */
-    context(raise: Raise<AppError>)
     fun parse(source: ImportSource, args: PrepareImportArgs, fields: List<CustomFieldDefinition>): ParsedImport {
         val sheet =
             when {
-                args.sheet != null -> source.sheets.firstOrNull { it.name == args.sheet } ?: raise(assistantError("IMPORT_SHEET_UNKNOWN"))
+                args.sheet != null -> source.sheets.firstOrNull { it.name == args.sheet } ?: throw assistantError("IMPORT_SHEET_UNKNOWN")
                 source.sheets.size == 1 -> source.sheets.single()
-                else -> raise(assistantError("IMPORT_SHEET_REQUIRED"))
+                else -> throw assistantError("IMPORT_SHEET_REQUIRED")
             }
         val keys = fields.map { it.fieldKey.value }.toSet()
         if (args.columns.any { (it.target == ImportTarget.CONTACT && it.contactType == null) || (it.target == ImportTarget.CUSTOM_FIELD && it.fieldKey !in keys) } ||
             args.rowFixes.any { (it.target == ImportTarget.CONTACT && it.contactType == null) || (it.target == ImportTarget.CUSTOM_FIELD && it.fieldKey !in keys) }
         ) {
-            raise(assistantError("VALIDATION"))
+            throw assistantError("VALIDATION")
         }
         val header = sheet.rows.firstOrNull { it.n == args.headerRow }?.cells?.map { it.value }
         val rows = sheet.rows.filter { it.n > args.headerRow && it.n !in args.excludeRows && (header == null || !repeatsHeader(it, header)) }
         if (rows.size > ImportFiles.MAX_ROWS) {
-            raise(assistantError("IMPORT_TOO_MANY_ROWS"))
+            throw assistantError("IMPORT_TOO_MANY_ROWS")
         }
         val genderValues = args.genderValues.mapKeys { key(it.key) }
         val byFirstName = args.genderByFirstName.mapKeys { key(it.key) }
@@ -257,19 +253,17 @@ private class RowParser(
         val firstName = fix(ImportTarget.FIRST_NAME) ?: cells(ImportTarget.FIRST_NAME).firstOrNull()?.value?.trim() ?: words.getOrNull(1) ?: words.firstOrNull()
         val gender = gender(firstName)
         val withoutGender = firstName?.takeIf { gender.second }
-        val parsed =
-            either {
-                val clientName = either { NonBlankName.from(name) }.fold({ raise(AssistantImportRowError.NAME_REQUIRED to null) }, { it })
+        val view =
+            try {
+                val clientName = orRowError(AssistantImportRowError.NAME_REQUIRED, null) { NonBlankName.from(name) }
                 val birthday = date(fix(ImportTarget.BIRTHDAY) ?: value(ImportTarget.BIRTHDAY, "birthday"))
                 val contacts = contacts()
                 val custom = customFields()
-                AssistantClientPayload(clientName.value, gender.first ?: raise(AssistantImportRowError.GENDER_REQUIRED to "gender"), birthday, contacts, custom)
-            }
-        val view =
-            parsed.fold(
-                { (error, field) -> base.copy(status = AssistantImportRowStatus.ERROR, error = error, errorField = field) },
-                { client -> base.copy(name = client.name, client = client) },
-            ).let {
+                val client = AssistantClientPayload(clientName.value, gender.first ?: throw RowError(AssistantImportRowError.GENDER_REQUIRED, "gender"), birthday, contacts, custom)
+                base.copy(name = client.name, client = client)
+            } catch (e: RowError) {
+                base.copy(status = AssistantImportRowStatus.ERROR, error = e.error, errorField = e.field)
+            }.let {
                 if (uncertain.isNotEmpty()) {
                     warnings += AssistantImportWarning.UNCERTAIN
                 }
@@ -333,16 +327,14 @@ private class RowParser(
     private fun fix(target: ImportTarget): String? = fixes.lastOrNull { it.target == target }?.value?.trim()
 
     /** Дата в формате пользователя или распространённых форматах; ISO — формат дат-ячеек xlsx. */
-    context(raise: Raise<Pair<AssistantImportRowError, String?>>)
     private fun date(raw: String?, field: String = "birthday") =
         ValueParsers.parseDate(raw, args.dateFormat).fold({ ValueParsers.parseDate(raw, "yyyy-MM-dd").getOrNull() }, { it })
-            .let { if (it == null && !raw.isNullOrBlank()) raise(AssistantImportRowError.INVALID_DATE to field) else it }
+            .let { if (it == null && !raw.isNullOrBlank()) throw RowError(AssistantImportRowError.INVALID_DATE, field) else it }
 
     /**
      * Контакты колонок с разбиением по `,;`; неуверенный контакт выбрасывается с предупреждением.
      * Исправление заменяет значение одной колонки ([ImportRowFix.index]) и сохраняет её подпись.
      */
-    context(raise: Raise<Pair<AssistantImportRowError, String?>>)
     private fun contacts(): List<ClientContactInput> {
         val columns = args.columns.filter { it.target == ImportTarget.CONTACT }
         val fixed = fixes.filter { it.target == ImportTarget.CONTACT }
@@ -364,8 +356,8 @@ private class RowParser(
             }
         val added = fixed.filter { column(it, columns) == null }.flatMap { fix -> split(fix.value).map { ClientContactInput(checkNotNull(fix.contactType), it) } }
         val contacts = fromColumns + added
-        contacts.firstOrNull { !isValidContact(it.type, it.value) }?.let { raise(AssistantImportRowError.INVALID_CONTACT to it.type.name) }
-        return either { validateContacts(contacts, ClientId.new()) }.fold({ raise(AssistantImportRowError.INVALID_CONTACT to null) }, { it })
+        contacts.firstOrNull { !isValidContact(it.type, it.value) }?.let { throw RowError(AssistantImportRowError.INVALID_CONTACT, it.type.name) }
+        return orRowError(AssistantImportRowError.INVALID_CONTACT, null) { validateContacts(contacts, ClientId.new()) }
     }
 
     /** Колонка контакта, которую заменяет исправление [fix]: по номеру или первая колонка того же типа. */
@@ -375,7 +367,6 @@ private class RowParser(
     private fun split(value: String?): List<String> = value.orEmpty().split(',', ';').map(String::trim).filter(String::isNotEmpty)
 
     /** Значения доп. полей по типам определений и проверка обязательных. */
-    context(raise: Raise<Pair<AssistantImportRowError, String?>>)
     private fun customFields(): List<CustomFieldValue> {
         val values =
             fields.mapNotNull { field ->
@@ -385,17 +376,28 @@ private class RowParser(
                         ?: cells(ImportTarget.CUSTOM_FIELD) { it.fieldKey == key }.firstOrNull { !it.value.isNullOrBlank() }?.also { if (it.uncertain) uncertain += key }?.value?.trim()
                 raw?.takeIf(String::isNotEmpty)?.let {
                     when (field) {
-                        is CustomFieldDefinition.Number -> CustomFieldValue.Number(field.fieldKey, ValueParsers.parseDecimal(it).getOrNull() ?: raise(AssistantImportRowError.INVALID_FIELD to key))
-                        is CustomFieldDefinition.Bool -> CustomFieldValue.Bool(field.fieldKey, BOOLEANS[it.lowercase()] ?: raise(AssistantImportRowError.INVALID_FIELD to key))
-                        is CustomFieldDefinition.Date -> CustomFieldValue.Date(field.fieldKey, date(it, key) ?: raise(AssistantImportRowError.INVALID_FIELD to key))
+                        is CustomFieldDefinition.Number -> CustomFieldValue.Number(field.fieldKey, ValueParsers.parseDecimal(it).getOrNull() ?: throw RowError(AssistantImportRowError.INVALID_FIELD, key))
+                        is CustomFieldDefinition.Bool -> CustomFieldValue.Bool(field.fieldKey, BOOLEANS[it.lowercase()] ?: throw RowError(AssistantImportRowError.INVALID_FIELD, key))
+                        is CustomFieldDefinition.Date -> CustomFieldValue.Date(field.fieldKey, date(it, key) ?: throw RowError(AssistantImportRowError.INVALID_FIELD, key))
                         is CustomFieldDefinition.Select -> CustomFieldValue.Select(field.fieldKey, it)
                         else -> CustomFieldValue.Text(field.fieldKey, it)
                     }
                 }
             }
-        fields.firstOrNull { field -> field.isRequired && values.none { it.fieldKey == field.fieldKey } }?.let { raise(AssistantImportRowError.FIELD_REQUIRED to it.fieldKey.value) }
-        return either { CustomFieldValues(fields).forCreation(values) }.fold({ raise(AssistantImportRowError.INVALID_FIELD to null) }, { it })
+        fields.firstOrNull { field -> field.isRequired && values.none { it.fieldKey == field.fieldKey } }?.let { throw RowError(AssistantImportRowError.FIELD_REQUIRED, it.fieldKey.value) }
+        return orRowError(AssistantImportRowError.INVALID_FIELD, null) { CustomFieldValues(fields).forCreation(values) }
     }
+
+    /** Результат [block]; [DomainError] из него становится ошибкой строки [error] в поле [field]. */
+    private inline fun <T> orRowError(error: AssistantImportRowError, field: String?, block: () -> T): T =
+        try {
+            block()
+        } catch (e: DomainError) {
+            throw RowError(error, field)
+        }
+
+    /** Ошибка строки: [error] в поле [field]. Не выходит за [candidate], где становится статусом строки. */
+    private class RowError(val error: AssistantImportRowError, val field: String?) : Exception()
 
     private companion object {
         val BOOLEANS = mapOf("true" to true, "false" to false, "да" to true, "нет" to false, "yes" to true, "no" to false, "1" to true, "0" to false, "+" to true, "-" to false)

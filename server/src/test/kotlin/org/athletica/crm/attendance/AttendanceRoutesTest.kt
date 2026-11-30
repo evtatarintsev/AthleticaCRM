@@ -1,7 +1,5 @@
 package org.athletica.crm.attendance
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -36,7 +34,6 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.auth.SignUp
@@ -47,7 +44,6 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -73,7 +69,7 @@ class AttendanceRoutesTest {
     /** Регистрирует организацию; её владелец — автор запросов. */
     private suspend fun signUpOwner() {
         val result =
-            either {
+            run {
                 di.database.transaction {
                     di.auth.signup(
                         SignUp(
@@ -89,13 +85,13 @@ class AttendanceRoutesTest {
                     )
                 }
             }
-        user = assertIs<Either.Right<AuthenticatedUser>>(result).value
+        user = result
         token = testJwtConfig.sessionAccessToken(user)
     }
 
     /** Группа «Йога» с занятием вчера и постоянными участниками [names]; возвращает занятие и клиентов. */
     private suspend fun sessionWith(vararg names: String): Pair<SessionId, List<ClientId>> =
-        orThrow {
+        run {
             val hallId = HallId.new()
             TestPostgres.db
                 .sql("INSERT INTO halls (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, 'Большой зал')")
@@ -137,7 +133,7 @@ class AttendanceRoutesTest {
         }
 
     private suspend fun insertClient(name: String): ClientId =
-        orThrow {
+        run {
             val id = ClientId.new()
             TestPostgres.db
                 .sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")

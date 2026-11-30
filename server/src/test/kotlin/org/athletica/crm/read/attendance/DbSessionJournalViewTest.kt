@@ -1,7 +1,5 @@
 package org.athletica.crm.read.attendance
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.attendance.AttendanceFixture
@@ -9,7 +7,6 @@ import org.athletica.crm.attendance.plusDays
 import org.athletica.crm.core.attendance.AttendanceLabelScope
 import org.athletica.crm.core.attendance.AttendancePresence
 import org.athletica.crm.core.attendance.ParticipationKind
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.attendance.AttendanceMark
 import org.athletica.crm.domain.sessions.complete
@@ -31,7 +28,7 @@ class DbSessionJournalViewTest {
 
     @Test
     fun `журнал открытого занятия — группа и разовые участники с отметками по имени`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val coach = fixture.schedule.insertEmployee("Сергей")
@@ -46,7 +43,7 @@ class DbSessionJournalViewTest {
                 fixture.inContext {
                     val journal = fixture.journals.byId(session)
                     journal.addOneTime(guest)
-                    journal.mark(boris, either { AttendanceMark.Absent.from(setOf(sick)) }.getOrElse { error(it) })
+                    journal.mark(boris, AttendanceMark.Absent.from(setOf(sick)))
                 }
                 TestPostgres.db.sql("UPDATE attendance_labels SET archived_at = now() WHERE id = :id").bind("id", sick).execute()
 
@@ -102,6 +99,6 @@ class DbSessionJournalViewTest {
             val other = AttendanceFixture()
             other.setUp()
 
-            assertEquals("SESSION_NOT_FOUND", other.errorCode(other.runInContext { view.journal(session) }))
+            assertEquals("SESSION_NOT_FOUND", other.errorCode { other.inContext { view.journal(session) } })
         }
 }

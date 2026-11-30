@@ -1,6 +1,5 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.getOrElse
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -13,7 +12,6 @@ import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.clientapp.ClientAppAccessStatus
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.sessions.SessionStatus
 import org.junit.Before
 import kotlin.test.Test
@@ -38,19 +36,15 @@ class ClientAppScheduleViewTest {
     private suspend fun schedule(
         clientId: ClientId,
         weekOf: LocalDate? = monday,
-    ): ClientAppScheduleResponse =
-        fixture.asMom(clientId) { view.schedule(ClientAppScheduleQuery(weekOf, fixture.at(monday, LocalTime(9, 0)))) }
-            .getOrElse { error(it.toString()) }
+    ): ClientAppScheduleResponse = fixture.asMom(clientId) { view.schedule(ClientAppScheduleQuery(weekOf, fixture.at(monday, LocalTime(9, 0)))) }
 
     /** Разовое участие клиента [clientId] в занятии [sessionId]. */
     private suspend fun oneTime(
         sessionId: SessionId,
         clientId: ClientId,
     ) {
-        orThrow {
-            TestPostgres.db.sql("INSERT INTO session_attendance (session_id, client_id, kind) VALUES (:s, :c, 'one_time')")
-                .bind("s", sessionId).bind("c", clientId).execute()
-        }
+        TestPostgres.db.sql("INSERT INTO session_attendance (session_id, client_id, kind) VALUES (:s, :c, 'one_time')")
+            .bind("s", sessionId).bind("c", clientId).execute()
     }
 
     @Test
@@ -127,8 +121,8 @@ class ClientAppScheduleViewTest {
             fixture.setUp()
             val ivan = fixture.client(status = ClientAppAccessStatus.INVITED)
 
-            val result = fixture.asMom(ivan) { view.schedule(ClientAppScheduleQuery(null, fixture.at(monday, LocalTime(9, 0)))) }
+            val result = runCatching { fixture.asMom(ivan) { view.schedule(ClientAppScheduleQuery(null, fixture.at(monday, LocalTime(9, 0)))) } }
 
-            assertEquals("CLIENT_NOT_FOUND", attendance.errorCode(result))
+            assertEquals("CLIENT_NOT_FOUND", attendance.errorCode { result.getOrThrow() })
         }
 }

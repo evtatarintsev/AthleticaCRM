@@ -1,8 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.Either
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -27,7 +24,6 @@ import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.reports.ReportPeriods
 import org.athletica.crm.domain.employees.EmployeeBranchAccess
@@ -42,7 +38,7 @@ import org.athletica.crm.testJwtConfig
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** Таблица показателей отчётов: право на раздел, филиал и отбор источников по правам. */
@@ -75,7 +71,7 @@ class ReportsRoutesTest {
     ) = object : ReportTableSource {
         override val requires = requires
 
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         override suspend fun rows(
             filter: ReportFilter,
             periods: ReportPeriods,
@@ -88,22 +84,22 @@ class ReportsRoutesTest {
         permissions: Set<UserPermission>,
         filter: ReportFilter = ReportFilter(),
         branches: EmployeeBranchAccess = EmployeeBranchAccess.All,
-    ): Either<AppError, ReportsTableResponse> =
+    ): ReportsTableResponse =
         runBlocking {
             val ctx = employeeContext(orgId = fixture.orgId, permissions = EmployeePermission(emptyList(), permissions, emptySet()), availableBranches = branches)
-            either { TestPostgres.db.transaction { context(ctx) { reportsTable(filter, today, sources) } } }
+            TestPostgres.db.transaction { context(ctx) { reportsTable(filter, today, sources) } }
         }
 
     @Test
     fun `без права на отчёты — отказ`() {
-        assertEquals("PERMISSION_DENIED", assertIs<Either.Left<AppError>>(table(emptySet())).value.code)
+        assertEquals("PERMISSION_DENIED", assertFailsWith<AppError> { table(emptySet()) }.code)
     }
 
     @Test
     fun `денежный источник без права на финансы не попадает в таблицу`() {
-        val reportsOnly = assertIs<Either.Right<ReportsTableResponse>>(table(setOf(UserPermission.CAN_VIEW_REPORTS))).value
+        val reportsOnly = table(setOf(UserPermission.CAN_VIEW_REPORTS))
         assertEquals(listOf("groups"), reportsOnly.rows.map { it.reportId })
-        val withFinance = assertIs<Either.Right<ReportsTableResponse>>(table(setOf(UserPermission.CAN_VIEW_REPORTS, UserPermission.CAN_VIEW_FINANCE))).value
+        val withFinance = table(setOf(UserPermission.CAN_VIEW_REPORTS, UserPermission.CAN_VIEW_FINANCE))
         assertEquals(listOf("groups", "revenue"), withFinance.rows.map { it.reportId })
         assertEquals(LocalDate(2026, 11, 1), withFinance.period.from)
         assertEquals(LocalDate(2026, 10, 27), withFinance.basePeriod.to)
@@ -111,8 +107,8 @@ class ReportsRoutesTest {
 
     @Test
     fun `чужой филиал — отказ`() {
-        val result = table(setOf(UserPermission.CAN_VIEW_REPORTS), ReportFilter(branchId = BranchId.new()), EmployeeBranchAccess.Selected(listOf(fixture.branchId)))
-        assertEquals("PERMISSION_DENIED", assertIs<Either.Left<AppError>>(result).value.code)
+        val result = assertFailsWith<AppError> { table(setOf(UserPermission.CAN_VIEW_REPORTS), ReportFilter(branchId = BranchId.new()), EmployeeBranchAccess.Selected(listOf(fixture.branchId))) }
+        assertEquals("PERMISSION_DENIED", result.code)
     }
 
     @Test
@@ -137,9 +133,9 @@ class ReportsRoutesTest {
                     }
                 assertEquals(HttpStatusCode.OK, file.status)
                 assertTrue(file.headers[HttpHeaders.ContentDisposition].orEmpty().contains(".csv"))
-                assertEquals("Показатель,Период,Прошлый период,Изменение", file.bodyAsText().removePrefix("﻿").trim())
+                assertEquals("Показатель,Период,Прошлый период,Изменение", file.bodyAsText().removePrefix("").trim())
 
-                orThrow { TestPostgres.db.sql("UPDATE employees SET is_owner = false WHERE id = :id").bind("id", fixture.employeeId).execute() }
+                TestPostgres.db.sql("UPDATE employees SET is_owner = false WHERE id = :id").bind("id", fixture.employeeId).execute()
                 listOf("/api/reports/table" to "{}", "/api/reports/table/export" to "{}").forEach { (path, body) ->
                     val denied =
                         client.post(path) {

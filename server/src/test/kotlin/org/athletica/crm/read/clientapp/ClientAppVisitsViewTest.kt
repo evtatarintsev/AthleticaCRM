@@ -1,6 +1,5 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.getOrElse
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -13,7 +12,6 @@ import org.athletica.crm.core.attendance.AttendancePresence
 import org.athletica.crm.core.clientapp.ClientAppAccessStatus
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.asUuid
 import org.junit.Before
 import kotlin.test.Test
@@ -39,9 +37,7 @@ class ClientAppVisitsViewTest {
     private suspend fun visits(
         clientId: ClientId,
         monthOf: LocalDate? = null,
-    ): ClientAppVisitsResponse =
-        fixture.asMom(clientId) { view.visits(ClientAppVisitsQuery(monthOf, fixture.at(today, LocalTime(9, 0)))) }
-            .getOrElse { error(it.toString()) }
+    ): ClientAppVisitsResponse = fixture.asMom(clientId) { view.visits(ClientAppVisitsQuery(monthOf, fixture.at(today, LocalTime(9, 0)))) }
 
     /** Отметка [presence] клиента [clientId] на занятии [sessionId]; возвращает строку журнала. */
     private suspend fun mark(
@@ -49,7 +45,7 @@ class ClientAppVisitsViewTest {
         clientId: ClientId,
         presence: AttendancePresence?,
     ): Uuid =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql(
                     """
@@ -92,7 +88,7 @@ class ClientAppVisitsViewTest {
             val session = attendance.insertSession(date = LocalDate(2030, 1, 10), status = "completed")
             val row = mark(session, ivan, AttendancePresence.ABSENT)
             val label = attendance.insertLabel("болезнь", AttendanceLabelScope.ABSENT)
-            orThrow {
+            run {
                 TestPostgres.db.sql("INSERT INTO session_attendance_labels (attendance_id, label_id) VALUES (:a, :l)")
                     .bind("a", row).bind("l", label).execute()
             }
@@ -120,8 +116,8 @@ class ClientAppVisitsViewTest {
             fixture.setUp()
             val ivan = fixture.client(status = ClientAppAccessStatus.INVITED)
 
-            val result = fixture.asMom(ivan) { view.visits(ClientAppVisitsQuery(null, fixture.at(today, LocalTime(9, 0)))) }
+            val result = runCatching { fixture.asMom(ivan) { view.visits(ClientAppVisitsQuery(null, fixture.at(today, LocalTime(9, 0)))) } }
 
-            assertEquals("CLIENT_NOT_FOUND", attendance.errorCode(result))
+            assertEquals("CLIENT_NOT_FOUND", attendance.errorCode { result.getOrThrow() })
         }
 }

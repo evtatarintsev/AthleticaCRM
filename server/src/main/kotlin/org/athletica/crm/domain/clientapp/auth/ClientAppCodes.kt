@@ -1,8 +1,6 @@
 package org.athletica.crm.domain.clientapp.auth
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.auth.oneTimeTokenHash
 import org.athletica.crm.domain.clientapp.codes.CodeChannel
 import org.athletica.crm.domain.clientapp.codes.VerificationCode
@@ -29,11 +27,11 @@ import kotlin.uuid.Uuid
  */
 interface ClientAppCodes {
     /** Выпускает код в Telegram на [phone] в момент [now], если лимиты частоты позволяют. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun issue(phone: PhoneDigits, now: Instant): CodeIssue
 
     /** Заводит попытку входа звонком на [phone] в момент [now], если лимиты частоты позволяют; звонок запускает вызывающий. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun issueCall(phone: PhoneDigits, now: Instant): CallIssue
 
     /**
@@ -41,7 +39,7 @@ interface ClientAppCodes {
      * попытку, верный гасит код только при [consumeAccepted]: транзакцию надо зафиксировать при любом исходе.
      * До принятия условий верный код проверяется без погашения.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun check(
         phone: PhoneDigits,
         code: VerificationCode,
@@ -50,31 +48,31 @@ interface ClientAppCodes {
     ): CodeCheck
 
     /** Записывает исход отправки [outcome] попытки [id]; [reason] — причина ошибки провайдера. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun recordOutcome(id: Uuid, outcome: CodeOutcome, reason: String? = null)
 
     /** Запоминает, что звонок попытки [id] запущен проверкой [checkId] провайдера: исход «отправлено». */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun callStarted(id: Uuid, checkId: String)
 
     /** Последняя попытка входа звонком номера [phone] без блокировки; `null` — звонков не было. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun latestCall(phone: PhoneDigits): CallAttempt?
 
     /** Попытка входа звонком [id] под блокировкой строки до конца транзакции. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun lockedCall(id: Uuid): CallAttempt?
 
     /** Запоминает момент [now] последнего запроса статуса звонка [id] у провайдера. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun callStatusChecked(id: Uuid, now: Instant)
 
     /** Запоминает, что звонок [id] подтверждён провайдером в момент [now]. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun callConfirmed(id: Uuid, now: Instant)
 
     /** Гасит звонок [id]: по нему выполнен вход в момент [now]. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun callUsed(id: Uuid, now: Instant)
 }
 
@@ -165,7 +163,7 @@ fun nextCodeAllowedAt(issuedDesc: List<Instant>): Instant? =
 
 /** Реализация [ClientAppCodes] поверх таблицы `client_app_codes`. */
 class DbClientAppCodes : ClientAppCodes {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun issue(phone: PhoneDigits, now: Instant): CodeIssue {
         val code = VerificationCode.random()
         return when (val issued = attempt(phone, now, CodeChannel.TELEGRAM) { codeHash(it, code) }) {
@@ -174,10 +172,10 @@ class DbClientAppCodes : ClientAppCodes {
         }
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun issueCall(phone: PhoneDigits, now: Instant): CallIssue = attempt(phone, now, CodeChannel.CALL) { null }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun check(
         phone: PhoneDigits,
         code: VerificationCode,
@@ -207,41 +205,41 @@ class DbClientAppCodes : ClientAppCodes {
         return CodeCheck.ACCEPTED
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun recordOutcome(id: Uuid, outcome: CodeOutcome, reason: String?) {
         tr.sql("UPDATE client_app_codes SET outcome = :outcome, failure_reason = :reason WHERE id = :id")
             .bind("id", id).bind("outcome", outcome.name).bind("reason", reason).execute()
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun callStarted(id: Uuid, checkId: String) {
         tr.sql("UPDATE client_app_codes SET outcome = 'SENT', check_id = :checkId WHERE id = :id").bind("id", id).bind("checkId", checkId).execute()
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun latestCall(phone: PhoneDigits): CallAttempt? =
         tr.sql("SELECT $CALL_COLUMNS FROM client_app_codes WHERE phone_digits = :phone AND channel = 'CALL' ORDER BY created_at DESC, id DESC LIMIT 1")
             .bind("phone", phone.value)
             .firstOrNull { it.callAttempt() }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun lockedCall(id: Uuid): CallAttempt? =
         tr.sql("SELECT $CALL_COLUMNS FROM client_app_codes WHERE id = :id AND channel = 'CALL' FOR UPDATE")
             .bind("id", id)
             .firstOrNull { it.callAttempt() }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun callStatusChecked(id: Uuid, now: Instant) {
         tr.sql("UPDATE client_app_codes SET status_checked_at = :now WHERE id = :id").bind("id", id).bind("now", now).execute()
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun callConfirmed(id: Uuid, now: Instant) {
         tr.sql("UPDATE client_app_codes SET confirmed_at = :now, status_checked_at = :now WHERE id = :id AND confirmed_at IS NULL")
             .bind("id", id).bind("now", now).execute()
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun callUsed(id: Uuid, now: Instant) {
         tr.sql("UPDATE client_app_codes SET used_at = :now WHERE id = :id").bind("id", id).bind("now", now).execute()
     }
@@ -251,7 +249,7 @@ class DbClientAppCodes : ClientAppCodes {
      * [hash] даёт хэш кода по идентификатору строки (`null` — у способа нет кода). Попытки одного номера
      * сериализуются `pg_advisory_xact_lock`.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun attempt(
         phone: PhoneDigits,
         now: Instant,
@@ -283,7 +281,7 @@ class DbClientAppCodes : ClientAppCodes {
     }
 
     /** Моменты попыток номера [phone] после [since], от новой к старой. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun issuedSince(phone: PhoneDigits, since: Instant): List<Instant> =
         tr.sql(
             """

@@ -1,6 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.either
 import io.ktor.http.HttpHeaders
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -20,16 +19,10 @@ import kotlin.time.Clock
  */
 fun Route.publicScheduleRoutes(db: Database, views: ReadViews) {
     get("/public/schedule-widget") {
-        either {
-            val request = call.request.queryParameters.decode<PublicScheduleRequest>()
-            val query = PublicScheduleQuery(request.key, request.from, request.to, Clock.System.now(), call.langFromRequest())
-            db.transaction { views.publicSchedule.schedule(query) }
-        }.fold(
-            { call.respondError(it) },
-            {
-                call.response.header(HttpHeaders.CacheControl, "public, max-age=60")
-                call.respond(it)
-            },
-        )
+        val request = call.request.queryParameters.decode<PublicScheduleRequest>()
+        val query = PublicScheduleQuery(request.key, request.from, request.to, Clock.System.now(), call.langFromRequest())
+        val schedule = db.transaction { views.publicSchedule.schedule(query) }
+        call.response.header(HttpHeaders.CacheControl, "public, max-age=60")
+        call.respond(schedule)
     }.contract(getContract<PublicScheduleRequest, PublicScheduleResponse>())
 }

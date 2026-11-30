@@ -1,7 +1,5 @@
 package org.athletica.crm.read.groups
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.groups.GroupDetailResponse
@@ -11,7 +9,6 @@ import org.athletica.crm.api.schemas.groups.ScheduleSlot
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.toGroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
@@ -25,14 +22,14 @@ import org.athletica.crm.storage.asUuid
  * приходят JSONB-агрегатами в одном запросе; состав группы — в [GroupRosterView].
  */
 class DbGroupDetailView : GroupDetailView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: GroupId): GroupDetailResponse =
         tr
             .sql(SQL)
             .bind("id", id)
             .bind("orgId", ctx.orgId)
             .firstOrNull { row -> row.toDetailResponse() }
-            ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+            ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
 
     private fun Row.toDetailResponse(): GroupDetailResponse =
         GroupDetailResponse(

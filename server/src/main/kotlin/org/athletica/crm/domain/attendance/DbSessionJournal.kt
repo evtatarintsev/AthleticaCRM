@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.attendance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.attendance.AttendancePresence
@@ -10,7 +8,6 @@ import org.athletica.crm.core.entityids.AttendanceLabelId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.events.AttendanceChanged
@@ -31,12 +28,12 @@ class DbSessionJournal(
     private val labels: AttendanceLabels,
     private val events: DomainEvents,
 ) : SessionJournal {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun mark(clientId: ClientId, mark: AttendanceMark) {
         ensureNotCancelled()
         val participant = participant(clientId)
         if (status == SessionStatus.COMPLETED && mark is AttendanceMark.Unmarked) {
-            raise(CommonDomainError("ATTENDANCE_CANNOT_UNMARK_COMPLETED", Messages.AttendanceCannotUnmarkCompleted.localize()))
+            throw CommonDomainError("ATTENDANCE_CANNOT_UNMARK_COMPLETED", Messages.AttendanceCannotUnmarkCompleted.localize())
         }
         if (participant.mark == mark) {
             return
@@ -52,7 +49,7 @@ class DbSessionJournal(
         events.publish(event)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun markRemainingAbsent(labelId: AttendanceLabelId) {
         ensureNotCancelled()
         val absent =
@@ -63,18 +60,18 @@ class DbSessionJournal(
             .forEach { mark(it.clientId, absent) }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun addOneTime(clientId: ClientId) {
         ensureOpen()
         if (participants.any { it.clientId == clientId }) {
-            raise(CommonDomainError("ATTENDANCE_PARTICIPANT_ALREADY_EXISTS", Messages.AttendanceParticipantAlreadyExists.localize()))
+            throw CommonDomainError("ATTENDANCE_PARTICIPANT_ALREADY_EXISTS", Messages.AttendanceParticipantAlreadyExists.localize())
         }
         tr
             .sql("SELECT id FROM clients WHERE id = :clientId AND org_id = :orgId")
             .bind("clientId", clientId)
             .bind("orgId", ctx.orgId)
             .firstOrNull { it.asUuid("id") }
-            ?: raise(CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()))
+            ?: throw CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize())
         tr
             .sql(
                 """
@@ -88,11 +85,11 @@ class DbSessionJournal(
             .execute()
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun removeOneTime(clientId: ClientId) {
         ensureOpen()
         if (participant(clientId).kind != ParticipationKind.ONE_TIME) {
-            raise(CommonDomainError("ATTENDANCE_CANNOT_REMOVE_REGULAR", Messages.AttendanceCannotRemoveRegular.localize()))
+            throw CommonDomainError("ATTENDANCE_CANNOT_REMOVE_REGULAR", Messages.AttendanceCannotRemoveRegular.localize())
         }
         tr
             .sql("DELETE FROM session_attendance WHERE session_id = :sessionId AND client_id = :clientId")
@@ -102,25 +99,25 @@ class DbSessionJournal(
     }
 
     /** Участник [clientId] из состава; ошибка `ATTENDANCE_PARTICIPANT_NOT_FOUND`, если его нет. */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     private fun participant(clientId: ClientId): JournalParticipant =
         participants.find { it.clientId == clientId }
-            ?: raise(CommonDomainError("ATTENDANCE_PARTICIPANT_NOT_FOUND", Messages.AttendanceParticipantNotFound.localize()))
+            ?: throw CommonDomainError("ATTENDANCE_PARTICIPANT_NOT_FOUND", Messages.AttendanceParticipantNotFound.localize())
 
     /** Отказ для отменённого занятия: его журнал аннулирован. */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     private fun ensureNotCancelled() {
         if (status == SessionStatus.CANCELLED) {
-            raise(CommonDomainError("ATTENDANCE_SESSION_CANCELLED", Messages.AttendanceSessionCancelled.localize()))
+            throw CommonDomainError("ATTENDANCE_SESSION_CANCELLED", Messages.AttendanceSessionCancelled.localize())
         }
     }
 
     /** Отказ для занятия, журнал которого закрыт или аннулирован: состав меняется только у запланированного. */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     private fun ensureOpen() {
         ensureNotCancelled()
         if (status != SessionStatus.SCHEDULED) {
-            raise(CommonDomainError("ATTENDANCE_JOURNAL_CLOSED", Messages.AttendanceJournalClosed.localize()))
+            throw CommonDomainError("ATTENDANCE_JOURNAL_CLOSED", Messages.AttendanceJournalClosed.localize())
         }
     }
 
@@ -128,21 +125,21 @@ class DbSessionJournal(
      * Проверяет, что метки отметки [mark] применимы к её состоянию и не архивны.
      * Архивная метка допустима, только если уже стоит на прежней отметке [previous].
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun ensureLabelsAssignable(mark: AttendanceMark, previous: AttendanceMark) {
         val presence = mark.presence ?: return
         labels.byIds(mark.labelIds).forEach { label ->
             if (!label.appliesTo(presence)) {
-                raise(CommonDomainError("ATTENDANCE_LABEL_NOT_APPLICABLE", Messages.AttendanceLabelNotApplicable.localize()))
+                throw CommonDomainError("ATTENDANCE_LABEL_NOT_APPLICABLE", Messages.AttendanceLabelNotApplicable.localize())
             }
             if (label.isArchived && label.id !in previous.labelIds) {
-                raise(CommonDomainError("ATTENDANCE_LABEL_ARCHIVED", Messages.AttendanceLabelArchived.localize()))
+                throw CommonDomainError("ATTENDANCE_LABEL_ARCHIVED", Messages.AttendanceLabelArchived.localize())
             }
         }
     }
 
     /** Сохраняет отметку [mark] участника [participant], создавая строку журнала при первой отметке. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun write(participant: JournalParticipant, mark: AttendanceMark) {
         val attendanceId =
             tr

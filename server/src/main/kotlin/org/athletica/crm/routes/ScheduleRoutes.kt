@@ -1,13 +1,10 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import org.athletica.crm.api.schemas.schedule.ScheduleListRequest
 import org.athletica.crm.api.schemas.schedule.ScheduleListResponse
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.read.ReadViews
@@ -37,7 +34,7 @@ fun RouteWithContext.scheduleRoutes(views: ReadViews) {
  * Преобразует запрос расписания в параметры выборки: проверяет границы периода
  * и превращает пустые списки фильтров в `null`.
  */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 internal fun ScheduleListRequest.toQuery(): ScheduleQuery {
     checkSchedulePeriod(from, to)
     return ScheduleQuery(
@@ -54,15 +51,15 @@ internal fun ScheduleListRequest.toQuery(): ScheduleQuery {
  * Проверяет период занятий с [from] по [to] включительно: начало не позже окончания
  * и длина не больше [MAX_SCHEDULE_PERIOD_DAYS].
  */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 internal fun checkSchedulePeriod(
     from: LocalDate,
     to: LocalDate,
 ) {
     if (to < from) {
-        raise(CommonDomainError("INVALID_SCHEDULE_PERIOD", Messages.InvalidSchedulePeriod.localize()))
+        throw CommonDomainError("INVALID_SCHEDULE_PERIOD", Messages.InvalidSchedulePeriod.localize())
     }
     if (from.daysUntil(to) + 1 > MAX_SCHEDULE_PERIOD_DAYS) {
-        raise(CommonDomainError("SCHEDULE_PERIOD_TOO_LONG", Messages.SchedulePeriodTooLong.localize(MAX_SCHEDULE_PERIOD_DAYS)))
+        throw CommonDomainError("SCHEDULE_PERIOD_TOO_LONG", Messages.SchedulePeriodTooLong.localize(MAX_SCHEDULE_PERIOD_DAYS))
     }
 }

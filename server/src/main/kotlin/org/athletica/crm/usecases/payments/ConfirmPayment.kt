@@ -1,8 +1,6 @@
 package org.athletica.crm.usecases.payments
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.SystemContexts
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.orgbalance.OrgBalances
 import org.athletica.crm.domain.payment.PaymentAlreadyProcessed
 import org.athletica.crm.domain.payment.Payments
@@ -17,7 +15,6 @@ import org.athletica.crm.storage.Database
  * Неизвестный или уже оплаченный платёж поднимается как [PaymentAlreadyProcessed] без изменения данных —
  * вызывающий трактует это как допустимое повторное уведомление.
  */
-context(raise: Raise<AppError>)
 suspend fun confirmPayment(
     db: Database,
     payments: Payments,

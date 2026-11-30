@@ -1,6 +1,5 @@
 package org.athletica.crm.admin
 
-import arrow.core.raise.either
 import com.github.ajalt.clikt.command.SuspendingCliktCommand
 import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.Context
@@ -11,6 +10,7 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.choice
 import com.github.ajalt.clikt.parameters.types.int
 import org.athletica.crm.core.entityids.OrgId
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.demo.DemoProfile
 import org.athletica.crm.demo.ownerContext
 import org.athletica.crm.domain.org.DbOrgCalendar
@@ -36,20 +36,17 @@ class SeedCommand : SuspendingCliktCommand(name = "seed") {
     override suspend fun run() {
         val info = resolveOrg(di, org)
         echo("Организация: ${info.name} (${info.id})")
-        val result =
-            either {
+        val summary =
+            try {
                 di.database.transaction {
                     context(ownerContext(OrgId(info.id), di.employees)) {
                         di.demoData.fill(size, Random(seed), DbOrgCalendar().today())
                     }
                 }
+            } catch (error: AppError) {
+                throw CliktError("Ошибка: ${error.message}")
             }
-        result.fold(
-            { error -> throw CliktError("Ошибка: ${error.message}") },
-            { summary ->
-                echo("Клиентов: ${summary.clients}, групп: ${summary.groups}, занятий: ${summary.sessions}, продаж: ${summary.sales}")
-                echo("Списания по посещениям применит воркер событий запущенного сервера.")
-            },
-        )
+        echo("Клиентов: ${summary.clients}, групп: ${summary.groups}, занятий: ${summary.sessions}, продаж: ${summary.sales}")
+        echo("Списания по посещениям применит воркер событий запущенного сервера.")
     }
 }

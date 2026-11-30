@@ -1,17 +1,15 @@
 package org.athletica.crm.domain.leadSource
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.errors.AppError
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 /** Тесты смарт-конструктора пояснения источника: обрезка пробелов и предел длины. */
 class LeadSourceDescriptionTest {
     /** Пояснение из [raw]; ошибка роняет тест. */
-    private fun parsed(raw: String): String = assertIs<Either.Right<LeadSourceDescription>>(either { LeadSourceDescription.from(raw, Lang.RU) }).value.value
+    private fun parsed(raw: String): String = LeadSourceDescription.from(raw, Lang.RU).value
 
     @Test
     fun `пробелы по краям отбрасываются`() {
@@ -35,9 +33,9 @@ class LeadSourceDescriptionTest {
 
     @Test
     fun `пояснение из 501 символа отклоняется`() {
-        val result = either { LeadSourceDescription.from("а".repeat(501), Lang.EN) }
+        val result = assertFailsWith<AppError> { LeadSourceDescription.from("а".repeat(501), Lang.EN) }
 
-        val error = assertIs<Either.Left<AppError>>(result).value
+        val error = result
         assertEquals("LEAD_SOURCE_DESCRIPTION_TOO_LONG", error.code)
         assertEquals("Description cannot be longer than 500 characters", error.message)
     }

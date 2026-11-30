@@ -1,14 +1,11 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.audit.AuditActionType
 import org.athletica.crm.core.entityids.toOrgId
 import org.athletica.crm.core.entityids.toUserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
@@ -42,7 +39,7 @@ class PasswordResets(
      * незаблокированному сотруднику и с прошлого письма прошло не меньше минуты. Иначе ничего не делает:
      * вызывающий не узнаёт, было ли письмо, чтобы ответ не раскрывал зарегистрированные адреса.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun request(email: String, lang: Lang) {
         val token = newOneTimeToken()
         val now = clock.now()
@@ -84,7 +81,7 @@ class PasswordResets(
      * Неизвестная, просроченная, использованная ссылка или ссылка заблокированного сотрудника —
      * ошибка `INVALID_PASSWORD_RESET` на языке [lang].
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun reset(
         token: String,
         newPassword: String,
@@ -95,7 +92,7 @@ class PasswordResets(
             invalid(lang)
         }
         if (newPassword.isEmpty()) {
-            raise(CommonDomainError("EMPTY_PASSWORD", Messages.EmptyNewPassword.localize(lang)))
+            throw CommonDomainError("EMPTY_PASSWORD", Messages.EmptyNewPassword.localize(lang))
         }
         val now = clock.now()
         val owner =
@@ -131,6 +128,5 @@ class PasswordResets(
     }
 
     /** Поднимает единую ошибку недействительной ссылки сброса на языке [lang]. */
-    context(raise: Raise<AppError>)
-    private fun invalid(lang: Lang): Nothing = raise(CommonDomainError("INVALID_PASSWORD_RESET", Messages.InvalidPasswordReset.localize(lang)))
+    private fun invalid(lang: Lang): Nothing = throw CommonDomainError("INVALID_PASSWORD_RESET", Messages.InvalidPasswordReset.localize(lang))
 }

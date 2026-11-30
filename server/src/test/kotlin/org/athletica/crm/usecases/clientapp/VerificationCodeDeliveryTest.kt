@@ -4,7 +4,6 @@ import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.clientapp.RecordingSender
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.clientapp.auth.CodeIssue
@@ -42,7 +41,7 @@ class VerificationCodeDeliveryTest {
 
     /** Выпускает код на [digits] и доставляет его отправителем [sender]; возвращает записанный исход. */
     private suspend fun deliver(sender: VerificationCodeSender): Delivered =
-        orThrow {
+        run {
             val issued = TestPostgres.db.transaction { codes.issue(digits, Clock.System.now()) } as CodeIssue.Issued
             VerificationCodeDelivery(TestPostgres.db, codes, ClientAppFixture.billing(telegram = price), sender).deliver(digits, issued.id, issued.code)
             TestPostgres.db.sql("SELECT channel, outcome, failure_reason, charged_org_id::text AS org FROM client_app_codes WHERE id = :id").bind("id", issued.id)
@@ -51,7 +50,7 @@ class VerificationCodeDeliveryTest {
         }
 
     /** Описания операций журнала баланса. */
-    private suspend fun charges(): List<String> = orThrow { TestPostgres.db.sql("SELECT description FROM org_balance_journal").list { it.asString("description") } }
+    private suspend fun charges(): List<String> = TestPostgres.db.sql("SELECT description FROM org_balance_journal").list { it.asString("description") }
 
     @Test
     fun `нет плательщика — код не отправляется`() =
@@ -65,16 +64,16 @@ class VerificationCodeDeliveryTest {
     @Test
     fun `нельзя доставить — исход записан, списания нет`() =
         runTest {
-            orThrow { ClientAppFixture.client(ClientAppFixture.org("Динамо"), phone) }
+            ClientAppFixture.client(ClientAppFixture.org("Динамо"), phone)
 
-            assertEquals(Delivered("TELEGRAM", "UNDELIVERABLE", null, null), deliver(RecordingSender(CodeDeliveryError.Undeliverable)))
+            assertEquals(Delivered("TELEGRAM", "UNDELIVERABLE", null, null), deliver(RecordingSender(CodeDeliveryError.Undeliverable())))
             assertEquals(emptyList(), charges())
         }
 
     @Test
     fun `ошибка провайдера — исход с причиной, списания нет`() =
         runTest {
-            orThrow { ClientAppFixture.client(ClientAppFixture.org("Динамо"), phone) }
+            ClientAppFixture.client(ClientAppFixture.org("Динамо"), phone)
 
             assertEquals(Delivered("TELEGRAM", "PROVIDER_ERROR", "BALANCE_NOT_ENOUGH", null), deliver(RecordingSender(CodeDeliveryError.Failed("BALANCE_NOT_ENOUGH"))))
             assertEquals(emptyList(), charges())
@@ -83,7 +82,7 @@ class VerificationCodeDeliveryTest {
     @Test
     fun `отправлено — списание с плательщика`() =
         runTest {
-            val volna = orThrow { ClientAppFixture.org("Волна").also { ClientAppFixture.client(it, phone) } }
+            val volna = ClientAppFixture.org("Волна").also { ClientAppFixture.client(it, phone) }
             val sender = RecordingSender()
 
             assertEquals(Delivered("TELEGRAM", "SENT", null, volna.toString()), deliver(sender))

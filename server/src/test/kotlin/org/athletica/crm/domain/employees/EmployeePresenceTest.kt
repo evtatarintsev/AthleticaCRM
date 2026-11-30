@@ -4,7 +4,6 @@ import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.asInstant
 import org.junit.Before
 import kotlin.test.Test
@@ -23,7 +22,7 @@ class EmployeePresenceTest {
     @Before
     fun setUp() {
         TestPostgres.truncate()
-        orThrow {
+        run {
             kotlinx.coroutines.runBlocking {
                 TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Org')").bind("id", orgId).execute()
                 TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, 'Анна')")
@@ -33,11 +32,11 @@ class EmployeePresenceTest {
     }
 
     /** Отмечает активность в момент [now]. */
-    private suspend fun touch(now: Instant) = orThrow { TestPostgres.db.transaction { presence.touch(employeeId, now) } }
+    private suspend fun touch(now: Instant) = TestPostgres.db.transaction { presence.touch(employeeId, now) }
 
     /** Записанное в БД время последней активности. */
     private suspend fun lastSeen(): Instant? =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT last_seen_at FROM employees WHERE id = :id AND last_seen_at IS NOT NULL").bind("id", employeeId)
                 .firstOrNull { it.asInstant("last_seen_at") }
         }

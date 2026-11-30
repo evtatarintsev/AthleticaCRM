@@ -1,8 +1,5 @@
 package org.athletica.crm.read.tasks
 
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
@@ -14,8 +11,6 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.tasks.TaskId
@@ -30,7 +25,6 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.fail
 
 /** Тесты read-проекции списка задач: видимость, фильтры, пагинация и подстановка имён. */
 class DbTaskListViewTest {
@@ -64,23 +58,21 @@ class DbTaskListViewTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org").execute()
-                TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
-                    .bind("id", userId).bind("login", "test@example.com").bind("hash", "hash").execute()
-                TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", employeeId).bind("orgId", orgId).bind("name", "Иван").execute()
-                TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", otherEmployeeId).bind("orgId", orgId).bind("name", "Пётр").execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org").execute()
+            TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
+                .bind("id", userId).bind("login", "test@example.com").bind("hash", "hash").execute()
+            TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", employeeId).bind("orgId", orgId).bind("name", "Иван").execute()
+            TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", otherEmployeeId).bind("orgId", orgId).bind("name", "Пётр").execute()
         }
     }
 
     private suspend fun insertClient(name: String): ClientId =
-        orThrow {
+        run {
             val clientId = ClientId.new()
             TestPostgres.db
                 .sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
@@ -91,26 +83,23 @@ class DbTaskListViewTest {
 
     /** Назначает исполнителя напрямую в БД: проекции агрегат `Employee` не требуется. */
     private suspend fun assignTo(taskId: TaskId, assigneeId: EmployeeId) {
-        orThrow {
-            TestPostgres.db
-                .sql("UPDATE tasks SET assignee_id = :assigneeId WHERE id = :id")
-                .bind("assigneeId", assigneeId)
-                .bind("id", taskId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("UPDATE tasks SET assignee_id = :assigneeId WHERE id = :id")
+            .bind("assigneeId", assigneeId)
+            .bind("id", taskId)
+            .execute()
     }
 
     /** Выполняет [block] в транзакции под контекстом [context], разворачивая ошибку в падение теста. */
     private suspend fun <T> inContext(
         context: EmployeeRequestContext,
-        block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T,
+        block: suspend context(EmployeeRequestContext, Transaction) () -> T,
     ): T =
-        either {
-            val raise: Raise<AppError> = this
+        run {
             TestPostgres.db.transaction {
-                context(context, this, raise) { block() }
+                context(context, this) { block() }
             }
-        }.getOrElse { fail("Unexpected error: $it") }
+        }
 
     private suspend fun page(
         context: EmployeeRequestContext = ctxWithViewAll,

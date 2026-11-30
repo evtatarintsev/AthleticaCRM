@@ -1,7 +1,5 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -12,7 +10,6 @@ import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.attendance.AttendancePresence
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLocalDate
 import org.athletica.crm.storage.asLocalTime
@@ -25,7 +22,7 @@ import org.athletica.crm.storage.asUuid
  * клиента по проведённым занятиям месяца. Метки и заметки сотрудников в выборку не попадают.
  */
 class DbClientAppVisitsView : ClientAppVisitsView {
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     override suspend fun visits(query: ClientAppVisitsQuery): ClientAppVisitsResponse {
         val today =
             tr.sql(TODAY_SQL)
@@ -34,7 +31,7 @@ class DbClientAppVisitsView : ClientAppVisitsView {
                 .bind("orgId", ctx.orgId)
                 .bind("clientId", ctx.clientId)
                 .firstOrNull { it.asLocalDate("today") }
-                ?: raise(ClientProfileContexts.clientNotFound(ctx.lang))
+                ?: throw ClientProfileContexts.clientNotFound(ctx.lang)
         val day = query.monthOf ?: today
         val monthStart = LocalDate(day.year, day.month, 1)
         val visits =

@@ -1,9 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
-import arrow.core.raise.either
 import com.auth0.jwt.interfaces.DecodedJWT
 import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
@@ -37,9 +33,9 @@ import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toAuthSessionId
 import org.athletica.crm.core.entityids.toBranchId
 import org.athletica.crm.core.entityids.toUserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.SessionRevoked
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.auth.Auth
 import org.athletica.crm.domain.auth.AuthSessions
 import org.athletica.crm.domain.auth.ConfirmResult
@@ -66,47 +62,42 @@ fun Route.authRoutes(
     sessions: AuthSessions,
 ) {
     post("/auth/confirm-email") {
-        either {
-            val request = call.body<ConfirmEmailRequest>()
-            val result = db.transaction { emailVerifications.confirm(request.token, call.langFromRequest(), call.clientIp()) }
+        val request = call.body<ConfirmEmailRequest>()
+        val result = db.transaction { emailVerifications.confirm(request.token, call.langFromRequest(), call.clientIp()) }
+        call.respond(
             ConfirmEmailResponse(
                 when (result) {
                     ConfirmResult.CONFIRMED -> EmailConfirmationStatus.CONFIRMED
                     ConfirmResult.ALREADY_CONFIRMED -> EmailConfirmationStatus.ALREADY_CONFIRMED
                 },
-            )
-        }.fold({ call.respondError(it) }, { call.respond(it) })
+            ),
+        )
     }.contract(postContract<ConfirmEmailRequest, ConfirmEmailResponse>())
 
     post("/auth/forgot-password") {
-        either {
-            val request = call.body<ForgotPasswordRequest>()
-            db.transaction { passwordResets.request(request.email, call.langFromRequest()) }
-        }.fold({ call.respondError(it) }, { call.respond(Unit) })
+        val request = call.body<ForgotPasswordRequest>()
+        db.transaction { passwordResets.request(request.email, call.langFromRequest()) }
+        call.respond(Unit)
     }.contract(postContract<ForgotPasswordRequest, Unit>())
 
     post("/auth/reset-password") {
-        either {
-            val request = call.body<ResetPasswordRequest>()
-            db.transaction { passwordResets.reset(request.token, request.newPassword, call.langFromRequest(), call.clientIp()) }
-        }.fold({ call.respondError(it) }, { call.respond(Unit) })
+        val request = call.body<ResetPasswordRequest>()
+        db.transaction { passwordResets.reset(request.token, request.newPassword, call.langFromRequest(), call.clientIp()) }
+        call.respond(Unit)
     }.contract(postContract<ResetPasswordRequest, Unit>())
 
     post("/auth/branches") {
         val request = call.receive<AuthBranchesRequest>()
-        either {
+        call.respond(
             db.transaction {
                 val available = auth.availableBranches(request.username, request.password, call.langFromRequest(), call.clientIp())
                 AuthBranchesResponse(available.map { BranchDetailResponse(it.id, it.name) })
-            }
-        }.fold(
-            { call.respondError(it) },
-            { call.respond(it) },
+            },
         )
     }.contract(postContract<AuthBranchesRequest, AuthBranchesResponse>())
 
     post("/auth/sign-up") {
-        call.eitherToAuthResponse {
+        call.respondWithTokens {
             val request = call.body<SignUpRequest>()
             db.transaction {
                 val user =
@@ -121,7 +112,7 @@ fun Route.authRoutes(
     }.contract(postContract<SignUpRequest, LoginResponse>())
 
     post("/auth/login") {
-        call.eitherToAuthResponse {
+        call.respondWithTokens {
             val request = call.receive<LoginRequest>()
             db.transaction {
                 val user = auth.login(request.username, request.password, request.branchId, call.langFromRequest(), call.clientIp())
@@ -131,7 +122,7 @@ fun Route.authRoutes(
     }.contract(postContract<LoginRequest, LoginResponse>())
 
     post("/auth/refresh-token") {
-        call.eitherToAuthResponse {
+        call.respondWithTokens {
             val token = call.request.refreshToken().verifiedJwtToken(jwtConfig)
             val (userId, branchId) = token.userIdAndBranchClaim()
             val (sessionId, jti) = token.sessionAndJtiClaim()
@@ -139,7 +130,7 @@ fun Route.authRoutes(
                 sessions
                     .rotate(sessionId, jti, call.clientIp(), Clock.System.now())
                     ?.let { auth.userById(userId, branchId) to it }
-            } ?: raise(CommonDomainError("SESSION_REVOKED", "Session is revoked"))
+            } ?: throw CommonDomainError("SESSION_REVOKED", "Session is revoked")
         }
     }.contract(postContract<Unit, LoginResponse>())
 }
@@ -203,7 +194,7 @@ fun RouteWithContext.myBranchesRoute() {
 context(db: Database, jwtConfig: JwtConfig)
 fun RouteWithContext.switchBranchRoute(auth: Auth, sessions: AuthSessions) {
     post<SwitchBranchRequest, LoginResponse>("/auth/switch-branch") { request, call ->
-        val sessionId = contextOf<EmployeeRequestContext>().sessionId ?: raise(SessionRevoked)
+        val sessionId = contextOf<EmployeeRequestContext>().sessionId ?: throw SessionRevoked()
         val (user, session) =
             db.transaction {
                 auth.switchBranch(request.branchId) to sessions.reissue(sessionId, Clock.System.now())
@@ -216,49 +207,42 @@ fun RouteWithContext.switchBranchRoute(auth: Auth, sessions: AuthSessions) {
 }
 
 /**
- * Выполняет [block] в контексте [Raise], при успехе выпускает новые JWT-токены пользователя
- * в его сессии и отвечает [LoginResponse]. Ошибку передаёт в [respondError].
+ * Выполняет [block] и выпускает новые JWT-токены пользователя в его сессии; отвечает [LoginResponse].
  */
 context(jwtConfig: JwtConfig)
-suspend inline fun RoutingCall.eitherToAuthResponse(block: Raise<AppError>.() -> Pair<AuthenticatedUser, IssuedSession>) {
-    either {
-        val (user, session) = block()
-        val newAccessToken = jwtConfig.makeAccessToken(user, session.id)
-        val newRefreshToken = jwtConfig.makeRefreshToken(user.id, user.branchId, session)
-
-        response.cookies.setJwtCookies(newAccessToken, newRefreshToken)
-        respond(LoginResponse(accessToken = newAccessToken, refreshToken = newRefreshToken))
-    }.onLeft { respondError(it) }
+suspend inline fun RoutingCall.respondWithTokens(block: () -> Pair<AuthenticatedUser, IssuedSession>) {
+    val (user, session) = block()
+    val newAccessToken = jwtConfig.makeAccessToken(user, session.id)
+    val newRefreshToken = jwtConfig.makeRefreshToken(user.id, user.branchId, session)
+    response.cookies.setJwtCookies(newAccessToken, newRefreshToken)
+    respond(LoginResponse(accessToken = newAccessToken, refreshToken = newRefreshToken))
 }
 
 /**
  * Верифицирует JWT-токен с помощью [jwtConfig].
  * Возвращает декодированный токен; если подпись невалидна либо токен истёк — поднимает ошибку.
  */
-context(raise: Raise<AppError>)
 fun String.verifiedJwtToken(jwtConfig: JwtConfig): DecodedJWT =
     runCatching { jwtConfig.verifier.verify(this) }
-        .getOrNull() ?: raise(CommonDomainError("", ""))
+        .getOrNull() ?: throw CommonDomainError("", "")
 
 /**
  * Извлекает refresh-токен из запроса.
  * Сначала ищет в заголовке `X-Refresh-Token`, затем в cookie [JwtConfig.COOKIE_REFRESH_TOKEN].
  * Возвращает токен; если он отсутствует — поднимает ошибку.
  */
-context(raise: Raise<AppError>)
 fun ApplicationRequest.refreshToken(): String =
     call.request.header("X-Refresh-Token")
         ?: call.request.cookies[JwtConfig.COOKIE_REFRESH_TOKEN]
-        ?: raise(CommonDomainError("", ""))
+        ?: throw CommonDomainError("", "")
 
 /**
  * Извлекает идентификатор пользователя и филиал из claim-ов токена.
  * Проверяет, что тип токена — [JwtConfig.TYPE_REFRESH], иначе поднимает ошибку.
  */
-context(raise: Raise<AppError>)
 fun DecodedJWT.userIdAndBranchClaim(): Pair<UserId, BranchId> {
     if (getClaim(JwtConfig.CLAIM_TYPE).asString() != JwtConfig.TYPE_REFRESH) {
-        raise(CommonDomainError("", ""))
+        throw CommonDomainError("", "")
     }
     val userId = Uuid.parse(getClaim(JwtConfig.CLAIM_USER_ID).asString()).toUserId()
     val branchId = Uuid.parse(getClaim(JwtConfig.CLAIM_BRANCH_ID).asString()).toBranchId()
@@ -269,7 +253,7 @@ fun DecodedJWT.userIdAndBranchClaim(): Pair<UserId, BranchId> {
  * Открывает в [sessions] новую сессию пользователя [user] с User-Agent и IP этого запроса;
  * заодно удаляет его сессии, неактивные дольше срока жизни refresh токена.
  */
-context(tr: Transaction, raise: Raise<AppError>, jwtConfig: JwtConfig)
+context(tr: Transaction, jwtConfig: JwtConfig)
 suspend fun RoutingCall.newSession(sessions: AuthSessions, user: AuthenticatedUser): IssuedSession {
     val now = Clock.System.now()
     return sessions.new(user.id, user.orgId, request.header(HttpHeaders.UserAgent), clientIp(), now, now - jwtConfig.refreshTokenTtl)
@@ -279,12 +263,11 @@ suspend fun RoutingCall.newSession(sessions: AuthSessions, user: AuthenticatedUs
  * Извлекает из refresh токена сессию и идентификатор самого токена (`jti`).
  * Токен без них поднимает ошибку.
  */
-context(raise: Raise<AppError>)
 fun DecodedJWT.sessionAndJtiClaim(): Pair<AuthSessionId, Uuid> {
     val sessionId = getClaim(JwtConfig.CLAIM_SESSION_ID).asString()?.let { Uuid.parseOrNull(it) }
     val jti = id?.let { Uuid.parseOrNull(it) }
     if (sessionId == null || jti == null) {
-        raise(CommonDomainError("SESSION_REVOKED", "Session is revoked"))
+        throw CommonDomainError("SESSION_REVOKED", "Session is revoked")
     }
     return sessionId.toAuthSessionId() to jti
 }

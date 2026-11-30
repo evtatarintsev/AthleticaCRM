@@ -10,7 +10,6 @@ import org.athletica.crm.core.entityids.DisciplineId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.read.groups.DbGroupSessionsView
 import org.athletica.crm.read.groups.GroupSessionsQuery
@@ -39,7 +38,7 @@ class DbScheduleViewTest {
     private suspend fun list(query: ScheduleQuery = ScheduleQuery(from = monday, to = sunday)): ScheduleListResponse = fixture.inContext { view.list(query) }
 
     private suspend fun insertDiscipline(name: String): DisciplineId =
-        orThrow {
+        run {
             val id = DisciplineId.new()
             TestPostgres.db
                 .sql("INSERT INTO disciplines (id, org_id, name) VALUES (:id, :orgId, :name)")
@@ -54,7 +53,7 @@ class DbScheduleViewTest {
         groupId: GroupId,
         disciplineId: DisciplineId,
     ) {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("INSERT INTO group_disciplines (group_id, discipline_id) VALUES (:g, :d)")
                 .bind("g", groupId)
@@ -137,7 +136,7 @@ class DbScheduleViewTest {
 
     @Test
     fun `занятия группы другого филиала не попадают в выдачу`() =
-        orThrow {
+        run {
             runTest {
                 val ownGroup = fixture.insertGroup("Свой")
                 val hall = fixture.insertHall()
@@ -220,7 +219,7 @@ class DbScheduleViewTest {
 
     @Test
     fun `занятие без группы исключается`() =
-        orThrow {
+        run {
             runTest {
                 val group = fixture.insertGroup()
                 val hall = fixture.insertHall()
@@ -273,7 +272,7 @@ class DbScheduleViewTest {
 
     @Test
     fun `фильтр по группе другого филиала даёт пустой ответ`() =
-        orThrow {
+        run {
             runTest {
                 val hall = fixture.insertHall()
                 session(fixture.insertGroup(), hall)

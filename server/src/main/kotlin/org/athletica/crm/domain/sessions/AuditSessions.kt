@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.sessions
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.serialization.Serializable
@@ -11,7 +10,6 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logCreate
 import org.athletica.crm.domain.employees.Employee
@@ -35,7 +33,7 @@ private data class NewSessionSnapshot(
  * [ScheduleSync] множественным запросом, минуя репозиторий.
  */
 class AuditSessions(private val delegate: Sessions, private val audit: AuditLog) : Sessions by delegate {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun new(
         id: SessionId,
         groupId: GroupId,
@@ -59,6 +57,6 @@ class AuditSessions(private val delegate: Sessions, private val audit: AuditLog)
         return session.audited(audit)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byId(id: SessionId): Session = delegate.byId(id).audited(audit)
 }

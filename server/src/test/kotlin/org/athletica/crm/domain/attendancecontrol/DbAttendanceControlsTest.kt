@@ -1,9 +1,5 @@
 package org.athletica.crm.domain.attendancecontrol
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.SessionsFixture
@@ -14,8 +10,8 @@ import org.athletica.crm.employeeContext
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.fail
 
 /** DB-тесты настроек контроля посещаемости: значения по умолчанию, сохранение, изоляция, диапазон окна. */
 class DbAttendanceControlsTest {
@@ -33,23 +29,19 @@ class DbAttendanceControlsTest {
     }
 
     private suspend fun current(fixture: SessionsFixture): AttendanceControl =
-        either {
-            val raise: Raise<AppError> = this
+        run {
             TestPostgres.db.transaction {
-                context(employeeContext(orgId = fixture.orgId), this, raise) { repository.current() }
+                context(employeeContext(orgId = fixture.orgId), this) { repository.current() }
             }
-        }.getOrElse { fail("Unexpected error: $it") }
+        }
 
     private suspend fun save(fixture: SessionsFixture, enabled: Boolean, minutes: Int) {
-        either {
-            val raise: Raise<AppError> = this
-            TestPostgres.db.transaction {
-                context(employeeContext(orgId = fixture.orgId), this, raise) {
-                    val delay = either { JournalCloseDelay.from(minutes) }.getOrElse { fail("Unexpected error: $it") }
-                    repository.current().withNew(enabled, delay).save()
-                }
+        TestPostgres.db.transaction {
+            context(employeeContext(orgId = fixture.orgId), this) {
+                val delay = JournalCloseDelay.from(minutes)
+                repository.current().withNew(enabled, delay).save()
             }
-        }.getOrElse { fail("Unexpected error: $it") }
+        }
     }
 
     @Test
@@ -75,9 +67,9 @@ class DbAttendanceControlsTest {
     @Test
     fun `окно вне диапазона отклоняется`() {
         listOf(5, 14, 10081).forEach {
-            val error = assertIs<Either.Left<AppError>>(either { JournalCloseDelay.from(it) }).value
+            val error = assertFailsWith<AppError> { JournalCloseDelay.from(it) }
             assertEquals("INVALID_JOURNAL_CLOSE_DELAY", assertIs<CommonDomainError>(error).code)
         }
-        listOf(15, 10080).forEach { assertIs<Either.Right<JournalCloseDelay>>(either { JournalCloseDelay.from(it) }) }
+        listOf(15, 10080).forEach { JournalCloseDelay.from(it) }
     }
 }

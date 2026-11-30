@@ -1,13 +1,7 @@
 package org.athletica.crm.routes
 
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.context.raise
-import arrow.core.raise.either
-import arrow.core.raise.ensure
 import com.auth0.jwt.interfaces.Payload
 import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal
@@ -23,7 +17,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import org.athletica.crm.Di
-import org.athletica.crm.api.schemas.ErrorResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.SystemContexts
@@ -35,12 +28,10 @@ import org.athletica.crm.core.entityids.toBranchId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toOrgId
 import org.athletica.crm.core.entityids.toUserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.errors.EmployeeBlocked
 import org.athletica.crm.core.errors.SessionRevoked
-import org.athletica.crm.core.errors.UnhandledAppError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.auth.AuthSessions
 import org.athletica.crm.domain.employees.EmployeeAccess
 import org.athletica.crm.domain.employees.EmployeePresence
@@ -63,7 +54,7 @@ class RouteWithContext(val di: Di, val router: Route) {
     )
     inline fun <reified Res> get(
         path: String,
-        crossinline body: suspend context(EmployeeRequestContext) Raise<AppError>.(RoutingCall) -> Res,
+        crossinline body: suspend context(EmployeeRequestContext) (RoutingCall) -> Res,
     ): Route =
         route(path, HttpMethod.Get) { call ->
             val response = body(call)
@@ -73,7 +64,7 @@ class RouteWithContext(val di: Di, val router: Route) {
     @JvmName("getWithRequest")
     inline fun <reified Req, reified Res> get(
         path: String,
-        crossinline body: suspend context(EmployeeRequestContext) Raise<AppError>.(Req) -> Res,
+        crossinline body: suspend context(EmployeeRequestContext) (Req) -> Res,
     ): Route =
         route(path, HttpMethod.Get) { call ->
             val request = call.request.queryParameters.decode<Req>()
@@ -84,7 +75,7 @@ class RouteWithContext(val di: Di, val router: Route) {
     @JvmName("getWithRequestAndCall")
     inline fun <reified Req, reified Res> get(
         path: String,
-        crossinline body: suspend context(EmployeeRequestContext) Raise<AppError>.(Req, RoutingCall) -> Res,
+        crossinline body: suspend context(EmployeeRequestContext) (Req, RoutingCall) -> Res,
     ): Route =
         route(path, HttpMethod.Get) { call ->
             val request = call.request.queryParameters.decode<Req>()
@@ -94,7 +85,7 @@ class RouteWithContext(val di: Di, val router: Route) {
 
     inline fun <reified Req, reified Res> post(
         path: String,
-        crossinline body: suspend context(EmployeeRequestContext) Raise<AppError>.(Req) -> Res,
+        crossinline body: suspend context(EmployeeRequestContext) (Req) -> Res,
     ): Route =
         route(path, HttpMethod.Post) { call ->
             @Suppress("UNCHECKED_CAST")
@@ -106,7 +97,7 @@ class RouteWithContext(val di: Di, val router: Route) {
     @JvmName("postWithCall")
     inline fun <reified Req, reified Res> post(
         path: String,
-        crossinline body: suspend context(EmployeeRequestContext) Raise<AppError>.(Req, RoutingCall) -> Res,
+        crossinline body: suspend context(EmployeeRequestContext) (Req, RoutingCall) -> Res,
     ): Route =
         route(path, HttpMethod.Post) { call ->
             @Suppress("UNCHECKED_CAST")
@@ -118,39 +109,24 @@ class RouteWithContext(val di: Di, val router: Route) {
     inline fun route(
         path: String,
         method: HttpMethod,
-        crossinline body: suspend context(EmployeeRequestContext) Raise<AppError>.(RoutingCall) -> Unit,
+        crossinline body: suspend context(EmployeeRequestContext) (RoutingCall) -> Unit,
     ): Route =
         router.route(path, method) {
             handle {
                 context(call.contextFromRequest(di.database, di.employees, di.organizations, di.employeePresence, di.authSessions)) {
-                    either {
-                        body(call)
-                    }.onLeft { call.respondError(it) }
+                    body(call)
                 }
             }
         }
 }
 
-/**
- * Отвечает клиенту на ошибку [error]: [DomainError] — HTTP 400 с её кодом и сообщением,
- * любая другая [AppError] — бросает [UnhandledAppError] (HTTP 500).
- */
-suspend fun RoutingCall.respondError(error: AppError) {
-    if (error !is DomainError) {
-        throw UnhandledAppError(error)
-    }
-    respond(HttpStatusCode.BadRequest, ErrorResponse(code = error.code, message = error.message))
-}
-
-context(raise: Raise<AppError>)
 suspend inline fun <reified T> RoutingCall.body() =
     try {
         receive<T>(typeInfo<T>())
     } catch (e: Exception) {
-        raise(CommonDomainError("INVALID_REQUEST", "Invalid request body"))
+        throw CommonDomainError("INVALID_REQUEST", "Invalid request body")
     }
 
-context(raise: Raise<AppError>)
 @PublishedApi
 internal inline fun <reified T> Parameters.decode(): T {
     val jsonObject =
@@ -162,7 +138,7 @@ internal inline fun <reified T> Parameters.decode(): T {
     return try {
         queryParametersJson.decodeFromJsonElement(jsonObject)
     } catch (e: Exception) {
-        raise(CommonDomainError("INVALID_REQUEST", "Invalid query parameters"))
+        throw CommonDomainError("INVALID_REQUEST", "Invalid query parameters")
     }
 }
 
@@ -199,36 +175,35 @@ suspend fun RoutingCall.contextFromRequest(
     organizations: Organizations,
     presence: EmployeePresence,
     sessions: AuthSessions,
-): EmployeeRequestContext =
-    either {
-        val principal = principal<JWTPrincipal>()!!
-        val userId = principal.payload.claimAsUuid(JwtConfig.CLAIM_USER_ID).toUserId()
-        val orgId = principal.payload.claimAsUuid(JwtConfig.CLAIM_ORG_ID).toOrgId()
-        val branchId = principal.payload.claimAsUuid(JwtConfig.CLAIM_BRANCH_ID).toBranchId()
-        val employeeId = principal.payload.claimAsUuid(JwtConfig.CLAIM_EMPLOYEE_ID).toEmployeeId()
-        val sessionId = principal.payload.claimAsUuid(JwtConfig.CLAIM_SESSION_ID).toAuthSessionId()
-        val (currency, employee) =
-            db.transaction {
-                context(SystemContexts.forOrg(orgId)) {
-                    val employee = employees.byId(employeeId)
-                    ensure(employee.access !is EmployeeAccess.Blocked) { EmployeeBlocked }
-                    sessions.requireActive(sessionId, userId)
-                    presence.touch(employeeId, Clock.System.now())
-                    organizations.current().currency to employee
-                }
+): EmployeeRequestContext {
+    val principal = principal<JWTPrincipal>()!!
+    val userId = principal.payload.claimAsUuid(JwtConfig.CLAIM_USER_ID).toUserId()
+    val orgId = principal.payload.claimAsUuid(JwtConfig.CLAIM_ORG_ID).toOrgId()
+    val branchId = principal.payload.claimAsUuid(JwtConfig.CLAIM_BRANCH_ID).toBranchId()
+    val employeeId = principal.payload.claimAsUuid(JwtConfig.CLAIM_EMPLOYEE_ID).toEmployeeId()
+    val sessionId = principal.payload.claimAsUuid(JwtConfig.CLAIM_SESSION_ID).toAuthSessionId()
+    val (currency, employee) =
+        db.transaction {
+            context(SystemContexts.forOrg(orgId)) {
+                val employee = employees.byId(employeeId)
+                ensure(employee.access !is EmployeeAccess.Blocked) { EmployeeBlocked() }
+                sessions.requireActive(sessionId, userId)
+                presence.touch(employeeId, Clock.System.now())
+                organizations.current().currency to employee
             }
-        EmployeeRequestContext(
-            userId = userId,
-            orgId = orgId,
-            branchId = branchId,
-            lang = langFromRequest(),
-            username = principal.payload.getClaim(JwtConfig.CLAIM_USERNAME).asString(),
-            clientIp = clientIp(),
-            currency = currency,
-            employee = employee,
-            sessionId = sessionId,
-        )
-    }.getOrElse { throw UnhandledAppError(it) }
+        }
+    return EmployeeRequestContext(
+        userId = userId,
+        orgId = orgId,
+        branchId = branchId,
+        lang = langFromRequest(),
+        username = principal.payload.getClaim(JwtConfig.CLAIM_USERNAME).asString(),
+        clientIp = clientIp(),
+        currency = currency,
+        employee = employee,
+        sessionId = sessionId,
+    )
+}
 
 fun Payload.claimAsUuid(claim: String) = Uuid.parse(getClaim(claim).asString())
 

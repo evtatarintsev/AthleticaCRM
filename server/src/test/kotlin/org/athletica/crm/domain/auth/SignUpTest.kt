@@ -1,21 +1,17 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.storage.asString
 import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 class SignUpTest {
     @Before
@@ -34,8 +30,8 @@ class SignUpTest {
     private suspend fun signup(
         request: SignUp,
         lang: Lang = Lang.RU,
-    ): Either<AppError, AuthenticatedUser> =
-        either {
+    ): AuthenticatedUser =
+        run {
             TestPostgres.db.transaction { TestPostgres.auth.signup(request, lang, clientIp = null) }
         }
 
@@ -43,7 +39,7 @@ class SignUpTest {
     fun `signUp returns user on success`() =
         runTest {
             val result = signup(request())
-            val user = assertIs<Either.Right<AuthenticatedUser>>(result).value
+            val user = result
             assertEquals("user@example.com", user.username)
         }
 
@@ -51,26 +47,22 @@ class SignUpTest {
     fun `signUp returns UserAlreadyRegistered when login is taken`() =
         runTest {
             signedUp()
-            assertIs<Either.Left<SignUpError.UserAlreadyRegistered>>(signup(request()))
+            assertFailsWith<SignUpError.UserAlreadyRegistered> { signup(request()) }
         }
 
     @Test
     fun `signUp allows different logins`() =
         runTest {
-            assertIs<Either.Right<AuthenticatedUser>>(
-                signup(request(login = "user1@example.com")),
-            )
-            assertIs<Either.Right<AuthenticatedUser>>(
-                signup(request(login = "user2@example.com")),
-            )
+            signup(request(login = "user1@example.com"))
+            signup(request(login = "user2@example.com"))
         }
 
     @Test
     fun `signUp создаёт новой организации предустановленные метки посещаемости`() =
-        orThrow {
+        run {
             runTest {
                 val result = signup(request())
-                val user = assertIs<Either.Right<AuthenticatedUser>>(result).value
+                val user = result
 
                 val labels =
                     TestPostgres.db
@@ -94,12 +86,12 @@ class SignUpTest {
     /** Регистрирует организацию с логином [login] на языке [lang]. */
     private suspend fun signedUp(login: String = "user@example.com", lang: Lang = Lang.RU): AuthenticatedUser {
         val result = signup(request(login), lang)
-        return assertIs<Either.Right<AuthenticatedUser>>(result).value
+        return result
     }
 
     /** Название и пояснение источников клиентов организации [orgId]. */
     private suspend fun leadSourcesOf(orgId: OrgId): Set<Pair<String, String>> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT name, description FROM lead_sources WHERE org_id = :orgId")
                 .bind("orgId", orgId)
@@ -153,7 +145,7 @@ class SignUpTest {
 
     @Test
     fun `у каждой организации свой стартовый набор источников`() =
-        orThrow {
+        run {
             runTest {
                 val first = signedUp(login = "first@example.com")
                 val second = signedUp(login = "second@example.com")

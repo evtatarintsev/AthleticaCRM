@@ -1,7 +1,5 @@
 package org.athletica.crm.assistant.imports
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.raise
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -22,7 +20,6 @@ import org.athletica.crm.core.entityids.ClientContactId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.toClientId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clientcontacts.ClientContact
 import org.athletica.crm.domain.clientcontacts.ClientContacts
 import org.athletica.crm.domain.clients.Clients
@@ -80,7 +77,7 @@ class ImportDrafts(
      * Загрузки [ids] сотрудника, ещё нигде не используемые: чужая, уже прикреплённая к клиенту или
      * задаче загрузка недоступна, потому что после получения строк файл удаляется.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun uploads(ids: List<UploadId>): List<AttachedUpload> {
         val found =
             tr.sql(
@@ -95,11 +92,11 @@ class ImportDrafts(
             ).bind("ids", ids).bind("org", ctx.orgId).bind("user", ctx.userId)
                 .list { AttachedUpload(UploadId(it.asUuid("id")), it.asString("object_key"), it.asString("original_name"), it.asLong("size_bytes")) }
                 .associateBy { it.id }
-        return ids.distinct().map { found[it] ?: raise(assistantError("IMPORT_FILE_UNAVAILABLE")) }
+        return ids.distinct().map { found[it] ?: throw assistantError("IMPORT_FILE_UNAVAILABLE") }
     }
 
     /** Сохраняет строки хода [message] и удаляет записи загрузок [uploads]; объекты удаляет вызывающий код. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun saveSource(
         dialog: Uuid,
         message: Uuid,
@@ -119,19 +116,19 @@ class ImportDrafts(
      * Применяет сопоставление ко всем строкам источника своего диалога и заменяет ожидающую карточку.
      * Возвращает карточку и сводку для модели: без значений строк, кроме имён без пола.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun prepare(dialog: Uuid, message: Uuid, args: PrepareImportArgs): Pair<AssistantBlock.ImportDraft, String> {
         storage.requireProcessing(dialog, message)
         val sourceId =
             try {
                 Uuid.parse(args.sourceId)
             } catch (_: IllegalArgumentException) {
-                raise(assistantError("VALIDATION"))
+                throw assistantError("VALIDATION")
             }
         val source =
             tr.sql("SELECT data::text FROM assistant_import_sources WHERE id = :id AND dialog_id = :dialog AND org_id = :org")
                 .bind("id", sourceId).bind("dialog", dialog).bind("org", ctx.orgId).firstOrNull { Json.decodeFromString<ImportSource>(it.asString("data")) }
-                ?: raise(assistantError("DIALOG_UNAVAILABLE"))
+                ?: throw assistantError("DIALOG_UNAVAILABLE")
         val fields = definitions.all("CLIENT")
         val parsed = ImportRows.parse(source, args, fields)
         val included = args.includeDuplicateRows.toSet()
@@ -147,17 +144,17 @@ class ImportDrafts(
     }
 
     /** Диалог пакетной карточки только у её владельца, без раскрытия чужих ID. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun dialogOf(draft: Uuid): Uuid =
         tr.sql("SELECT d.id FROM assistant_import_drafts i JOIN assistant_dialogs d ON d.id = i.dialog_id AND d.org_id = i.org_id WHERE i.id = :draft AND d.org_id = :org AND d.employee_id = :employee")
             .bind("draft", draft).bind("org", ctx.orgId).bind("employee", ctx.employee.id).firstOrNull { it.asUuid("id") }
-            ?: raise(assistantError("DIALOG_UNAVAILABLE"))
+            ?: throw assistantError("DIALOG_UNAVAILABLE")
 
     /**
      * Создаёт всех готовых клиентов карточки в транзакции вызывающего кода; повтор возвращает ту же
      * квитанцию. Если перед записью готовая строка перестала быть готовой — `IMPORT_DRAFT_STALE` без записи.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun save(dialog: Uuid, draftId: Uuid, currentMessage: Uuid? = null): AssistantBlock.ImportCompleted {
         storage.lockDialog(dialog)
         if (currentMessage != null) {
@@ -167,12 +164,12 @@ class ImportDrafts(
             tr.sql("SELECT status,payload::text,receipt::text,message_id FROM assistant_import_drafts WHERE id = :id AND dialog_id = :dialog AND org_id = :org FOR UPDATE")
                 .bind("id", draftId).bind("dialog", dialog).bind("org", ctx.orgId).firstOrNull { row ->
                     listOf(row.asString("status"), row.asString("payload"), row.get("receipt", String::class.java), row.asUuid("message_id").toString())
-                } ?: raise(assistantError("DIALOG_UNAVAILABLE"))
+                } ?: throw assistantError("DIALOG_UNAVAILABLE")
         if (draft[0] == "executed") {
             return AssistantBlock.ImportCompleted(draftId, Json.decodeFromString<ImportReceipt>(checkNotNull(draft[2])).created)
         }
         if (draft[0] != "pending") {
-            raise(assistantError("DRAFT_SUPERSEDED"))
+            throw assistantError("DRAFT_SUPERSEDED")
         }
         storage.requireConfirmable(dialog, Uuid.parse(checkNotNull(draft[3])), currentMessage)
         val stored = Json.decodeFromString<StoredImportDraft>(checkNotNull(draft[1]))
@@ -180,7 +177,7 @@ class ImportDrafts(
         val current = ImportRows.classify(candidates, existing(candidates), stored.possibleDuplicates, stored.includeDuplicateRows)
         val ready = stored.rows.filter { it.status == AssistantImportRowStatus.READY }
         if (current.filter { it.status == AssistantImportRowStatus.READY }.map { it.row } != ready.map { it.row }) {
-            raise(assistantError("IMPORT_DRAFT_STALE"))
+            throw assistantError("IMPORT_DRAFT_STALE")
         }
         val created =
             ready.map { row ->
@@ -197,7 +194,7 @@ class ImportDrafts(
     }
 
     /** Один SQL по организации: клиенты с совпадающим нормализованным телефоном или ФИО. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun existing(candidates: List<ImportCandidate>): ExistingClients {
         val phones = candidates.flatMap { it.phones }.distinct()
         val names = candidates.mapNotNull { it.nameKey }.distinct()

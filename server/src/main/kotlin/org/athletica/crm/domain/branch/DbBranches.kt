@@ -1,12 +1,9 @@
 package org.athletica.crm.domain.branch
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.toBranchId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.employees.EmployeeBranchAccess
 import org.athletica.crm.i18n.Messages
@@ -16,7 +13,7 @@ import org.athletica.crm.storage.asUuid
 
 /** R2DBC-реализация каталога филиалов. */
 class DbBranches : Branches {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(): List<Branch> =
         when (val access = ctx.employee.availableBranches) {
             is EmployeeBranchAccess.All ->
@@ -37,15 +34,15 @@ class DbBranches : Branches {
                 }
         }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(id: BranchId, name: NonBlankName): Branch = DbBranch(id, name.value)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: BranchId): Branch =
         byIds(listOf(id)).singleOrNull()
-            ?: raise(CommonDomainError("BRANCH_NOT_FOUND", Messages.BranchNotFound.localize()))
+            ?: throw CommonDomainError("BRANCH_NOT_FOUND", Messages.BranchNotFound.localize())
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byIds(ids: List<BranchId>): List<Branch> {
         val distinctIds = ids.distinct()
         if (distinctIds.isEmpty()) {
@@ -59,7 +56,7 @@ class DbBranches : Branches {
                 .list { DbBranch(id = it.asUuid("id").toBranchId(), name = it.asString("name")) }
 
         if (result.size != distinctIds.size) {
-            raise(CommonDomainError("BRANCH_NOT_FOUND", Messages.BranchNotFound.localize()))
+            throw CommonDomainError("BRANCH_NOT_FOUND", Messages.BranchNotFound.localize())
         }
         return result
     }

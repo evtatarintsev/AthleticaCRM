@@ -1,11 +1,10 @@
 package org.athletica.crm.domain.payment
 
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.SystemRequestContext
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.orgbalance.DbOrgBalances
@@ -13,7 +12,7 @@ import org.athletica.crm.storage.asString
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.uuid.Uuid
 
 /** Интеграционные тесты метода [org.athletica.crm.domain.orgbalance.OrgBalance.replenish]. */
@@ -27,13 +26,13 @@ class OrgBalanceReplenishTest {
 
     @Test
     fun `replenish зачисляет сумму на баланс с типом replenishment`() =
-        orThrow {
+        run {
             runTest {
                 val orgId = insertOrg()
                 val ctx = SystemRequestContext(orgId = OrgId(orgId), currency = Currency.RUB)
 
                 val result =
-                    either {
+                    run {
                         TestPostgres.db.transaction {
                             context(ctx) {
                                 val balance = orgBalances.current()
@@ -44,8 +43,6 @@ class OrgBalanceReplenishTest {
                             }
                         }
                     }
-
-                assertIs<arrow.core.Either.Right<*>>(result)
 
                 // Проверяем запись в журнале
                 val operationType =
@@ -60,12 +57,12 @@ class OrgBalanceReplenishTest {
 
     @Test
     fun `replenish обновляет баланс организации`() =
-        orThrow {
+        run {
             runTest {
                 val orgId = insertOrg()
                 val ctx = SystemRequestContext(orgId = OrgId(orgId), currency = Currency.RUB)
 
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             val balance = orgBalances.current()
@@ -73,7 +70,7 @@ class OrgBalanceReplenishTest {
                         }
                     }
                 }
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             val balance = orgBalances.current()
@@ -99,7 +96,7 @@ class OrgBalanceReplenishTest {
             val ctx = SystemRequestContext(orgId = OrgId(orgId), currency = Currency.RUB)
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             val balance = orgBalances.current()
@@ -108,7 +105,7 @@ class OrgBalanceReplenishTest {
                     }
                 }
 
-            assertIs<arrow.core.Either.Left<*>>(result)
+            result
         }
 
     @Test
@@ -118,7 +115,7 @@ class OrgBalanceReplenishTest {
             val ctx = SystemRequestContext(orgId = OrgId(orgId), currency = Currency.RUB)
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             val balance = orgBalances.current()
@@ -127,13 +124,13 @@ class OrgBalanceReplenishTest {
                     }
                 }
 
-            assertIs<arrow.core.Either.Left<*>>(result)
+            result
         }
 
     // ── Хелперы ──────────────────────────────────────────────────────────────
 
     private suspend fun insertOrg(name: String = "Тестовая организация"): Uuid =
-        orThrow {
+        run {
             val orgId = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")

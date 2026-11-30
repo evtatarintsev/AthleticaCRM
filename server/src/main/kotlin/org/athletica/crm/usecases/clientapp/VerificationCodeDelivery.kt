@@ -1,6 +1,5 @@
 package org.athletica.crm.usecases.clientapp
 
-import arrow.core.raise.context.either
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clientapp.auth.ClientAppCodes
 import org.athletica.crm.domain.clientapp.auth.CodeOutcome
@@ -32,21 +31,30 @@ class VerificationCodeDelivery(
         codeId: Uuid,
         code: VerificationCode,
     ) {
-        either<AppError, Unit> {
+        try {
             val payer = db.transaction { billing.payer(phone) }
             if (payer == null) {
                 db.transaction { codes.recordOutcome(codeId, CodeOutcome.NO_PAYER) }
-                return@either
+                return
             }
-            when (val error = either<CodeDeliveryError, Unit> { sender.send(phone, code) }.leftOrNull()) {
+            val error =
+                try {
+                    sender.send(phone, code)
+                    null
+                } catch (e: CodeDeliveryError) {
+                    e
+                }
+            when (error) {
                 null ->
                     db.transaction {
                         codes.recordOutcome(codeId, CodeOutcome.SENT)
                         billing.charge(codeId, payer, CodeChannel.TELEGRAM)
                     }
-                CodeDeliveryError.Undeliverable -> db.transaction { codes.recordOutcome(codeId, CodeOutcome.UNDELIVERABLE) }
+                is CodeDeliveryError.Undeliverable -> db.transaction { codes.recordOutcome(codeId, CodeOutcome.UNDELIVERABLE) }
                 is CodeDeliveryError.Failed -> db.transaction { codes.recordOutcome(codeId, CodeOutcome.PROVIDER_ERROR, error.reason) }
             }
-        }.onLeft { logger.error("Доставка кода входа в кабинет на *{}: {} {}", phone.value.takeLast(4), it.code, it.message) }
+        } catch (e: AppError) {
+            logger.error("Доставка кода входа в кабинет на *{}: {} {}", phone.value.takeLast(4), e.code, e.message)
+        }
     }
 }

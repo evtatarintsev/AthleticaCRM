@@ -2,7 +2,6 @@ package org.athletica.crm.domain.auth
 
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.asLong
 import org.junit.Before
 import kotlin.test.Test
@@ -16,7 +15,7 @@ class EmailVerificationMigrationTest {
     @Test
     fun `existing accounts are not marked verified and constraints reject duplicate tokens`() =
         runTest {
-            orThrow {
+            run {
                 val db = TestPostgres.db
                 db.sql("INSERT INTO users (login, password_hash) VALUES ('legacy', 'hash'), ('another', 'hash')").execute()
                 db.sql("INSERT INTO organizations (name) VALUES ('Legacy')").execute()
@@ -28,8 +27,8 @@ class EmailVerificationMigrationTest {
                     FROM users u CROSS JOIN organizations o WHERE u.login = :login
                     """.trimIndent()
                 db.sql(insert).bind("login", "legacy").execute()
-                assertFails { orThrow { db.sql(insert).bind("login", "another").execute() } }
-                assertFails { orThrow { db.sql(insert.replace("'token-hash'", "'new-hash'")).bind("login", "legacy").execute() } }
+                assertFails { db.sql(insert).bind("login", "another").execute() }
+                assertFails { db.sql(insert.replace("'token-hash'", "'new-hash'")).bind("login", "legacy").execute() }
                 db.sql("DELETE FROM users WHERE login = 'legacy'").execute()
                 assertEquals(0L, db.sql("SELECT count(*) AS n FROM user_email_verifications").firstOrNull { it.asLong("n") })
             }

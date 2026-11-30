@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
@@ -11,17 +8,15 @@ import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.SessionRevoked
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.employeeContext
 import org.athletica.crm.storage.asLong
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
@@ -38,32 +33,26 @@ class AuthSessionsTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Org')").bind("id", orgId).execute()
-                listOf(userId, otherUserId).forEach { id ->
-                    TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, 'x')")
-                        .bind("id", id)
-                        .bind("login", "$id@example.com")
-                        .execute()
-                }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Org')").bind("id", orgId).execute()
+            listOf(userId, otherUserId).forEach { id ->
+                TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, 'x')")
+                    .bind("id", id)
+                    .bind("login", "$id@example.com")
+                    .execute()
             }
         }
     }
 
     /** Открывает сессию пользователя [user] в момент [at]. */
-    private suspend fun open(user: UserId = userId, at: Instant = now): IssuedSession =
-        either { TestPostgres.db.transaction { sessions.new(user, orgId, "UA", "10.0.0.1", at, at - 30.days) } }
-            .getOrElse { fail("Unexpected error: $it") }
+    private suspend fun open(user: UserId = userId, at: Instant = now): IssuedSession = TestPostgres.db.transaction { sessions.new(user, orgId, "UA", "10.0.0.1", at, at - 30.days) }
 
     /** Меняет токен обновления сессии [session] по предъявленному [jti] в момент [at]. */
-    private suspend fun rotate(session: IssuedSession, jti: Uuid, at: kotlin.time.Instant): IssuedSession? =
-        either { TestPostgres.db.transaction { sessions.rotate(session.id, jti, "10.0.0.2", at) } }
-            .getOrElse { fail("Unexpected error: $it") }
+    private suspend fun rotate(session: IssuedSession, jti: Uuid, at: kotlin.time.Instant): IssuedSession? = TestPostgres.db.transaction { sessions.rotate(session.id, jti, "10.0.0.2", at) }
 
     /** Существует ли сессия [id]. */
-    private suspend fun exists(id: AuthSessionId): Boolean = orThrow { TestPostgres.db.sql("SELECT count(*) AS n FROM auth_sessions WHERE id = :id").bind("id", id).firstOrNull { it.asLong("n") } } == 1L
+    private suspend fun exists(id: AuthSessionId): Boolean = TestPostgres.db.sql("SELECT count(*) AS n FROM auth_sessions WHERE id = :id").bind("id", id).firstOrNull { it.asLong("n") } == 1L
 
     @Test
     fun `ротация по действующему токену выдаёт новый токен той же сессии`() =
@@ -104,9 +93,9 @@ class AuthSessionsTest {
     fun `завершённая сессия не проходит проверку`() =
         runTest {
             val session = open()
-            either { TestPostgres.db.transaction { sessions.deleteOthers(userId, keep = null) } }.getOrElse { fail("$it") }
-            val result = either { TestPostgres.db.transaction { sessions.requireActive(session.id, userId) } }
-            assertEquals(SessionRevoked, assertIs<Either.Left<AppError>>(result).value)
+            TestPostgres.db.transaction { sessions.deleteOthers(userId, keep = null) }
+            val result = assertFailsWith<AppError> { TestPostgres.db.transaction { sessions.requireActive(session.id, userId) } }
+            assertEquals(SessionRevoked(), result)
         }
 
     @Test
@@ -115,7 +104,7 @@ class AuthSessionsTest {
             val current = open()
             val other = open()
             val foreign = open(otherUserId)
-            either { TestPostgres.db.transaction { sessions.deleteOthers(userId, keep = current.id) } }.getOrElse { fail("$it") }
+            TestPostgres.db.transaction { sessions.deleteOthers(userId, keep = current.id) }
             assertEquals(true, exists(current.id))
             assertEquals(false, exists(other.id))
             assertEquals(true, exists(foreign.id))
@@ -136,12 +125,12 @@ class AuthSessionsTest {
         runTest {
             val foreign = open(otherUserId)
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(employeeContext(orgId = orgId, userId = userId)) { sessions.delete(foreign.id, userId) }
                     }
                 }
-            assertEquals("AUTH_SESSION_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("AUTH_SESSION_NOT_FOUND", result.code)
             assertEquals(true, exists(foreign.id))
         }
 }

@@ -1,7 +1,5 @@
 package org.athletica.infra.yookassa
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.ktor.serialization.ContentConvertException
 import org.athletica.crm.domain.payment.PaymentCreateRequest
 import org.athletica.crm.domain.payment.PaymentCreateResult
@@ -18,7 +16,6 @@ import java.io.IOException
 class YookassaPaymentGateway(
     private val api: YookassaApi,
 ) : PaymentGateway {
-    context(raise: Raise<PaymentGatewayError>)
     override suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult {
         val response =
             try {
@@ -31,18 +28,18 @@ class YookassaPaymentGateway(
                     description = request.description,
                 )
             } catch (e: YookassaApiException) {
-                raise(PaymentGatewayError("ЮKassa ответила ошибкой HTTP ${e.httpStatus}: ${e.message}"))
+                throw PaymentGatewayError("ЮKassa ответила ошибкой HTTP ${e.httpStatus}: ${e.message}")
             } catch (e: IOException) {
-                raise(PaymentGatewayError("ЮKassa недоступна: ${e.message}"))
+                throw PaymentGatewayError("ЮKassa недоступна: ${e.message}")
             } catch (e: ContentConvertException) {
-                raise(PaymentGatewayError("Некорректный ответ ЮKassa: ${e.message}"))
+                throw PaymentGatewayError("Некорректный ответ ЮKassa: ${e.message}")
             }
 
         return PaymentCreateResult(
             externalPaymentId = response.id,
             confirmationUrl =
                 response.confirmation?.confirmationUrl
-                    ?: raise(PaymentGatewayError("ЮKassa не вернула confirmation_url для платежа ${response.id}")),
+                    ?: throw PaymentGatewayError("ЮKassa не вернула confirmation_url для платежа ${response.id}"),
         )
     }
 }

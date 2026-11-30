@@ -1,11 +1,9 @@
 package org.athletica.crm.domain.messagedelivery
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.DeliveryId
 import org.athletica.crm.core.entityids.MessageId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.channels.SendResult
 import org.athletica.crm.storage.Transaction
 
@@ -65,7 +63,7 @@ sealed interface DeliveryTransition {
  */
 interface Deliveries {
     /** Создаёт доставку сообщения [messageId] во включённую интеграцию [channelIntegrationId] в статусе `PENDING`. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun create(
         messageId: MessageId,
         channelIntegrationId: ChannelIntegrationId,
@@ -73,7 +71,7 @@ interface Deliveries {
     ): Delivery
 
     /** Возвращает доставки сообщения [messageId] в порядке создания. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun byMessage(messageId: MessageId): List<Delivery>
 
     /**
@@ -81,25 +79,25 @@ interface Deliveries {
      * (`enabled = true`). Отключённые интеграции исключаются — их доставки остаются `PENDING`.
      * Снимок без блокировок: перед отправкой доставку нужно захватить через [claim].
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun pending(limit: Int): List<DeliveryId>
 
     /**
      * Захватывает доставку [id] до конца транзакции (`FOR UPDATE SKIP LOCKED`), если она всё ещё `PENDING`
      * и её интеграция включена. `null` — доставку уже обработали или её держит другой обработчик.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun claim(id: DeliveryId): PendingDelivery?
 
     /** Переводит доставку из `PENDING` в `SENT` с идентификатором у провайдера. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun markSent(id: DeliveryId, ref: ProviderMessageRef)
 
     /** Переводит доставку из `PENDING` в терминальный `FAILED`. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun markFailed(id: DeliveryId, error: DeliveryError)
 
     /** Откладывает повтор доставки в `PENDING`: увеличивает счётчик попыток. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun retryLater(id: DeliveryId, error: DeliveryError)
 }

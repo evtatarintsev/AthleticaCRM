@@ -1,13 +1,11 @@
 package org.athletica.crm.domain.groups
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.DisciplineId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.employees.Employee
 import org.athletica.crm.storage.Transaction
 
@@ -35,10 +33,10 @@ interface Group {
     /** Показываются ли занятия группы в виджетах расписания. */
     val shownInWidgets: Boolean
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun save()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun withNewDisciplines(disciplines: List<DisciplineId>): Group
 
     /**
@@ -46,16 +44,16 @@ interface Group {
      * Каждый [Employee] из [employees] должен иметь доступ к филиалу [branchId];
      * иначе при последующем [save] поднимется ошибка `EMPLOYEE_NOT_FOUND`.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun withNewEmployees(employees: List<Employee>): Group
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun withNewName(name: NonBlankName): Group
 
     /** Возвращает копию с признаком показа в виджетах [shown] (без записи в БД). */
     fun withShownInWidgets(shown: Boolean): Group
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun withNew(
         name: NonBlankName,
         disciplines: List<DisciplineId>,

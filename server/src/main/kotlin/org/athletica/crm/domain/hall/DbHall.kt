@@ -1,11 +1,8 @@
 package org.athletica.crm.domain.hall
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.HallId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
@@ -15,7 +12,7 @@ data class DbHall(
     override val id: HallId,
     override val name: String,
 ) : Hall {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun save() {
         tr.sql(
             """
@@ -33,7 +30,7 @@ data class DbHall(
             .execute()
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun delete() {
         val usedInSchedule =
             tr.sql("SELECT 1 FROM schedule_slots WHERE hall_id = :id AND org_id = :orgId LIMIT 1")
@@ -41,7 +38,7 @@ data class DbHall(
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { 1 } != null
         if (usedInSchedule) {
-            raise(CommonDomainError("HALL_IN_USE", Messages.HallInUse.localize()))
+            throw CommonDomainError("HALL_IN_USE", Messages.HallInUse.localize())
         }
 
         val usedInSessions =
@@ -50,7 +47,7 @@ data class DbHall(
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { 1 } != null
         if (usedInSessions) {
-            raise(CommonDomainError("HALL_IN_USE", Messages.HallInUse.localize()))
+            throw CommonDomainError("HALL_IN_USE", Messages.HallInUse.localize())
         }
 
         tr.sql("DELETE FROM halls WHERE id = :id AND org_id = :orgId AND branch_id = :branchId")

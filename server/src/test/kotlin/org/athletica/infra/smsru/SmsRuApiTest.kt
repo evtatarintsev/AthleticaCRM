@@ -103,6 +103,14 @@ class SmsRuApiTest {
         }
 
     @Test
+    fun `поле-объект вместо значения — ошибка, а не исключение`() =
+        runTest {
+            assertIs<CallCheckStatus.Failed>(statusApi("""{"code":401}""").status("c-1"))
+            val started = api { json("""{"status":"OK","status_code":100,"check_id":["c-1"],"call_phone":"78005008275"}""") }.add(phone, null)
+            assertEquals(CallCheckStart.Failed("NO_CHECK_ID"), started)
+        }
+
+    @Test
     fun `не JSON — ошибка с HTTP-статусом`() =
         runTest {
             assertEquals(CallCheckStart.Failed("HTTP 502"), api { respond("Bad gateway", HttpStatusCode.BadGateway) }.add(phone, null))

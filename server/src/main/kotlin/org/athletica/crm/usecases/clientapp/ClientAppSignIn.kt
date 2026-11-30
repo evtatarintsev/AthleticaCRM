@@ -124,7 +124,12 @@ class ClientAppSignIn(
                 when (codes.check(phone, code, now, consumeAccepted = canSignIn)) {
                     CodeCheck.WRONG -> LoginOutcome.WrongCode
                     CodeCheck.EXPIRED -> LoginOutcome.ExpiredCode
-                    CodeCheck.ACCEPTED -> if (canSignIn) signedIn(phone, account, sessionName, now) else LoginOutcome.TermsRequired
+                    CodeCheck.ACCEPTED ->
+                        if (canSignIn) {
+                            signedIn(phone, account, sessionName, now)
+                        } else {
+                            LoginOutcome.TermsRequired
+                        }
                 }
             }
         return outcome.signedIn(lang)

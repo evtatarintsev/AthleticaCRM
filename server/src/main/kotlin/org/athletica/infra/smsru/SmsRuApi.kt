@@ -12,8 +12,8 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import org.athletica.crm.domain.clientapp.codes.CallCheckStart
 import org.athletica.crm.domain.clientapp.codes.CallCheckStatus
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
@@ -130,7 +130,7 @@ class SmsRuApi(
         val json = Json { ignoreUnknownKeys = true }
 
         /** Строковое значение поля [name] (число — тоже строкой); `null`, если поля нет. */
-        fun JsonObject.field(name: String): String? = get(name)?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull
+        fun JsonObject.field(name: String): String? = (get(name) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
     }
 }
 

@@ -67,6 +67,7 @@ services:
       CLIENT_APP_CALL_COST: ${CLIENT_APP_CALL_COST:-0}
       CLIENT_APP_CALL_MARKUP: ${CLIENT_APP_CALL_MARKUP:-0}
       CLIENT_APP_DEBT_THRESHOLD: ${CLIENT_APP_DEBT_THRESHOLD:-500}
+      CLIENT_APP_FAKE_CALL_CHECK: ${CLIENT_APP_FAKE_CALL_CHECK:-false}
     depends_on:
       postgres:
         condition: service_healthy

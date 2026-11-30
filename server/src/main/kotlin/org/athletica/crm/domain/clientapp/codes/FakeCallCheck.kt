@@ -24,7 +24,11 @@ class FakeCallCheck(private val clock: Clock = Clock.System) : CallCheck {
         val startedAt =
             checkId.removePrefix(PREFIX).substringBefore('-').toLongOrNull()?.let { Instant.fromEpochMilliseconds(it) }
                 ?: return CallCheckStatus.Failed("UNKNOWN_CHECK")
-        return if (clock.now() - startedAt >= CONFIRM_AFTER) CallCheckStatus.Confirmed else CallCheckStatus.Pending
+        return if (clock.now() - startedAt >= CONFIRM_AFTER) {
+            CallCheckStatus.Confirmed
+        } else {
+            CallCheckStatus.Pending
+        }
     }
 
     companion object {

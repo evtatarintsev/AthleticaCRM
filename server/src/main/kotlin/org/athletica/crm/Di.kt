@@ -424,7 +424,9 @@ fun Application.di(): Di {
             if (environment.config.property("clientApp.verification.fakeCallCheck").getString().toBoolean()) {
                 FakeCallCheck()
             } else {
-                SmsRuCallCheck(SmsRuApi(createSmsRuHttpClient(), environment.config.property("smsRu.apiId").getString()))
+                val apiId = environment.config.property("smsRu.apiId").getString()
+                check(developmentMode || apiId.isNotBlank()) { "SMSRU_API_ID не задан: вход звонком в кабинет не будет работать" }
+                SmsRuCallCheck(SmsRuApi(createSmsRuHttpClient(), apiId))
             },
         verificationPrices = verificationPrices(),
         clientAppConfig =

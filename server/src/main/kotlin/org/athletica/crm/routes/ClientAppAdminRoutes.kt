@@ -90,7 +90,7 @@ context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
 private suspend fun settingsResponse(
     admin: ClientAppAdmin,
     settings: ClientAppSettings,
-) = ClientAppSettingsResponse(settings.enabled(), admin.codeTransportAvailable())
+) = ClientAppSettingsResponse(settings.enabled(), admin.loginSuspended())
 
 /** Номер из запроса; не номер — `INVALID_PHONE`. */
 context(ctx: EmployeeRequestContext, raise: Raise<AppError>)

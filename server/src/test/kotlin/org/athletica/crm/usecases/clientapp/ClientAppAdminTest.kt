@@ -16,6 +16,7 @@ import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.messaging.ChannelConfig
+import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.audit.PostgresAuditLog
 import org.athletica.crm.domain.channels.ChannelTransport
@@ -33,7 +34,6 @@ import org.athletica.crm.domain.conversations.DbConversations
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.domain.messagedelivery.DbDeliveries
 import org.athletica.crm.domain.org.DbOrganizations
-import org.athletica.crm.domain.telegramgateway.DbTelegramGatewayIntegrations
 import org.athletica.crm.employeeContext
 import org.athletica.crm.read.clientappadmin.DbClientAppInvitePreviewView
 import org.athletica.crm.storage.Transaction
@@ -58,7 +58,7 @@ class ClientAppAdminTest {
         ClientAppAdmin(
             AuditClientAppSettings(DbClientAppSettings(), PostgresAuditLog()),
             accesses,
-            DbTelegramGatewayIntegrations(),
+            ClientAppFixture.billing(),
             DbChannelIntegrations(
                 object : ChannelTransports {
                     override fun transport(config: ChannelConfig): ChannelTransport =
@@ -88,14 +88,16 @@ class ClientAppAdminTest {
         }
     }
 
-    /** Контекст сотрудника организации [orgId]; [manager] — с правом `CAN_MANAGE_CLIENT_APP`. */
+    /** Контекст сотрудника организации [orgId] с валютой [currency]; [manager] — с правом `CAN_MANAGE_CLIENT_APP`. */
     private fun employee(
         orgId: OrgId,
         manager: Boolean = true,
+        currency: Currency = Currency.RUB,
     ): EmployeeRequestContext =
         employeeContext(
             orgId = orgId,
             userId = userId,
+            currency = currency,
             permissions = EmployeePermission(emptyList(), if (manager) setOf(UserPermission.CAN_MANAGE_CLIENT_APP) else emptySet(), emptySet()),
         )
 
@@ -149,33 +151,45 @@ class ClientAppAdminTest {
         }
 
     @Test
-    fun `нет способа доставки — CLIENT_APP_NO_CODE_TRANSPORT`() =
+    fun `долг до порога — CLIENT_APP_BALANCE_BELOW_THRESHOLD, в настройках предупреждение`() =
         runTest {
-            val org = orThrow { ClientAppFixture.org("Динамо", cabinet = false) }
+            val org = orThrow { ClientAppFixture.org("Динамо", cabinet = false).also { ClientAppFixture.balance(it, "-500.00") } }
 
             val result = run(employee(org)) { admin.setEnabled(true) }
 
-            assertEquals("CLIENT_APP_NO_CODE_TRANSPORT", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("CLIENT_APP_BALANCE_BELOW_THRESHOLD", assertIs<Either.Left<AppError>>(result).value.code)
+            assertTrue(assertIs<Either.Right<Boolean>>(run(employee(org)) { admin.loginSuspended() }).value)
         }
 
     @Test
-    fun `только SMS — кабинет включается, изменение в аудите`() =
+    fun `организация не в рублях — CLIENT_APP_CURRENCY_UNSUPPORTED`() =
         runTest {
-            val org = orThrow { ClientAppFixture.org("Динамо", cabinet = false, sms = true) }
+            val org = orThrow { ClientAppFixture.org("Тенге", cabinet = false, currency = Currency.KZT) }
+
+            val result = run(employee(org, currency = Currency.KZT)) { admin.setEnabled(true) }
+
+            assertEquals("CLIENT_APP_CURRENCY_UNSUPPORTED", assertIs<Either.Left<AppError>>(result).value.code)
+        }
+
+    @Test
+    fun `долг накопился при включённом кабинете — кабинет включён, в настройках предупреждение`() =
+        runTest {
+            val org = orThrow { ClientAppFixture.org("Динамо").also { ClientAppFixture.balance(it, "-700.00") } }
+
+            assertTrue(assertIs<Either.Right<Boolean>>(run(employee(org)) { DbClientAppSettings().enabled() }).value)
+            assertTrue(assertIs<Either.Right<Boolean>>(run(employee(org)) { admin.loginSuspended() }).value)
+        }
+
+    @Test
+    fun `нет интеграций, баланс 0 — кабинет включается, изменение в аудите`() =
+        runTest {
+            val org = orThrow { ClientAppFixture.org("Динамо", cabinet = false) }
 
             run(employee(org)) { admin.setEnabled(true) }.also { assertIs<Either.Right<Unit>>(it) }
 
             assertTrue(assertIs<Either.Right<Boolean>>(run(employee(org)) { DbClientAppSettings().enabled() }).value)
             val audited = orThrow { TestPostgres.db.sql("SELECT count(*)::int AS n FROM audit_logs WHERE org_id = :id AND entity_type = 'client_app_settings'").bind("id", org).firstOrNull { it.asInt("n") } }
             assertEquals(1, audited)
-        }
-
-    @Test
-    fun `только Telegram Gateway — кабинет включается`() =
-        runTest {
-            val org = orThrow { ClientAppFixture.org("Динамо", cabinet = false, gateway = true) }
-
-            assertIs<Either.Right<Unit>>(run(employee(org)) { admin.setEnabled(true) })
         }
 
     @Test
@@ -198,7 +212,7 @@ class ClientAppAdminTest {
     @Test
     fun `нет канала — приглашение действует, уведомление не ушло`() =
         runTest {
-            val org = orThrow { ClientAppFixture.org("Динамо", gateway = true) }
+            val org = orThrow { ClientAppFixture.org("Динамо") }
             val ivan = orThrow { ClientAppFixture.client(org, mom, status = null) }
 
             val notified = run(employee(org)) { admin.invite(ivan) }

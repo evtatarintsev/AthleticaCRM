@@ -37,6 +37,8 @@ import org.athletica.crm.api.schemas.clientapp.ClientAppLoginRequest
 import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipsResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppProfilesResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppRefreshRequest
+import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCallRequest
+import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCallResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCodeRequest
 import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCodeResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppScheduleResponse
@@ -119,11 +121,17 @@ class ClientApi(
         store.load()?.let { store.save(it.copy(profile = profile)) }
     }
 
-    /** Запрос кода на номер [phone]; [viaSms] — по SMS вместо Telegram. */
-    suspend fun requestCode(phone: String, viaSms: Boolean): Either<ApiError, ClientAppRequestCodeResponse> = call { post("client-app/auth/request-code") { json(ClientAppRequestCodeRequest(phone, viaSms)) } }
+    /** Запрос кода в Telegram на номер [phone]. */
+    suspend fun requestCode(phone: String): Either<ApiError, ClientAppRequestCodeResponse> = call { post("client-app/auth/request-code") { json(ClientAppRequestCodeRequest(phone)) } }
 
-    /** Вход номером [phone] и кодом [code]; [acceptedTermsVersion] — принятая версия условий. Сохраняет сеанс. */
-    suspend fun login(phone: String, code: String, acceptedTermsVersion: String?): Either<ApiError, Unit> =
+    /** Запрос входа звонком на номер [phone]: номер, на который позвонить. */
+    suspend fun requestCall(phone: String): Either<ApiError, ClientAppRequestCallResponse> = call { post("client-app/auth/request-call") { json(ClientAppRequestCallRequest(phone)) } }
+
+    /**
+     * Вход номером [phone] и кодом [code]; без кода — по звонку, пока его нет — `CLIENT_APP_CALL_PENDING`.
+     * [acceptedTermsVersion] — принятая версия условий. Сохраняет сеанс.
+     */
+    suspend fun login(phone: String, code: String?, acceptedTermsVersion: String?): Either<ApiError, Unit> =
         call<ClientAppTokensResponse> { post("client-app/auth/mobile/login") { json(ClientAppLoginRequest(phone, code, acceptedTermsVersion)) } }
             .map { saveTokens(it) }
 

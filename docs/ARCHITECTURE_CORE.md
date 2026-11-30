@@ -423,16 +423,19 @@ Response:
 - Сеансы `DbClientAppSessions` устроены как `DbAuthSessions`: ротация refresh с окном 60 с, повторное
   предъявление заменённого токена позже окна удаляет сеанс.
 
-### Вход по коду
+### Вход кодом в Telegram и звонком
 
-- `usecases/clientapp/ClientAppSignIn`: запрос кода, вход, обновление, выход. Коды — `DbClientAppCodes`
-  (хэш SHA-256 от `id` строки и кода, 5 минут, 5 попыток, лимиты 60 с / 5 в час / 10 в сутки на номер).
-  Ответ на запрос кода одинаков для любого номера.
-- Доставка — `VerificationCodeDelivery`, в фоне (`Di.backgroundScope`) после ответа: только если у номера
-  есть доступ `приглашён`/`подключён` в организации с включённым кабинетом; Telegram, при
-  `Undeliverable` — SMS.
-- Порт `VerificationCodeSender` (`domain/clientapp/codes`) отделяет политику от способов доставки.
-  Реализации платят за код из средств организации (`CodePayers` — включённый кабинет и самое свежее
-  приглашение): `TelegramVerificationCodeSender` — через Telegram Gateway в её `SystemRequestContext`,
-  `SmsVerificationCodeSender` — напрямую через `ChannelTransports` её SMS-канала. В режиме разработки
-  вместо них `LoggingVerificationCodeSender` пишет код в лог.
+- `usecases/clientapp/ClientAppSignIn`: запрос кода и звонка, вход, обновление, выход. Попытки — строки
+  `DbClientAppCodes` со способом (`TELEGRAM` или `CALL`) и исходом отправки: код хранится хэшем SHA-256 от
+  `id` строки и кода, проверка действует 5 минут, у кода 5 попыток, лимиты 60 с / 5 в час / 10 в сутки
+  на номер общие для кодов и звонков. Ответы одинаковы для любого номера.
+- Код в Telegram доставляет `VerificationCodeDelivery` в фоне (`Di.backgroundScope`) после ответа через
+  `TelegramVerificationCodeSender` и Telegram Gateway платформы (токен из конфигурации). В режиме
+  разработки вместо него `LoggingVerificationCodeSender` пишет код в лог.
+- Звонок: `request-call` синхронно запускает проверку `CallCheck` (`infra/smsru`, sms.ru `callcheck`; на стенде
+  и локально — `FakeCallCheck`), а `login` без кода опрашивает её статус не чаще раза в 2 с и входит
+  под блокировкой строки попытки.
+- Оплата — `VerificationBilling`: плательщик — организация в рублях с включённым кабинетом, доступом номера
+  и балансом выше минус порога долга, с самым свежим приглашением. Списание — `OrgBalance.charge`
+  (тип `login_verification`) за отправленный код и подтверждённый звонок; переход через порог шлёт
+  владельцу `ClientAppLoginSuspended`.

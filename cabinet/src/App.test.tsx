@@ -81,6 +81,16 @@ const BALANCE = {
   ],
 };
 
+/** Ответ на запрос звонка: звонить на 8-800, повтор через минуту. */
+const CALL_STARTED = {
+  started: true,
+  retryAfterSeconds: 60,
+  callPhone: "78005008275",
+  callPhoneHtml: null,
+  expiresInSeconds: 300,
+  termsVersion: "v1",
+};
+
 beforeEach(() => {
   window.localStorage.clear();
 });
@@ -104,6 +114,7 @@ describe("вход", () => {
         "client-app/auth/refresh": () => new Response(null, { status: 401 }),
         "client-app/auth/request-code": () =>
           json({ sent: true, retryAfterSeconds: 60, termsVersion: "v1" }),
+        "client-app/auth/request-call": () => json(CALL_STARTED),
         "client-app/auth/login": () => {
           const result = json(
             {
@@ -121,11 +132,11 @@ describe("вход", () => {
       fireEvent.change(await screen.findByLabelText("Номер телефона"), {
         target: { value: "+79031234567" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Получить код" }));
+      fireEvent.click(screen.getByRole("button", { name: "Получить код в Telegram" }));
       fireEvent.change(await screen.findByLabelText("Код из сообщения"), {
         target: { value: "000000" },
       });
-      expect(screen.getByText("Новый код можно запросить через 1:00")).toBeInTheDocument();
+      expect(screen.getByText("Повторить можно через 1:00")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Войти" }));
       const accept = await screen.findByRole("button", { name: "Принимаю условия и вхожу" });
       now.mockReturnValue(startedAt + 61_000);
@@ -133,11 +144,13 @@ describe("вход", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(message);
       fireEvent.change(screen.getByLabelText("Код из сообщения"), { target: { value: "123456" } });
       expect(screen.getByLabelText("Код из сообщения")).toHaveValue("123456");
-      fireEvent.click(screen.getByRole("button", { name: "Отправить по SMS" }));
-      await vi.waitFor(() => {
-        expect(calls.filter((it) => it.path === "client-app/auth/request-code")).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: /SMS/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Подтвердить звонком" }));
+      expect(await screen.findByRole("link", { name: "+7 800 500-82-75" })).toBeInTheDocument();
+      expect(calls.at(-1)).toMatchObject({
+        path: "client-app/auth/request-call",
+        body: { phone: "+79031234567" },
       });
-      expect(calls.at(-1)?.body).toEqual({ phone: "+79031234567", viaSms: true });
     },
   );
 
@@ -175,11 +188,11 @@ describe("вход", () => {
     fireEvent.change(await screen.findByLabelText("Номер телефона"), {
       target: { value: "+7 903 123-45-67" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Получить код" }));
+    fireEvent.click(screen.getByRole("button", { name: "Получить код в Telegram" }));
     fireEvent.change(await screen.findByLabelText("Код из сообщения"), {
       target: { value: "123456" },
     });
-    expect(screen.getByText("Новый код можно запросить через 1:00")).toBeInTheDocument();
+    expect(screen.getByText("Повторить можно через 1:00")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Войти" }));
     fireEvent.click(await screen.findByRole("button", { name: "Принимаю условия и вхожу" }));
 
@@ -190,30 +203,101 @@ describe("вход", () => {
     ]);
   });
 
-  it("после отсчёта можно отправить код по SMS", async () => {
+  it("номер → звонок: номер ссылкой tel:, опрос входа до звонка, главная без ввода кода", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let polls = 0;
     const { fetch, calls } = server({
+      "client-app/profiles": () =>
+        polls > 1
+          ? json({ profiles: [profile(IVAN, "Иван Петров")], newInvitations: 0 })
+          : new Response(null, { status: 401 }),
+      "client-app/auth/refresh": () => new Response(null, { status: 401 }),
+      "client-app/auth/request-call": () => json(CALL_STARTED),
+      "client-app/auth/login": () => {
+        polls += 1;
+        return polls > 1
+          ? ok()
+          : json({ code: "CLIENT_APP_CALL_PENDING", message: "Ждём звонка", fields: null }, 400);
+      },
+      "client-app/home": home({ [IVAN]: "Иван Петров" }),
+      "client-app/balance": () => json(BALANCE),
+      "client-app/memberships": () => json({ memberships: [] }),
+      "client-app/schedule": () => json(week([])),
+    });
+    try {
+      renderApp(fetch);
+      fireEvent.change(await screen.findByLabelText("Номер телефона"), {
+        target: { value: "+79031234567" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Подтвердить звонком" }));
+
+      expect(await screen.findByRole("link", { name: "+7 800 500-82-75" })).toHaveAttribute(
+        "href",
+        "tel:+78005008275",
+      );
+      expect(screen.getByText("Ждём звонка…")).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(2_500);
+      await vi.advanceTimersByTimeAsync(2_500);
+
+      expect(await screen.findByText("Это кабинет клиента Иван Петров")).toBeInTheDocument();
+      expect(
+        calls.filter((it) => it.path === "client-app/auth/login").map((it) => it.body),
+      ).toEqual([
+        { phone: "+79031234567", code: null, acceptedTermsVersion: null },
+        { phone: "+79031234567", code: null, acceptedTermsVersion: null },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("время звонка вышло — сообщение и запрос звонка заново или код в Telegram", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { fetch } = server({
       "client-app/profiles": () => new Response(null, { status: 401 }),
       "client-app/auth/refresh": () => new Response(null, { status: 401 }),
-      "client-app/auth/request-code": () =>
-        json({ sent: true, retryAfterSeconds: 0, termsVersion: "v1" }),
+      "client-app/auth/request-call": () => json({ ...CALL_STARTED, retryAfterSeconds: 0 }),
+      "client-app/auth/login": () =>
+        json({ code: "CLIENT_APP_CODE_EXPIRED", message: "Код истёк", fields: null }, 400),
+    });
+    try {
+      renderApp(fetch);
+      fireEvent.change(await screen.findByLabelText("Номер телефона"), {
+        target: { value: "+79031234567" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Подтвердить звонком" }));
+      await screen.findByRole("link", { name: "+7 800 500-82-75" });
+      await vi.advanceTimersByTimeAsync(2_500);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Время вышло — запросите звонок заново",
+      );
+      expect(screen.getByRole("button", { name: "Запросить звонок заново" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Получить код в Telegram" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("звонок недоступен для номера — ошибка, код в Telegram остаётся", async () => {
+    const { fetch } = server({
+      "client-app/profiles": () => new Response(null, { status: 401 }),
+      "client-app/auth/refresh": () => new Response(null, { status: 401 }),
+      "client-app/auth/request-call": () =>
+        json(
+          { code: "CLIENT_APP_CALL_UNAVAILABLE", message: "Вход звонком недоступен", fields: null },
+          400,
+        ),
     });
     renderApp(fetch);
 
     fireEvent.change(await screen.findByLabelText("Номер телефона"), {
-      target: { value: "+79031234567" },
+      target: { value: "+77011234567" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Получить код" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Отправить по SMS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Подтвердить звонком" }));
 
-    await screen.findByLabelText("Код из сообщения");
-    await vi.waitFor(() => {
-      expect(
-        calls.filter((it) => it.path === "client-app/auth/request-code").map((it) => it.body),
-      ).toEqual([
-        { phone: "+79031234567", viaSms: false },
-        { phone: "+79031234567", viaSms: true },
-      ]);
-    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Вход звонком недоступен");
+    expect(screen.getByRole("button", { name: "Получить код в Telegram" })).toBeEnabled();
   });
 
   it("неверный код — текст ошибки сервера", async () => {
@@ -230,7 +314,7 @@ describe("вход", () => {
     fireEvent.change(await screen.findByLabelText("Номер телефона"), {
       target: { value: "+79031234567" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Получить код" }));
+    fireEvent.click(screen.getByRole("button", { name: "Получить код в Telegram" }));
     fireEvent.change(await screen.findByLabelText("Код из сообщения"), {
       target: { value: "000000" },
     });

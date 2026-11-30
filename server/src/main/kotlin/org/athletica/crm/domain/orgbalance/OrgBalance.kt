@@ -29,6 +29,14 @@ interface OrgBalance {
      */
     context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
     suspend fun replenish(amount: Money, description: String): OrgBalance
+
+    /**
+     * Списывает [amount] за подтверждение входа в кабинет клиента (тип `login_verification`) с описанием
+     * [description]. [amount] положительна; баланс может уйти в минус. [OrgBalance.totalAmount] результата —
+     * баланс сразу после списания, посчитанный под блокировкой баланса организации.
+     */
+    context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
+    suspend fun charge(amount: Money, description: String): OrgBalance
 }
 
 /** Одна запись в журнале операций по балансу организации. */

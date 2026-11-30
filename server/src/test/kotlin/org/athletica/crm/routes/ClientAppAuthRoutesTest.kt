@@ -19,6 +19,7 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.appJson
 import org.athletica.crm.api.schemas.clientapp.ClientAppTokensResponse
 import org.athletica.crm.clientapp.ClientAppFixture
+import org.athletica.crm.clientapp.StubCallCheck
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.clientapp.ClientAppAccessStatus
@@ -292,6 +293,61 @@ class ClientAppAuthRoutesTest {
                 val again = post("auth/request-code", """{"phone":"$PHONE"}""")
                 assertEquals(HttpStatusCode.OK, again.status)
                 assertTrue(again.bodyAsText().contains("\"sent\":false"), again.bodyAsText())
+            }
+        }
+
+    @Test
+    fun `запрос кода старой мобильной сборки с viaSms принимается`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+
+                val response = post("auth/request-code", """{"phone":"$PHONE","viaSms":true}""")
+
+                assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+                assertTrue(response.bodyAsText().contains("\"sent\":true"), response.bodyAsText())
+            }
+        }
+
+    @Test
+    fun `вход звонком — номер для звонка, IP из X-Forwarded-For, опрос login без кода до подтверждения`() =
+        runTest {
+            val calls = StubCallCheck()
+            di = di.copy(callCheck = calls)
+            testApplication {
+                application { context(di) { configureServer() } }
+
+                val started =
+                    client.post("/api/client-app/auth/request-call") {
+                        contentType(ContentType.Application.Json)
+                        header("X-Forwarded-For", "198.51.100.1, 203.0.113.7")
+                        setBody("""{"phone":"$PHONE"}""")
+                    }
+                assertEquals(HttpStatusCode.OK, started.status, started.bodyAsText())
+                assertTrue(started.bodyAsText().contains(""""callPhone":"78005008275""""), started.bodyAsText())
+                assertEquals("203.0.113.7", calls.started.single().second)
+
+                val pending = post("auth/mobile/login", """{"phone":"$PHONE"}""")
+                assertEquals(HttpStatusCode.BadRequest, pending.status)
+                assertTrue(pending.bodyAsText().contains("CLIENT_APP_CALL_PENDING"), pending.bodyAsText())
+
+                orThrow { TestPostgres.db.sql("UPDATE client_app_codes SET confirmed_at = now()").execute() }
+                val signedIn = post("auth/login", """{"phone":"$PHONE","acceptedTermsVersion":"${di.clientAppConfig.termsVersion}"}""")
+                assertEquals(HttpStatusCode.OK, signedIn.status, signedIn.bodyAsText())
+                signedIn.tokens()
+            }
+        }
+
+    @Test
+    fun `звонок на номер не из России — CLIENT_APP_CALL_UNAVAILABLE`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+
+                val response = post("auth/request-call", """{"phone":"+7 701 123-45-67"}""")
+
+                assertEquals(HttpStatusCode.BadRequest, response.status)
+                assertTrue(response.bodyAsText().contains("CLIENT_APP_CALL_UNAVAILABLE"), response.bodyAsText())
             }
         }
 

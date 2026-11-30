@@ -6,13 +6,10 @@ import {
   AddClientToGroupsRequestSchema,
   ClientDetailResponseSchema,
   GroupIdSchema,
-  GroupDetailRequestSchema,
-  ScheduleListRequestSchema,
   RemoveClientFromGroupRequestSchema,
   type ClientDetailResponse,
   type GroupId,
 } from "@/api/generated/contracts";
-import { addDays, todayLocalDate } from "@/lib/localDate";
 import { ru } from "@/i18n/ru";
 import { appServer, empty, json, openApp } from "@/test/app";
 
@@ -198,73 +195,66 @@ describe("группы клиента", () => {
   });
 });
 
-it("shows each group's schedule, hall and nearest session using the shared schedule request", async () => {
-  const today = todayLocalDate();
-  const group = (name: typeof morning) => ({
-    ...name,
-    schedule: [
-      {
-        dayOfWeek: "MONDAY",
-        startAt: "18:00",
-        endAt: "19:00",
-        hallId: "0199a0b2-7c3e-7d2a-9f10-000000000d01",
-        hallName: "Зал 1",
-        validity: null,
-      },
-    ],
-    scheduleChangeAt: null,
-    disciplines: [{ id: "0199a0b2-7c3e-7d2a-9f10-000000000d02", name: "ОФП" }],
-    employees: [],
-    shownInWidgets: true,
-  });
-  const session = (id: string, date: string, status: string) => ({
-    id,
-    group: morning,
-    date,
-    startTime: "18:00",
-    endTime: "19:00",
-    hall: { id: "0199a0b2-7c3e-7d2a-9f10-000000000d01", name: "Зал 1" },
-    coaches: [],
-    disciplines: [],
-    status,
-    colorKey: "GREEN",
-    coachesOverridden: false,
-    rescheduledFrom: null,
-    isManual: false,
-  });
-  const upcomingId = "0199a0b2-7c3e-7d2a-9f10-000000000c01";
+it("строка группы: название-ссылка и дисциплина, без расписания и ближайшего занятия", async () => {
   const api = appServer({
-    "clients/detail": () => json({ ...carl, groups: [morning, evening] }),
-    "groups/detail": ({ query }) =>
-      json(
-        group(
-          GroupDetailRequestSchema.parse({ id: query.get("id") }).id === morning.id
-            ? morning
-            : evening,
-        ),
-      ),
-    "schedule/list": () =>
+    "clients/detail": () => json({ ...carl, groups: [morning] }),
+    "groups/detail": () =>
       json({
-        sessions: [
-          session("0199a0b2-7c3e-7d2a-9f10-000000000c02", addDays(today, -1), "SCHEDULED"),
-          session("0199a0b2-7c3e-7d2a-9f10-000000000c03", today, "CANCELLED"),
-          session(upcomingId, addDays(today, 1), "SCHEDULED"),
+        ...morning,
+        schedule: [
+          {
+            dayOfWeek: "MONDAY",
+            startAt: "18:00",
+            endAt: "19:00",
+            hallId: "0199a0b2-7c3e-7d2a-9f10-000000000d01",
+            hallName: "Зал 1",
+            validity: null,
+          },
         ],
+        scheduleChangeAt: null,
+        disciplines: [{ id: "0199a0b2-7c3e-7d2a-9f10-000000000d02", name: "ОФП" }],
+        employees: [],
+        shownInWidgets: true,
       }),
   });
   openApp(`/clients/${carl.id}`, api.fetch);
-  const next = await screen.findByRole("link", { name: /Открыть занятие: Утренняя группа/ });
-  expect(next).toHaveAttribute("href", `/sessions/${upcomingId}`);
-  const row = next.closest("li");
+
+  const link = await screen.findByRole("link", { name: morning.name });
+  expect(link).toHaveAttribute("href", `/groups/${morning.id}`);
+  const row = link.closest("li");
   if (row === null) {
     throw new Error("Missing group row");
   }
-  expect(await within(row).findByText(/Пн · 18:00.*19:00 · Зал 1/)).toBeVisible();
-  expect(within(row).getByText("ОФП")).toBeVisible();
-  expect(await screen.findByText(ru["clientOverview.noUpcoming"])).toBeVisible();
-  expect(api.to("schedule/list")).toHaveLength(1);
-  expect(ScheduleListRequestSchema.parse(api.to("schedule/list")[0]?.body).groupIds).toEqual([
-    morning.id,
-    evening.id,
-  ]);
+  expect(await within(row).findByText("ОФП")).toBeVisible();
+  expect(within(row).queryByText(/Зал 1|18:00/)).not.toBeInTheDocument();
+  expect(api.to("schedule/list")).toHaveLength(0);
+});
+
+it("строка группы: ошибка загрузки группы видна, пустые дисциплины не дают пустой строки", async () => {
+  const api = appServer({
+    "clients/detail": () => json({ ...carl, groups: [morning, evening] }),
+    "groups/detail": ({ query }) =>
+      query.get("id") === morning.id
+        ? json({ code: "GROUP_NOT_FOUND", message: "boom" }, 400)
+        : json({
+            ...evening,
+            schedule: [],
+            scheduleChangeAt: null,
+            disciplines: [],
+            employees: [],
+            shownInWidgets: true,
+          }),
+  });
+  openApp(`/clients/${carl.id}`, api.fetch);
+
+  const morningRow = (await screen.findByRole("link", { name: morning.name })).closest("li");
+  const eveningRow = screen.getByRole("link", { name: evening.name }).closest("li");
+  if (morningRow === null || eveningRow === null) {
+    throw new Error("Missing group row");
+  }
+  expect(await within(morningRow).findByText(ru["groups.detail.loadError"])).toBeVisible();
+  await waitFor(() => {
+    expect(api.to("groups/detail")).toHaveLength(2);
+  });
+  expect(eveningRow.querySelectorAll("p")).toHaveLength(0);
 });

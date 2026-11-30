@@ -317,7 +317,14 @@ fun runMigrations(
     user: String,
     password: String,
 ) {
-    val connection = DriverManager.getConnection(url, user, password)
+    val target = url.substringBefore('?')
+    logger.info("Подключение к базе данных $target (пользователь $user)...")
+    DriverManager.setLoginTimeout(DB_LOGIN_TIMEOUT_SECONDS)
+    val connection =
+        runCatching { DriverManager.getConnection(url, user, password) }
+            .onFailure { logger.error("Не удалось подключиться к базе данных $target: ${it.message}") }
+            .getOrThrow()
+    logger.info("Подключение к базе данных установлено, применяются миграции")
     val database =
         DatabaseFactory
             .getInstance()
@@ -325,7 +332,11 @@ fun runMigrations(
 
     Liquibase("db/changelog/db.changelog-master.yaml", ClassLoaderResourceAccessor(), database)
         .use { it.update("") }
+    logger.info("Миграции базы данных применены")
 }
+
+/** Сколько секунд ждать подключения к базе данных на старте, прежде чем упасть с ошибкой. */
+private const val DB_LOGIN_TIMEOUT_SECONDS = 5
 
 fun runMigrations(dbConfig: DatabaseConfig) = runMigrations(dbConfig.url, dbConfig.user, dbConfig.password)
 

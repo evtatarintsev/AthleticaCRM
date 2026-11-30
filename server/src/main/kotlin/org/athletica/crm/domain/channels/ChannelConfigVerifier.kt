@@ -10,7 +10,7 @@ import org.athletica.crm.core.messaging.ChannelConfig
 interface ChannelConfigVerifier {
     /**
      * Проверяет [config] и возвращает его, дополненный данными провайдера (например, имя бота).
-     * Ошибка провайдера — `Raise` с кодом, специфичным для вида канала, и текстом на языке [ctx].
+     * Ошибка провайдера — `DomainError` с кодом, специфичным для вида канала, и текстом на языке [ctx].
      */
     context(ctx: RequestContext)
     suspend fun verified(config: ChannelConfig): ChannelConfig

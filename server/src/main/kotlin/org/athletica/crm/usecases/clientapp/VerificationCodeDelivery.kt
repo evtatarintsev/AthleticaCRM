@@ -36,6 +36,7 @@ class VerificationCodeDelivery(
             val payer = db.transaction { billing.payer(phone) }
             if (payer == null) {
                 db.transaction { codes.recordOutcome(codeId, CodeOutcome.NO_PAYER) }
+                logger.info("Код входа в кабинет на *{} не отправлен: нет организации-плательщика", phone.value.takeLast(4))
                 return@either
             }
             when (val error = either<CodeDeliveryError, Unit> { sender.send(phone, code) }.leftOrNull()) {

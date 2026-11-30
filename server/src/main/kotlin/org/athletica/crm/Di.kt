@@ -3,6 +3,7 @@ package org.athletica.crm
 import arrow.core.getOrElse
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.application.Application
+import io.ktor.server.application.log
 import io.minio.MinioClient
 import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.pool.ConnectionPoolConfiguration
@@ -518,7 +519,11 @@ fun Application.minio(): MinioService {
                 .region(region)
                 .build(),
         bucket = bucket,
-    ).also { it.ensureBucketExists() }
+    ).also {
+        log.info("Подключение к MinIO ${environment.config.property("minio.endpoint").getString()}, бакет $bucket...")
+        it.ensureBucketExists()
+        log.info("MinIO доступен")
+    }
 }
 
 /**

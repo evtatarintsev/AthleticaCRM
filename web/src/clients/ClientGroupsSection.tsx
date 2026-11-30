@@ -10,8 +10,6 @@ import { useI18n } from "@/i18n/context";
 import { apiErrorMessage } from "@/query/apiErrorMessage";
 import { apiQuery } from "@/query/queries";
 import { ChecklistSheet } from "@/ui/ChecklistSheet";
-import { clientUpcomingQuery, upcomingSessions } from "./card/clientCardQueries";
-import { todayLocalDate } from "@/lib/localDate";
 import { BlockStatus, ClientCardBlock } from "./card/ClientCardBlock";
 
 /**
@@ -36,7 +34,7 @@ export function ClientGroupsSection({
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
 }) {
-  const { t, format } = useI18n();
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [localOpen, setLocalOpen] = useState(false);
   const sheetOpen = open ?? localOpen;
@@ -81,8 +79,6 @@ export function ClientGroupsSection({
   const details = useQueries({
     queries: groups.map((group) => apiQuery(api, branchId, "groups/detail", { id: group.id })),
   });
-  const upcoming = useQuery(clientUpcomingQuery(api, branchId, groups));
-  const nearest = upcomingSessions(upcoming.data?.sessions);
   const memberIds = new Set(groups.map((group) => group.id));
 
   return (
@@ -113,14 +109,6 @@ export function ClientGroupsSection({
           <ul className="divide-y">
             {groups.map((group, index) => {
               const detail = details[index]?.data;
-              const slots =
-                detail?.schedule.filter(
-                  (slot) =>
-                    slot.validity === null ||
-                    (slot.validity.from <= todayLocalDate() &&
-                      (slot.validity.to === null || slot.validity.to > todayLocalDate())),
-                ) ?? [];
-              const next = nearest.find((session) => session.group.id === group.id);
               return (
                 <li
                   key={group.id}
@@ -135,36 +123,9 @@ export function ClientGroupsSection({
                       {group.name}
                     </Link>
                     {detail !== undefined && (
-                      <>
-                        <p className="text-xs break-words text-muted-foreground">
-                          {detail.disciplines.map((d) => d.name).join(", ")}
-                        </p>
-                        {slots.map((slot, slotIndex) => (
-                          <p key={slotIndex} className="text-xs break-words text-muted-foreground">
-                            {t(`day.${slot.dayOfWeek}`)} · {format.time(slot.startAt)}–
-                            {format.time(slot.endAt)} · {slot.hallName}
-                          </p>
-                        ))}
-                      </>
-                    )}
-                    {upcoming.isPending && groups.length > 0 ? (
-                      <p>{t("clientOverview.loading")}</p>
-                    ) : upcoming.isError ? (
-                      <p className="text-destructive">{t("clients.loadClientError")}</p>
-                    ) : next === undefined ? (
                       <p className="text-xs break-words text-muted-foreground">
-                        {t("clientOverview.noUpcoming")}
+                        {detail.disciplines.map((d) => d.name).join(", ")}
                       </p>
-                    ) : (
-                      <Link
-                        to="/sessions/$sessionId"
-                        params={{ sessionId: next.id }}
-                        className="block rounded text-xs text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-                        aria-label={t("clientOverview.openSession", { name: group.name })}
-                      >
-                        {t("clientOverview.nearest")} · {format.date(next.date)},{" "}
-                        {format.time(next.startTime)} →
-                      </Link>
                     )}
                   </div>
                   <Button

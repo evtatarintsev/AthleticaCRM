@@ -4,34 +4,34 @@
 
 ## 1. Типы ошибок и общий обработчик
 
-- [ ] 1.1 `shared/.../core/errors/AppError.kt`: `AppError` и `DomainError` превращаются в `open class` поверх `RuntimeException` (design, решение 1), `CommonDomainError` остаётся data class. Все реализации переводятся на классы: `EmployeeBlocked`, `SessionRevoked` (синглтоны становятся `class`), `DbError`/`ConstraintViolation`, `CodeDeliveryError`, `SignUpError`, `PaymentGatewayError`, ошибка в `Payments`, `UserNotFound`, `assistantError(...)`. Места, где эти ошибки сравниваются через `==`, переходят на `is`. Проверка: `./gradlew build`, все существующие тесты зелёные без правок логики.
+- [x] 1.1 `shared/.../core/errors/AppError.kt`: `AppError` и `DomainError` превращаются в `open class` поверх `RuntimeException` (design, решение 1), `CommonDomainError` остаётся data class. Все реализации переводятся на классы: `EmployeeBlocked`, `SessionRevoked` (синглтоны становятся `class`), `DbError`/`ConstraintViolation`, `CodeDeliveryError`, `SignUpError`, `PaymentGatewayError`, ошибка в `Payments`, `UserNotFound`, `assistantError(...)`. Места, где эти ошибки сравниваются через `==`, переходят на `is`. Проверка: `./gradlew build`, все существующие тесты зелёные без правок логики.
 - [ ] 1.2 `shared/.../core/errors/`: свои `ensure` и `ensureNotNull` на Kotlin contracts (решение 3) и юнит-тест в `shared` (бросает переданную ошибку, после вызова работает smart cast). Arrow-версии пока не трогаем. Проверка: тест в `shared` проходит.
 - [ ] 1.3 `StatusPages` в `Application.kt` (решение 2): `EmployeeBlocked`/`SessionRevoked` → 401, `DomainError` → 400 `ErrorResponse(code, message)`, прочие `AppError`/`Throwable` → 500. Ветку `UnhandledAppError` пока оставляем. Проверка: тест маршрута, который бросает `CommonDomainError` через `throw`, получает тот же 400 и тело, что и через `raise`; тесты на 401 для заблокированного сотрудника и отозванной сессии.
 
 ## 2. Хранилище и инфраструктура маршрутов
 
 - [ ] 2.1 `storage/Database.kt`, `QueryBuilder`: `execute`/`list`/`firstOrNull`/`guarded` без `Raise`, `guarded` бросает ошибку из `onViolation` или `ConstraintViolation` (решение 4). Проверка: существующие тесты на `onViolation` (уникальные имена групп, логин при регистрации) зелёные; тест, что неизвестное нарушение даёт `ConstraintViolation`.
-- [ ] 2.2 `routes/RouteWithContext.kt`: `post`/`get` и `body()` без `Raise` и `either`, `body()` бросает `INVALID_REQUEST`. `respondError` остаётся, пока его используют немигрированные маршруты. Проверка: тесты маршрутов на некорректное тело и на доменную ошибку дают прежние 400 и тело.
+- [x] 2.2 `routes/RouteWithContext.kt`: `post`/`get` и `body()` без `Raise` и `either`, `body()` бросает `INVALID_REQUEST`. `respondError` остаётся, пока его используют немигрированные маршруты. Проверка: тесты маршрутов на некорректное тело и на доменную ошибку дают прежние 400 и тело.
 
 ## 3. Сервер: слой `domain`
 
 Каждая таска: `raise` → `throw`, `Raise<…>` убирается из сигнатур, `ensure` переключается на импорт из `core/errors`. Тесты пакета (`server/src/test/.../domain/<пакет>`) переводятся на прямой вызов и `assertFailsWith` (решение 10). Каждый `try`/`catch` в пакете проверяется по решению 6. Проверка: `./gradlew test --tests "org.athletica.crm.domain.<пакет>.*"` и `./gradlew build`.
 
-- [ ] 3.1 `domain/auth`, `domain/employees`, `domain/org`, `domain/branch`, `domain/hall`.
-- [ ] 3.2 `domain/clients`, `domain/clientnotes`, `domain/leadSource`, `domain/discipline`, `domain/groups`.
-- [ ] 3.3 `domain/sessions`, `domain/attendance`, `domain/attendancecontrol`, `domain/memberships`, `domain/tariffs`.
-- [ ] 3.4 `domain/ledger`, `domain/sales`, `domain/orgbalance`, `domain/payment`, `domain/audit`.
-- [ ] 3.5 `domain/clientapp` (включая `codes`: отправители кодов бросают `CodeDeliveryError`), `domain/channels`, `domain/conversations`, `domain/messagedelivery`, `domain/mail`, `domain/events`, `domain/widgets`.
-- [ ] 3.6 Остальные пакеты `domain/**`, которые ещё ссылаются на Arrow. Проверка: `grep -rlE "import arrow" server/src/main/kotlin/org/athletica/crm/domain` пуст.
+- [x] 3.1 `domain/auth`, `domain/employees`, `domain/org`, `domain/branch`, `domain/hall`.
+- [x] 3.2 `domain/clients`, `domain/clientnotes`, `domain/leadSource`, `domain/discipline`, `domain/groups`.
+- [x] 3.3 `domain/sessions`, `domain/attendance`, `domain/attendancecontrol`, `domain/memberships`, `domain/tariffs`.
+- [x] 3.4 `domain/ledger`, `domain/sales`, `domain/orgbalance`, `domain/payment`, `domain/audit`.
+- [x] 3.5 `domain/clientapp` (включая `codes`: отправители кодов бросают `CodeDeliveryError`), `domain/channels`, `domain/conversations`, `domain/messagedelivery`, `domain/mail`, `domain/events`, `domain/widgets`.
+- [x] 3.6 Остальные пакеты `domain/**`, которые ещё ссылаются на Arrow. Проверка: `grep -rlE "import arrow" server/src/main/kotlin/org/athletica/crm/domain` пуст.
 
 ## 4. Сервер: `read`, `usecases`, маршруты и прочее
 
-- [ ] 4.1 `read/**` вместе с тестами в `server/src/test/.../read/`. Проверка: `./gradlew test --tests "org.athletica.crm.read.*"`, `grep -rlE "import arrow" .../read` пуст.
-- [ ] 4.2 `usecases/**`, кроме импорта. `VerificationCodeDelivery` ловит `CodeDeliveryError.Undeliverable` и пробует следующий канал, на `Failed` останавливается (решение 6). В `MembershipScheduler` и `DebitReconciliation` прямой вызов вместо `getOrElse { throw IllegalStateException }`. Проверка: `VerificationCodeDeliveryTest` на «нельзя доставить → следующий канал» и «ошибка провайдера → стоп», тесты пакета `usecases`.
-- [ ] 4.3 Импорт: `usecases/clients/import` (`ValueParsers` ловит `DomainError` умного конструктора и возвращает ошибку значением, `ImportClientsCommit`) и `assistant/imports` (`ImportRows` без `Raise<Pair<…>>`, ошибка строки возвращается значением, решение 8). Проверка: тесты пробного импорта и записи дают те же ошибки строк, что и раньше.
+- [x] 4.1 `read/**` вместе с тестами в `server/src/test/.../read/`. Проверка: `./gradlew test --tests "org.athletica.crm.read.*"`, `grep -rlE "import arrow" .../read` пуст.
+- [x] 4.2 `usecases/**`, кроме импорта. `VerificationCodeDelivery` ловит `CodeDeliveryError.Undeliverable` и пробует следующий канал, на `Failed` останавливается (решение 6). В `MembershipScheduler` и `DebitReconciliation` прямой вызов вместо `getOrElse { throw IllegalStateException }`. Проверка: `VerificationCodeDeliveryTest` на «нельзя доставить → следующий канал» и «ошибка провайдера → стоп», тесты пакета `usecases`.
+- [x] 4.3 Импорт: `usecases/clients/import` (`ValueParsers` ловит `DomainError` умного конструктора и возвращает ошибку значением, `ImportClientsCommit`) и `assistant/imports` (`ImportRows` без `Raise<Pair<…>>`, ошибка строки возвращается значением, решение 8). Проверка: тесты пробного импорта и записи дают те же ошибки строк, что и раньше.
 - [ ] 4.4 `assistant/AssistantService`: вызов инструмента ловит `DomainError` и отдаёт модели прежний JSON `{"error": code, …}`. Проверка: тест инструмента с доменной ошибкой возвращает тот же JSON.
 - [ ] 4.5 `routes/**`: убрать `either { }.fold/onLeft { respondError }`, ответ на ошибку даёт `StatusPages`. Вебхук ЮKassa в `CheckoutRoutes` ловит `PaymentAlreadyProcessed` → 200, прочие ошибки → 500. `parZip` в `ProfileRoutes` → `coroutineScope { async }` (решение 11). Удалить `respondError`. Проверка: тесты маршрутов зелёные, тест вебхука на повторную доставку (200) и на сбой зачисления (500).
-- [ ] 4.6 `infra/**`, `admin/**`, `demo/**`, `Application.kt`, `Di.kt` и фоновые воркеры: без `orThrow` и `either`. Верхний `catch` цикла остаётся единственным общим перехватом. Проверка: `grep -rnE "orThrow|either \{|Raise<|import arrow" server/src` пуст.
+- [x] 4.6 `infra/**`, `admin/**`, `demo/**`, `Application.kt`, `Di.kt` и фоновые воркеры: без `orThrow` и `either`. Верхний `catch` цикла остаётся единственным общим перехватом. Проверка: `grep -rnE "orThrow|either \{|Raise<|import arrow" server/src` пуст.
 - [ ] 4.7 Удалить `UnhandledAppError` и ветку для него в `StatusPages`. Проверка: `./gradlew build`, тест «прочая `AppError` → 500 `INTERNAL_ERROR`».
 
 ## 5. `shared`: умные конструкторы

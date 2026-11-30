@@ -234,10 +234,10 @@ class DebtRepaymentTest {
             val repayment =
                 async {
                     autoLocked.await()
-                    fixture.attempt { manual.repayDebt(issued.id, listOf(session), date(16)) }
+                    runCatching { fixture.attempt { manual.repayDebt(issued.id, listOf(session), date(16)) } }
                 }
             assertEquals(issued.id, automatic.await()?.membership?.id)
-            assertEquals("ALREADY_DEBITED", assertFailsWith<AppError> { repayment.await() }.code)
+            assertEquals("ALREADY_DEBITED", assertIs<AppError>(repayment.await().exceptionOrNull()).code)
             assertEquals(1, debits.debitRows(session, client))
         }
 

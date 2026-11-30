@@ -201,12 +201,11 @@ class CreateSessionTest {
             val id = fixture.insertSession(group, hall, date, LocalTime(15, 0), LocalTime(16, 0))
             val otherHall = hallInOtherBranch()
 
-            val result =
+            assertError("HALL_NOT_FOUND") {
                 fixture.inContext {
                     sessions.byId(id).reschedule(LocalDate(2026, 10, 23), LocalTime(17, 0), LocalTime(18, 0), otherHall)
                 }
-
-            assertError("HALL_NOT_FOUND") { result }
+            }
             val session = fixture.inContext { sessions.byId(id) }
             assertEquals(date, session.date)
             assertEquals(LocalTime(15, 0), session.startTime)

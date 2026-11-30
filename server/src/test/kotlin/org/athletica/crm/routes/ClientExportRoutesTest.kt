@@ -72,7 +72,7 @@ class ClientExportRoutesTest {
                     }
                 assertEquals(HttpStatusCode.OK, csv.status)
                 assertTrue(csv.headers[HttpHeaders.ContentDisposition].orEmpty().contains("clients.csv"))
-                val lines = csv.bodyAsText().removePrefix("").trim().lines()
+                val lines = csv.bodyAsText().removePrefix("\uFEFF").trim().lines()
                 assertEquals(listOf("Имя,Пол,Баланс", "\"'=Иванов, Пётр\",М,0.00"), lines)
 
                 val xlsx =

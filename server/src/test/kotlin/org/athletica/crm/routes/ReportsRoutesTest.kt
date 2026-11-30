@@ -133,7 +133,7 @@ class ReportsRoutesTest {
                     }
                 assertEquals(HttpStatusCode.OK, file.status)
                 assertTrue(file.headers[HttpHeaders.ContentDisposition].orEmpty().contains(".csv"))
-                assertEquals("Показатель,Период,Прошлый период,Изменение", file.bodyAsText().removePrefix("").trim())
+                assertEquals("Показатель,Период,Прошлый период,Изменение", file.bodyAsText().removePrefix("\uFEFF").trim())
 
                 TestPostgres.db.sql("UPDATE employees SET is_owner = false WHERE id = :id").bind("id", fixture.employeeId).execute()
                 listOf("/api/reports/table" to "{}", "/api/reports/table/export" to "{}").forEach { (path, body) ->

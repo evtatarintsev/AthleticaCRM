@@ -195,7 +195,7 @@ class DbClientsTest {
             val retry =
                 async {
                     archived.await()
-                    run {
+                    runCatching {
                         TestPostgres.db.transaction {
                             retryStarted.complete(Unit)
                             context(ctx) { stale.archive() }
@@ -203,7 +203,7 @@ class DbClientsTest {
                     }
                 }
             first.await()
-            assertEquals("CLIENT_ALREADY_ARCHIVED", assertFailsWith<AppError> { retry.await() }.code)
+            assertEquals("CLIENT_ALREADY_ARCHIVED", assertIs<AppError>(retry.await().exceptionOrNull()).code)
 
             run {
                 TestPostgres.db.transaction {
@@ -247,7 +247,7 @@ class DbClientsTest {
             val balance =
                 async {
                     archived.await()
-                    run {
+                    runCatching {
                         TestPostgres.db.transaction {
                             balanceStarted.complete(Unit)
                             val manager = ctx.copy(employee = org.athletica.crm.domain.EmployeeStub(id = employeeId, permissionSettings = EmployeePermission(emptyList(), setOf(org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_FINANCE), emptySet())))
@@ -258,7 +258,7 @@ class DbClientsTest {
             val profile =
                 async {
                     archived.await()
-                    run {
+                    runCatching {
                         TestPostgres.db.transaction {
                             profileStarted.complete(Unit)
                             context(ctx) { stale.withNew(testName("Новое имя"), null, null, Gender.MALE).save() }
@@ -266,8 +266,8 @@ class DbClientsTest {
                     }
                 }
             archive.await()
-            assertEquals("CLIENT_ARCHIVED", assertFailsWith<AppError> { balance.await() }.code)
-            assertEquals("CLIENT_ARCHIVED", assertFailsWith<AppError> { profile.await() }.code)
+            assertEquals("CLIENT_ARCHIVED", assertIs<AppError>(balance.await().exceptionOrNull()).code)
+            assertEquals("CLIENT_ARCHIVED", assertIs<AppError>(profile.await().exceptionOrNull()).code)
 
             val contacts =
                 assertFailsWith<AppError> {

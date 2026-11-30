@@ -167,7 +167,7 @@ class ChangePasswordTest {
         runTest {
             val login = "user@example.com"
             val (userId, orgId, employeeId) = insertUser(login, "oldPass123")
-            runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("wrongPass", "newPass456"))
+            assertFailsWith<AppError> { runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("wrongPass", "newPass456")) }
             availableBranches(login, "oldPass123")
         }
 }

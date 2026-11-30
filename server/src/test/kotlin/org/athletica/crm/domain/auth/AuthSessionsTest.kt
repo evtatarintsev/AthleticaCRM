@@ -14,6 +14,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -95,7 +96,7 @@ class AuthSessionsTest {
             val session = open()
             TestPostgres.db.transaction { sessions.deleteOthers(userId, keep = null) }
             val result = assertFailsWith<AppError> { TestPostgres.db.transaction { sessions.requireActive(session.id, userId) } }
-            assertEquals(SessionRevoked(), result)
+            assertIs<SessionRevoked>(result)
         }
 
     @Test

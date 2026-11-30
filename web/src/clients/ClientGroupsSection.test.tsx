@@ -229,3 +229,32 @@ it("строка группы: название-ссылка и дисципли
   expect(within(row).queryByText(/Зал 1|18:00/)).not.toBeInTheDocument();
   expect(api.to("schedule/list")).toHaveLength(0);
 });
+
+it("строка группы: ошибка загрузки группы видна, пустые дисциплины не дают пустой строки", async () => {
+  const api = appServer({
+    "clients/detail": () => json({ ...carl, groups: [morning, evening] }),
+    "groups/detail": ({ query }) =>
+      query.get("id") === morning.id
+        ? json({ code: "GROUP_NOT_FOUND", message: "boom" }, 400)
+        : json({
+            ...evening,
+            schedule: [],
+            scheduleChangeAt: null,
+            disciplines: [],
+            employees: [],
+            shownInWidgets: true,
+          }),
+  });
+  openApp(`/clients/${carl.id}`, api.fetch);
+
+  const morningRow = (await screen.findByRole("link", { name: morning.name })).closest("li");
+  const eveningRow = screen.getByRole("link", { name: evening.name }).closest("li");
+  if (morningRow === null || eveningRow === null) {
+    throw new Error("Missing group row");
+  }
+  expect(await within(morningRow).findByText(ru["groups.detail.loadError"])).toBeVisible();
+  await waitFor(() => {
+    expect(api.to("groups/detail")).toHaveLength(2);
+  });
+  expect(eveningRow.querySelectorAll("p")).toHaveLength(0);
+});

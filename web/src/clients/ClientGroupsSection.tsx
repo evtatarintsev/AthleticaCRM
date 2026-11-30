@@ -108,7 +108,8 @@ export function ClientGroupsSection({
         {groups.length > 0 && (
           <ul className="divide-y">
             {groups.map((group, index) => {
-              const detail = details[index]?.data;
+              const detail = details[index];
+              const disciplines = detail?.data?.disciplines ?? [];
               return (
                 <li
                   key={group.id}
@@ -122,10 +123,14 @@ export function ClientGroupsSection({
                     >
                       {group.name}
                     </Link>
-                    {detail !== undefined && (
-                      <p className="text-xs break-words text-muted-foreground">
-                        {detail.disciplines.map((d) => d.name).join(", ")}
-                      </p>
+                    {detail?.isError === true ? (
+                      <p className="text-xs text-destructive">{t("groups.detail.loadError")}</p>
+                    ) : (
+                      disciplines.length > 0 && (
+                        <p className="text-xs break-words text-muted-foreground">
+                          {disciplines.map((d) => d.name).join(", ")}
+                        </p>
+                      )
                     )}
                   </div>
                   <Button

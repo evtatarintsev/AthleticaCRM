@@ -8,6 +8,7 @@ import io.ktor.server.routing.post
 import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.domain.orgbalance.OrgBalances
 import org.athletica.crm.domain.payment.PaymentAlreadyProcessed
 import org.athletica.crm.domain.payment.Payments
@@ -69,6 +70,8 @@ fun Route.checkoutRoutes(
             confirmPayment(db, payments, orgBalances, "yookassa", externalId)
         } catch (error: PaymentAlreadyProcessed) {
             logger.warn("Webhook обработан ранее или платёж не найден: ${error.message}")
+        } catch (error: DomainError) {
+            throw IllegalStateException("Зачисление платежа $externalId не удалось: ${error.code}", error)
         }
 
         call.respond(HttpStatusCode.OK)

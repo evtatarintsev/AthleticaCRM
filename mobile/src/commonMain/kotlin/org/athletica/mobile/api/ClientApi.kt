@@ -1,6 +1,5 @@
 package org.athletica.mobile.api
 
-import arrow.core.Either
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
@@ -52,13 +51,13 @@ import org.athletica.mobile.session.ProfileKey
 import org.athletica.mobile.session.Session
 import org.athletica.mobile.session.SessionStore
 
-/** Ошибка обращения к клиентскому API — значение, а не исключение. */
-sealed interface ApiError {
+/** Ошибка обращения к клиентскому API. */
+sealed class ApiError(message: String) : RuntimeException(message) {
     /** Бизнес-ошибка сервера (HTTP 400) с кодом [code] и уже переведённым сообщением [message]. */
-    data class Business(val code: String, val message: String) : ApiError
+    class Business(val code: String, override val message: String) : ApiError(message)
 
     /** Нет связи с сервером или сервер ответил неожиданно — экран предлагает повторить. */
-    data object Unavailable : ApiError
+    class Unavailable : ApiError("Сервер недоступен")
 }
 
 /**
@@ -122,51 +121,57 @@ class ClientApi(
     }
 
     /** Запрос кода в Telegram на номер [phone]. */
-    suspend fun requestCode(phone: String): Either<ApiError, ClientAppRequestCodeResponse> = call { post("client-app/auth/request-code") { json(ClientAppRequestCodeRequest(phone)) } }
+    suspend fun requestCode(phone: String): ClientAppRequestCodeResponse = call { post("client-app/auth/request-code") { json(ClientAppRequestCodeRequest(phone)) } }
 
     /** Запрос входа звонком на номер [phone]: номер, на который позвонить. */
-    suspend fun requestCall(phone: String): Either<ApiError, ClientAppRequestCallResponse> = call { post("client-app/auth/request-call") { json(ClientAppRequestCallRequest(phone)) } }
+    suspend fun requestCall(phone: String): ClientAppRequestCallResponse = call { post("client-app/auth/request-call") { json(ClientAppRequestCallRequest(phone)) } }
 
     /**
      * Вход номером [phone] и кодом [code]; без кода — по звонку, пока его нет — `CLIENT_APP_CALL_PENDING`.
      * [acceptedTermsVersion] — принятая версия условий. Сохраняет сеанс.
      */
-    suspend fun login(phone: String, code: String?, acceptedTermsVersion: String?): Either<ApiError, Unit> =
-        call<ClientAppTokensResponse> { post("client-app/auth/mobile/login") { json(ClientAppLoginRequest(phone, code, acceptedTermsVersion)) } }
-            .map { saveTokens(it) }
+    suspend fun login(phone: String, code: String?, acceptedTermsVersion: String?) {
+        saveTokens(call<ClientAppTokensResponse> { post("client-app/auth/mobile/login") { json(ClientAppLoginRequest(phone, code, acceptedTermsVersion)) } })
+    }
 
     /** Выход: сервер завершает сеанс, устройство стирает сеанс и профиль даже без связи. */
     suspend fun logout() {
-        call<Unit> { post("client-app/auth/logout") }
+        try {
+            call<Unit> { post("client-app/auth/logout") }
+        } catch (_: ApiError) {
+        }
         endSession()
     }
 
     /** Удаление аккаунта; при успехе устройство стирает сеанс и профиль. */
-    suspend fun deleteAccount(): Either<ApiError, Unit> = call<Unit> { post("client-app/account/delete") }.onRight { endSession() }
+    suspend fun deleteAccount() {
+        call<Unit> { post("client-app/account/delete") }
+        endSession()
+    }
 
     /** Сеансы аккаунта. */
-    suspend fun sessions(): Either<ApiError, ClientAppSessionsResponse> = call { get("client-app/sessions") }
+    suspend fun sessions(): ClientAppSessionsResponse = call { get("client-app/sessions") }
 
     /** Завершает сеанс [sessionId] другого устройства. */
-    suspend fun terminate(sessionId: ClientAppSessionId): Either<ApiError, Unit> = call { post("client-app/sessions/terminate") { json(ClientAppTerminateSessionRequest(sessionId)) } }
+    suspend fun terminate(sessionId: ClientAppSessionId): Unit = call { post("client-app/sessions/terminate") { json(ClientAppTerminateSessionRequest(sessionId)) } }
 
     /** Подключённые профили и число новых приглашений. */
-    suspend fun profiles(): Either<ApiError, ClientAppProfilesResponse> = call { get("client-app/profiles") }
+    suspend fun profiles(): ClientAppProfilesResponse = call { get("client-app/profiles") }
 
     /** Неподключённые приглашения. */
-    suspend fun invitations(): Either<ApiError, ClientAppInvitationsResponse> = call { get("client-app/invitations") }
+    suspend fun invitations(): ClientAppInvitationsResponse = call { get("client-app/invitations") }
 
     /** «Подключить» приглашение организации [request]. */
-    suspend fun connect(request: ClientAppInvitationRequest): Either<ApiError, Unit> = call { post("client-app/connect") { json(request) } }
+    suspend fun connect(request: ClientAppInvitationRequest): Unit = call { post("client-app/connect") { json(request) } }
 
     /** «Это не я» на приглашение организации [request]. */
-    suspend fun notMe(request: ClientAppInvitationRequest): Either<ApiError, Unit> = call { post("client-app/not-me") { json(request) } }
+    suspend fun notMe(request: ClientAppInvitationRequest): Unit = call { post("client-app/not-me") { json(request) } }
 
     /** Главная профиля [profile]. */
-    suspend fun home(profile: ProfileKey): Either<ApiError, ClientAppHomeResponse> = call { get("client-app/home") { profile(profile) } }
+    suspend fun home(profile: ProfileKey): ClientAppHomeResponse = call { get("client-app/home") { profile(profile) } }
 
     /** Расписание профиля [profile] на неделю с [weekOf]; `null` — текущая неделя. */
-    suspend fun schedule(profile: ProfileKey, weekOf: LocalDate?): Either<ApiError, ClientAppScheduleResponse> =
+    suspend fun schedule(profile: ProfileKey, weekOf: LocalDate?): ClientAppScheduleResponse =
         call {
             get("client-app/schedule") {
                 profile(profile)
@@ -175,7 +180,7 @@ class ClientApi(
         }
 
     /** Посещения профиля [profile] за месяц с [monthOf]; `null` — текущий месяц. */
-    suspend fun visits(profile: ProfileKey, monthOf: LocalDate?): Either<ApiError, ClientAppVisitsResponse> =
+    suspend fun visits(profile: ProfileKey, monthOf: LocalDate?): ClientAppVisitsResponse =
         call {
             get("client-app/visits") {
                 profile(profile)
@@ -184,13 +189,13 @@ class ClientApi(
         }
 
     /** Абонементы профиля [profile]. */
-    suspend fun memberships(profile: ProfileKey): Either<ApiError, ClientAppMembershipsResponse> = call { get("client-app/memberships") { profile(profile) } }
+    suspend fun memberships(profile: ProfileKey): ClientAppMembershipsResponse = call { get("client-app/memberships") { profile(profile) } }
 
     /** Баланс профиля [profile]. */
-    suspend fun balance(profile: ProfileKey): Either<ApiError, ClientAppBalanceResponse> = call { get("client-app/balance") { profile(profile) } }
+    suspend fun balance(profile: ProfileKey): ClientAppBalanceResponse = call { get("client-app/balance") { profile(profile) } }
 
     /** «Не придём» профиля [profile] на занятие [sessionId]; [cancel] — отменить предупреждение. */
-    suspend fun absenceNotice(profile: ProfileKey, sessionId: SessionId, cancel: Boolean): Either<ApiError, Unit> =
+    suspend fun absenceNotice(profile: ProfileKey, sessionId: SessionId, cancel: Boolean): Unit =
         call {
             val action = if (cancel) "cancel" else "create"
             post("client-app/absence-notices/$action") { json(ClientAppAbsenceNoticeRequest(profile.orgId, profile.clientId, sessionId)) }
@@ -210,22 +215,24 @@ class ClientApi(
     }
 
     /**
-     * Запрос [request] с разбором ответа в значение: 2xx — тело, 400 — [ApiError.Business] из
-     * [ErrorResponse], остальное и сбой сети — [ApiError.Unavailable]. Исключения Ktor ловятся
-     * только здесь, на границе с библиотекой.
+     * Запрос [request]: 2xx — тело, 400 — [ApiError.Business] из [ErrorResponse], остальное и
+     * сбой сети — [ApiError.Unavailable]. Исключения Ktor превращаются в [ApiError] только здесь,
+     * на границе с библиотекой.
      */
-    private suspend inline fun <reified T> call(request: HttpClient.() -> HttpResponse): Either<ApiError, T> =
+    private suspend inline fun <reified T> call(request: HttpClient.() -> HttpResponse): T =
         try {
             val response = http.request()
             when {
-                response.status.isSuccess() -> Either.Right(response.body<T>())
-                response.status == HttpStatusCode.BadRequest -> response.body<ErrorResponse>().let { Either.Left(ApiError.Business(it.code, it.message)) }
-                else -> Either.Left(ApiError.Unavailable)
+                response.status.isSuccess() -> response.body<T>()
+                response.status == HttpStatusCode.BadRequest -> response.body<ErrorResponse>().let { throw ApiError.Business(it.code, it.message) }
+                else -> throw ApiError.Unavailable()
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: ApiError) {
+            throw e
         } catch (_: Exception) {
-            Either.Left(ApiError.Unavailable)
+            throw ApiError.Unavailable()
         }
 }
 

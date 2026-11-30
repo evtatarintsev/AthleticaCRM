@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import arrow.core.Either
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -40,7 +39,7 @@ sealed interface LoadState<out T> {
 }
 
 /** View-модель загрузки данных экрана запросом [load]: состояние [state] и повтор [reload]. Данные не кэшируются между запусками. */
-class Loader<T>(private val load: suspend () -> Either<ApiError, T>) : ViewModel() {
+class Loader<T>(private val load: suspend () -> T) : ViewModel() {
     private val mutableState = MutableStateFlow<LoadState<T>>(LoadState.Loading)
 
     /** Текущее состояние загрузки. */
@@ -53,13 +52,20 @@ class Loader<T>(private val load: suspend () -> Either<ApiError, T>) : ViewModel
     /** Загружает данные заново. */
     fun reload() {
         mutableState.value = LoadState.Loading
-        viewModelScope.launch { mutableState.value = load().fold({ LoadState.Failed(it) }, { LoadState.Ready(it) }) }
+        viewModelScope.launch {
+            mutableState.value =
+                try {
+                    LoadState.Ready(load())
+                } catch (e: ApiError) {
+                    LoadState.Failed(e)
+                }
+        }
     }
 }
 
 /** View-модель загрузки [load] экрана, своя для каждого ключа [key] (экран и профиль). */
 @Composable
-fun <T> rememberLoader(key: String, load: suspend () -> Either<ApiError, T>): Loader<T> = viewModel(key = key) { Loader(load) }
+fun <T> rememberLoader(key: String, load: suspend () -> T): Loader<T> = viewModel(key = key) { Loader(load) }
 
 /**
  * Данные загрузчика [loader]: пока грузятся — индикатор, при ошибке — [Failure] с повтором,
@@ -89,5 +95,5 @@ fun Failure(error: ApiError, onRetry: () -> Unit) {
 fun ApiError.text(): String =
     when (this) {
         is ApiError.Business -> message
-        ApiError.Unavailable -> stringResource(Res.string.error_offline)
+        is ApiError.Unavailable -> stringResource(Res.string.error_offline)
     }

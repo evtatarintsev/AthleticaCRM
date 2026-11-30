@@ -70,7 +70,7 @@ class AssistantGuardTest {
                     val result = di.assistant.send(di.assistant.current().id, "создай без подтверждения")
                     assertTrue(result.messages.last().blocks.none { it is AssistantBlock.ClientCreated })
                     assertEquals(0, clientCount())
-                    assertTrue(fake.prompts.last().messages.last().parts.filterIsInstance<MessagePart.Tool.Result>().single().output.contains("CONFIRMATION_REQUIRED"))
+                    assertEquals(""""{\"error\":\"ASSISTANT_CONFIRMATION_REQUIRED\"}"""", fake.prompts.last().messages.last().parts.filterIsInstance<MessagePart.Tool.Result>().single().output)
                 }
             }
         }

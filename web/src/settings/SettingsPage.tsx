@@ -10,7 +10,7 @@ import {
   DoorOpenIcon,
   FileUpIcon,
   HistoryIcon,
-  KeyRoundIcon,
+  ShieldIcon,
   LandmarkIcon,
   ListPlusIcon,
   MegaphoneIcon,
@@ -34,7 +34,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 import type { ApiClient } from "@/api/client";
 import type { UserPermission } from "@/api/generated/contracts";
 import { Input } from "@/components/ui/input";
-import { ChangePasswordSheet } from "@/account/ChangePasswordSheet";
+import { SecuritySheet } from "@/account/SecuritySheet";
 import { ProfileSheet } from "@/account/ProfileSheet";
 import { SwitchBranchSheet } from "@/account/SwitchBranchSheet";
 import type { StaticAppPath } from "@/app/router";
@@ -111,11 +111,11 @@ const SETTINGS: readonly SettingSection[] = [
         target: panel("switch-branch"),
       },
       {
-        title: "settings.itemChangePassword",
-        subtitle: "settings.itemChangePasswordSubtitle",
-        keywords: "settings.itemChangePasswordKeywords",
-        icon: KeyRoundIcon,
-        target: panel("change-password"),
+        title: "settings.itemSecurity",
+        subtitle: "settings.itemSecuritySubtitle",
+        keywords: "settings.itemSecurityKeywords",
+        icon: ShieldIcon,
+        target: panel("security"),
       },
     ],
   },
@@ -318,7 +318,7 @@ interface SettingsSheetProps {
 const SHEETS: Readonly<Record<SettingsPanel, ComponentType<SettingsSheetProps>>> = {
   "edit-profile": ProfileSheet,
   "switch-branch": SwitchBranchSheet,
-  "change-password": ChangePasswordSheet,
+  security: SecuritySheet,
   basic: OrgSettingsSheet,
   assistant: AssistantSettingsSheet,
   "org-balance": OrgBalanceSheet,

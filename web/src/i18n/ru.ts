@@ -348,11 +348,12 @@ export const ru = {
   "profile.saved": "Профиль сохранён",
   "profile.changePassword": "Сменить пароль",
 
-  "password.title": "Сменить пароль",
   "password.current": "Текущий пароль",
   "password.new": "Новый пароль",
   "password.confirm": "Подтверждение пароля",
   "password.changed": "Пароль изменён",
+
+  "security.title": "Безопасность",
 
   "sessions.title": "Активные сеансы",
   "sessions.thisDevice": "Это устройство",
@@ -556,8 +557,8 @@ export const ru = {
   "settings.itemBranchesSubtitle": "Организационные подразделения",
   "settings.itemCashboxes": "Кассы и статьи доходов",
   "settings.itemCashboxesSubtitle": "Счета для оплат, категории доходов и расходов",
-  "settings.itemChangePassword": "Сменить пароль",
-  "settings.itemChangePasswordSubtitle": "Изменить текущий пароль аккаунта",
+  "settings.itemSecurity": "Безопасность",
+  "settings.itemSecuritySubtitle": "Пароль и активные сеансы",
   "settings.itemChannels": "Каналы связи",
   "settings.itemChannelsSubtitle": "Интеграции для сообщений клиентам",
   "clientApp.title": "Клиентский кабинет",
@@ -696,7 +697,7 @@ export const ru = {
   "settings.sectionUser": "Пользователь",
   "settings.itemEditProfileKeywords": "имя, фамилия, фото, аватар, телефон, почта, email, аккаунт",
   "settings.itemSwitchBranchKeywords": "филиал, отделение, переключить",
-  "settings.itemChangePasswordKeywords": "безопасность, вход, аккаунт",
+  "settings.itemSecurityKeywords": "сменить пароль, сеансы, устройства, выйти, вход, аккаунт",
   "settings.itemBasicSettingsKeywords":
     "организация, клуб, валюта, адрес, сайт, логотип, реквизиты",
   "settings.itemOrgBalanceKeywords": "счёт, оплата, пополнить, тариф сервиса, деньги, подписка",

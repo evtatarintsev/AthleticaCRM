@@ -124,33 +124,60 @@ describe("панель редактирования", () => {
     });
   });
 
-  it("смена пароля открывается поверх профиля, Esc закрывает только верхнюю панель", async () => {
+  it("«Сменить пароль» открывает «Безопасность» поверх профиля, Esc закрывает только её", async () => {
     openApp("/settings/edit-profile", server({}).fetch);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: ru["profile.changePassword"] }));
-    expect(await screen.findByRole("dialog", { name: ru["password.title"] })).toBeInTheDocument();
+    const profile = await screen.findByRole("dialog", { name: ru["profile.title"] });
+    expect(within(profile).queryByRole("button", { name: ru["sessions.title"] })).toBeNull();
+    await user.type(await within(profile).findByLabelText(ru["profile.name"]), "!");
+    await user.click(within(profile).getByRole("button", { name: ru["profile.changePassword"] }));
+    const security = await screen.findByRole("dialog", { name: ru["security.title"] });
+    expect(within(security).getByLabelText(ru["password.current"])).toBeInTheDocument();
     await user.keyboard("{Escape}");
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: ru["password.title"] })).toBeNull();
+      expect(screen.queryByRole("dialog", { name: ru["security.title"] })).toBeNull();
     });
     expect(screen.getByRole("dialog", { name: ru["profile.title"] })).toBeInTheDocument();
+    expect(screen.getByLabelText(ru["profile.name"])).toHaveValue("Иван Петров!");
   });
 });
 
-describe("смена пароля", () => {
+/** Текущий сеанс — ноутбук. */
+const laptopSession = {
+  id: "0199a0b2-7c3e-7d2a-9f10-000000000601",
+  browser: "Chrome 142",
+  os: "macOS",
+  platform: "MACOS",
+  ip: "10.0.0.1",
+  createdAt: "2026-11-20T10:00:00Z",
+  lastSeenAt: "2026-11-21T10:00:00Z",
+  current: true,
+};
+
+/** Другой сеанс — телефон. */
+const phoneSession = {
+  ...laptopSession,
+  id: "0199a0b2-7c3e-7d2a-9f10-000000000602",
+  os: "Android",
+  platform: "ANDROID",
+  ip: "10.0.0.2",
+  current: false,
+};
+
+describe("безопасность: смена пароля", () => {
   /** Заполняет форму смены пароля. */
   async function fill(current: string, next: string, confirm: string) {
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText(ru["password.current"]), current);
     await user.type(screen.getByLabelText(ru["password.new"]), next);
     await user.type(screen.getByLabelText(ru["password.confirm"]), confirm);
-    await user.click(screen.getByRole("button", { name: ru["action.save"] }));
+    await user.click(screen.getByRole("button", { name: ru["profile.changePassword"] }));
   }
 
   it("поля размечены для менеджера паролей", async () => {
-    openApp("/settings/change-password", server({}).fetch);
+    openApp("/settings/security", server({}).fetch);
 
     expect(await screen.findByLabelText(ru["password.current"])).toHaveAttribute(
       "autocomplete",
@@ -168,7 +195,7 @@ describe("смена пароля", () => {
 
   it("несовпадающее подтверждение не отправляется", async () => {
     const api = server({ "auth/me/change-password": () => empty() });
-    openApp("/settings/change-password", api.fetch);
+    openApp("/settings/security", api.fetch);
 
     await fill("old-secret", "new-secret", "other-secret");
 
@@ -176,19 +203,56 @@ describe("смена пароля", () => {
     expect(api.to("auth/me/change-password")).toHaveLength(0);
   });
 
-  it("отправляет старый и новый пароль и закрывает панель", async () => {
-    const api = server({ "auth/me/change-password": () => empty() });
-    const { history } = openApp("/settings/change-password", api.fetch);
+  it("отправляет пароли, очищает поля, панель остаётся и сеансы перечитываются", async () => {
+    let items: readonly unknown[] = [laptopSession, phoneSession];
+    const api = server({
+      "auth/sessions": () => json({ items }),
+      "auth/me/change-password": () => {
+        items = [laptopSession];
+        return empty();
+      },
+    });
+    const { history } = openApp("/settings/security", api.fetch);
+    const panel = within(await screen.findByRole("dialog", { name: ru["security.title"] }));
+    expect(await panel.findByText("Chrome 142 · Android")).toBeVisible();
 
     await fill("old-secret", "new-secret", "new-secret");
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: ru["password.title"] })).toBeNull();
+      expect(panel.queryByText("Chrome 142 · Android")).toBeNull();
     });
-    expect(history.location.search).toBe("");
+    expect(panel.getByText("Chrome 142 · macOS")).toBeVisible();
+    expect(panel.getByLabelText(ru["password.current"])).toHaveValue("");
+    expect(panel.getByLabelText(ru["password.new"])).toHaveValue("");
+    expect(panel.getByLabelText(ru["password.confirm"])).toHaveValue("");
+    expect(history.location.search).toBe("?panel=security");
     expect(api.to("auth/me/change-password").map((r) => r.body)).toEqual([
       { oldPassword: "old-secret", newPassword: "new-secret" },
     ]);
+  });
+
+  it("Enter в поле отправляет пароль, кнопки сеансов форму не отправляют", async () => {
+    const api = server({
+      "auth/sessions": () => json({ items: [laptopSession, phoneSession] }),
+      "auth/sessions/terminate": () => empty(),
+      "auth/me/change-password": () => empty(),
+    });
+    openApp("/settings/security", api.fetch);
+    const user = userEvent.setup();
+    const panel = within(await screen.findByRole("dialog", { name: ru["security.title"] }));
+
+    await user.click(await panel.findByRole("button", { name: ru["sessions.terminate"] }));
+    await waitFor(() => {
+      expect(api.to("auth/sessions/terminate")).toHaveLength(1);
+    });
+    expect(api.to("auth/me/change-password")).toHaveLength(0);
+
+    await user.type(panel.getByLabelText(ru["password.current"]), "old-secret");
+    await user.type(panel.getByLabelText(ru["password.new"]), "new-secret");
+    await user.type(panel.getByLabelText(ru["password.confirm"]), "new-secret{Enter}");
+    await waitFor(() => {
+      expect(api.to("auth/me/change-password")).toHaveLength(1);
+    });
   });
 
   it("неверный текущий пароль — сообщение сервера", async () => {
@@ -196,11 +260,13 @@ describe("смена пароля", () => {
       "auth/me/change-password": () =>
         json({ code: "WRONG_PASSWORD", message: "Неверный пароль", fields: null }, 400),
     });
-    openApp("/settings/change-password", api.fetch);
+    openApp("/settings/security", api.fetch);
 
     await fill("wrong", "new-secret", "new-secret");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Неверный пароль");
+    expect(await screen.findByText("Неверный пароль")).toBeVisible();
+    expect(screen.getByLabelText(ru["password.current"])).toHaveValue("wrong");
+    expect(screen.getByLabelText(ru["password.confirm"])).toHaveValue("new-secret");
   });
 });
 
@@ -401,29 +467,7 @@ describe("уведомления", () => {
   });
 });
 
-/** Текущий сеанс — ноутбук. */
-const laptopSession = {
-  id: "0199a0b2-7c3e-7d2a-9f10-000000000601",
-  browser: "Chrome 142",
-  os: "macOS",
-  platform: "MACOS",
-  ip: "10.0.0.1",
-  createdAt: "2026-11-20T10:00:00Z",
-  lastSeenAt: "2026-11-21T10:00:00Z",
-  current: true,
-};
-
-/** Другой сеанс — телефон. */
-const phoneSession = {
-  ...laptopSession,
-  id: "0199a0b2-7c3e-7d2a-9f10-000000000602",
-  os: "Android",
-  platform: "ANDROID",
-  ip: "10.0.0.2",
-  current: false,
-};
-
-describe("активные сеансы", () => {
+describe("безопасность: активные сеансы", () => {
   /** Сервер с сеансами [initial]; [failTerminate] — завершение отклоняется. */
   function sessionsServer(initial: readonly unknown[], failTerminate = false) {
     let items = initial;
@@ -446,18 +490,17 @@ describe("активные сеансы", () => {
     });
   }
 
-  /** Открывает из профиля панель сеансов и возвращает её. */
-  async function openSessions(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await screen.findByRole("button", { name: ru["sessions.title"] }));
-    return within(await screen.findByRole("dialog", { name: ru["sessions.title"] }));
+  /** Возвращает открытую панель «Безопасность». */
+  async function openSessions() {
+    return within(await screen.findByRole("dialog", { name: ru["security.title"] }));
   }
 
   it("показывает это устройство и завершает другой сеанс", async () => {
     const api = sessionsServer([laptopSession, phoneSession]);
-    openApp("/settings/edit-profile", api.fetch);
+    openApp("/settings/security", api.fetch);
     const user = userEvent.setup();
 
-    const panel = await openSessions(user);
+    const panel = await openSessions();
     expect(await panel.findByText(ru["sessions.thisDevice"])).toBeVisible();
     expect(panel.getByText("Chrome 142 · macOS")).toBeVisible();
     await user.click(panel.getByRole("button", { name: ru["sessions.terminate"] }));
@@ -471,20 +514,19 @@ describe("активные сеансы", () => {
   });
 
   it("с единственным сеансом нет «Завершить все другие»", async () => {
-    openApp("/settings/edit-profile", sessionsServer([laptopSession]).fetch);
-    const user = userEvent.setup();
+    openApp("/settings/security", sessionsServer([laptopSession]).fetch);
 
-    const panel = await openSessions(user);
+    const panel = await openSessions();
     expect(await panel.findByText("Chrome 142 · macOS")).toBeVisible();
     expect(panel.queryByRole("button", { name: ru["sessions.terminateOthers"] })).toBeNull();
   });
 
   it("«Завершить все другие» требует подтверждения", async () => {
     const api = sessionsServer([laptopSession, phoneSession]);
-    openApp("/settings/edit-profile", api.fetch);
+    openApp("/settings/security", api.fetch);
     const user = userEvent.setup();
 
-    const panel = await openSessions(user);
+    const panel = await openSessions();
     await user.click(await panel.findByRole("button", { name: ru["sessions.terminateOthers"] }));
     let confirm = await screen.findByRole("dialog", {
       name: ru["sessions.terminateOthersConfirmTitle"],
@@ -508,10 +550,10 @@ describe("активные сеансы", () => {
   });
 
   it("ошибка завершения показывается в панели, список не меняется", async () => {
-    openApp("/settings/edit-profile", sessionsServer([laptopSession, phoneSession], true).fetch);
+    openApp("/settings/security", sessionsServer([laptopSession, phoneSession], true).fetch);
     const user = userEvent.setup();
 
-    const panel = await openSessions(user);
+    const panel = await openSessions();
     await user.click(await panel.findByRole("button", { name: ru["sessions.terminate"] }));
 
     expect(await panel.findByText("Сеанс не найден")).toBeVisible();

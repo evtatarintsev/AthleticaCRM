@@ -299,11 +299,11 @@ const editProfileRoute = createRoute({
   beforeLoad: settingsPanelRedirect("edit-profile"),
 });
 
-/** Смена пароля текущего пользователя — теперь панель настроек. */
-const changePasswordRoute = createRoute({
+/** Пароль и активные сеансы текущего пользователя — панель настроек «Безопасность». */
+const securityRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: "/settings/change-password",
-  beforeLoad: settingsPanelRedirect("change-password"),
+  path: "/settings/security",
+  beforeLoad: settingsPanelRedirect("security"),
 });
 
 /** Смена филиала — теперь панель настроек. */
@@ -749,7 +749,7 @@ const routeTree = rootRoute.addChildren([
     homeRoute,
     settingsRoute,
     editProfileRoute,
-    changePasswordRoute,
+    securityRoute,
     switchBranchRoute,
     hallsRoute,
     scheduleWidgetsRoute,
@@ -818,7 +818,7 @@ const staticAppPaths: Readonly<Record<StaticAppPath, true>> = {
   "/reset-password": true,
   "/settings": true,
   "/settings/edit-profile": true,
-  "/settings/change-password": true,
+  "/settings/security": true,
   "/settings/switch-branch": true,
   "/settings/halls": true,
   "/settings/schedule-widgets": true,

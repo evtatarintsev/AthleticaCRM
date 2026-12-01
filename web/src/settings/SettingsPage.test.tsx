@@ -17,7 +17,7 @@ describe("страница настроек", () => {
       expect.arrayContaining([
         "/settings?panel=edit-profile",
         "/settings?panel=switch-branch",
-        "/settings?panel=change-password",
+        "/settings?panel=security",
         "/settings?panel=branches",
         "/settings?panel=disciplines",
         "/settings?panel=halls",
@@ -56,7 +56,7 @@ describe("страница настроек", () => {
     const { history } = openApp("/settings", appServer({}).fetch);
     const items = [
       [ru["settings.itemEditProfile"], ru["profile.title"]],
-      [ru["settings.itemChangePassword"], ru["password.title"]],
+      [ru["settings.itemSecurity"], ru["security.title"]],
       [ru["settings.itemSwitchBranch"], ru["branch.title"]],
       [ru["settings.itemBasicSettings"], ru["orgSettings.title"]],
       [ru["settings.itemOrgBalance"], ru["orgBalance.title"]],

@@ -348,11 +348,12 @@ export const ru = {
   "profile.saved": "Профиль сохранён",
   "profile.changePassword": "Сменить пароль",
 
-  "password.title": "Сменить пароль",
   "password.current": "Текущий пароль",
   "password.new": "Новый пароль",
   "password.confirm": "Подтверждение пароля",
   "password.changed": "Пароль изменён",
+
+  "security.title": "Безопасность",
 
   "sessions.title": "Активные сеансы",
   "sessions.thisDevice": "Это устройство",
@@ -556,8 +557,8 @@ export const ru = {
   "settings.itemBranchesSubtitle": "Организационные подразделения",
   "settings.itemCashboxes": "Кассы и статьи доходов",
   "settings.itemCashboxesSubtitle": "Счета для оплат, категории доходов и расходов",
-  "settings.itemChangePassword": "Сменить пароль",
-  "settings.itemChangePasswordSubtitle": "Изменить текущий пароль аккаунта",
+  "settings.itemSecurity": "Безопасность",
+  "settings.itemSecuritySubtitle": "Пароль и активные сеансы",
   "settings.itemChannels": "Каналы связи",
   "settings.itemChannelsSubtitle": "Интеграции для сообщений клиентам",
   "clientApp.title": "Клиентский кабинет",

@@ -45,6 +45,10 @@ description = "Dev-сервер кабинета клиента"
 dir = "cabinet"
 run = "npm run dev"
 
+[tasks.compose]
+description = "Поднять dev-окружение (docker-compose.dev.yaml) в фоне; после правки compose-файла пересоздаёт контейнеры"
+run = "docker compose -f docker-compose.dev.yaml up -d"
+
 [tasks.all]
 description = "Сервер, фронтенд и кабинет клиента разом (параллельно, Ctrl+C останавливает всё)"
 depends = ["server", "web", "cabinet"]

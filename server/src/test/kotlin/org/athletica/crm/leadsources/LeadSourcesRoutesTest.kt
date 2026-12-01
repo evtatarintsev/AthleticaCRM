@@ -1,7 +1,5 @@
 package org.athletica.crm.leadsources
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -23,7 +21,6 @@ import org.athletica.crm.api.schemas.leadSources.LeadSourceDetailResponse
 import org.athletica.crm.api.schemas.leadSources.LeadSourceListResponse
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
-import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
@@ -34,7 +31,6 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 
 /** Тесты маршрутов справочника источников: пояснение при создании и обновлении, предел его длины. */
 class LeadSourcesRoutesTest {
@@ -51,7 +47,7 @@ class LeadSourcesRoutesTest {
     /** Регистрирует организацию; её владелец — автор запросов. */
     private suspend fun signUpOwner() {
         val result =
-            either {
+            run {
                 di.database.transaction {
                     di.auth.signup(
                         SignUp(
@@ -67,7 +63,7 @@ class LeadSourcesRoutesTest {
                     )
                 }
             }
-        token = testJwtConfig.sessionAccessToken(assertIs<Either.Right<AuthenticatedUser>>(result).value)
+        token = testJwtConfig.sessionAccessToken(result)
     }
 
     private suspend fun ApplicationTestBuilder.post(path: String, body: String): HttpResponse =

@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.tasks
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
@@ -11,7 +9,6 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toUploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.core.tasks.TaskStatus
@@ -30,10 +27,10 @@ class DbTasks(
     /** Источник времени для создания, завершения и обновления задач. */
     private val clock: Clock = Clock.System,
 ) : Tasks {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: TaskId): Task = byIds(listOf(id)).first()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byIds(ids: List<TaskId>): List<Task> {
         if (ids.isEmpty()) {
             return emptyList()
@@ -55,7 +52,7 @@ class DbTasks(
         val foundIds = rows.map { it.id }.toSet()
         val missing = ids.filter { it !in foundIds }
         if (missing.isNotEmpty()) {
-            raise(CommonDomainError("TASK_NOT_FOUND", "Задача не найдена"))
+            throw CommonDomainError("TASK_NOT_FOUND", "Задача не найдена")
         }
 
         val attachmentsByTask = loadAttachments(rows.map { it.id }, tr)
@@ -67,7 +64,7 @@ class DbTasks(
         return ids.map { byId.getValue(it) }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun new(
         id: TaskId,
         title: NonBlankName,
@@ -114,7 +111,7 @@ class DbTasks(
         )
     }
 
-    context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: SystemRequestContext, tr: Transaction)
     override suspend fun completeBySystem(id: TaskId) {
         val now = clock.now()
         tr.sql(
@@ -130,7 +127,6 @@ class DbTasks(
     }
 
     /** Загружает вложения для списка задач одним запросом. */
-    context(raise: Raise<AppError>)
     private suspend fun loadAttachments(
         taskIds: List<TaskId>,
         tr: Transaction,

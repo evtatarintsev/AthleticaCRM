@@ -1,12 +1,10 @@
 package org.athletica.crm.read.widgets
 
-import arrow.core.Either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.entityids.ScheduleWidgetId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.domain.widgets.DbScheduleWidgets
@@ -16,6 +14,7 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.uuid.Uuid
 
@@ -30,11 +29,11 @@ class DbWidgetListViewTest {
         TestPostgres.truncate()
     }
 
-    private fun codeOf(result: Either<AppError, *>): String = assertIs<CommonDomainError>(assertIs<Either.Left<AppError>>(result).value).code
+    private inline fun codeOf(block: () -> Unit): String = assertIs<CommonDomainError>(assertFailsWith<AppError> { block() }).code
 
     /** Вставляет виджет [name] прямо в БД в филиал [branchId] организации [orgId]. */
     private suspend fun insertWidget(orgId: Uuid, branchId: Uuid, name: String): ScheduleWidgetId =
-        orThrow {
+        run {
             val id = ScheduleWidgetId.new()
             TestPostgres.db
                 .sql(
@@ -61,7 +60,7 @@ class DbWidgetListViewTest {
             val otherOrg = ScheduleFixture()
             otherOrg.setUp("Other Org")
             val otherBranch = Uuid.generateV7()
-            orThrow {
+            run {
                 TestPostgres.db
                     .sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, 'Север')")
                     .bind("id", otherBranch)
@@ -76,8 +75,8 @@ class DbWidgetListViewTest {
             val list = manager.inContext { view.list() }.widgets
 
             assertEquals(listOf(vk, site), list.map { it.id })
-            assertEquals("WIDGET_NOT_FOUND", codeOf(manager.runInContext { view.byId(northern) }))
-            assertEquals("WIDGET_NOT_FOUND", codeOf(manager.runInContext { view.byId(foreign) }))
+            assertEquals("WIDGET_NOT_FOUND", codeOf { manager.inContext { view.byId(northern) } })
+            assertEquals("WIDGET_NOT_FOUND", codeOf { manager.inContext { view.byId(foreign) } })
         }
 
     @Test
@@ -104,6 +103,6 @@ class DbWidgetListViewTest {
             val fixture = ScheduleFixture()
             fixture.setUp()
 
-            assertEquals("PERMISSION_DENIED", codeOf(fixture.runInContext { view.list() }))
+            assertEquals("PERMISSION_DENIED", codeOf { fixture.inContext { view.list() } })
         }
 }

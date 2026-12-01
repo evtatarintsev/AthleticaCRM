@@ -1,14 +1,12 @@
 package org.athletica.crm.domain.medicalcertificates
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensureNotNull
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.ClientDocId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.UploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensureNotNull
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
@@ -44,25 +42,25 @@ interface MedicalCertificate {
      * Подтверждённая справка: срок [date] и документ [newDocId], созданный из файла на проверке, заменяют
      * текущие. Без файла на проверке — `NO_PENDING_MEDICAL_CERTIFICATE`.
      */
-    context(ctx: RequestContext, raise: Raise<AppError>)
+    context(ctx: RequestContext)
     fun confirm(date: LocalDate, newDocId: ClientDocId): MedicalCertificateChange
 
     /** Справка без файла на проверке; без него — `NO_PENDING_MEDICAL_CERTIFICATE`. */
-    context(ctx: RequestContext, raise: Raise<AppError>)
+    context(ctx: RequestContext)
     fun reject(): MedicalCertificateChange
 
     /** Справка без срока и документа; файл на проверке остаётся. */
     fun cleared(): MedicalCertificateChange
 
     /** Сохраняет справку организации из [ctx]. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun save()
 
     /**
      * Закрепляет за справкой новую задачу [taskId], если открытой задачи на подтверждение нет.
      * `true` — задачу нужно создать; справка должна быть уже сохранена.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun reservePendingTask(taskId: TaskId): Boolean
 }
 
@@ -80,11 +78,11 @@ interface MedicalCertificates {
      * Справка клиента [clientId] организации из [ctx]; строки нет — справка без срока. Строка справки
      * блокируется до конца транзакции, чтобы параллельные изменения одного клиента шли по очереди.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun byClient(clientId: ClientId): MedicalCertificate
 
     /** Число открытых задач на подтверждение справок организации из [ctx]. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun openTaskCount(): Int
 }
 
@@ -105,13 +103,13 @@ internal data class DbMedicalCertificate(
 
     override fun withPending(uploadId: UploadId): MedicalCertificateChange = MedicalCertificateChange(copy(pendingUploadId = uploadId))
 
-    context(ctx: RequestContext, raise: Raise<AppError>)
+    context(ctx: RequestContext)
     override fun confirm(date: LocalDate, newDocId: ClientDocId): MedicalCertificateChange {
         requirePending()
         return MedicalCertificateChange(copy(validUntil = date, docId = newDocId, pendingUploadId = null), replaced(newDocId))
     }
 
-    context(ctx: RequestContext, raise: Raise<AppError>)
+    context(ctx: RequestContext)
     override fun reject(): MedicalCertificateChange {
         requirePending()
         return MedicalCertificateChange(copy(pendingUploadId = null))
@@ -119,7 +117,7 @@ internal data class DbMedicalCertificate(
 
     override fun cleared(): MedicalCertificateChange = MedicalCertificateChange(copy(validUntil = null, docId = null), listOfNotNull(docId))
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun save() {
         tr.sql(
             """
@@ -139,7 +137,7 @@ internal data class DbMedicalCertificate(
             .execute()
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun reservePendingTask(taskId: TaskId): Boolean =
         tr.sql(
             """
@@ -157,7 +155,7 @@ internal data class DbMedicalCertificate(
     private fun replaced(newDocId: ClientDocId): List<ClientDocId> = listOfNotNull(docId?.takeIf { it != newDocId })
 
     /** Поднимает `NO_PENDING_MEDICAL_CERTIFICATE`, если файла на проверке нет. */
-    context(ctx: RequestContext, raise: Raise<AppError>)
+    context(ctx: RequestContext)
     private fun requirePending() {
         ensureNotNull(pendingUploadId) {
             CommonDomainError("NO_PENDING_MEDICAL_CERTIFICATE", Messages.NoPendingMedicalCertificate.localize())

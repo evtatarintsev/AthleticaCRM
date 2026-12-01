@@ -138,10 +138,12 @@ server {
     }
 }
 
-# Лимит по IP на вход в кабинет клиента: запрос кода и вход (design client-cabinet-web, §8).
-# refresh под лимит не попадает: за одним IP (Wi-Fi зала) живёт много сеансов, а отказ в
-# обновлении выкинул бы клиента из кабинета.
+# Лимит по IP на вход в кабинет клиента (design client-cabinet-web, §8): запрос кода и звонка — 10 в минуту.
+# Вход — отдельной зоной повыше: при входе звонком приложение опрашивает login раз в 2–3 с
+# (design platform-login-verification, Risks). refresh под лимит не попадает: за одним IP
+# (Wi-Fi зала) живёт много сеансов, а отказ в обновлении выкинул бы клиента из кабинета.
 limit_req_zone $binary_remote_addr zone=client_app_auth:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=client_app_login:10m rate=40r/m;
 
 # HTTPS: кабинет клиента — SPA + клиентское API. Маршруты CRM здесь не проксируются.
 server {
@@ -157,8 +159,20 @@ server {
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header Content-Security-Policy "frame-ancestors 'none'" always;
 
-    location ~ ^/api/client-app/auth/(request-code|login)$ {
+    location ~ ^/api/client-app/auth/(request-code|request-call)$ {
         limit_req          zone=client_app_auth burst=10 nodelay;
+        limit_req_status   429;
+        resolver           127.0.0.11 valid=10s;
+        set $upstream      http://server:8080;
+        proxy_pass         $upstream;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    location ~ ^/api/client-app/auth/(mobile/)?login$ {
+        limit_req          zone=client_app_login burst=20 nodelay;
         limit_req_status   429;
         resolver           127.0.0.11 valid=10s;
         set $upstream      http://server:8080;

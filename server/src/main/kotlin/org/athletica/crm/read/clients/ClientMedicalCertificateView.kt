@@ -1,12 +1,10 @@
 package org.athletica.crm.read.clients
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateStateSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.toUploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.medicalcertificates.MedicalCertificateRule
 import org.athletica.crm.read.uploads.UploadRow
 import org.athletica.crm.storage.Transaction
@@ -37,13 +35,13 @@ interface ClientMedicalCertificateView {
      * Справка клиента [clientId] с состоянием на дату момента [now] в часовом поясе организации;
      * `null` — настройка «Медицинские справки» выключена или клиента нет.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun byClient(clientId: ClientId, now: Instant): MedicalCertificateRow?
 }
 
 /** [ClientMedicalCertificateView] поверх PostgreSQL. */
 class DbClientMedicalCertificateView : ClientMedicalCertificateView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byClient(clientId: ClientId, now: Instant): MedicalCertificateRow? =
         tr.sql("${MedicalCertificateSql.SELECT}\nWHERE c.id = :clientId AND c.org_id = :orgId")
             .bind("clientId", clientId)

@@ -1,9 +1,7 @@
 package org.athletica.crm.domain.clientapp
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -17,14 +15,14 @@ interface ClientAppAbsenceNotices {
      * Нет подключённого доступа — `CLIENT_NOT_FOUND`; клиент не числится на занятии — `SESSION_NOT_FOUND`;
      * занятие не запланировано или уже началось — `CLIENT_APP_ABSENCE_NOTICE_CLOSED`.
      */
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     suspend fun notify(
         sessionId: SessionId,
         now: Instant,
     )
 
     /** Отменяет предупреждение клиента [ctx] о занятии [sessionId] в момент [now]; ошибки — как у [notify]. */
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     suspend fun cancel(
         sessionId: SessionId,
         now: Instant,

@@ -1,12 +1,9 @@
 package org.athletica.crm.domain.memberships
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.subscription.ActivationReason
 import org.athletica.crm.core.subscription.UnfreezeReason
@@ -22,7 +19,7 @@ internal fun sessionAlreadyDebited() = CommonDomainError("ALREADY_DEBITED", Mess
 internal data class AppliedDebit(val membership: Membership, val activated: Boolean)
 
 /** Приводит списание в соответствие с уже заблокированным участием. */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 internal suspend fun Memberships.reconcileDebit(
     sessionId: SessionId,
     clientId: ClientId,
@@ -49,12 +46,12 @@ internal suspend fun Memberships.reconcileDebit(
     return AppliedDebit(membership.applyAttendanceDebit(participation, today), membership is InactiveMembership)
 }
 
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 internal suspend fun Membership.applyAttendanceDebit(participation: Participation, today: LocalDate): Membership {
     val groupId = participation.groupId
     val day = participation.sessionDate
     if (groupId == null || !matchesParticipation(participation) || !isDebitCandidate(groupId, day, today)) {
-        raise(CommonDomainError("SESSION_NOT_UNPAID", Messages.SessionNotUnpaid.localize()))
+        throw CommonDomainError("SESSION_NOT_UNPAID", Messages.SessionNotUnpaid.localize())
     }
     val active =
         when (this) {

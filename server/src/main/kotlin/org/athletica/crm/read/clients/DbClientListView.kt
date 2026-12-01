@@ -1,6 +1,5 @@
 package org.athletica.crm.read.clients
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
@@ -18,7 +17,6 @@ import org.athletica.crm.core.Gender
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toUploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.medicalcertificates.MedicalCertificateRule
 import org.athletica.crm.core.subscription.ActivationMode
 import org.athletica.crm.core.subscription.ActiveStatus
@@ -41,7 +39,7 @@ import org.athletica.crm.storage.asUuidOrNull
  * [ClientListQuery.today] выводит общий [ActiveStatus.of], порядок частей задаёт SQL.
  */
 class DbClientListView : ClientListView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun page(query: ClientListQuery): ClientListResponse {
         val total = countMatching(query)
         if (total == 0) {
@@ -51,7 +49,7 @@ class DbClientListView : ClientListView {
     }
 
     /** Считает общее число клиентов, удовлетворяющих фильтрам [query] (без пагинации). */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun countMatching(query: ClientListQuery): Int =
         tr
             .sql("$BAL_CTE\nSELECT COUNT(*) AS total\n$FROM_WHERE\n${query.medicalCertificateCondition()}")
@@ -60,7 +58,7 @@ class DbClientListView : ClientListView {
             ?: 0
 
     /** Загружает элементы текущей страницы согласно [query]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun fetchItems(query: ClientListQuery): List<ClientListItem> {
         val order =
             query.sort.flatMap { criterion ->

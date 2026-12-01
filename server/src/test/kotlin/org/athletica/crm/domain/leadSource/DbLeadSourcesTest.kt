@@ -1,14 +1,9 @@
 package org.athletica.crm.domain.leadSource
 
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.LeadSourceId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.schedule.ScheduleFixture
@@ -31,7 +26,7 @@ class DbLeadSourcesTest {
     }
 
     /** Пояснение из [raw]; ошибка роняет тест. */
-    private fun description(raw: String): LeadSourceDescription = either { LeadSourceDescription.from(raw, Lang.RU) }.getOrElse { error(it.toString()) }
+    private fun description(raw: String): LeadSourceDescription = LeadSourceDescription.from(raw, Lang.RU)
 
     private suspend fun create(name: String, description: String): LeadSourceId {
         val id = LeadSourceId.new()
@@ -79,7 +74,7 @@ class DbLeadSourcesTest {
 
     @Test
     fun `источник, созданный в обход приложения, получает пустое пояснение`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 fixture.insertActor()
@@ -109,7 +104,7 @@ private class AuditLogStub : AuditLog {
     /** Записанные события по порядку. */
     val events: MutableList<AuditEvent> = mutableListOf()
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun log(event: AuditEvent) {
         events.add(event)
     }

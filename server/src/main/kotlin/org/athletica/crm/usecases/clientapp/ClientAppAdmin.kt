@@ -1,14 +1,12 @@
 package org.athletica.crm.usecases.clientapp
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.contacts.ContactType
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
+import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.permissions.requireManageClientApp
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logUpdate
@@ -29,7 +27,6 @@ import org.athletica.crm.domain.conversations.Author
 import org.athletica.crm.domain.conversations.Conversations
 import org.athletica.crm.domain.messagedelivery.Deliveries
 import org.athletica.crm.domain.org.Organizations
-import org.athletica.crm.domain.telegramgateway.TelegramGatewayIntegrations
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 
@@ -42,7 +39,7 @@ import org.athletica.crm.storage.Transaction
 class ClientAppAdmin(
     private val settings: ClientAppSettings,
     private val accesses: ClientAppAccesses,
-    private val gateway: TelegramGatewayIntegrations,
+    private val billing: VerificationBilling,
     private val channels: ChannelIntegrations,
     private val conversations: Conversations,
     private val deliveries: Deliveries,
@@ -50,20 +47,26 @@ class ClientAppAdmin(
     private val config: ClientAppConfig,
     private val audit: AuditLog,
 ) {
-    /** Есть ли у организации способ доставки кодов входа: включённый Telegram Gateway или канал, пишущий на номер. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
-    suspend fun codeTransportAvailable(): Boolean = gateway.current()?.enabled == true || channels.enabledFor(ContactType.PHONE).isNotEmpty()
+    /**
+     * Не могут ли клиенты войти в кабинет из-за долга: вход оплачивает организация, и при балансе
+     * не выше минус порога долга она не платит.
+     */
+    context(ctx: EmployeeRequestContext, tr: Transaction)
+    suspend fun loginSuspended(): Boolean = !billing.solvent(ctx.orgId)
 
     /**
-     * Включает или выключает кабинет; нужно право `CAN_MANAGE_CLIENT_APP`. Включить можно только при способе
-     * доставки кодов ([codeTransportAvailable]), иначе `CLIENT_APP_NO_CODE_TRANSPORT`.
+     * Включает или выключает кабинет; нужно право `CAN_MANAGE_CLIENT_APP`. Включить можно только организации
+     * в рублях (`CLIENT_APP_CURRENCY_UNSUPPORTED`) с балансом выше минус порога долга (`CLIENT_APP_BALANCE_BELOW_THRESHOLD`).
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun setEnabled(enabled: Boolean) {
         requireManageClientApp()
         if (enabled) {
-            ensure(codeTransportAvailable()) {
-                CommonDomainError("CLIENT_APP_NO_CODE_TRANSPORT", Messages.ClientAppNoCodeTransport.localize())
+            ensure(ctx.currency == Currency.RUB) {
+                CommonDomainError("CLIENT_APP_CURRENCY_UNSUPPORTED", Messages.ClientAppCurrencyUnsupported.localize())
+            }
+            ensure(!loginSuspended()) {
+                CommonDomainError("CLIENT_APP_BALANCE_BELOW_THRESHOLD", Messages.ClientAppBalanceBelowThreshold.localize())
             }
         }
         settings.setEnabled(enabled)
@@ -73,7 +76,7 @@ class ClientAppAdmin(
      * Приглашает клиента [clientId]: его номера в статусе «не приглашён», «это не я» и «отключён» становятся
      * приглашёнными, на них уходит уведомление. Возвращает, ушло ли уведомление. Кабинет выключен — `CLIENT_APP_DISABLED`.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun invite(clientId: ClientId): Boolean {
         ensureEnabled()
         val channel = phoneChannel()
@@ -86,7 +89,7 @@ class ClientAppAdmin(
      * в статусе «не приглашён», поэтому повторный запуск не шлёт уведомлений уже приглашённым, а номера «это не я»
      * и «отключён» не трогает. Нужно право `CAN_MANAGE_CLIENT_APP`.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun bulkInvite(groupIds: List<GroupId>?): BulkInvite {
         requireManageClientApp()
         ensureEnabled()
@@ -100,10 +103,10 @@ class ClientAppAdmin(
      * «Напомнить»: повторно уведомляет приглашённый номер [phone] клиента [clientId] — не чаще раза в сутки
      * (`CLIENT_APP_REMIND_TOO_SOON`). Возвращает, ушло ли уведомление.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun remind(clientId: ClientId, phone: PhoneDigits): Boolean {
         ensureEnabled()
-        val access = access(clientId, phone) as? InvitedClientAppAccess ?: raise(actionUnavailable())
+        val access = access(clientId, phone) as? InvitedClientAppAccess ?: throw actionUnavailable()
         val channel = phoneChannel()
         val reminded = access.remind(channel?.name)
         logged(reminded, channel)
@@ -115,19 +118,19 @@ class ClientAppAdmin(
      * «Отключить»: доступ номера [phone] клиента [clientId] в статусе «приглашён» или «подключён» становится
      * отключённым. Сеансы аккаунта номера и его доступы в других организациях не меняются.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun disable(clientId: ClientId, phone: PhoneDigits) {
         val disabled =
             when (val access = access(clientId, phone)) {
                 is InvitedClientAppAccess -> access.disable()
                 is ConnectedClientAppAccess -> access.disable()
-                else -> raise(actionUnavailable())
+                else -> throw actionUnavailable()
             }
         logged(disabled, null)
     }
 
     /** Переводит в «приглашён» подходящие доступы [phones] клиента [clientId] и шлёт им одно уведомление каналом [channel]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun invite(
         clientId: ClientId,
         phones: List<ClientAppAccess>,
@@ -152,7 +155,7 @@ class ClientAppAdmin(
      * Уведомление о приглашении клиента [clientId] на номера [phones] каналом [channel]: одно системное сообщение в
      * переписке клиента и доставка на каждый номер. Текст — название организации и ссылка, без данных клиента.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun notify(
         clientId: ClientId,
         phones: List<PhoneDigits>,
@@ -166,7 +169,7 @@ class ClientAppAdmin(
     }
 
     /** Записывает новый статус доступа [access] в аудит; [channel] — канал уведомления, если оно ушло. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun logged(
         access: StoredClientAppAccess,
         channel: ChannelIntegration?,
@@ -176,18 +179,18 @@ class ClientAppAdmin(
     }
 
     /** Доступ номера [phone] клиента [clientId]; номера у клиента нет — ошибка «действие недоступно». */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun access(
         clientId: ClientId,
         phone: PhoneDigits,
-    ): ClientAppAccess = accesses.byClient(clientId).firstOrNull { it.phone == phone } ?: raise(actionUnavailable())
+    ): ClientAppAccess = accesses.byClient(clientId).firstOrNull { it.phone == phone } ?: throw actionUnavailable()
 
     /** Первый включённый канал организации, который пишет на номер телефона; `null` — такого нет. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun phoneChannel(): ChannelIntegration? = channels.enabledFor(ContactType.PHONE).firstOrNull()
 
     /** Кабинет выключен — `CLIENT_APP_DISABLED`. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun ensureEnabled() {
         ensure(settings.enabled()) { CommonDomainError("CLIENT_APP_DISABLED", Messages.ClientAppDisabled.localize()) }
     }

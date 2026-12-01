@@ -1,8 +1,6 @@
 package org.athletica.crm.domain.employees
 
-import arrow.core.raise.Raise
 import org.athletica.crm.core.entityids.EmployeeId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
@@ -16,7 +14,7 @@ class EmployeePresence {
     private val lastWritten = ConcurrentHashMap<EmployeeId, Instant>()
 
     /** Отмечает активность сотрудника [employeeId] в момент [now], если с прошлой записи прошла минута. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun touch(employeeId: EmployeeId, now: Instant) {
         val previous = lastWritten[employeeId]
         if (previous != null && previous > now - THROTTLE) {

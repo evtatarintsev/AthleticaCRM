@@ -1,7 +1,5 @@
 package org.athletica.infra.telegram.gateway
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -27,8 +25,8 @@ import kotlin.time.Duration.Companion.milliseconds
 /** Тесты клиента Telegram Gateway API [TelegramGatewayApi]: заголовок, параметры и разбор ответов. */
 class TelegramGatewayApiTest {
     private val phone = PhoneDigits.from("8 (900) 123-45-67") ?: error("номер")
-    private val code = either { GatewayCode.from("482915") }.getOrElse { error(it.message) }
-    private val ttl = either { GatewayCodeTtl.from(300) }.getOrElse { error(it.message) }
+    private val code = GatewayCode.from("482915")
+    private val ttl = GatewayCodeTtl.from(300)
 
     private val HttpRequestData.json: JsonObject get() = Json.parseToJsonElement((body as TextContent).text).jsonObject
 

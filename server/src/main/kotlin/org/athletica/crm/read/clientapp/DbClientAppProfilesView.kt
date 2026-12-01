@@ -1,12 +1,10 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.api.schemas.clientapp.ClientAppProfileSchema
 import org.athletica.crm.api.schemas.clientapp.ClientAppProfilesResponse
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toOrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asString
@@ -18,7 +16,7 @@ import org.athletica.crm.storage.asUuidOrNull
  * без профилей — одна строка только со счётчиком.
  */
 class DbClientAppProfilesView : ClientAppProfilesView {
-    context(ctx: ClientAccountContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientAccountContext, tr: Transaction)
     override suspend fun profiles(): ClientAppProfilesResponse {
         val rows =
             tr.sql(

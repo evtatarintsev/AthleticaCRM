@@ -1,17 +1,15 @@
 package org.athletica.crm.core.reports
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.reports.ReportCompareMode
 import org.athletica.crm.api.schemas.reports.ReportFilter
 import org.athletica.crm.api.schemas.reports.ReportPeriodKind
 import org.athletica.crm.core.DateRange
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.DomainError
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 /** Правило периода и прошлого периода отчётов (design §3 изменения `reports-page`). */
 class ReportPeriodsTest {
@@ -29,12 +27,12 @@ class ReportPeriodsTest {
     private fun periods(
         filter: ReportFilter,
         today: LocalDate,
-    ): ReportPeriods = assertIs<Either.Right<ReportPeriods>>(either { ReportPeriods.of(filter, today) }).value
+    ): ReportPeriods = ReportPeriods.of(filter, today)
 
     private fun error(
         filter: ReportFilter,
         today: LocalDate,
-    ): String = assertIs<Either.Left<AppError>>(either { ReportPeriods.of(filter, today) }).value.code
+    ): String = assertFailsWith<DomainError> { ReportPeriods.of(filter, today) }.code
 
     @Test
     fun `этот месяц — с 1-го по сегодня против того же отрезка прошлого месяца`() {

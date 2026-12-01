@@ -1,7 +1,5 @@
 package org.athletica.crm.assistant.tools
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -20,7 +18,6 @@ import org.athletica.crm.core.customfields.CustomFieldValue
 import org.athletica.crm.core.customfields.CustomFieldValues
 import org.athletica.crm.core.entityids.ClientContactId
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.clientcontacts.ClientContact
 import org.athletica.crm.domain.clientcontacts.ClientContacts
@@ -55,22 +52,22 @@ class ClientDrafts(
     private val definitions: CustomFieldDefinitions,
 ) {
     /** Проверяет данные, не создавая доменных записей. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     internal suspend fun prepare(dialog: Uuid, message: Uuid, args: PrepareClientArgs): AssistantBlock.ClientDraft {
         storage.requireProcessing(dialog, message)
         val name = NonBlankName.from(args.name.orEmpty())
-        val gender = args.gender ?: raise(assistantError("GENDER_REQUIRED"))
+        val gender = args.gender ?: throw assistantError("GENDER_REQUIRED")
         val fields = definitions.all("CLIENT")
         val unknown = args.customFields.keys - fields.map { it.fieldKey.value }.toSet()
         if (unknown.isNotEmpty()) {
-            raise(assistantError("VALIDATION"))
+            throw assistantError("VALIDATION")
         }
         val values =
             fields.mapNotNull { field ->
                 args.customFields[field.fieldKey.value]?.let { raw ->
                     when (field) {
-                        is CustomFieldDefinition.Number -> CustomFieldValue.Number(field.fieldKey, raw.toDoubleOrNull() ?: raise(assistantError("VALIDATION")))
-                        is CustomFieldDefinition.Bool -> CustomFieldValue.Bool(field.fieldKey, raw.toBooleanStrictOrNull() ?: raise(assistantError("VALIDATION")))
+                        is CustomFieldDefinition.Number -> CustomFieldValue.Number(field.fieldKey, raw.toDoubleOrNull() ?: throw assistantError("VALIDATION"))
+                        is CustomFieldDefinition.Bool -> CustomFieldValue.Bool(field.fieldKey, raw.toBooleanStrictOrNull() ?: throw assistantError("VALIDATION"))
                         is CustomFieldDefinition.Date -> CustomFieldValue.Date(field.fieldKey, date(raw))
                         is CustomFieldDefinition.Select -> CustomFieldValue.Select(field.fieldKey, raw)
                         else -> CustomFieldValue.Text(field.fieldKey, raw)
@@ -78,7 +75,7 @@ class ClientDrafts(
                 }
             }
         fields.filter { it.isRequired && args.customFields[it.fieldKey.value].isNullOrBlank() }.firstOrNull()?.let {
-            raise(CommonDomainError("ASSISTANT_FIELD_REQUIRED", "${it.label} (${it.fieldKey.value})"))
+            throw CommonDomainError("ASSISTANT_FIELD_REQUIRED", "${it.label} (${it.fieldKey.value})")
         }
         val id = ClientId.new()
         val payload =
@@ -97,17 +94,17 @@ class ClientDrafts(
     }
 
     /** Читает диалог карточки только у её владельца, без раскрытия чужих ID. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun dialogOf(client: ClientId): Uuid =
         tr.sql("SELECT d.id FROM assistant_client_drafts c JOIN assistant_dialogs d ON d.id = c.dialog_id AND d.org_id = c.org_id WHERE c.client_id = :client AND d.org_id = :org AND d.employee_id = :employee")
             .bind("client", client).bind("org", ctx.orgId).bind("employee", ctx.employee.id).firstOrNull { it.asUuid("id") }
-            ?: raise(assistantError("DIALOG_UNAVAILABLE"))
+            ?: throw assistantError("DIALOG_UNAVAILABLE")
 
     /**
      * Повтор возвращает ту же квитанцию; вся запись выполняется в транзакции вызывающего кода.
      * Прямое подтверждение без [currentMessage] отклоняется, пока в диалоге идёт ход: он может заменить карточку.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun save(dialog: Uuid, client: ClientId, currentMessage: Uuid? = null): AssistantBlock.ClientCreated {
         storage.lockDialog(dialog)
         if (currentMessage != null) {
@@ -117,12 +114,12 @@ class ClientDrafts(
             tr.sql("SELECT status,payload::text,message_id FROM assistant_client_drafts WHERE client_id = :client AND dialog_id = :dialog AND org_id = :org FOR UPDATE")
                 .bind("client", client).bind("dialog", dialog).bind("org", ctx.orgId).firstOrNull { row ->
                     Triple(row.asString("status"), row.asString("payload"), row.asUuid("message_id"))
-                } ?: raise(assistantError("DIALOG_UNAVAILABLE"))
+                } ?: throw assistantError("DIALOG_UNAVAILABLE")
         if (draft.first == "executed") {
             return AssistantBlock.ClientCreated(client)
         }
         if (draft.first != "pending") {
-            raise(assistantError("DRAFT_SUPERSEDED"))
+            throw assistantError("DRAFT_SUPERSEDED")
         }
         storage.requireConfirmable(dialog, draft.third, currentMessage)
         val payload = Json.decodeFromString<AssistantClientPayload>(draft.second)
@@ -135,12 +132,11 @@ class ClientDrafts(
     }
 
     /** Разбирает календарную дату на границе аргументов модели. */
-    context(raise: Raise<AppError>)
     private fun date(raw: String): LocalDate =
         try {
             LocalDate.parse(raw)
         } catch (_: IllegalArgumentException) {
-            raise(assistantError("VALIDATION"))
+            throw assistantError("VALIDATION")
         }
 }
 
@@ -160,11 +156,10 @@ internal fun isValidContact(type: ContactType, raw: String): Boolean {
  * Проверяет контакты клиента [client] до карточки и повторно перед сохранением и приводит их
  * к хранимому виду ([normalized]): карточка показывает ровно то, что будет записано.
  */
-context(raise: Raise<AppError>)
 internal fun validateContacts(values: List<ClientContactInput>, client: ClientId): List<ClientContactInput> =
     values.map { contact ->
         if (!isValidContact(contact.type, contact.value)) {
-            raise(assistantError("VALIDATION"))
+            throw assistantError("VALIDATION")
         }
         ClientContact(ClientContactId.new(), client, contact.type, contact.value.trim(), contact.label, contact.isPrimary)
     }.normalized().map { ClientContactInput(it.type, it.value, it.label, it.isPrimary) }

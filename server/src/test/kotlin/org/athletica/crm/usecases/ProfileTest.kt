@@ -1,7 +1,5 @@
 package org.athletica.crm.usecases
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.Lang
@@ -11,18 +9,16 @@ import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
-import org.athletica.crm.read.auth.UserProfile
 import org.athletica.crm.read.auth.profile
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 class ProfileTest {
     private val hasher = PasswordHasher()
@@ -31,7 +27,7 @@ class ProfileTest {
     fun setUp() = TestPostgres.truncate()
 
     private suspend fun insertUser(login: String): Triple<UserId, OrgId, EmployeeId> =
-        orThrow {
+        run {
             val orgId = OrgId.new()
             val userId = UserId.new()
             val employeeId = EmployeeId.new()
@@ -85,8 +81,8 @@ class ProfileTest {
         runTest {
             val (userId, orgId, employeeId) = insertUser("user@example.com")
             context(TestPostgres.db, requestContext(userId, orgId, employeeId)) {
-                val result = either { profile() }
-                val user = assertIs<Either.Right<UserProfile>>(result).value
+                val result = profile()
+                val user = result
                 assertEquals("user@example.com", user.username)
                 assertEquals("user@example.com", user.name)
                 assertEquals(userId, user.id)
@@ -101,13 +97,13 @@ class ProfileTest {
         runTest {
             val ctx = requestContext(UserId.new(), OrgId.new(), EmployeeId.new())
             context(TestPostgres.db, ctx) {
-                assertIs<Either.Left<AppError>>(either { profile() })
+                assertFailsWith<AppError> { profile() }
             }
         }
 
     @Test
     fun `updateMe сохраняет аватар`() =
-        orThrow {
+        run {
             runTest {
                 val (userId, orgId, employeeId) = insertUser("avatar@example.com")
                 val uploadId = UploadId.new()
@@ -125,12 +121,11 @@ class ProfileTest {
 
                 context(TestPostgres.db, requestContext(userId, orgId, employeeId)) {
                     val result =
-                        either {
+                        run {
                             TestPostgres.db.transaction { TestPostgres.auth.updateMe(testName("New Name"), uploadId) }
                         }
-                    assertIs<Either.Right<Unit>>(result)
 
-                    val reloaded = assertIs<Either.Right<UserProfile>>(either { profile() }).value
+                    val reloaded = profile()
                     assertEquals(uploadId, reloaded.avatarId)
                     assertEquals("New Name", reloaded.name)
                 }

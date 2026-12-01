@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.clients.AddClientToGroupsRequest
 import org.athletica.crm.api.schemas.clients.AddClientsToGroupRequest
@@ -43,7 +41,6 @@ import org.athletica.crm.core.customfields.CustomFieldDefinition
 import org.athletica.crm.core.customfields.displayValue
 import org.athletica.crm.core.entityids.ClientContactId
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.clientcontacts.ClientContact
@@ -234,7 +231,7 @@ fun RouteWithContext.clientsRoutes(
 }
 
 /** Справка клиента [id] для ответа карточки со ссылками от [minio]; `null` — настройка выключена. */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 private suspend fun ReadViews.certificateOf(id: ClientId, minio: MinioService) = clientMedicalCertificate.byClient(id, Clock.System.now())?.toSchema(minio)
 
 /** Ответ карточки клиента с балансом [balance], контактами [contacts] и справкой [medicalCertificate]. */
@@ -286,13 +283,13 @@ private const val MAX_CLIENT_PAGE_SIZE = 100
  * если поле сортировки повторяется или `NEXT_BIRTHDAY` задан без фильтра по дню рождения.
  * [today] — «сегодня» организации, на которое проекция выводит признаки абонементов.
  */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 internal fun ClientListRequest.toQuery(today: LocalDate): ClientListQuery {
     val criteria = sort?.takeIf { it.isNotEmpty() } ?: listOf(ClientSort(sortField, sortDirection))
     if (criteria.map { it.field }.distinct().size != criteria.size ||
         (birthday == null && criteria.any { it.field == ClientSortField.NEXT_BIRTHDAY })
     ) {
-        raise(CommonDomainError("INVALID_CLIENT_SORT", Messages.InvalidClientSort.localize()))
+        throw CommonDomainError("INVALID_CLIENT_SORT", Messages.InvalidClientSort.localize())
     }
     return ClientListQuery(
         today = today,

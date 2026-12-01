@@ -1,9 +1,5 @@
 package org.athletica.crm.domain.conversations
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
@@ -16,7 +12,6 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.messaging.ChannelConfig
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.channels.ChannelIntegration
@@ -39,9 +34,8 @@ import org.athletica.crm.storage.asString
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
-import kotlin.test.fail
 
 /** Тесты фонового диспетчера исходящих доставок ([MessageDispatcher]). */
 class MessageDispatcherTest {
@@ -83,29 +77,27 @@ class MessageDispatcherTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org").execute()
-                TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
-                    .bind("id", userId).bind("login", "a@example.com").bind("hash", "h").execute()
-                TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", employeeId).bind("orgId", orgId).bind("name", "Админ").execute()
-                TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
-                    .bind("id", clientId).bind("orgId", orgId).bind("name", "Клиент").execute()
-                TestPostgres.db.sql(
-                    """
-                    INSERT INTO channel_integrations (id, org_id, name, config, enabled)
-                    VALUES (:id, :orgId, 'Test SMS', :config::jsonb, true)
-                    """.trimIndent(),
-                ).bind("id", integrationId).bind("orgId", orgId).bind("config", TWILIO_CONFIG).execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org").execute()
+            TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
+                .bind("id", userId).bind("login", "a@example.com").bind("hash", "h").execute()
+            TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", employeeId).bind("orgId", orgId).bind("name", "Админ").execute()
+            TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
+                .bind("id", clientId).bind("orgId", orgId).bind("name", "Клиент").execute()
+            TestPostgres.db.sql(
+                """
+                INSERT INTO channel_integrations (id, org_id, name, config, enabled)
+                VALUES (:id, :orgId, 'Test SMS', :config::jsonb, true)
+                """.trimIndent(),
+            ).bind("id", integrationId).bind("orgId", orgId).bind("config", TWILIO_CONFIG).execute()
         }
     }
 
     private suspend fun enqueueDelivery(): DeliveryId =
-        either {
+        run {
             TestPostgres.db.transaction {
                 context(ctx) {
                     val conversation = conversations.forClient(clientId)
@@ -113,10 +105,10 @@ class MessageDispatcherTest {
                     deliveries.create(message.id, integrationId) { "+79990001122" }.id
                 }
             }
-        }.getOrElse { fail("Не удалось поставить доставку: $it") }
+        }
 
     private suspend fun errorCode(): String? =
-        orThrow {
+        run {
             TestPostgres.db.sql(
                 "SELECT COALESCE(error_code, '') AS code FROM message_deliveries WHERE org_id = :orgId LIMIT 1",
             )
@@ -126,21 +118,21 @@ class MessageDispatcherTest {
         }
 
     private suspend fun state(): String =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT state FROM message_deliveries WHERE org_id = :orgId LIMIT 1")
                 .bind("orgId", orgId)
                 .firstOrNull { row -> row.asString("state") }!!
         }
 
     private suspend fun attempts(): Int =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT attempts FROM message_deliveries WHERE org_id = :orgId LIMIT 1")
                 .bind("orgId", orgId)
                 .firstOrNull { row -> row.asInt("attempts") }!!
         }
 
     private suspend fun providerRef(): String? =
-        orThrow {
+        run {
             TestPostgres.db.sql(
                 "SELECT COALESCE(provider_message_ref, '') AS ref FROM message_deliveries WHERE org_id = :orgId LIMIT 1",
             )
@@ -202,7 +194,7 @@ class MessageDispatcherTest {
 
     @Test
     fun `доставка отключённой интеграции не поллится и остаётся PENDING`() =
-        orThrow {
+        run {
             runTest {
                 enqueueDelivery()
                 TestPostgres.db.sql("UPDATE channel_integrations SET enabled = false WHERE id = :id")
@@ -245,7 +237,7 @@ class MessageDispatcherTest {
             enqueueDelivery()
             val withoutSenders =
                 object : ChannelIntegrations by channelsWith(SendResult.Sent("provider-123")) {
-                    context(tr: Transaction, raise: Raise<AppError>)
+                    context(tr: Transaction)
                     override suspend fun senderById(id: ChannelIntegrationId): ChannelIntegration? = null
                 }
 
@@ -262,11 +254,11 @@ class MessageDispatcherTest {
             MessageDispatcher(TestPostgres.db, deliveries, channelsWith(SendResult.Sent("provider-123"))).pollOnce()
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { deliveries.markFailed(id, DeliveryError("LATE", "Поздно")) }
                 }
 
-            assertEquals("DELIVERY_NOT_PENDING", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("DELIVERY_NOT_PENDING", result.code)
             assertEquals("SENT", state())
         }
 
@@ -290,7 +282,7 @@ class MessageDispatcherTest {
                     DbChannelBindings(),
                 )
 
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     assertNotNull(deliveries.claim(id))
                     MessageDispatcher(TestPostgres.db, deliveries, counting).pollOnce()

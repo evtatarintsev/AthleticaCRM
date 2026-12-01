@@ -12,7 +12,6 @@ import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.employeeContext
 import org.athletica.crm.medicalcertificates.MedicalCertificateFixture
 import org.junit.Before
@@ -34,7 +33,7 @@ class ClientListMedicalCertificateTest {
 
     /** Клиент [name] со справкой до [until] и файлом на проверке [pending]; без обоих — строки справки нет. */
     private suspend fun client(name: String, until: LocalDate? = null, pending: UploadId? = null): ClientId =
-        orThrow {
+        run {
             val id = ClientAppFixture.client(orgId, "+7 900 000-00-00", status = null, name = name)
             if (until != null || pending != null) {
                 TestPostgres.db.sql("INSERT INTO client_medical_certificates (client_id, org_id, valid_until, pending_upload_id) VALUES (:id, :orgId, :until, :pending)")
@@ -47,7 +46,7 @@ class ClientListMedicalCertificateTest {
     private suspend fun names(filter: MedicalCertificateFilter? = null, sort: ClientSortCriterion? = null): List<String> = page(filter, sort).map { it.name }
 
     private suspend fun page(filter: MedicalCertificateFilter? = null, sort: ClientSortCriterion? = null): List<ClientListItem> =
-        orThrow {
+        run {
             TestPostgres.db.transaction {
                 context(employeeContext(orgId = orgId)) {
                     view.page(ClientListQuery(today = today, medicalCertificate = filter, sort = listOfNotNull(sort, ClientSortCriterion(ClientSortColumn.NAME)))).clients
@@ -57,14 +56,14 @@ class ClientListMedicalCertificateTest {
 
     /** Справки до 28.11, 29.11, 12.12, 13.12, без справки и только на проверке. */
     private suspend fun givenBoundaries(enabled: Boolean = true) {
-        org = orThrow { ClientAppFixture.org("Волна") }
-        orThrow { MedicalCertificateFixture.setEnabled(orgId, enabled) }
+        org = ClientAppFixture.org("Волна")
+        MedicalCertificateFixture.setEnabled(orgId, enabled)
         client("a-28.11", LocalDate(2026, 11, 28))
         client("b-29.11", LocalDate(2026, 11, 29))
         client("c-12.12", LocalDate(2026, 12, 12))
         client("d-13.12", LocalDate(2026, 12, 13))
         client("e-нет")
-        client("f-проверка", pending = orThrow { MedicalCertificateFixture.upload(orgId, ClientAppFixture.account("+7 900 000-00-00")) })
+        client("f-проверка", pending = MedicalCertificateFixture.upload(orgId, ClientAppFixture.account("+7 900 000-00-00")))
     }
 
     @Test

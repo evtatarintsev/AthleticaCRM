@@ -5,7 +5,6 @@ import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.ClientContactId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asString
 
@@ -21,7 +20,7 @@ object MessagingFixture {
 
     /** Создаёт организацию [orgId]. */
     suspend fun insertOrg(orgId: OrgId, name: String = "Org") {
-        orThrow {
+        run {
             TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
                 .bind("id", orgId).bind("name", name).execute()
         }
@@ -29,7 +28,7 @@ object MessagingFixture {
 
     /** Создаёт клиента [clientId] организации [orgId]. */
     suspend fun insertClient(orgId: OrgId, clientId: ClientId = ClientId.new(), name: String = "Клиент"): ClientId =
-        orThrow {
+        run {
             TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
                 .bind("id", clientId).bind("orgId", orgId).bind("name", name).execute()
             return clientId
@@ -37,7 +36,7 @@ object MessagingFixture {
 
     /** Добавляет клиенту [clientId] телефон [phone] в исходном формате. */
     suspend fun insertPhone(orgId: OrgId, clientId: ClientId, phone: String) {
-        orThrow {
+        run {
             TestPostgres.db.sql(
                 """
                 INSERT INTO client_contacts (id, org_id, client_id, type, value, is_primary)
@@ -55,7 +54,7 @@ object MessagingFixture {
         enabled: Boolean = true,
         id: ChannelIntegrationId = ChannelIntegrationId.new(),
     ): ChannelIntegrationId =
-        orThrow {
+        run {
             TestPostgres.db.sql(
                 """
                 INSERT INTO channel_integrations (id, org_id, name, config, enabled)
@@ -72,7 +71,7 @@ object MessagingFixture {
         clientId: ClientId,
         address: String,
     ) {
-        orThrow {
+        run {
             TestPostgres.db.sql(
                 """
                 INSERT INTO channel_bindings (id, org_id, integration_id, client_id, address)
@@ -85,7 +84,7 @@ object MessagingFixture {
 
     /** Тексты входящих сообщений беседы клиента [clientId] в порядке времени. */
     suspend fun inboundBodies(clientId: ClientId): List<String> =
-        orThrow {
+        run {
             TestPostgres.db.sql(
                 """
                 SELECT m.body
@@ -98,7 +97,7 @@ object MessagingFixture {
 
     /** Число неразобранных входящих интеграции [integrationId]. */
     suspend fun unresolvedCount(integrationId: ChannelIntegrationId): Long =
-        orThrow {
+        run {
             TestPostgres.db.sql(
                 "SELECT count(*) AS c FROM inbound_receipts WHERE integration_id = :id AND state = 'UNRESOLVED'",
             ).bind("id", integrationId).firstOrNull { row -> row.asLong("c") } ?: 0L
@@ -106,7 +105,7 @@ object MessagingFixture {
 
     /** Клиент, к которому привязан адрес [address] интеграции [integrationId]; `null`, если связки нет. */
     suspend fun boundClient(integrationId: ChannelIntegrationId, address: String): String? =
-        orThrow {
+        run {
             TestPostgres.db.sql(
                 "SELECT client_id::text AS c FROM channel_bindings WHERE integration_id = :id AND address = :address",
             ).bind("id", integrationId).bind("address", address).firstOrNull { row -> row.asString("c") }

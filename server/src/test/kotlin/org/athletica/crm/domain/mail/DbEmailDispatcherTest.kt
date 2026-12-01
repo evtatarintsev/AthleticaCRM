@@ -5,7 +5,6 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.asInstantOrNull
 import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asString
@@ -49,7 +48,7 @@ class DbEmailDispatcherTest {
     fun setUp() =
         runTest {
             TestPostgres.truncate()
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     sql("INSERT INTO organizations (id, name) VALUES (:id, 'Mail test')").bind("id", orgId).execute()
                     context(SystemContexts.forOrg(orgId)) {
@@ -62,7 +61,7 @@ class DbEmailDispatcherTest {
     private fun dispatcher(mailbox: Mailbox, maxAttempts: Int = 5) = DbEmailDispatcher(TestPostgres.db, emails, mailbox, maxAttempts = maxAttempts, retryDelay = Duration.ZERO)
 
     private suspend fun stored(): Stored =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT status, attempt_count, sent_at, last_error FROM org_emails").firstOrNull {
                 Stored(it.asString("status"), it.asInt("attempt_count"), it.asInstantOrNull("sent_at") != null, it.asStringOrNull("last_error"))
             }!!
@@ -100,7 +99,7 @@ class DbEmailDispatcherTest {
     @Test
     fun `claimed email is not claimed again while the lease holds`() =
         runTest {
-            orThrow {
+            run {
                 val first = TestPostgres.db.transaction { emails.claimPending(10, 1.minutes) }
                 val second = TestPostgres.db.transaction { emails.claimPending(10, 1.minutes) }
 
@@ -112,7 +111,7 @@ class DbEmailDispatcherTest {
     @Test
     fun `transitions apply only to a pending email`() =
         runTest {
-            orThrow {
+            run {
                 val email = TestPostgres.db.transaction { emails.claimPending(10, Duration.ZERO) }.single()
                 TestPostgres.db.transaction { email.markSent() }
                 TestPostgres.db.transaction { email.markFailed("late error") }

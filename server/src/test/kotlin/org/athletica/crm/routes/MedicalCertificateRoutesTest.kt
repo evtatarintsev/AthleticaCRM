@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
@@ -33,7 +31,6 @@ import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.ClientAppAccountId
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.medicalcertificates.MedicalCertificateFixture
@@ -45,7 +42,6 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -65,19 +61,14 @@ class MedicalCertificateRoutesTest {
     }
 
     /** Владелец новой организации. */
-    private suspend fun owner(): AuthenticatedUser {
-        val result =
-            either {
-                di.database.transaction {
-                    di.auth.signup(
-                        SignUp(testName("Acme"), testName("John"), "owner@example.com", "password123", "UTC", Currency.RUB),
-                        lang = Lang.RU,
-                        clientIp = null,
-                    )
-                }
-            }
-        return assertIs<Either.Right<AuthenticatedUser>>(result).value
-    }
+    private suspend fun owner(): AuthenticatedUser =
+        di.database.transaction {
+            di.auth.signup(
+                SignUp(testName("Acme"), testName("John"), "owner@example.com", "password123", "UTC", Currency.RUB),
+                lang = Lang.RU,
+                clientIp = null,
+            )
+        }
 
     private suspend fun ApplicationTestBuilder.postJson(path: String, token: String, body: String): HttpResponse =
         client.post("/api$path") {
@@ -109,7 +100,7 @@ class MedicalCertificateRoutesTest {
         runTest {
             val user = owner()
             val token = testJwtConfig.sessionAccessToken(user)
-            val clientId = orThrow { ClientAppFixture.client(user.orgId, "+7 900 000-00-01", status = null) }
+            val clientId = ClientAppFixture.client(user.orgId, "+7 900 000-00-01", status = null)
             testApplication {
                 application { context(di) { configureServer() } }
 
@@ -122,7 +113,7 @@ class MedicalCertificateRoutesTest {
                 assertEquals(HttpStatusCode.OK, uploaded.status, uploaded.bodyAsText())
                 val file = json.decodeFromString<UploadResponse>(uploaded.bodyAsText())
                 val byEmployee =
-                    orThrow {
+                    run {
                         TestPostgres.db.sql("SELECT uploaded_by IS NOT NULL AND uploaded_by_client_account IS NULL AS ok FROM uploads WHERE id = :id")
                             .bind("id", file.id).firstOrNull { it.asBoolean("ok") }
                     }
@@ -139,7 +130,7 @@ class MedicalCertificateRoutesTest {
 
     /** Подписанный access-токен кабинета для аккаунта [account]. */
     private suspend fun cabinetToken(account: ClientAppAccountId): String =
-        orThrow {
+        run {
             val session = di.database.transaction { di.clientAppSessions.new(account, "test", Clock.System.now(), Clock.System.now() - 30.days) }
             di.clientAppJwtConfig.accessToken(account, session)
         }
@@ -147,7 +138,7 @@ class MedicalCertificateRoutesTest {
     @Test
     fun `кабинет — загрузка фото, отказ zip и файла больше 10 МБ`() =
         runTest {
-            val (orgId, clientId, account) = orThrow { MedicalCertificateFixture.cabinetClient("+7 903 123-45-67") }
+            val (orgId, clientId, account) = MedicalCertificateFixture.cabinetClient("+7 903 123-45-67")
             val token = cabinetToken(account)
             val profile = mapOf("orgId" to orgId.value.toString(), "clientId" to clientId.value.toString())
             testApplication {
@@ -157,7 +148,7 @@ class MedicalCertificateRoutesTest {
                 assertTrue(zip.bodyAsText().contains("INVALID_FILE"), zip.bodyAsText())
                 val large = upload("/client-app/medical-certificate/upload", token, jpeg + ByteArray(11 * 1024 * 1024), "big.jpg", profile)
                 assertTrue(large.bodyAsText().contains("INVALID_FILE"), large.bodyAsText())
-                assertNull(orThrow { MedicalCertificateFixture.stored(clientId) })
+                assertNull(MedicalCertificateFixture.stored(clientId))
 
                 val foreign = upload("/client-app/medical-certificate/upload", token, jpeg, "a.jpg", profile + ("clientId" to ClientId.new().value.toString()))
                 assertTrue(foreign.bodyAsText().contains("CLIENT_NOT_FOUND"), foreign.bodyAsText())

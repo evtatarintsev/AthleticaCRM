@@ -34,9 +34,8 @@ export function ClientAppSheet({
 }
 
 /**
- * Переключатель кабинета, предупреждение об отсутствии способа доставки кодов и массовое
- * приглашение. Ошибка `CLIENT_APP_NO_CODE_TRANSPORT` показывается со ссылками на настройки
- * Telegram Gateway и каналов.
+ * Переключатель кабинета, предупреждение о долге, из-за которого клиенты не могут войти, и массовое
+ * приглашение. Ошибка `CLIENT_APP_BALANCE_BELOW_THRESHOLD` показывается со ссылкой на баланс организации.
  */
 function ClientAppPanel({ api }: { readonly api: ApiClient }) {
   const { t } = useI18n();
@@ -54,15 +53,11 @@ function ClientAppPanel({ api }: { readonly api: ApiClient }) {
       </EditSheetBody>
     );
   }
-  const { enabled, codeTransportAvailable } = settings.data;
-  const transportLinks = (
+  const { enabled, loginSuspended } = settings.data;
+  const balanceLink = (
     <p className="text-sm">
-      <Link to="/settings" search={{ panel: "telegram-gateway" }} className="underline">
-        {t("settings.itemTelegramGateway")}
-      </Link>
-      {" · "}
-      <Link to="/settings/channels" className="underline">
-        {t("settings.itemChannels")}
+      <Link to="/settings" search={{ panel: "org-balance" }} className="underline">
+        {t("clientApp.topUpBalance")}
       </Link>
     </p>
   );
@@ -72,7 +67,7 @@ function ClientAppPanel({ api }: { readonly api: ApiClient }) {
       {failure !== null && (
         <div className="space-y-2">
           <FormAlert message={failure.message} />
-          {failure.code === "CLIENT_APP_NO_CODE_TRANSPORT" && transportLinks}
+          {failure.code === "CLIENT_APP_BALANCE_BELOW_THRESHOLD" && balanceLink}
         </div>
       )}
       <div className="flex items-center gap-3">
@@ -95,10 +90,10 @@ function ClientAppPanel({ api }: { readonly api: ApiClient }) {
         />
         <Label htmlFor="client-app-enabled">{t("clientApp.enabled")}</Label>
       </div>
-      {enabled && !codeTransportAvailable && (
+      {enabled && loginSuspended && (
         <div className="space-y-2">
-          <FormAlert message={t("clientApp.noCodeTransport")} />
-          {transportLinks}
+          <FormAlert message={t("clientApp.loginSuspended")} />
+          {balanceLink}
         </div>
       )}
       {enabled && <BulkInvite api={api} />}

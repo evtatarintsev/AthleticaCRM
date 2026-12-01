@@ -1,8 +1,5 @@
 package org.athletica.crm.clientapp
 
-import arrow.core.Either
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -18,8 +15,6 @@ import org.athletica.crm.core.entityids.ClientAppAccountId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.toOrgId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -41,7 +36,7 @@ class CabinetAttendanceFixture {
     /** Создаёт организацию с включённым кабинетом и аккаунт мамы. */
     suspend fun setUp() {
         attendance.setUp()
-        orThrow {
+        run {
             TestPostgres.db.sql("UPDATE organizations SET client_app_enabled = true WHERE id = :id").bind("id", orgId).execute()
             account = ClientAppFixture.accountContext(ClientAppFixture.account(MOM))
         }
@@ -51,14 +46,14 @@ class CabinetAttendanceFixture {
     suspend fun client(
         name: String = "Иван",
         status: ClientAppAccessStatus = ClientAppAccessStatus.CONNECTED,
-    ): ClientId = orThrow { ClientAppFixture.client(orgId, MOM, status, name = name) }
+    ): ClientId = ClientAppFixture.client(orgId, MOM, status, name = name)
 
     /** Выполняет [block] от имени профиля клиента [clientId] глазами аккаунта мамы. */
     suspend fun <T> asMom(
         clientId: ClientId,
-        block: suspend context(ClientProfileContext, Transaction, Raise<AppError>) () -> T,
-    ): Either<AppError, T> =
-        either {
+        block: suspend context(ClientProfileContext, Transaction) () -> T,
+    ): T =
+        run {
             TestPostgres.db.transaction { context(account) { context(ClientProfileContexts.profile(orgId, clientId)) { block() } } }
         }
 

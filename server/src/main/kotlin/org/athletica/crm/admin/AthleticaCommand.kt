@@ -4,6 +4,10 @@ import com.github.ajalt.clikt.command.SuspendingNoOpCliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.subcommands
 import io.ktor.server.netty.EngineMain
+import io.ktor.util.logging.KtorSimpleLogger
+import kotlin.system.exitProcess
+
+private val logger = KtorSimpleLogger("org.athletica.crm.admin.AthleticaCommand")
 
 /**
  * Корневая команда приложения: выбирает режим работы по подкоманде.
@@ -28,7 +32,7 @@ class AthleticaCommand(
  */
 fun athleticaCommand(
     adminDi: () -> AdminDi = { AdminDi.fromEnv() },
-    startServer: () -> Unit = { EngineMain.main(emptyArray()) },
+    startServer: () -> Unit = { serve() },
 ): AthleticaCommand =
     AthleticaCommand(adminDi)
         .subcommands(
@@ -52,3 +56,15 @@ fun athleticaCommand(
                         ),
                 ),
         )
+
+/**
+ * Запускает веб-сервер Ktor. Ошибку запуска (недоступны БД, MinIO и т.п.) пишет в лог и
+ * завершает процесс: иначе её перехватывает обработчик Sentry, а его потоки не дают JVM выйти.
+ */
+private fun serve() {
+    runCatching { EngineMain.main(emptyArray()) }
+        .onFailure {
+            logger.error("Сервер не запустился", it)
+            exitProcess(1)
+        }
+}

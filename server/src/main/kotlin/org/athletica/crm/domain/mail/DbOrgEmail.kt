@@ -1,10 +1,8 @@
 package org.athletica.crm.domain.mail
 
-import arrow.core.raise.Raise
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.entityids.OrgEmailId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -25,7 +23,7 @@ data class DbOrgEmail(
     override val createdAt: Instant,
 ) : OrgEmail {
     /** Отмечает письмо отправленным: `Pending` → `Sent`. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun markSent() {
         tr.sql(
             """
@@ -39,7 +37,7 @@ data class DbOrgEmail(
     }
 
     /** Отмечает письмо окончательно не отправленным с ошибкой [error]: `Pending` → `Failed`. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun markFailed(error: String) {
         tr.sql(
             """
@@ -54,7 +52,7 @@ data class DbOrgEmail(
     }
 
     /** Оставляет письмо в `Pending` после неудачной попытки и откладывает следующую на [delay]. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun retryLater(delay: Duration) {
         tr.sql(
             """

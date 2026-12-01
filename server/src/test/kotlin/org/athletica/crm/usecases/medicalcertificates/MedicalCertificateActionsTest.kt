@@ -1,7 +1,5 @@
 package org.athletica.crm.usecases.medicalcertificates
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,7 +16,6 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.clients.DbClients
 import org.athletica.crm.domain.medicalcertificates.DbMedicalCertificateSettings
 import org.athletica.crm.domain.medicalcertificates.DbMedicalCertificates
@@ -33,7 +30,7 @@ import org.athletica.crm.storage.asUuidOrNull
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -59,32 +56,32 @@ class MedicalCertificateActionsTest {
 
     /** Организация с включённой (или выключенной при [enabled] = false) настройкой и клиентом кабинета. */
     private suspend fun given(enabled: Boolean = true) {
-        cabinet = orThrow { MedicalCertificateFixture.cabinetClient(mom, enabled) }
+        cabinet = MedicalCertificateFixture.cabinetClient(mom, enabled)
     }
 
     /** Тренер без прав. */
     private fun trainer() = employeeContext(orgId = orgId)
 
     /** Контекст профиля мамы. */
-    private suspend fun profile(): ClientProfileContext = orThrow { TestPostgres.db.transaction { context(ClientAppFixture.accountContext(account)) { ClientProfileContexts.profile(orgId, clientId) } } }
+    private suspend fun profile(): ClientProfileContext = TestPostgres.db.transaction { context(ClientAppFixture.accountContext(account)) { ClientProfileContexts.profile(orgId, clientId) } }
 
-    private suspend fun stored() = orThrow { MedicalCertificateFixture.stored(clientId) }
+    private suspend fun stored() = MedicalCertificateFixture.stored(clientId)
 
-    private suspend fun docs() = orThrow { MedicalCertificateFixture.docs(clientId) }
+    private suspend fun docs() = MedicalCertificateFixture.docs(clientId)
 
-    private suspend fun tasks() = orThrow { MedicalCertificateFixture.taskStatuses(clientId) }
+    private suspend fun tasks() = MedicalCertificateFixture.taskStatuses(clientId)
 
-    private suspend fun file(name: String = "a.jpg"): UploadId = orThrow { MedicalCertificateFixture.upload(orgId, account, name) }
+    private suspend fun file(name: String = "a.jpg"): UploadId = MedicalCertificateFixture.upload(orgId, account, name)
 
-    private suspend fun upload() = orThrow { context(profile()) { actions.upload(jpeg, "photo.jpg", "image/jpeg") } }
+    private suspend fun upload() = context(profile()) { actions.upload(jpeg, "photo.jpg", "image/jpeg") }
 
-    private fun code(result: Either<AppError, Unit>) = assertIs<Either.Left<AppError>>(result).value.code
+    private suspend fun code(block: suspend () -> Unit) = assertFailsWith<AppError> { block() }.code
 
     @Test
     fun `клиент показал справку — срок без документа`() =
         runTest {
             given()
-            orThrow { context(trainer()) { actions.set(clientId, LocalDate(2027, 9, 1), null) } }
+            context(trainer()) { actions.set(clientId, LocalDate(2027, 9, 1), null) }
 
             assertEquals(StoredCertificate(LocalDate(2027, 9, 1), null, null), stored())
             assertEquals(emptyList(), docs())
@@ -97,11 +94,11 @@ class MedicalCertificateActionsTest {
             given()
             val a = file("a.jpg")
             val b = file("b.jpg")
-            orThrow { context(trainer()) { actions.set(clientId, LocalDate(2027, 3, 1), a) } }
-            orThrow { context(trainer()) { actions.set(clientId, LocalDate(2027, 4, 1), null) } }
+            context(trainer()) { actions.set(clientId, LocalDate(2027, 3, 1), a) }
+            context(trainer()) { actions.set(clientId, LocalDate(2027, 4, 1), null) }
             assertEquals(listOf(a to "Медицинская справка"), docs())
 
-            orThrow { context(trainer()) { actions.set(clientId, LocalDate(2028, 3, 1), b) } }
+            context(trainer()) { actions.set(clientId, LocalDate(2028, 3, 1), b) }
 
             assertEquals(listOf(b to "Медицинская справка"), docs())
             assertEquals(LocalDate(2028, 3, 1), stored()?.validUntil)
@@ -111,9 +108,9 @@ class MedicalCertificateActionsTest {
     fun `снятие справки удаляет срок и документ`() =
         runTest {
             given()
-            orThrow { context(trainer()) { actions.set(clientId, LocalDate(2027, 3, 1), file()) } }
+            context(trainer()) { actions.set(clientId, LocalDate(2027, 3, 1), file()) }
 
-            orThrow { context(trainer()) { actions.clear(clientId) } }
+            context(trainer()) { actions.clear(clientId) }
 
             assertEquals(StoredCertificate(null, null, null), stored())
             assertEquals(emptyList(), docs())
@@ -124,18 +121,18 @@ class MedicalCertificateActionsTest {
         runTest {
             given(enabled = false)
 
-            assertEquals("MEDICAL_CERTIFICATES_DISABLED", code(either { context(trainer()) { actions.set(clientId, LocalDate(2027, 3, 1), null) } }))
-            assertEquals("MEDICAL_CERTIFICATES_DISABLED", code(either { context(profile()) { actions.upload(jpeg, "photo.jpg", "image/jpeg") } }))
+            assertEquals("MEDICAL_CERTIFICATES_DISABLED", code { context(trainer()) { actions.set(clientId, LocalDate(2027, 3, 1), null) } })
+            assertEquals("MEDICAL_CERTIFICATES_DISABLED", code { context(profile()) { actions.upload(jpeg, "photo.jpg", "image/jpeg") } })
             assertNull(stored())
             assertEquals(emptyList(), tasks())
-            assertEquals(0, orThrow { TestPostgres.db.sql("SELECT count(*)::int AS n FROM uploads").firstOrNull { it.asInt("n") } })
+            assertEquals(0, TestPostgres.db.sql("SELECT count(*)::int AS n FROM uploads").firstOrNull { it.asInt("n") })
         }
 
     @Test
     fun `первая загрузка — справка на проверке, задача, без документов и журнала`() =
         runTest {
             given()
-            orThrow { context(trainer()) { actions.set(clientId, LocalDate(2026, 12, 10), null) } }
+            context(trainer()) { actions.set(clientId, LocalDate(2026, 12, 10), null) }
             audit.events.clear()
 
             upload()
@@ -147,7 +144,7 @@ class MedicalCertificateActionsTest {
             assertEquals(listOf("PENDING"), tasks())
             assertEquals(emptyList(), audit.events)
             val author =
-                orThrow {
+                run {
                     TestPostgres.db.sql("SELECT uploaded_by IS NULL AS no_user, uploaded_by_client_account FROM uploads WHERE id = :id").bind("id", pending)
                         .firstOrNull { it.asBoolean("no_user") to it.asUuidOrNull("uploaded_by_client_account") }
                 }
@@ -185,7 +182,7 @@ class MedicalCertificateActionsTest {
         runTest {
             given()
             upload()
-            orThrow { TestPostgres.db.sql("UPDATE tasks SET status = 'COMPLETED', completed_at = now()").execute() }
+            TestPostgres.db.sql("UPDATE tasks SET status = 'COMPLETED', completed_at = now()").execute()
 
             upload()
 
@@ -197,11 +194,11 @@ class MedicalCertificateActionsTest {
         runTest {
             given()
             val a = file("a.jpg")
-            orThrow { context(trainer()) { actions.set(clientId, LocalDate(2026, 12, 10), a) } }
+            context(trainer()) { actions.set(clientId, LocalDate(2026, 12, 10), a) }
             upload()
             val b = assertNotNull(stored()?.pendingUploadId)
 
-            orThrow { context(trainer()) { actions.confirm(clientId, LocalDate(2027, 12, 10)) } }
+            context(trainer()) { actions.confirm(clientId, LocalDate(2027, 12, 10)) }
 
             val certificate = assertNotNull(stored())
             assertEquals(LocalDate(2027, 12, 10), certificate.validUntil)
@@ -215,10 +212,10 @@ class MedicalCertificateActionsTest {
         runTest {
             given()
             val a = file("a.jpg")
-            orThrow { context(trainer()) { actions.set(clientId, LocalDate(2026, 12, 10), a) } }
+            context(trainer()) { actions.set(clientId, LocalDate(2026, 12, 10), a) }
             upload()
 
-            orThrow { context(trainer()) { actions.reject(clientId) } }
+            context(trainer()) { actions.reject(clientId) }
 
             val certificate = assertNotNull(stored())
             assertEquals(LocalDate(2026, 12, 10), certificate.validUntil)
@@ -232,8 +229,8 @@ class MedicalCertificateActionsTest {
         runTest {
             given()
 
-            assertEquals("NO_PENDING_MEDICAL_CERTIFICATE", code(either { context(trainer()) { actions.confirm(clientId, LocalDate(2027, 1, 1)) } }))
-            assertEquals("NO_PENDING_MEDICAL_CERTIFICATE", code(either { context(trainer()) { actions.reject(clientId) } }))
+            assertEquals("NO_PENDING_MEDICAL_CERTIFICATE", code { context(trainer()) { actions.confirm(clientId, LocalDate(2027, 1, 1)) } })
+            assertEquals("NO_PENDING_MEDICAL_CERTIFICATE", code { context(trainer()) { actions.reject(clientId) } })
         }
 
     @Test
@@ -242,12 +239,12 @@ class MedicalCertificateActionsTest {
             given()
             upload()
 
-            assertEquals("MEDICAL_CERTIFICATES_HAS_OPEN_TASKS", code(either { context(trainer()) { actions.updateSettings(false) } }))
-            assertTrue(orThrow { TestPostgres.db.transaction { context(trainer()) { settings.enabled() } } })
+            assertEquals("MEDICAL_CERTIFICATES_HAS_OPEN_TASKS", code { context(trainer()) { actions.updateSettings(false) } })
+            assertTrue(TestPostgres.db.transaction { context(trainer()) { settings.enabled() } })
 
-            orThrow { TestPostgres.db.sql("UPDATE tasks SET status = 'COMPLETED', completed_at = now()").execute() }
-            orThrow { context(trainer()) { actions.updateSettings(false) } }
-            orThrow { context(trainer()) { actions.updateSettings(true) } }
+            TestPostgres.db.sql("UPDATE tasks SET status = 'COMPLETED', completed_at = now()").execute()
+            context(trainer()) { actions.updateSettings(false) }
+            context(trainer()) { actions.updateSettings(true) }
 
             assertNotNull(stored()?.pendingUploadId)
         }

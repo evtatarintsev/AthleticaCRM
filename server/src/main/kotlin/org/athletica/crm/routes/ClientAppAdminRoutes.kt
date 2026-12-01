@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.api.schemas.clientappadmin.ClientAppBulkInviteRequest
 import org.athletica.crm.api.schemas.clientappadmin.ClientAppBulkInviteResponse
 import org.athletica.crm.api.schemas.clientappadmin.ClientAppClientAccessResponse
@@ -13,7 +11,6 @@ import org.athletica.crm.api.schemas.clientappadmin.ClientAppPhoneRequest
 import org.athletica.crm.api.schemas.clientappadmin.ClientAppSettingsResponse
 import org.athletica.crm.api.schemas.clientappadmin.SetClientAppEnabledRequest
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.requireManageClientApp
 import org.athletica.crm.domain.clientapp.ClientAppAccess
@@ -86,15 +83,15 @@ fun RouteWithContext.clientAppAdminRoutes(
 }
 
 /** Настройки кабинета организации запроса. */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 private suspend fun settingsResponse(
     admin: ClientAppAdmin,
     settings: ClientAppSettings,
-) = ClientAppSettingsResponse(settings.enabled(), admin.codeTransportAvailable())
+) = ClientAppSettingsResponse(settings.enabled(), admin.loginSuspended())
 
 /** Номер из запроса; не номер — `INVALID_PHONE`. */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
-private fun phone(value: String): PhoneDigits = PhoneDigits.from(value) ?: raise(CommonDomainError("INVALID_PHONE", Messages.ClientAppInvalidPhone.localize()))
+context(ctx: EmployeeRequestContext)
+private fun phone(value: String): PhoneDigits = PhoneDigits.from(value) ?: throw CommonDomainError("INVALID_PHONE", Messages.ClientAppInvalidPhone.localize())
 
 /** Доступ номера для карточки клиента. */
 private fun ClientAppAccess.toSchema(): ClientAppPhoneAccessSchema {

@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import jakarta.mail.internet.InternetAddress
 import org.athletica.crm.core.EmployeeRequestContext
@@ -20,9 +17,9 @@ import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toOrgId
 import org.athletica.crm.core.entityids.toUserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.DomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.attendance.DefaultAttendanceLabels
 import org.athletica.crm.domain.branch.Branches
 import org.athletica.crm.domain.casharticles.seedCashArticles
@@ -47,7 +44,7 @@ class DbAuth(
     private val emailVerifications: EmailVerifications,
     private val sessions: AuthSessions = DbAuthSessions(),
 ) : Auth {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun login(
         username: String,
         password: String,
@@ -58,13 +55,13 @@ class DbAuth(
         val user = verifyCredentials(username, password, branchId)
         context(user.bootstrapContext(lang, clientIp)) {
             if (branches.list().none { it.id == branchId }) {
-                raise(CommonDomainError("BRANCH_ACCESS_DENIED", "Access to branch denied"))
+                throw CommonDomainError("BRANCH_ACCESS_DENIED", "Access to branch denied")
             }
         }
         return user
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun availableBranches(
         username: String,
         password: String,
@@ -74,7 +71,7 @@ class DbAuth(
         branches.list()
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun userById(id: UserId, branchId: BranchId): AuthenticatedUser =
         tr.sql(
             """
@@ -86,20 +83,20 @@ class DbAuth(
         )
             .bind("id", id)
             .firstOrNull { it.toAuthUser(branchId) }
-            ?: raise(UserNotFound("User with id='$id' not found"))
+            ?: throw UserNotFound("User with id='$id' not found")
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun switchBranch(branchId: BranchId): AuthenticatedUser {
         ensure(ctx.employee.hasAccessTo(branchId)) { CommonDomainError("BRANCH_ACCESS_DENIED", "Access to branch denied") }
         return userById(ctx.userId, branchId)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun logout() {
         ctx.sessionId?.let { sessions.delete(it, ctx.userId) }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun updateMe(name: NonBlankName, avatarId: UploadId?) {
         val updatedRows =
             tr.sql("UPDATE employees SET name = :name, avatar_id = :avatarId WHERE user_id = :userId AND org_id = :orgId")
@@ -110,21 +107,21 @@ class DbAuth(
                 .execute()
 
         if (updatedRows == 0L) {
-            raise(UserNotFound("Employee not found for user='${ctx.userId}'"))
+            throw UserNotFound("Employee not found for user='${ctx.userId}'")
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun changePassword(oldPassword: String, newPassword: String) {
         // Повторная смена пароля должна проверить хэш, сохранённый предыдущей транзакцией.
         val passwordHash =
             tr.sql("SELECT password_hash FROM users WHERE id = :id FOR UPDATE")
                 .bind("id", ctx.userId)
                 .firstOrNull { it.asString("password_hash") }
-                ?: raise(CommonDomainError("USER_NOT_FOUND", "User not found"))
+                ?: throw CommonDomainError("USER_NOT_FOUND", "User not found")
 
         if (!passwordHasher.verify(oldPassword, PasswordHash(passwordHash))) {
-            raise(CommonDomainError(code = "WRONG_PASSWORD", message = Messages.WrongPassword.localize()))
+            throw CommonDomainError(code = "WRONG_PASSWORD", message = Messages.WrongPassword.localize())
         }
 
         tr.sql("UPDATE users SET password_hash = :hash WHERE id = :id")
@@ -135,7 +132,7 @@ class DbAuth(
     }
 
     /** Регистрирует организацию и владельца, создаёт локализованные настройки по умолчанию. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun signup(request: SignUp, lang: Lang, clientIp: String?): AuthenticatedUser {
         val validEmail =
             request.login.length <= 254 &&
@@ -147,7 +144,7 @@ class DbAuth(
                     }
                 }.isSuccess
         if (!validEmail) {
-            raise(CommonDomainError("INVALID_EMAIL", Messages.InvalidRegistrationEmail.localize(lang)))
+            throw CommonDomainError("INVALID_EMAIL", Messages.InvalidRegistrationEmail.localize(lang))
         }
         val orgId = OrgId.new()
         val userId = UserId.new()
@@ -165,7 +162,7 @@ class DbAuth(
             .bind("userId", userId)
             .bind("login", request.login)
             .bind("hash", passwordHasher.hash(request.password).value)
-            .onViolation("users_login_key") { SignUpError.UserAlreadyRegistered }
+            .onViolation("users_login_key") { SignUpError.UserAlreadyRegistered() }
             .execute()
 
         tr.sql("INSERT INTO employees (id, user_id, org_id, name, is_owner) VALUES (:employeeId, :userId, :orgId, :name, true)")
@@ -198,7 +195,7 @@ class DbAuth(
         return user
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun verifyCredentials(username: String, password: String, branchId: BranchId): AuthUser {
         val (user, hash) =
             tr.sql(
@@ -211,15 +208,15 @@ class DbAuth(
             )
                 .bind("username", username)
                 .firstOrNull { it.toAuthUser(branchId) to PasswordHash(it.asString("password_hash")) }
-                ?: raise(UserNotFound("User with given credentials not found"))
+                ?: throw UserNotFound("User with given credentials not found")
 
         if (!passwordHasher.verify(password, hash)) {
-            raise(UserNotFound("User with given credentials not found"))
+            throw UserNotFound("User with given credentials not found")
         }
         return user
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun AuthUser.bootstrapContext(lang: Lang, clientIp: String?): EmployeeRequestContext {
         val (currency, employee) =
             context(SystemContexts.forOrg(orgId)) {
@@ -247,10 +244,7 @@ private data class AuthUser(
 ) : AuthenticatedUser
 
 /** Ошибки, возникающие при регистрации нового пользователя. */
-sealed class SignUpError : DomainError {
+sealed class SignUpError(code: String, message: String) : DomainError(code, message) {
     /** Логин уже занят другим пользователем. */
-    data object UserAlreadyRegistered : SignUpError() {
-        override val code = "USER_ALREADY_REGISTERED"
-        override val message = "Пользователь с таким логином уже зарегистрирован"
-    }
+    class UserAlreadyRegistered : SignUpError("USER_ALREADY_REGISTERED", "Пользователь с таким логином уже зарегистрирован")
 }

@@ -1,10 +1,7 @@
 package org.athletica.crm.read.finance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.i18n.Messages
@@ -13,7 +10,7 @@ import org.athletica.crm.storage.asMoney
 
 /** [ClientBalanceView] одним SQL по счетам аванса и долга клиента. */
 class DbClientBalanceView : ClientBalanceView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byClient(clientId: ClientId): Money =
         tr.sql(
             """
@@ -23,5 +20,5 @@ class DbClientBalanceView : ClientBalanceView {
             WHERE c.id = :client AND c.org_id = :org GROUP BY c.id
             """.trimIndent(),
         ).bind("client", clientId).bind("org", ctx.orgId).firstOrNull { it.asMoney("balance", ctx.currency) }
-            ?: raise(CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()))
+            ?: throw CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize())
 }

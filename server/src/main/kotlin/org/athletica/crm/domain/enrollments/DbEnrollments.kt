@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.enrollments
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toJavaLocalDate
 import org.athletica.crm.core.EmployeeRequestContext
@@ -11,7 +9,6 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toEnrollmentId
 import org.athletica.crm.core.entityids.toGroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
@@ -21,7 +18,7 @@ import org.athletica.crm.storage.asUuid
 
 /** Реализация [Enrollments] с доступом к PostgreSQL через R2DBC. */
 class DbEnrollments : Enrollments {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun add(groupId: GroupId, clientIds: List<ClientId>) {
         verifyGroupOwnership(groupId)
 
@@ -41,7 +38,7 @@ class DbEnrollments : Enrollments {
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun remove(groupId: GroupId, clientIds: List<ClientId>) {
         verifyGroupOwnership(groupId)
 
@@ -60,7 +57,7 @@ class DbEnrollments : Enrollments {
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun activeIn(
         groupId: GroupId,
         from: LocalDate,
@@ -91,13 +88,13 @@ class DbEnrollments : Enrollments {
             }
 
     /** Проверяет, что группа [groupId] принадлежит организации из контекста. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun verifyGroupOwnership(groupId: GroupId) {
         tr
             .sql("SELECT id FROM groups WHERE id = :groupId AND org_id = :orgId")
             .bind("groupId", groupId)
             .bind("orgId", ctx.orgId)
             .firstOrNull { _ -> EnrollmentId.new() }
-            ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+            ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
     }
 }

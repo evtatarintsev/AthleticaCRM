@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import io.ktor.http.HttpMethod
 import io.ktor.server.auth.authenticate
 import io.ktor.server.response.respond
@@ -21,7 +19,6 @@ import org.athletica.crm.api.schemas.clientapp.ClientAppVisitsResponse
 import org.athletica.crm.api.schemas.medicalcertificates.ClientAppMedicalCertificateResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clientapp.ClientAppAbsenceNotices
 import org.athletica.crm.domain.clientapp.ClientAppAccesses
 import org.athletica.crm.read.ReadViews
@@ -54,29 +51,23 @@ fun Route.clientAppRoutes(
     authenticate(CLIENT_JWT) {
         route("/client-app") {
             get("/invitations") {
-                either {
-                    context(call.clientAccountContext()) { db.transaction { views.clientAppInvitations.invitations() } }
-                }.fold({ call.respondError(it) }, { call.respond(it) })
+                call.respond(context(call.clientAccountContext()) { db.transaction { views.clientAppInvitations.invitations() } })
             }.contract(getContract<Unit, ClientAppInvitationsResponse>())
 
             post("/connect") {
-                either {
-                    val request = call.body<ClientAppInvitationRequest>()
-                    context(call.clientAccountContext()) { connections.connect(request.orgId) }
-                }.fold({ call.respondError(it) }, { call.respond(Unit) })
+                val request = call.body<ClientAppInvitationRequest>()
+                context(call.clientAccountContext()) { connections.connect(request.orgId) }
+                call.respond(Unit)
             }.contract(postContract<ClientAppInvitationRequest, Unit>())
 
             post("/not-me") {
-                either {
-                    val request = call.body<ClientAppInvitationRequest>()
-                    context(call.clientAccountContext()) { connections.notMe(request.orgId) }
-                }.fold({ call.respondError(it) }, { call.respond(Unit) })
+                val request = call.body<ClientAppInvitationRequest>()
+                context(call.clientAccountContext()) { connections.notMe(request.orgId) }
+                call.respond(Unit)
             }.contract(postContract<ClientAppInvitationRequest, Unit>())
 
             get("/profiles") {
-                either {
-                    context(call.clientAccountContext()) { db.transaction { views.clientAppProfiles.profiles() } }
-                }.fold({ call.respondError(it) }, { call.respond(it) })
+                call.respond(context(call.clientAccountContext()) { db.transaction { views.clientAppProfiles.profiles() } })
             }.contract(getContract<Unit, ClientAppProfilesResponse>())
 
             profileGet("/home", db, accesses) { views.clientAppHome.home() }
@@ -94,16 +85,14 @@ fun Route.clientAppRoutes(
             }
 
             post("/medical-certificate/upload") {
-                either<AppError, Unit> {
-                    val account = call.clientAccountContext()
-                    context(account) {
-                        val upload = call.medicalCertificateUpload(account.lang)
-                        val profile = db.transaction { ClientProfileContexts.profile(upload.orgId, upload.clientId) }
-                        context(profile) { certificates.upload(upload.bytes, upload.originalName, upload.contentType) }
-                        call.respond(Unit)
-                        context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
-                    }
-                }.onLeft { call.respondError(it) }
+                val account = call.clientAccountContext()
+                context(account) {
+                    val upload = call.medicalCertificateUpload(account.lang)
+                    val profile = db.transaction { ClientProfileContexts.profile(upload.orgId, upload.clientId) }
+                    context(profile) { certificates.upload(upload.bytes, upload.originalName, upload.contentType) }
+                    call.respond(Unit)
+                    context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
+                }
             }.contract(ApiContract(HttpMethod.Post, ApiRequest.Multipart, jsonResponse<Unit>()))
 
             profilePost<ClientAppAbsenceNoticeRequest>("/absence-notices/create", db, accesses, { ClientAppProfileRequest(it.orgId, it.clientId) }) {
@@ -121,7 +110,7 @@ private inline fun <reified Res : Any> Route.profileGet(
     path: String,
     db: Database,
     accesses: ClientAppAccesses,
-    crossinline body: suspend context(ClientProfileContext, Transaction, Raise<AppError>) () -> Res,
+    crossinline body: suspend context(ClientProfileContext, Transaction) () -> Res,
 ): Route = profileGet<ClientAppProfileRequest, Res>(path, db, accesses, { it }) { body() }
 
 /**
@@ -134,22 +123,20 @@ private inline fun <reified Req : Any, reified Res : Any> Route.profileGet(
     db: Database,
     accesses: ClientAppAccesses,
     crossinline profileOf: (Req) -> ClientAppProfileRequest,
-    crossinline body: suspend context(ClientProfileContext, Transaction, Raise<AppError>) (Req) -> Res,
+    crossinline body: suspend context(ClientProfileContext, Transaction) (Req) -> Res,
 ): Route =
     get(path) {
-        either<AppError, Unit> {
-            val request = call.request.queryParameters.decode<Req>()
-            val key = profileOf(request)
-            context(call.clientAccountContext()) {
-                val (profile, response) =
-                    db.transaction {
-                        val profile = ClientProfileContexts.profile(key.orgId, key.clientId)
-                        profile to context(profile) { body(request) }
-                    }
-                call.respond(response)
-                context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
-            }
-        }.onLeft { call.respondError(it) }
+        val request = call.request.queryParameters.decode<Req>()
+        val key = profileOf(request)
+        context(call.clientAccountContext()) {
+            val (profile, response) =
+                db.transaction {
+                    val profile = ClientProfileContexts.profile(key.orgId, key.clientId)
+                    profile to context(profile) { body(request) }
+                }
+            call.respond(response)
+            context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
+        }
     }.contract(getContract<Req, Res>())
 
 /**
@@ -162,19 +149,17 @@ private inline fun <reified Req : Any> Route.profilePost(
     db: Database,
     accesses: ClientAppAccesses,
     crossinline profileOf: (Req) -> ClientAppProfileRequest,
-    crossinline body: suspend context(ClientProfileContext, Transaction, Raise<AppError>) (Req) -> Unit,
+    crossinline body: suspend context(ClientProfileContext, Transaction) (Req) -> Unit,
 ): Route =
     post(path) {
-        either<AppError, Unit> {
-            val request = call.body<Req>()
-            val key = profileOf(request)
-            context(call.clientAccountContext()) {
-                val profile =
-                    db.transaction {
-                        ClientProfileContexts.profile(key.orgId, key.clientId).also { context(it) { body(request) } }
-                    }
-                call.respond(Unit)
-                context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
-            }
-        }.onLeft { call.respondError(it) }
+        val request = call.body<Req>()
+        val key = profileOf(request)
+        context(call.clientAccountContext()) {
+            val profile =
+                db.transaction {
+                    ClientProfileContexts.profile(key.orgId, key.clientId).also { context(it) { body(request) } }
+                }
+            call.respond(Unit)
+            context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
+        }
     }.contract(postContract<Req, Unit>())

@@ -321,21 +321,6 @@ object Messages {
         override val en = "Telegram rejected the bot token — check it in BotFather"
     }
 
-    object TelegramGatewayTokenInvalid : LocalizationKey {
-        override val ru = "Telegram Gateway не принял токен — проверьте его в личном кабинете Gateway"
-        override val en = "Telegram Gateway rejected the token — check it in your Gateway account"
-    }
-
-    object TelegramGatewayUnavailable : LocalizationKey {
-        override val ru = "Telegram Gateway сейчас недоступен — попробуйте позже"
-        override val en = "Telegram Gateway is unavailable right now — try again later"
-    }
-
-    object TelegramGatewayNotConnected : LocalizationKey {
-        override val ru = "Telegram Gateway не подключён"
-        override val en = "Telegram Gateway is not connected"
-    }
-
     object TelegramUnavailable : LocalizationKey {
         override val ru = "Telegram сейчас недоступен — попробуйте сохранить позже"
         override val en = "Telegram is unavailable right now — try saving later"
@@ -1017,11 +1002,6 @@ object Messages {
     }
 
     /** Текст SMS с кодом входа в кабинет: название организации-плательщика и код. */
-    object ClientAppSmsCode : LocalizationTemplate2<String, String> {
-        override val ru = { org: String, code: String -> "$org: код входа в кабинет $code. Никому его не сообщайте." }
-        override val en = { org: String, code: String -> "$org: your sign-in code is $code. Do not share it." }
-    }
-
     object ClientAppTermsRequired : LocalizationKey {
         override val ru = "Примите условия использования, чтобы войти"
         override val en = "Accept the terms of use to sign in"
@@ -1077,9 +1057,49 @@ object Messages {
     }
 
     /** Включить кабинет нельзя: кодам входа не через что уходить. */
-    object ClientAppNoCodeTransport : LocalizationKey {
-        override val ru = "Подключите Telegram Gateway или SMS-канал: через них клиенты получают код входа"
-        override val en = "Connect Telegram Gateway or an SMS channel: clients receive their sign-in code through them"
+    object ClientAppCurrencyUnsupported : LocalizationKey {
+        override val ru = "Кабинет клиента пока доступен только организациям с валютой рубль"
+        override val en = "The client portal is only available to organizations in roubles for now"
+    }
+
+    object ClientAppBalanceBelowThreshold : LocalizationKey {
+        override val ru = "Пополните баланс: при долге до порога клиенты не могут войти в кабинет"
+        override val en = "Top up the balance: clients cannot sign in while the debt is at the limit"
+    }
+
+    object ClientAppCallUnavailable : LocalizationKey {
+        override val ru = "Вход звонком сейчас недоступен — получите код в Telegram"
+        override val en = "Sign-in by call is unavailable right now — get a code in Telegram"
+    }
+
+    object ClientAppCallPending : LocalizationKey {
+        override val ru = "Ждём звонка с вашего номера"
+        override val en = "Waiting for a call from your number"
+    }
+
+    object ClientAppLoginSuspended : LocalizationKey {
+        override val ru = "Вход временно недоступен — обратитесь в свой клуб"
+        override val en = "Sign-in is temporarily unavailable — contact your club"
+    }
+
+    object ClientAppLoginSuspendedTitle : LocalizationKey {
+        override val ru = "Клиенты не могут войти в кабинет"
+        override val en = "Clients cannot sign in to the portal"
+    }
+
+    object ClientAppLoginSuspendedBody : LocalizationKey {
+        override val ru = "Долг организации дошёл до порога. Пополните баланс, чтобы клиенты снова могли входить в кабинет."
+        override val en = "The organization's debt has reached the limit. Top up the balance so clients can sign in to the portal again."
+    }
+
+    object LoginVerificationTelegramCharge : LocalizationKey {
+        override val ru = "Код входа в кабинет, Telegram"
+        override val en = "Portal sign-in code, Telegram"
+    }
+
+    object LoginVerificationCallCharge : LocalizationKey {
+        override val ru = "Вход в кабинет, звонок"
+        override val en = "Portal sign-in, call"
     }
 
     /** Нет права `CAN_MANAGE_CLIENT_APP`. */

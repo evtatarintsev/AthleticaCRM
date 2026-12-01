@@ -1,7 +1,5 @@
 package org.athletica.crm.usecases.upload
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.upload.UploadResponse
 import org.athletica.crm.core.EmployeeRequestContext
@@ -10,7 +8,6 @@ import org.athletica.crm.core.entityids.ClientAppAccountId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logCreate
@@ -23,7 +20,7 @@ import org.athletica.crm.storage.Transaction
  * Загружает файл сотрудника в MinIO и сохраняет метаданные в таблице uploads.
  * Возвращает [UploadResponse] с presigned URL для доступа к файлу.
  */
-context(db: Database, minioService: MinioService, ctx: EmployeeRequestContext, audit: AuditLog, raise: Raise<AppError>)
+context(db: Database, minioService: MinioService, ctx: EmployeeRequestContext, audit: AuditLog)
 suspend fun uploadFile(
     bytes: ByteArray,
     originalName: String,
@@ -61,7 +58,7 @@ data class StoredUpload(
     val sizeBytes: Long,
 ) {
     /** Записывает метаданные файла в `uploads` с автором [author]. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun record(author: UploadAuthor) {
         tr.sql(
             """
@@ -87,7 +84,7 @@ data class StoredUpload(
  * Сохраняет [bytes] файла организации [orgId] в объектном хранилище. Пустой файл — `EMPTY_FILE`
  * на языке [lang]. Метаданные записывает [StoredUpload.record].
  */
-context(minioService: MinioService, raise: Raise<AppError>)
+context(minioService: MinioService)
 suspend fun storedUpload(
     orgId: OrgId,
     bytes: ByteArray,
@@ -96,7 +93,7 @@ suspend fun storedUpload(
     lang: Lang,
 ): StoredUpload {
     if (bytes.isEmpty()) {
-        raise(CommonDomainError("EMPTY_FILE", Messages.EmptyFile.localize(lang)))
+        throw CommonDomainError("EMPTY_FILE", Messages.EmptyFile.localize(lang))
     }
     val uploadId = UploadId.new()
     val sanitizedName = originalName.replace(Regex("[^a-zA-Z0-9._\\-]"), "_")
@@ -111,5 +108,5 @@ suspend fun storedUpload(
 }
 
 /** Логирует загрузку файла: тип сущности `"upload"`, данные — JSON-снапшот [result]. */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 suspend fun AuditLog.logCreate(result: UploadResponse) = logCreate("upload", result.id, Json.encodeToString(result))

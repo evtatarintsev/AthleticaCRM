@@ -1,8 +1,5 @@
 package org.athletica.crm.read.widgets
 
-import arrow.core.Either
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -14,7 +11,6 @@ import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.ScheduleWidgetId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.domain.widgets.DbScheduleWidgets
@@ -24,6 +20,7 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.time.Instant
@@ -51,7 +48,7 @@ class DbPublicScheduleViewTest {
 
     private suspend fun prepare() {
         fixture.setUp()
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("UPDATE organizations SET timezone = 'Asia/Vladivostok' WHERE id = :id")
                 .bind("id", fixture.orgId)
@@ -69,18 +66,17 @@ class DbPublicScheduleViewTest {
 
     private suspend fun session(group: GroupId, date: LocalDate, status: String = "scheduled") = fixture.insertSession(group, hall, date, LocalTime(10, 0), LocalTime(11, 0), status = status)
 
-    private suspend fun schedule(key: String, from: LocalDate? = null, to: LocalDate? = null): Either<AppError, PublicScheduleResponse> =
-        either {
-            val raise: Raise<AppError> = this
+    private suspend fun schedule(key: String, from: LocalDate? = null, to: LocalDate? = null): PublicScheduleResponse =
+        run {
             TestPostgres.db.transaction {
-                context(this, raise) { view.schedule(PublicScheduleQuery(key, from, to, now, Lang.RU)) }
+                context(this) { view.schedule(PublicScheduleQuery(key, from, to, now, Lang.RU)) }
             }
         }
 
-    private suspend fun succeeding(key: String, from: LocalDate? = null, to: LocalDate? = null) = assertIs<Either.Right<PublicScheduleResponse>>(schedule(key, from, to)).value
+    private suspend fun succeeding(key: String, from: LocalDate? = null, to: LocalDate? = null) = schedule(key, from, to)
 
-    private fun assertUnavailable(result: Either<AppError, *>) {
-        assertEquals("WIDGET_UNAVAILABLE", assertIs<CommonDomainError>(assertIs<Either.Left<AppError>>(result).value).code)
+    private inline fun assertUnavailable(block: () -> Unit) {
+        assertEquals("WIDGET_UNAVAILABLE", assertIs<CommonDomainError>(assertFailsWith<AppError> { block() }).code)
     }
 
     @Test
@@ -118,13 +114,13 @@ class DbPublicScheduleViewTest {
             val adults = fixture.insertGroup("Взрослые")
             val kids = fixture.insertGroup("Дети")
             val hidden = fixture.insertGroup("Тестовая")
-            orThrow {
+            run {
                 TestPostgres.db.sql("UPDATE groups SET shown_in_widgets = false WHERE id = :id").bind("id", hidden).execute()
             }
             listOf(adults, kids, hidden).forEach { session(it, today) }
             val otherBranch = Uuid.generateV7()
             val northern = GroupId.new()
-            orThrow {
+            run {
                 TestPostgres.db.sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, 'Север')")
                     .bind("id", otherBranch).bind("orgId", fixture.orgId).execute()
                 TestPostgres.db.sql("INSERT INTO groups (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, 'Северные')")
@@ -137,7 +133,7 @@ class DbPublicScheduleViewTest {
             assertEquals(listOf("Взрослые", "Дети"), succeeding(site).sessions.map { it.groupName })
             assertEquals(listOf("Дети"), succeeding(vkKids).sessions.map { it.groupName })
 
-            orThrow {
+            run {
                 TestPostgres.db.sql("UPDATE groups SET shown_in_widgets = true WHERE id = :id").bind("id", hidden).execute()
             }
             assertEquals(listOf("Взрослые", "Дети", "Тестовая"), succeeding(site).sessions.map { it.groupName })
@@ -160,7 +156,7 @@ class DbPublicScheduleViewTest {
         runTest {
             prepare()
             val group = fixture.insertGroup("Взрослые")
-            orThrow {
+            run {
                 val id = Uuid.generateV7()
                 TestPostgres.db.sql("INSERT INTO disciplines (id, org_id, name) VALUES (:id, :orgId, 'Йога')")
                     .bind("id", id).bind("orgId", fixture.orgId).execute()
@@ -197,10 +193,10 @@ class DbPublicScheduleViewTest {
             val (regeneratedId, old) = widget()
             fixture.inContext { widgets.byId(regeneratedId).regenerateKey() }
 
-            assertUnavailable(schedule("unknown-key"))
-            assertUnavailable(schedule(disabled))
-            assertUnavailable(schedule(deleted))
-            assertUnavailable(schedule(old))
+            assertUnavailable { schedule("unknown-key") }
+            assertUnavailable { schedule(disabled) }
+            assertUnavailable { schedule(deleted) }
+            assertUnavailable { schedule(old) }
             succeeding(fixture.inContext { widgets.byId(regeneratedId).publicKey })
         }
 }

@@ -59,7 +59,12 @@ fun ScheduleScreen(api: ClientApi, profile: ProfileKey) {
         scope.launch {
             busy = true
             error = null
-            api.absenceNotice(profile, session.sessionId, cancel = session.absenceNoticeAt != null).fold({ error = it }, { loader.reload() })
+            try {
+                api.absenceNotice(profile, session.sessionId, cancel = session.absenceNoticeAt != null)
+                loader.reload()
+            } catch (e: ApiError) {
+                error = e
+            }
             busy = false
         }
     }

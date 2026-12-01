@@ -1,10 +1,7 @@
 package org.athletica.crm.core
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.toCurrency
 import org.athletica.crm.storage.Transaction
@@ -22,14 +19,14 @@ object SystemContexts {
      * Собирает системный контекст организации [orgId] с валютой из БД.
      * [branchId] — целевой филиал операции; `null` для операций на всю организацию.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun forOrg(orgId: OrgId, branchId: BranchId? = null): SystemRequestContext {
         val currency =
             tr
                 .sql("SELECT currency FROM organizations WHERE id = :orgId")
                 .bind("orgId", orgId)
                 .firstOrNull { it.asString("currency").trim().toCurrency() }
-                ?: raise(CommonDomainError("ORG_NOT_FOUND", "Organization $orgId not found"))
+                ?: throw CommonDomainError("ORG_NOT_FOUND", "Organization $orgId not found")
         return SystemRequestContext(
             lang = Lang.RU,
             orgId = orgId,

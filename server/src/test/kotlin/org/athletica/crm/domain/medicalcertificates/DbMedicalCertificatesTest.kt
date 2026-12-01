@@ -6,7 +6,6 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.entityids.ClientDocId
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.clients.ClientDocName
 import org.athletica.crm.domain.clients.DbClients
 import org.athletica.crm.domain.clients.activeById
@@ -36,7 +35,7 @@ class DbMedicalCertificatesTest {
     fun `новая организация — выключено, сохранение и чтение`() =
         runTest {
             val ctx = employeeContext(orgId = newOrg())
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         assertFalse(settings.enabled())
@@ -70,7 +69,7 @@ class DbMedicalCertificatesTest {
             val orgId = newOrg()
             val ctx = employeeContext(orgId = orgId)
             val (clientId, docId) =
-                orThrow {
+                run {
                     val clientId = ClientAppFixture.client(orgId, "+7 900 000-00-01", status = null)
                     val upload = MedicalCertificateFixture.upload(orgId, ClientAppFixture.account("+7 900 000-00-01"))
                     val doc = clientDoc(upload, ClientDocName.from("Медицинская справка", ctx.lang))
@@ -82,13 +81,13 @@ class DbMedicalCertificatesTest {
                     }
                     clientId to doc.id
                 }
-            assertEquals(StoredCertificate(LocalDate(2027, 6, 1), docId, null), orThrow { MedicalCertificateFixture.stored(clientId) })
+            assertEquals(StoredCertificate(LocalDate(2027, 6, 1), docId, null), MedicalCertificateFixture.stored(clientId))
 
-            orThrow { TestPostgres.db.transaction { context(ctx) { clients.activeById(clientId).deleteDoc(docId).save() } } }
+            TestPostgres.db.transaction { context(ctx) { clients.activeById(clientId).deleteDoc(docId).save() } }
 
-            assertEquals(StoredCertificate(LocalDate(2027, 6, 1), null, null), orThrow { MedicalCertificateFixture.stored(clientId) })
+            assertEquals(StoredCertificate(LocalDate(2027, 6, 1), null, null), MedicalCertificateFixture.stored(clientId))
         }
 
     /** Новая организация. */
-    private suspend fun newOrg() = orThrow { ClientAppFixture.org("Волна") }
+    private suspend fun newOrg() = ClientAppFixture.org("Волна")
 }

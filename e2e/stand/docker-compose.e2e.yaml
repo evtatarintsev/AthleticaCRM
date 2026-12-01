@@ -7,6 +7,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.server
+    environment:
+      # Вход звонком без sms.ru: подделка подтверждает любой номер через 3 с.
+      CLIENT_APP_FAKE_CALL_CHECK: "true"
     depends_on:
       mailpit:
         condition: service_started

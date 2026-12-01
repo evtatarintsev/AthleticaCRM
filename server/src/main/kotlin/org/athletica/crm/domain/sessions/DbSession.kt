@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.sessions
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toJavaLocalDate
@@ -13,8 +10,8 @@ import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.entityids.toBranchId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.attendance.AttendanceMark
 import org.athletica.crm.domain.attendance.SessionRoster
@@ -66,7 +63,7 @@ internal class DbScheduledSession(
     private val events: DomainEvents,
 ) : ScheduledSession,
     SessionData by data {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun cancel(): CancelledSession {
         val updated =
             tr
@@ -84,7 +81,7 @@ internal class DbScheduledSession(
         return DbCancelledSession(data)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun reschedule(
         newDate: LocalDate,
         newStartTime: LocalTime,
@@ -114,14 +111,14 @@ internal class DbScheduledSession(
         return DbScheduledSession(moved, events)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun complete(): CompletedSession {
         if (!hasStarted()) {
-            raise(CommonDomainError("SESSION_NOT_STARTED", Messages.SessionNotStarted.localize()))
+            throw CommonDomainError("SESSION_NOT_STARTED", Messages.SessionNotStarted.localize())
         }
         val participants = SessionRoster.load(id, groupId, date, SessionStatus.SCHEDULED)
         if (participants.any { it.mark is AttendanceMark.Unmarked }) {
-            raise(CommonDomainError("SESSION_JOURNAL_INCOMPLETE", Messages.SessionJournalIncomplete.localize()))
+            throw CommonDomainError("SESSION_JOURNAL_INCOMPLETE", Messages.SessionJournalIncomplete.localize())
         }
         val updated =
             tr
@@ -156,7 +153,7 @@ internal class DbScheduledSession(
     }
 
     /** Наступило ли время начала занятия в часовом поясе организации. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun hasStarted(): Boolean =
         tr
             .sql(
@@ -171,7 +168,7 @@ internal class DbScheduledSession(
             .bind("orgId", ctx.orgId)
             .firstOrNull { it.asBoolean("started") } ?: false
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun setEmployees(employees: List<Employee>): ScheduledSession {
         val branchId =
             tr
@@ -179,7 +176,7 @@ internal class DbScheduledSession(
                 .bind("groupId", groupId)
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { row -> row.asUuid("branch_id").toBranchId() }
-                ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+                ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
         val distinctEmployees = employees.distinctBy { it.id }
         distinctEmployees.forEach { employee ->
             ensure(employee.hasAccessTo(branchId)) { CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()) }
@@ -211,9 +208,8 @@ internal class DbScheduledSession(
  * Отклоняет переход ошибкой [error], если строка занятия не обновлена:
  * занятие уже не запланировано — его изменили параллельно.
  */
-context(raise: Raise<AppError>)
 private fun requireTransition(updatedRows: Long, error: CommonDomainError) {
     if (updatedRows != 1L) {
-        raise(error)
+        throw error
     }
 }

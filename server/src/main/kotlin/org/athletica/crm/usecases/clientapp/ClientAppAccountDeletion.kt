@@ -1,9 +1,6 @@
 package org.athletica.crm.usecases.clientapp
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.ClientAccountContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.SessionRevoked
 import org.athletica.crm.domain.clientapp.ClientAppAccesses
 import org.athletica.crm.domain.clientapp.ConnectedClientAppAccess
@@ -28,10 +25,10 @@ class ClientAppAccountDeletion(
      * приглашённые и подключённые доступы его номера во всех организациях в «отключён» и обезличивает номер.
      * Доступы «это не я» и уже отключённые не меняются: данных они и так не дают.
      */
-    context(ctx: ClientAccountContext, raise: Raise<AppError>)
+    context(ctx: ClientAccountContext)
     suspend fun delete(now: Instant) {
         db.transaction {
-            val account = accounts.byId(ctx.accountId) ?: raise(SessionRevoked)
+            val account = accounts.byId(ctx.accountId) ?: throw SessionRevoked()
             accesses.allByPhone(account.phone).forEach {
                 when (it) {
                     is InvitedClientAppAccess -> it.disable()

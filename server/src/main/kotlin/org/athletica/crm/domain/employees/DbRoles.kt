@@ -1,10 +1,8 @@
 package org.athletica.crm.domain.employees
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
@@ -15,7 +13,7 @@ import kotlin.collections.component2
 import kotlin.uuid.Uuid
 
 class DbRoles : Roles {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(role: EmployeeRole) {
         tr.sql("INSERT INTO roles (id, org_id, name) VALUES (:id, :orgId, :name)")
             .bind("id", role.id)
@@ -30,7 +28,7 @@ class DbRoles : Roles {
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun update(role: EmployeeRole) {
         tr.sql("UPDATE roles SET name = :name WHERE id = :id AND org_id = :orgId")
             .bind("id", role.id)
@@ -48,13 +46,13 @@ class DbRoles : Roles {
         }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun list(): List<EmployeeRole> = load(null)
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byIds(ids: List<Uuid>): List<EmployeeRole> = if (ids.isEmpty()) emptyList() else load(ids)
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun load(ids: List<Uuid>?): List<EmployeeRole> =
         tr
             .sql(

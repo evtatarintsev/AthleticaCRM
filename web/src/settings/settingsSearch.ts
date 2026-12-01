@@ -20,7 +20,6 @@ export const SettingsPanelSchema = z.enum([
   "client-card",
   "medical-certificates",
   "schedule-widgets",
-  "telegram-gateway",
   "client-app",
 ]);
 

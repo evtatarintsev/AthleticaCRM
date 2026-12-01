@@ -1,13 +1,10 @@
 package org.athletica.crm.read.clients.import
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.api.schemas.clients.import.ClientImportParseRequest
 import org.athletica.crm.api.schemas.clients.import.ClientImportParseResponse
 import org.athletica.crm.api.schemas.clients.import.ClientImportParseResponse.Companion.SAMPLE_ROWS_LIMIT
 import org.athletica.crm.api.schemas.clients.import.ClientImportParseResponse.Companion.UNIQUE_VALUES_LIMIT
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.read.uploads.uploadById
 import org.athletica.crm.storage.Database
@@ -22,23 +19,23 @@ private const val MAX_CSV_SIZE_BYTES = 10L * 1024 * 1024
  *
  * Никакого suggested mapping не строится — пользователь задаёт всё вручную в UI.
  */
-context(db: Database, minio: MinioService, ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(db: Database, minio: MinioService, ctx: EmployeeRequestContext)
 suspend fun importClientsParse(request: ClientImportParseRequest): ClientImportParseResponse {
     val upload =
         db.transaction { uploadById(request.uploadId) }
-            ?: raise(CommonDomainError("UPLOAD_NOT_FOUND", "Файл не найден"))
+            ?: throw CommonDomainError("UPLOAD_NOT_FOUND", "Файл не найден")
 
     if (upload.sizeBytes > MAX_CSV_SIZE_BYTES) {
-        raise(CommonDomainError("FILE_TOO_BIG", "Файл превышает 10 МБ"))
+        throw CommonDomainError("FILE_TOO_BIG", "Файл превышает 10 МБ")
     }
     if (!isCsv(upload.contentType, upload.originalName)) {
-        raise(CommonDomainError("UNSUPPORTED_FORMAT", "Поддерживается только CSV"))
+        throw CommonDomainError("UNSUPPORTED_FORMAT", "Поддерживается только CSV")
     }
 
     val bytes = minio.downloadObject(upload.objectKey)
     val parsed = CsvReader.parse(bytes)
     if (parsed.headers.isEmpty()) {
-        raise(CommonDomainError("CSV_EMPTY_HEADER", "В CSV нет заголовков"))
+        throw CommonDomainError("CSV_EMPTY_HEADER", "В CSV нет заголовков")
     }
 
     val sampleRows = parsed.rows.take(SAMPLE_ROWS_LIMIT)

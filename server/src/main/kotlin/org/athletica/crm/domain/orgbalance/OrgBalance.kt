@@ -1,9 +1,7 @@
 package org.athletica.crm.domain.orgbalance
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.AdminRequestContext
 import org.athletica.crm.core.SystemRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.orgbalance.OrgBalanceOperationType
 import org.athletica.crm.storage.Transaction
@@ -18,7 +16,7 @@ interface OrgBalance {
      * Корректирует баланс организации: [amount] > 0 — зачисление, < 0 — списание.
      * [description] — обязательное описание причины операции.
      */
-    context(ctx: AdminRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: AdminRequestContext, tr: Transaction)
     suspend fun adjust(amount: Money, description: String): OrgBalance
 
     /**
@@ -27,8 +25,16 @@ interface OrgBalance {
      * Вызывается исключительно системными обработчиками (webhook, event handlers).
      * [amount] должна быть положительной.
      */
-    context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: SystemRequestContext, tr: Transaction)
     suspend fun replenish(amount: Money, description: String): OrgBalance
+
+    /**
+     * Списывает [amount] за подтверждение входа в кабинет клиента (тип `login_verification`) с описанием
+     * [description]. [amount] положительна; баланс может уйти в минус. [OrgBalance.totalAmount] результата —
+     * баланс сразу после списания, посчитанный под блокировкой баланса организации.
+     */
+    context(ctx: SystemRequestContext, tr: Transaction)
+    suspend fun charge(amount: Money, description: String): OrgBalance
 }
 
 /** Одна запись в журнале операций по балансу организации. */

@@ -1,8 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.ensureNotNull
 import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.server.request.receiveMultipart
@@ -15,8 +12,9 @@ import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
+import org.athletica.crm.core.errors.ensureNotNull
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.read.clients.MedicalCertificateRow
 import org.athletica.crm.read.uploads.UploadRow
@@ -51,7 +49,6 @@ data class MedicalCertificateUpload(
  * [MAX_MEDICAL_CERTIFICATE_BYTES] + 1 байт; больше или не фото и не PDF по сигнатуре — `INVALID_FILE`
  * на языке [lang]. Нет поля профиля — `CLIENT_NOT_FOUND`.
  */
-context(raise: Raise<AppError>)
 suspend fun RoutingCall.medicalCertificateUpload(lang: Lang): MedicalCertificateUpload {
     val fields = mutableMapOf<String, String>()
     var file: Pair<String, ByteArray>? = null

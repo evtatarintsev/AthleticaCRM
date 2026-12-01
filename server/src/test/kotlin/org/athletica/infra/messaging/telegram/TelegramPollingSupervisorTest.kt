@@ -12,7 +12,6 @@ import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,7 +46,7 @@ class TelegramPollingSupervisorTest {
     }
 
     private suspend fun setEnabled(id: ChannelIntegrationId, enabled: Boolean) {
-        orThrow {
+        run {
             TestPostgres.db.sql("UPDATE channel_integrations SET enabled = :enabled WHERE id = :id").bind("enabled", enabled).bind("id", id).execute()
         }
     }
@@ -56,7 +55,7 @@ class TelegramPollingSupervisorTest {
 
     @Test
     fun `запускает новые и включённые, останавливает отключённые, удалённые и со сменой токена`() =
-        orThrow {
+        run {
             runBlocking {
                 val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
                 try {

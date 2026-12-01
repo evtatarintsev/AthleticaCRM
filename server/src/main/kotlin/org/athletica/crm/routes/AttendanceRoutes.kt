@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import org.athletica.crm.api.schemas.attendance.AttendanceLabelListRequest
@@ -23,7 +21,6 @@ import org.athletica.crm.api.schemas.attendance.SessionJournalRequest
 import org.athletica.crm.api.schemas.attendance.SessionJournalResponse
 import org.athletica.crm.api.schemas.attendance.UpdateAttendanceLabelRequest
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.attendance.AttendanceLabel
 import org.athletica.crm.domain.attendance.AttendanceLabels
@@ -155,12 +152,12 @@ fun RouteWithContext.attendanceRoutes(
 private fun AttendanceLabel.toSchema() = AttendanceLabelSchema(id = id, name = name, scope = scope, position = position, isArchived = isArchived)
 
 /** Проверяет период отчёта [from]..[to]: конец не раньше начала и не длиннее [MAX_ATTENDANCE_PERIOD_DAYS]. */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 private fun ensureAttendancePeriod(from: LocalDate, to: LocalDate) {
     if (to < from) {
-        raise(CommonDomainError("INVALID_ATTENDANCE_PERIOD", Messages.InvalidAttendancePeriod.localize()))
+        throw CommonDomainError("INVALID_ATTENDANCE_PERIOD", Messages.InvalidAttendancePeriod.localize())
     }
     if (from.daysUntil(to) + 1 > MAX_ATTENDANCE_PERIOD_DAYS) {
-        raise(CommonDomainError("ATTENDANCE_PERIOD_TOO_LONG", Messages.AttendancePeriodTooLong.localize()))
+        throw CommonDomainError("ATTENDANCE_PERIOD_TOO_LONG", Messages.AttendancePeriodTooLong.localize())
     }
 }

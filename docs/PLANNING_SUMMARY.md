@@ -137,7 +137,7 @@
 - JSON для неструктурированных данных (Notes, Metadata)
 
 ### Слой бизнес-логики
-- Использовать Arrow Either/Result для обработки ошибок ✅
+- Ошибки — исключения `DomainError`, ответ на них даёт `StatusPages` ✅
 - Валидировать на входе (request schemas)
 - Использовать domain-specific errors (не generic exceptions)
 - Логировать всё в audit_log для compliance

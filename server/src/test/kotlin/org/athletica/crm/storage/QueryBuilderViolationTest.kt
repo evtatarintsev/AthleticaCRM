@@ -1,7 +1,5 @@
 package org.athletica.crm.storage
 
-import arrow.core.Either
-import arrow.core.raise.either
 import kotlinx.coroutines.runBlocking
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.errors.AppError
@@ -9,6 +7,7 @@ import org.athletica.crm.core.errors.CommonDomainError
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.uuid.Uuid
 
@@ -20,8 +19,8 @@ class QueryBuilderViolationTest {
     }
 
     /** Вставляет пользователя с логином [login]; [mapped] — переводить ли дубль логина в доменную ошибку. */
-    private suspend fun insertUser(login: String, mapped: Boolean): Either<AppError, Long> =
-        either {
+    private suspend fun insertUser(login: String, mapped: Boolean): Long =
+        run {
             val query =
                 TestPostgres.db
                     .sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, 'hash')")
@@ -38,7 +37,7 @@ class QueryBuilderViolationTest {
         runBlocking {
             insertUser("a@example.com", mapped = true)
 
-            val error = assertIs<Either.Left<AppError>>(insertUser("a@example.com", mapped = true)).value
+            val error = assertFailsWith<AppError> { insertUser("a@example.com", mapped = true) }
 
             assertEquals(CommonDomainError("LOGIN_TAKEN", "Логин занят"), error)
         }
@@ -48,7 +47,7 @@ class QueryBuilderViolationTest {
         runBlocking {
             insertUser("a@example.com", mapped = false)
 
-            val error = assertIs<Either.Left<AppError>>(insertUser("a@example.com", mapped = false)).value
+            val error = assertFailsWith<AppError> { insertUser("a@example.com", mapped = false) }
 
             assertEquals("users_login_key", assertIs<ConstraintViolation>(error).constraint)
         }

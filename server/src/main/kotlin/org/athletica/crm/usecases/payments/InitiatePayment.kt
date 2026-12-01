@@ -1,9 +1,7 @@
 package org.athletica.crm.usecases.payments
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.api.schemas.payment.PaymentUrlResponse
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logCreate
@@ -22,7 +20,7 @@ import kotlin.uuid.Uuid
  * чтобы не держать соединение во время запроса; сбой шлюза поднимается как
  * [org.athletica.crm.domain.payment.PaymentGatewayError].
  */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext)
 suspend fun initiatePayment(
     db: Database,
     audit: AuditLog,

@@ -1,8 +1,5 @@
 package org.athletica.crm.read.memberships
 
-import arrow.core.Either
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -18,7 +15,7 @@ import org.athletica.crm.employeeContext
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 class DbClientUnpaidSessionsViewTest {
     private val first = MembershipFixture()
@@ -52,7 +49,7 @@ class DbClientUnpaidSessionsViewTest {
             debits.mark(absent, client, "absent")
             assertEquals(listOf(earlier, later), unpaid(client).sessions.map { it.sessionId })
             listOf(ClientId.new(), second.insertClient()).forEach {
-                assertEquals("CLIENT_NOT_FOUND", assertIs<Either.Left<AppError>>(attempt(it)).value.code)
+                assertEquals("CLIENT_NOT_FOUND", assertFailsWith<AppError> { attempt(it) }.code)
             }
         }
 
@@ -99,15 +96,14 @@ class DbClientUnpaidSessionsViewTest {
     }
 
     /** Неоплаченные посещения клиента [clientId] глазами сотрудника филиала первой организации. */
-    private suspend fun unpaid(clientId: ClientId): UnpaidSessionsResponse = assertIs<Either.Right<UnpaidSessionsResponse>>(attempt(clientId)).value
+    private suspend fun unpaid(clientId: ClientId): UnpaidSessionsResponse = attempt(clientId)
 
     /** Запрос проекции для клиента [clientId] в контексте сотрудника филиала первой организации. */
-    private suspend fun attempt(clientId: ClientId): Either<AppError, UnpaidSessionsResponse> {
+    private suspend fun attempt(clientId: ClientId): UnpaidSessionsResponse {
         val context = employeeContext(orgId = first.orgId, branchId = first.branchId, employeeId = first.employeeId)
-        return either {
-            val raise: Raise<AppError> = this
+        return run {
             TestPostgres.db.transaction {
-                context(context, this, raise) { view.byClient(clientId) }
+                context(context, this) { view.byClient(clientId) }
             }
         }
     }

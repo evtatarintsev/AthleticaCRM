@@ -1,8 +1,8 @@
 package org.athletica.crm
 
-import arrow.core.getOrElse
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.application.Application
+import io.ktor.server.application.log
 import io.minio.MinioClient
 import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.pool.ConnectionPoolConfiguration
@@ -17,6 +17,8 @@ import org.athletica.crm.assistant.imports.PhotoRecognizer
 import org.athletica.crm.assistant.provider.AssistantConnection
 import org.athletica.crm.assistant.storage.AssistantStorage
 import org.athletica.crm.assistant.tools.ClientDrafts
+import org.athletica.crm.core.money.Currency
+import org.athletica.crm.core.money.Money
 import org.athletica.crm.demo.DemoAuth
 import org.athletica.crm.demo.DemoData
 import org.athletica.crm.domain.attendance.AttendanceLabels
@@ -67,9 +69,9 @@ import org.athletica.crm.domain.clientapp.auth.ClientAppSessions
 import org.athletica.crm.domain.clientapp.auth.DbClientAppAccounts
 import org.athletica.crm.domain.clientapp.auth.DbClientAppCodes
 import org.athletica.crm.domain.clientapp.auth.DbClientAppSessions
-import org.athletica.crm.domain.clientapp.codes.CodeChannel
+import org.athletica.crm.domain.clientapp.codes.CallCheck
+import org.athletica.crm.domain.clientapp.codes.FakeCallCheck
 import org.athletica.crm.domain.clientapp.codes.LoggingVerificationCodeSender
-import org.athletica.crm.domain.clientapp.codes.SmsVerificationCodeSender
 import org.athletica.crm.domain.clientapp.codes.TelegramVerificationCodeSender
 import org.athletica.crm.domain.clientapp.codes.VerificationCodeSender
 import org.athletica.crm.domain.clientcard.ClientCardSectionSettings
@@ -158,10 +160,7 @@ import org.athletica.crm.domain.tariffs.DbTariffPlans
 import org.athletica.crm.domain.tariffs.TariffPlans
 import org.athletica.crm.domain.tasks.DbTasks
 import org.athletica.crm.domain.tasks.Tasks
-import org.athletica.crm.domain.telegramgateway.AuditTelegramGatewayIntegrations
-import org.athletica.crm.domain.telegramgateway.DbTelegramGatewayIntegrations
 import org.athletica.crm.domain.telegramgateway.TelegramGateway
-import org.athletica.crm.domain.telegramgateway.TelegramGatewayIntegrations
 import org.athletica.crm.domain.widgets.AuditScheduleWidgets
 import org.athletica.crm.domain.widgets.DbScheduleWidgets
 import org.athletica.crm.domain.widgets.ScheduleWidgets
@@ -175,7 +174,9 @@ import org.athletica.crm.usecases.clientapp.ClientAppAccountDeletion
 import org.athletica.crm.usecases.clientapp.ClientAppAdmin
 import org.athletica.crm.usecases.clientapp.ClientAppConnections
 import org.athletica.crm.usecases.clientapp.ClientAppSignIn
+import org.athletica.crm.usecases.clientapp.VerificationBilling
 import org.athletica.crm.usecases.clientapp.VerificationCodeDelivery
+import org.athletica.crm.usecases.clientapp.VerificationPrices
 import org.athletica.crm.usecases.finance.CashOperations
 import org.athletica.crm.usecases.finance.ClientPayments
 import org.athletica.crm.usecases.finance.SaleActions
@@ -196,12 +197,16 @@ import org.athletica.infra.messaging.telegram.TelegramPoller
 import org.athletica.infra.messaging.telegram.TelegramPollingSupervisor
 import org.athletica.infra.messaging.telegram.TelegramProxy
 import org.athletica.infra.messaging.telegram.createTelegramHttpClients
+import org.athletica.infra.smsru.SmsRuApi
+import org.athletica.infra.smsru.SmsRuCallCheck
+import org.athletica.infra.smsru.createSmsRuHttpClient
 import org.athletica.infra.telegram.gateway.ProviderTelegramGateway
 import org.athletica.infra.telegram.gateway.TelegramGatewayApi
 import org.athletica.infra.yookassa.YookassaApi
 import org.athletica.infra.yookassa.YookassaConfig
 import org.athletica.infra.yookassa.YookassaPaymentGateway
 import org.athletica.infra.yookassa.createYookassaHttpClient
+import java.math.BigDecimal
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
@@ -243,8 +248,14 @@ data class Di(
         ),
     /** Наполнитель демо-режима; `null` — демо-режим выключен и регистрация не наполняет организацию. */
     val demoData: DemoData? = null,
-    /** Отправители кодов входа в кабинет клиента; `null` — реальные TELEGRAM и SMS за счёт организаций. */
-    val verificationCodeSenders: List<VerificationCodeSender>? = null,
+    /** Токен Telegram Gateway платформы для кодов входа в кабинет; пусто — коды в Telegram не отправляются. */
+    val telegramGatewayToken: String = "",
+    /** Отправитель кодов входа в кабинет; `null` — Telegram Gateway платформы. */
+    val verificationCodeSender: VerificationCodeSender? = null,
+    /** Проверка входа звонком; по умолчанию — подделка без обращения к sms.ru. */
+    val callCheck: CallCheck = FakeCallCheck(),
+    /** Цены подтверждения входа и порог долга. */
+    val verificationPrices: VerificationPrices = VerificationPrices(Money.zero(Currency.RUB), Money.zero(Currency.RUB), Money(500_00, Currency.RUB)),
     /** Настройки кабинета клиента. */
     val clientAppConfig: ClientAppConfig = ClientAppConfig("http://localhost:5174", "dev", secureCookies = false),
     /** Токены кабинета клиента. */
@@ -315,8 +326,7 @@ data class Di(
     val channelConfigVerifier: ChannelConfigVerifier = ProviderChannelConfigVerifier(telegramApi, smsAeroApi)
     val channelIntegrations: ChannelIntegrations =
         AuditChannelIntegrations(DbChannelIntegrations(channelTransports, clientContacts, channelBindings), audit)
-    val telegramGatewayIntegrations: TelegramGatewayIntegrations = AuditTelegramGatewayIntegrations(DbTelegramGatewayIntegrations(), audit)
-    val telegramGateway: TelegramGateway = ProviderTelegramGateway(database, telegramGatewayIntegrations, telegramGatewayApi)
+    val telegramGateway: TelegramGateway = ProviderTelegramGateway(telegramGatewayApi, telegramGatewayToken)
     val conversations = DbConversations()
     val conversationReadStates: ConversationReadStates = DbConversationReadStates()
     val channelChats: ChannelChats = DbChannelChats()
@@ -327,8 +337,18 @@ data class Di(
     val clientAppSessions: ClientAppSessions = DbClientAppSessions()
     val clientAppCodes: ClientAppCodes = DbClientAppCodes()
     val clientAppAccounts: ClientAppAccounts = DbClientAppAccounts()
+    val verificationBilling = VerificationBilling(orgBalances, notifications, verificationPrices)
     val clientAppSignIn =
-        ClientAppSignIn(database, clientAppCodes, clientAppAccounts, clientAppSessions, clientAppConfig.termsVersion, clientAppJwtConfig.refreshTokenTtl)
+        ClientAppSignIn(
+            database,
+            clientAppCodes,
+            clientAppAccounts,
+            clientAppSessions,
+            callCheck,
+            verificationBilling,
+            clientAppConfig.termsVersion,
+            clientAppJwtConfig.refreshTokenTtl,
+        )
     val clientAppAccountDeletion = ClientAppAccountDeletion(database, clientAppAccounts, clientAppSessions, clientAppAccesses)
     val clientAppConnections = ClientAppConnections(database, clientAppAccounts, clientAppAccesses, tasks)
     val clientAppSettings: ClientAppSettings = AuditClientAppSettings(DbClientAppSettings(), audit)
@@ -336,7 +356,7 @@ data class Di(
         ClientAppAdmin(
             clientAppSettings,
             clientAppAccesses,
-            telegramGatewayIntegrations,
+            verificationBilling,
             channelIntegrations,
             conversations,
             deliveries,
@@ -345,12 +365,7 @@ data class Di(
             audit,
         )
     val verificationCodeDelivery =
-        VerificationCodeDelivery(
-            database,
-            clientAppAccesses,
-            clientAppCodes,
-            verificationCodeSenders ?: listOf(TelegramVerificationCodeSender(database, telegramGateway), SmsVerificationCodeSender(database, channelTransports)),
-        )
+        VerificationCodeDelivery(database, clientAppCodes, verificationBilling, verificationCodeSender ?: TelegramVerificationCodeSender(telegramGateway))
     val messageDispatcher: MessageDispatcher =
         MessageDispatcher(database, deliveries, channelIntegrations)
     val telegramPollState = TelegramPollState(leaseFor = 60.seconds)
@@ -412,7 +427,17 @@ fun Application.di(): Di {
         photoRecognizer = PhotoRecognizer.from(environment.config),
         emailVerificationConfig = EmailVerificationConfig(environment.config.property("emailVerification.publicUrl").getString()),
         demoData = if (environment.config.property("demo.enabled").getString().toBoolean()) DemoData(audit = audit) else null,
-        verificationCodeSenders = if (developmentMode) CodeChannel.entries.map { LoggingVerificationCodeSender(it) } else null,
+        telegramGatewayToken = environment.config.property("telegramGateway.token").getString(),
+        verificationCodeSender = if (developmentMode) LoggingVerificationCodeSender() else null,
+        callCheck =
+            if (environment.config.property("clientApp.verification.fakeCallCheck").getString().toBoolean()) {
+                FakeCallCheck()
+            } else {
+                val apiId = environment.config.property("smsRu.apiId").getString()
+                check(developmentMode || apiId.isNotBlank()) { "SMSRU_API_ID не задан: вход звонком в кабинет не будет работать" }
+                SmsRuCallCheck(SmsRuApi(createSmsRuHttpClient(), apiId))
+            },
+        verificationPrices = verificationPrices(),
         clientAppConfig =
             ClientAppConfig(
                 publicUrl = environment.config.property("clientApp.publicUrl").getString(),
@@ -435,7 +460,19 @@ fun Application.di(): Di {
 fun Application.telegramProxies(): List<TelegramProxy> =
     TelegramProxy
         .parseList(environment.config.property("telegram.proxies").getString())
-        .getOrElse { error(it) }
+
+/**
+ * Цены подтверждения входа в кабинет и порог долга из `clientApp.verification` (рубли, например `1.50`).
+ * Порог не больше нуля или неверная сумма останавливают запуск.
+ */
+fun Application.verificationPrices(): VerificationPrices {
+    fun rub(path: String): Money = Money(BigDecimal(environment.config.property("clientApp.verification.$path").getString().trim()).movePointRight(Currency.RUB.fractionDigits).longValueExact(), Currency.RUB)
+    return VerificationPrices(
+        telegram = rub("telegram.cost") + rub("telegram.markup"),
+        call = rub("call.cost") + rub("call.markup"),
+        debtThreshold = rub("debtThreshold"),
+    )
+}
 
 /** Создаёт [YookassaConfig] из конфигурации приложения. */
 fun Application.yookassaConfig() =
@@ -489,7 +526,11 @@ fun Application.minio(): MinioService {
                 .region(region)
                 .build(),
         bucket = bucket,
-    ).also { it.ensureBucketExists() }
+    ).also {
+        log.info("Подключение к MinIO ${environment.config.property("minio.endpoint").getString()}, бакет $bucket...")
+        it.ensureBucketExists()
+        log.info("MinIO доступен")
+    }
 }
 
 /**

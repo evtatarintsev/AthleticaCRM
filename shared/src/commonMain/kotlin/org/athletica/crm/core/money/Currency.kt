@@ -1,9 +1,5 @@
 package org.athletica.crm.core.money
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
-import arrow.core.raise.context.raise
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -12,8 +8,8 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.DomainError
 
 /**
  * Валюта, в которой ведутся денежные операции организации.
@@ -51,11 +47,10 @@ enum class Currency(
          * Возвращает [CommonDomainError] с кодом `UNKNOWN_CURRENCY`, если код
          * не соответствует ни одной поддерживаемой валюте.
          */
-        context(raise: Raise<AppError>)
         fun from(code: String): Currency {
             val normalized = code.uppercase()
             val currency = BY_CODE[normalized]
-            return currency ?: raise(CommonDomainError("UNKNOWN_CURRENCY", "$UNKNOWN_CURRENCY_MESSAGE: $code"))
+            return currency ?: throw CommonDomainError("UNKNOWN_CURRENCY", "$UNKNOWN_CURRENCY_MESSAGE: $code")
         }
     }
 
@@ -73,9 +68,9 @@ enum class Currency(
         }
 
         override fun deserialize(decoder: Decoder): Currency {
-            either {
+            try {
                 return decoder.decodeString().toCurrency()
-            }.getOrElse { err ->
+            } catch (err: DomainError) {
                 throw SerializationException(err.message)
             }
         }
@@ -83,5 +78,4 @@ enum class Currency(
 }
 
 /** Удобный синоним для [Currency.from]. */
-context(raise: Raise<AppError>)
 fun String.toCurrency(): Currency = Currency.from(this)

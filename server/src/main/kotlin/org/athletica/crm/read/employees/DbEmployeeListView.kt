@@ -1,6 +1,5 @@
 package org.athletica.crm.read.employees
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.employees.EmployeeAccessStatus
@@ -10,7 +9,6 @@ import org.athletica.crm.api.schemas.employees.EmployeeRole
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toUploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInstant
@@ -25,7 +23,7 @@ import org.athletica.crm.storage.sql.EmployeeAccessSql
  * JSONB-агрегатом, поэтому список собирается одним запросом.
  */
 class DbEmployeeListView : EmployeeListView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(query: EmployeeListQuery): EmployeeListResponse {
         val items =
             tr

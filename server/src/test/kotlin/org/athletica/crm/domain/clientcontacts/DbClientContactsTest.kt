@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.clientcontacts
 
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
@@ -12,7 +11,7 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.orThrow
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.clients.DbClients
 import org.athletica.crm.domain.clients.activeById
@@ -22,6 +21,7 @@ import org.athletica.crm.storage.ConstraintViolation
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -48,14 +48,12 @@ class DbClientContactsTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org").execute()
-                TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
-                    .bind("id", clientId).bind("orgId", orgId).bind("name", "Клиент").execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org").execute()
+            TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
+                .bind("id", clientId).bind("orgId", orgId).bind("name", "Клиент").execute()
         }
     }
 
@@ -63,7 +61,7 @@ class DbClientContactsTest {
     fun `replace полностью заменяет набор контактов клиента`() =
         runTest {
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             contacts.replace(
@@ -82,7 +80,7 @@ class DbClientContactsTest {
                     }
                 }
 
-            val stored = result.getOrNull().orEmpty()
+            val stored = result
             assertEquals(1, stored.size)
             assertEquals(ContactType.PHONE, stored.first().type)
             assertEquals("+70001112233", stored.first().value)
@@ -90,7 +88,7 @@ class DbClientContactsTest {
 
     @Test
     fun `byClients группирует контакты по клиенту, сохраняет порядок и изолирует организацию`() =
-        orThrow {
+        run {
             runTest {
                 val clientId2 = ClientId.new()
                 val otherOrgId = OrgId.new()
@@ -104,7 +102,7 @@ class DbClientContactsTest {
                     .bind("id", otherClientId).bind("orgId", otherOrgId).bind("name", "Чужой клиент").execute()
 
                 val result =
-                    either {
+                    run {
                         TestPostgres.db.transaction {
                             context(ctx) {
                                 contacts.replace(
@@ -131,7 +129,7 @@ class DbClientContactsTest {
                         }
                     }
 
-                val byClient = result.getOrNull().orEmpty()
+                val byClient = result
                 assertEquals(setOf("+79990001122", "+79993334455"), byClient.getValue(clientId).map { it.value }.toSet())
                 assertEquals(listOf("a@b.c"), byClient.getValue(clientId2).map { it.value })
                 assertFalse(byClient.containsKey(otherClientId))
@@ -142,7 +140,7 @@ class DbClientContactsTest {
     fun `byClients возвращает пустую карту для пустого списка идентификаторов`() =
         runTest {
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             contacts.byClients(emptyList())
@@ -150,11 +148,11 @@ class DbClientContactsTest {
                     }
                 }
 
-            assertTrue(result.getOrNull().orEmpty().isEmpty())
+            assertTrue(result.isEmpty())
         }
 
     private suspend fun replaceContacts(vararg contactList: ClientContact) =
-        either {
+        run {
             TestPostgres.db.transaction {
                 context(ctx) {
                     contacts.replace(clients.activeById(clientId), contactList.toList())
@@ -163,13 +161,13 @@ class DbClientContactsTest {
         }
 
     private suspend fun storedContacts(): List<ClientContact> =
-        either {
+        run {
             TestPostgres.db.transaction {
                 context(ctx) {
                     contacts.byClient(clientId)
                 }
             }
-        }.getOrNull().orEmpty()
+        }
 
     private fun phone(
         value: String,
@@ -201,9 +199,7 @@ class DbClientContactsTest {
         runTest {
             replaceContacts(phone("1", "мама"))
 
-            val result = replaceContacts(phone("2", "папа", isPrimary = true), phone("3", "бабушка", isPrimary = true))
-
-            assertTrue(result.isLeft())
+            assertFailsWith<AppError> { replaceContacts(phone("2", "папа", isPrimary = true), phone("3", "бабушка", isPrimary = true)) }
             assertEquals(listOf("1"), storedContacts().map { it.value })
         }
 
@@ -223,18 +219,18 @@ class DbClientContactsTest {
             replaceContacts(phone("1", "мама"), phone("2", "папа"))
 
             val withoutPrimary =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.sql("UPDATE client_contacts SET is_primary = false WHERE client_id = :clientId")
                         .bind("clientId", clientId).execute()
                 }
             val twoPrimaries =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.sql("UPDATE client_contacts SET is_primary = true WHERE client_id = :clientId")
                         .bind("clientId", clientId).execute()
                 }
 
-            assertEquals("ck_client_contacts_one_primary", assertIs<ConstraintViolation>(withoutPrimary.leftOrNull()).constraint)
-            assertIs<ConstraintViolation>(twoPrimaries.leftOrNull())
+            assertEquals("ck_client_contacts_one_primary", assertIs<ConstraintViolation>(withoutPrimary).constraint)
+            assertIs<ConstraintViolation>(twoPrimaries)
             assertEquals(listOf("мама" to true, "папа" to false), storedContacts().map { it.label to it.isPrimary })
         }
 }

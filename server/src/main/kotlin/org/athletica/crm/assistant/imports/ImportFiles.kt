@@ -1,10 +1,7 @@
 package org.athletica.crm.assistant.imports
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.either
-import arrow.core.raise.context.raise
 import org.athletica.crm.assistant.assistantError
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.read.clients.import.CsvReader
 import org.dhatim.fastexcel.reader.Cell
 import org.dhatim.fastexcel.reader.CellType
@@ -55,28 +52,26 @@ object ImportFiles {
         }
 
     /** Допустимы одна таблица или от одного до [MAX_IMAGES] изображений одного сообщения. */
-    context(raise: Raise<AppError>)
     fun checkSet(kinds: List<AttachmentKind>) {
         val images = kinds.count { it == AttachmentKind.IMAGE }
         if (images in 1 until kinds.size || (images == 0 && kinds.size > 1)) {
-            raise(assistantError("IMPORT_ATTACHMENT_SET"))
+            throw assistantError("IMPORT_ATTACHMENT_SET")
         }
         if (images > MAX_IMAGES) {
-            raise(assistantError("IMPORT_TOO_MANY_PHOTOS"))
+            throw assistantError("IMPORT_TOO_MANY_PHOTOS")
         }
     }
 
     /** Строки таблицы [attachment]: все непустые листы xlsx или строки csv. */
-    context(raise: Raise<AppError>)
     fun table(attachment: Attachment): ImportSource {
         val sheets =
             when (attachment.kind) {
                 AttachmentKind.XLSX -> xlsx(attachment.bytes)
                 AttachmentKind.CSV -> csv(attachment.bytes)
-                AttachmentKind.IMAGE -> raise(assistantError("IMPORT_UNSUPPORTED_FORMAT"))
+                AttachmentKind.IMAGE -> throw assistantError("IMPORT_UNSUPPORTED_FORMAT")
             }.filter { it.rows.isNotEmpty() }
         if (sheets.isEmpty()) {
-            raise(assistantError("IMPORT_FILE_INVALID"))
+            throw assistantError("IMPORT_FILE_INVALID")
         }
         return ImportSource(sheets).also { checkRows(it) }
     }
@@ -85,17 +80,20 @@ object ImportFiles {
      * Лист заведомо длиннее [MAX_ROWS] строк данных отклоняется до создания черновика; запас — на
      * заголовок и строки над ним. Точный предел после выбора заголовка проверяет [ImportRows.parse].
      */
-    context(raise: Raise<AppError>)
     fun checkRows(source: ImportSource) {
         if (source.sheets.any { it.rows.size > MAX_ROWS + HEADER_ROWS }) {
-            raise(assistantError("IMPORT_TOO_MANY_ROWS"))
+            throw assistantError("IMPORT_TOO_MANY_ROWS")
         }
     }
 
     /** Ячейки csv читаются существующим [CsvReader]; строка заголовка остаётся обычной строкой. */
-    context(raise: Raise<AppError>)
     private fun csv(bytes: ByteArray): List<SourceSheet> {
-        val records = either { CsvReader.records(bytes) }.fold({ raise(assistantError("IMPORT_FILE_INVALID")) }, { it })
+        val records =
+            try {
+                CsvReader.records(bytes)
+            } catch (e: DomainError) {
+                throw assistantError("IMPORT_FILE_INVALID")
+            }
         val rows =
             records
                 .mapIndexed { index, cells -> SourceRow(index + 1, index + 1, null, cells.map { SourceCell(it?.takeIf(String::isNotBlank)) }) }
@@ -107,7 +105,6 @@ object ImportFiles {
      * Даты — календарные ISO-даты, числа — без экспоненты, чтобы телефон не стал `8.9E10`.
      * Строки читаются потоком: лист длиннее предела отклоняется, не загружаясь целиком.
      */
-    context(raise: Raise<AppError>)
     private fun xlsx(bytes: ByteArray): List<SourceSheet> {
         val sheets =
             try {
@@ -115,14 +112,14 @@ object ImportFiles {
                     workbook.sheets.toList().map { sheet -> sheet.openStream().use { sheet(sheet.name, it.iterator()) } }
                 }
             } catch (_: ExcelReaderException) {
-                raise(assistantError("IMPORT_FILE_INVALID"))
+                throw assistantError("IMPORT_FILE_INVALID")
             } catch (_: IOException) {
-                raise(assistantError("IMPORT_FILE_INVALID"))
+                throw assistantError("IMPORT_FILE_INVALID")
             } catch (_: IllegalStateException) {
-                raise(assistantError("IMPORT_FILE_INVALID"))
+                throw assistantError("IMPORT_FILE_INVALID")
             }
         if (sheets.any { it == null }) {
-            raise(assistantError("IMPORT_TOO_MANY_ROWS"))
+            throw assistantError("IMPORT_TOO_MANY_ROWS")
         }
         return sheets.filterNotNull()
     }

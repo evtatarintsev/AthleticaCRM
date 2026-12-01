@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.ledger
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.actingEmployeeId
@@ -14,7 +11,7 @@ import org.athletica.crm.core.entityids.toCashArticleId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toLedgerAccountId
 import org.athletica.crm.core.entityids.toSaleId
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.LedgerKind
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.org.DbOrgCalendar
@@ -31,7 +28,7 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
      * Счёт главной книги владельца [owner] в организации из [ctx]; создаётся при первом обращении.
      * Владелец другой организации даёт ошибку, а не чужой счёт.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun account(owner: LedgerOwner): LedgerAccount {
         val cash = (owner as? LedgerOwner.Cash)?.id
         val client =
@@ -73,7 +70,7 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
                 """.trimIndent(),
             ).bind("org", ctx.orgId).bind("kind", kind).bind("cash", cash).bind("client", client)
                 .bind("sale", sale).bind("article", article).firstOrNull { it.asUuid("id").toLedgerAccountId() }
-                ?: raise(ledgerError("LEDGER_ACCOUNT_NOT_FOUND"))
+                ?: throw ledgerError("LEDGER_ACCOUNT_NOT_FOUND")
         return LedgerAccount(id, owner)
     }
 
@@ -81,7 +78,7 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
      * Блокирует счета аванса и долга из [accounts] в порядке идентификаторов: единый порядок
      * предотвращает гонки проверок остатка и взаимные блокировки. Прочие счета не блокируются.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun lock(accounts: List<LedgerAccount>) {
         val ids = accounts.filter { it.owner is LedgerOwner.Advance || it.owner is LedgerOwner.Receivable }.map { it.id }.distinct()
         if (ids.isEmpty()) {
@@ -94,7 +91,7 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
     }
 
     /** Остаток счёта [account] по проводкам с датой операции не позже [on]. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun balance(account: LedgerAccount, on: LocalDate): Money =
         tr.sql(
             """
@@ -104,7 +101,7 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
             WHERE a.id = :id AND a.org_id = :org GROUP BY a.id
             """.trimIndent(),
         ).bind("id", account.id).bind("org", ctx.orgId).bind("on", on)
-            .firstOrNull { it.asMoney("amount", ctx.currency) } ?: raise(ledgerError("LEDGER_ACCOUNT_NOT_FOUND"))
+            .firstOrNull { it.asMoney("amount", ctx.currency) } ?: throw ledgerError("LEDGER_ACCOUNT_NOT_FOUND")
 
     /**
      * Записывает проверенную запись [entry] датой [occurredOn] с аналитикой: продажа [saleId],
@@ -112,7 +109,7 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
      * [counterpartyText], использованный аванс [advanceUsed]. Кроме корректировки, запись
      * не может увести аванс клиента в минус.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun record(
         entry: LedgerEntry,
         occurredOn: LocalDate,
@@ -129,18 +126,18 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
     }
 
     /** Текущий остаток счёта [account] на сегодняшнюю дату организации. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun balance(account: LedgerAccount): Money = balance(account, calendar.today())
 
     /** Сторнирует транзакцию [id] сегодняшней датой с причиной [reason]. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun reverse(id: LedgerTransactionId, reason: String): LedgerTransactionId = reverseAll(listOf(id), reason).single()
 
     /**
      * Сторнирует транзакции [ids] сегодняшней датой с причиной [reason] одной операцией.
      * Аванс проверяется по итоговому набору сторно, поэтому порядок транзакций не важен.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun reverseAll(ids: List<LedgerTransactionId>, reason: String): List<LedgerTransactionId> {
         ensure(reason.isNotBlank()) { ledgerError("FINANCE_REASON_REQUIRED") }
         val plans = ids.distinct().map { reversalPlan(it) }
@@ -159,13 +156,13 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
     private data class ReversalPlan(val id: LedgerTransactionId, val entry: LedgerEntry, val saleId: SaleId?)
 
     /** Готовит сторно транзакции [id]: те же счета с обратными суммами. Сторно сторно запрещено. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun reversalPlan(id: LedgerTransactionId): ReversalPlan {
         val original =
             tr.sql("SELECT kind, sale_id FROM ledger_transactions WHERE id = :id AND org_id = :org")
                 .bind("id", id).bind("org", ctx.orgId)
                 .firstOrNull { LedgerKind.valueOf(it.asString("kind").uppercase()) to it.asUuidOrNull("sale_id")?.toSaleId() }
-                ?: raise(ledgerError("LEDGER_TRANSACTION_NOT_FOUND"))
+                ?: throw ledgerError("LEDGER_TRANSACTION_NOT_FOUND")
         ensure(original.first != LedgerKind.REVERSAL) { ledgerError("LEDGER_REVERSE_REVERSAL") }
         val postings =
             tr.sql(
@@ -191,7 +188,7 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
     }
 
     /** Под блокировкой проверяет, что проводки [postings] не уводят аванс клиента в минус. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun validateAdvance(postings: List<LedgerPosting>) {
         lock(postings.map { it.account })
         postings.filter { it.account.owner is LedgerOwner.Advance }.groupBy { it.account }.forEach { (account, changes) ->
@@ -204,7 +201,7 @@ class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
      * Сохраняет транзакцию и проводки записи [entry]; [reversesId] задаёт исходную транзакцию сторно.
      * Дата [occurredOn] не может быть в будущем, счета проводок должны принадлежать организации.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun persist(
         entry: LedgerEntry,
         occurredOn: LocalDate,

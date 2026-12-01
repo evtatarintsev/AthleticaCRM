@@ -1,9 +1,5 @@
 package org.athletica.crm.domain.ledger
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -64,10 +60,10 @@ import org.athletica.crm.usecases.finance.SaleActions
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /** Денежные сценарии проходят реальные транзакции и читаются независимыми проекциями. */
 class FinanceTest {
@@ -108,13 +104,12 @@ class FinanceTest {
             }
         }
 
-    private suspend fun <T> attempt(actor: EmployeeRequestContext = ctx, block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): Either<AppError, T> =
-        either {
-            val raise = contextOf<Raise<AppError>>()
-            TestPostgres.db.transaction { block(actor, this, raise) }
+    private suspend fun <T> attempt(actor: EmployeeRequestContext = ctx, block: suspend context(EmployeeRequestContext, Transaction) () -> T): T =
+        run {
+            TestPostgres.db.transaction { block(actor, this) }
         }
 
-    private suspend fun <T> tx(block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): T = attempt(block = block).getOrElse { fail(it.toString()) }
+    private suspend fun <T> tx(block: suspend context(EmployeeRequestContext, Transaction) () -> T): T = attempt(block = block)
 
     private suspend fun sale(amount: Long): SaleId {
         val id = SaleId.new()
@@ -138,9 +133,9 @@ class FinanceTest {
             val safe = CashAccountId.new()
             tx { accounts.save(safe, "Safe", CashAccountKind.CASH, fixture.branchId, rub(15000), today) }
             assertEquals(rub(15000), tx { DbCashAccountBalancesView().all() }.accounts.single { it.id == safe }.balance)
-            assertIs<Either.Left<AppError>>(attempt { accounts.save(CashAccountId.new(), "Safe", CashAccountKind.CASH, null, null, null) })
+            assertFailsWith<AppError> { attempt { accounts.save(CashAccountId.new(), "Safe", CashAccountKind.CASH, null, null, null) } }
             tx { accounts.archive(safe, true) }
-            assertIs<Either.Left<AppError>>(attempt { accounts.activeById(safe) })
+            assertFailsWith<AppError> { attempt { accounts.activeById(safe) } }
             tx { accounts.archive(safe, false) }
             assertFalse(tx { accounts.byId(safe) }.archived)
         }
@@ -154,12 +149,12 @@ class FinanceTest {
                 articles.save(group, "Space", CashDirection.EXPENSE, null, true)
                 articles.save(child, "Rent", CashDirection.EXPENSE, group, false)
             }
-            assertIs<Either.Left<AppError>>(attempt { articles.save(CashArticleId.new(), "Third", CashDirection.EXPENSE, child, false) })
-            assertIs<Either.Left<AppError>>(attempt { articles.save(CashArticleId.new(), "Income", CashDirection.INCOME, group, false) })
-            assertIs<Either.Left<AppError>>(attempt { articles.archive(group, true) })
+            assertFailsWith<AppError> { attempt { articles.save(CashArticleId.new(), "Third", CashDirection.EXPENSE, child, false) } }
+            assertFailsWith<AppError> { attempt { articles.save(CashArticleId.new(), "Income", CashDirection.INCOME, group, false) } }
+            assertFailsWith<AppError> { attempt { articles.archive(group, true) } }
             val system = tx { articles.system("client_receipts") }
-            assertIs<Either.Left<AppError>>(attempt { articles.save(system, "Changed", CashDirection.INCOME, null, false) })
-            assertIs<Either.Left<AppError>>(attempt { articles.archive(system, true) })
+            assertFailsWith<AppError> { attempt { articles.save(system, "Changed", CashDirection.INCOME, null, false) } }
+            assertFailsWith<AppError> { attempt { articles.archive(system, true) } }
             tx {
                 articles.archive(child, true)
                 articles.archive(group, true)
@@ -190,7 +185,7 @@ class FinanceTest {
             val id = sale(0)
             assertEquals(rub(0), tx { DbSaleDetailView().byId(SaleDetailQuery(id, today)) }.debt)
             assertTrue(tx { DbClientLedgerView().byClient(client) }.entries.isEmpty())
-            assertIs<Either.Left<AppError>>(attempt { actions.create(CreateSaleRequest(SaleId.new(), client, today, emptyList())) })
+            assertFailsWith<AppError> { attempt { actions.create(CreateSaleRequest(SaleId.new(), client, today, emptyList())) } }
         }
 
     @Test
@@ -203,7 +198,7 @@ class FinanceTest {
             assertEquals(rub(0), tx { DbClientLedgerView().byClient(client) }.entries.first().amount)
             tx { payments.adjust(clients.activeById(client), rub(-500), "Old debt") }
             assertEquals(rub(-300), tx { DbClientLedgerView().byClient(client) }.balance)
-            assertIs<Either.Left<AppError>>(attempt { payments.adjust(clients.activeById(client), rub(1), " ") })
+            assertFailsWith<AppError> { attempt { payments.adjust(clients.activeById(client), rub(1), " ") } }
         }
 
     @Test
@@ -216,17 +211,17 @@ class FinanceTest {
             val a =
                 async {
                     gate.await()
-                    attempt { payments.pay(first, client, PaymentInput(fromAdvance = rub(800)), today) }
+                    runCatching { attempt { payments.pay(first, client, PaymentInput(fromAdvance = rub(800)), today) } }
                 }
             val b =
                 async {
                     gate.await()
-                    attempt { payments.pay(second, client, PaymentInput(fromAdvance = rub(800)), today) }
+                    runCatching { attempt { payments.pay(second, client, PaymentInput(fromAdvance = rub(800)), today) } }
                 }
             gate.complete(Unit)
             val results = listOf(a.await(), b.await())
-            assertEquals(1, results.count { it is Either.Right })
-            assertEquals(1, results.count { it is Either.Left })
+            assertEquals(1, results.count { it.isSuccess })
+            assertEquals(1, results.count { it.isFailure })
             assertEquals(rub(200), tx { DbClientLedgerView().byClient(client) }.advance)
         }
 
@@ -278,8 +273,8 @@ class FinanceTest {
                 tx { actions.returnSale(id, rub(amount), "Return", payout) }
                 val before = tx { DbClientLedgerView().byClient(client) }
                 val cashBefore = tx { DbCashAccountBalancesView().all() }
-                val result = assertIs<Either.Left<AppError>>(attempt { payments.reverse(payment, "Wrong payment") })
-                assertEquals("PAYMENT_HAS_RETURN", assertIs<CommonDomainError>(result.value).code)
+                val result = assertFailsWith<AppError> { attempt { payments.reverse(payment, "Wrong payment") } }
+                assertEquals("PAYMENT_HAS_RETURN", assertIs<CommonDomainError>(result).code)
                 assertEquals(before, tx { DbClientLedgerView().byClient(client) })
                 assertEquals(cashBefore, tx { DbCashAccountBalancesView().all() })
                 val detail = tx { DbSaleDetailView().byId(SaleDetailQuery(id, today)) }
@@ -304,7 +299,7 @@ class FinanceTest {
             tx { actions.returnSale(id, rub(1000), "Return", null) }
             val other = sale(1000)
             tx { payments.pay(other, client, PaymentInput(fromAdvance = rub(1000)), today) }
-            assertIs<Either.Left<AppError>>(attempt { payments.reverse(payment, "Wrong payment") })
+            assertFailsWith<AppError> { attempt { payments.reverse(payment, "Wrong payment") } }
             assertEquals(rub(0), tx { DbSaleDetailView().byId(SaleDetailQuery(id, today)) }.debt)
             assertEquals(rub(0), tx { DbSaleDetailView().byId(SaleDetailQuery(other, today)) }.debt)
             assertEquals(rub(0), tx { DbClientLedgerView().byClient(client) }.advance)
@@ -319,16 +314,16 @@ class FinanceTest {
             val reversal =
                 async {
                     gate.await()
-                    attempt { payments.reverse(payment, "Wrong payment") }
+                    runCatching { attempt { payments.reverse(payment, "Wrong payment") } }
                 }
             val refund =
                 async {
                     gate.await()
-                    attempt { actions.returnSale(id, rub(1000), "Return", null) }
+                    runCatching { attempt { actions.returnSale(id, rub(1000), "Return", null) } }
                 }
             gate.complete(Unit)
-            val reversed = reversal.await() is Either.Right
-            assertIs<Either.Right<*>>(refund.await())
+            val reversed = reversal.await().isSuccess
+            refund.await().getOrThrow()
             val detail = tx { DbSaleDetailView().byId(SaleDetailQuery(id, today)) }
             assertEquals(maxOf(detail.total - detail.returned - detail.paid, rub(0)), detail.debt)
             assertEquals(rub(if (reversed) 0 else 1000), tx { DbClientLedgerView().byClient(client) }.advance)
@@ -342,11 +337,11 @@ class FinanceTest {
             tx { actions.returnSale(id, rub(3000), "Return", null) }
             assertEquals(rub(0), tx { DbSaleDetailView().byId(SaleDetailQuery(id, today)) }.debt)
             assertEquals(rub(500), tx { DbClientLedgerView().byClient(client) }.advance)
-            assertIs<Either.Left<AppError>>(attempt { actions.returnSale(id, rub(2000), "Too much", null) })
+            assertFailsWith<AppError> { attempt { actions.returnSale(id, rub(2000), "Too much", null) } }
             tx { actions.returnSale(id, rub(1000), "Return and payout", cash) }
             assertEquals(rub(500), tx { DbClientLedgerView().byClient(client) }.advance)
             assertEquals(rub(1000), tx { DbCashAccountBalancesView().all() }.total)
-            assertIs<Either.Left<AppError>>(attempt { payments.payout(client, cash, rub(800), today) })
+            assertFailsWith<AppError> { attempt { payments.payout(client, cash, rub(800), today) } }
         }
 
     @Test
@@ -388,7 +383,7 @@ class FinanceTest {
             val id = sale(1000)
             tx { payments.pay(id, client, cashPayment(1000), today) }
             tx { actions.cancel(id, "Error") }
-            val again = assertIs<Either.Left<AppError>>(attempt { actions.cancel(id, "Again") }).value
+            val again = assertFailsWith<AppError> { attempt { actions.cancel(id, "Again") } }
             assertEquals("SALE_CANCELLED", assertIs<CommonDomainError>(again).code)
             val cancelled = assertIs<CancelledSale>(tx { sales.byId(id) })
             assertEquals("Error", cancelled.reason)
@@ -402,7 +397,7 @@ class FinanceTest {
             val id = sale(1000)
             val stale = assertIs<ActiveSale>(tx { sales.byId(id) })
             tx { sales.cancel(stale, "First") }
-            val error = assertIs<Either.Left<AppError>>(attempt { sales.cancel(stale, "Second") }).value
+            val error = assertFailsWith<AppError> { attempt { sales.cancel(stale, "Second") } }
             assertEquals("SALE_CANCELLED", assertIs<CommonDomainError>(error).code)
             assertEquals("First", assertIs<CancelledSale>(tx { sales.byId(id) }).reason)
         }
@@ -415,9 +410,9 @@ class FinanceTest {
             tx { articles.save(article, "Rent", CashDirection.INCOME, null, false) }
             tx { articles.save(article, "Rent", CashDirection.EXPENSE, null, false) }
             tx { operations.record(CashOperationRequest(cash, article, rub(100), today), CashDirection.EXPENSE) }
-            val direction = assertIs<Either.Left<AppError>>(attempt { articles.save(article, "Rent", CashDirection.INCOME, null, false) }).value
+            val direction = assertFailsWith<AppError> { attempt { articles.save(article, "Rent", CashDirection.INCOME, null, false) } }
             assertEquals("CASH_ARTICLE_HAS_MOVEMENTS", direction.code)
-            val group = assertIs<Either.Left<AppError>>(attempt { articles.save(article, "Rent", CashDirection.EXPENSE, null, true) }).value
+            val group = assertFailsWith<AppError> { attempt { articles.save(article, "Rent", CashDirection.EXPENSE, null, true) } }
             assertEquals("CASH_ARTICLE_HAS_MOVEMENTS", group.code)
             tx { articles.save(article, "Office rent", CashDirection.EXPENSE, null, false) }
         }
@@ -429,12 +424,12 @@ class FinanceTest {
             tx { payments.pay(id, client, cashPayment(5000), today) }
             val other = sale(500)
             tx { payments.pay(other, client, PaymentInput(fromAdvance = rub(500)), today) }
-            assertIs<Either.Left<AppError>>(attempt { actions.cancel(id, "Error") })
+            assertFailsWith<AppError> { attempt { actions.cancel(id, "Error") } }
             tx { payments.pay(null, client, cashPayment(500), today) }
             tx { actions.cancel(id, "Error") }
             assertEquals(rub(0), tx { DbSaleDetailView().byId(SaleDetailQuery(id, today)) }.debt)
             assertTrue(tx { DbSaleDetailView().byId(SaleDetailQuery(id, today)) }.cancelledAt != null)
-            assertIs<Either.Left<AppError>>(attempt { payments.pay(id, client, cashPayment(100), today) })
+            assertFailsWith<AppError> { attempt { payments.pay(id, client, cashPayment(100), today) } }
         }
 
     @Test
@@ -467,10 +462,10 @@ class FinanceTest {
     fun `отказ в правах и системная статья не допускаются для прочего расхода`() =
         runTest {
             val restricted = ctx.copy(employee = org.athletica.crm.domain.EmployeeStub(id = fixture.employeeId))
-            assertIs<Either.Left<AppError>>(attempt(restricted) { payments.pay(null, client, cashPayment(100), today) })
-            assertIs<Either.Left<AppError>>(attempt(restricted) { DbCashJournalView().page(journalQuery(today, today)) })
+            assertFailsWith<AppError> { attempt(restricted) { payments.pay(null, client, cashPayment(100), today) } }
+            assertFailsWith<AppError> { attempt(restricted) { DbCashJournalView().page(journalQuery(today, today)) } }
             val system = tx { articles.system("client_refunds") }
-            assertIs<Either.Left<AppError>>(attempt { operations.record(CashOperationRequest(cash, system, rub(100), today), CashDirection.EXPENSE) })
+            assertFailsWith<AppError> { attempt { operations.record(CashOperationRequest(cash, system, rub(100), today), CashDirection.EXPENSE) } }
         }
 
     @Test
@@ -502,15 +497,15 @@ class FinanceTest {
                             availableBranches = org.athletica.crm.domain.employees.EmployeeBranchAccess.Selected(listOf(fixture.branchId)),
                         ),
                 )
-            assertIs<Either.Left<AppError>>(attempt(restricted) { accounts.activeById(otherCash) })
-            assertIs<Either.Left<AppError>>(attempt(restricted) { payments.pay(null, client, PaymentInput(listOf(CashPaymentInput(otherCash, rub(100)))), today) })
-            assertIs<Either.Left<AppError>>(attempt(restricted) { payments.reverse(payment, "Error") })
-            val balances = attempt(restricted) { DbCashAccountBalancesView().all() }.getOrElse { fail(it.toString()) }
+            assertFailsWith<AppError> { attempt(restricted) { accounts.activeById(otherCash) } }
+            assertFailsWith<AppError> { attempt(restricted) { payments.pay(null, client, PaymentInput(listOf(CashPaymentInput(otherCash, rub(100)))), today) } }
+            assertFailsWith<AppError> { attempt(restricted) { payments.reverse(payment, "Error") } }
+            val balances = attempt(restricted) { DbCashAccountBalancesView().all() }
             assertFalse(balances.accounts.any { it.id == otherCash })
             assertEquals(rub(0), balances.total)
-            assertEquals(0, attempt(restricted) { DbCashJournalView().page(journalQuery(today, today)) }.getOrElse { fail(it.toString()) }.count)
-            assertEquals(rub(0), attempt(restricted) { DbCashFlowReportView().report(CashFlowReportQuery(today, today)) }.getOrElse { fail(it.toString()) }.closing)
-            val detail = attempt(restricted) { DbSaleDetailView().byId(SaleDetailQuery(saleId, today)) }.getOrElse { fail(it.toString()) }
+            assertEquals(0, attempt(restricted) { DbCashJournalView().page(journalQuery(today, today)) }.count)
+            assertEquals(rub(0), attempt(restricted) { DbCashFlowReportView().report(CashFlowReportQuery(today, today)) }.closing)
+            val detail = attempt(restricted) { DbSaleDetailView().byId(SaleDetailQuery(saleId, today)) }
             assertTrue(detail.operations.isEmpty())
             assertEquals(rub(100), detail.paid)
         }
@@ -528,17 +523,17 @@ class FinanceTest {
                             permissionSettings = EmployeePermission(emptyList(), setOf(UserPermission.CAN_ACCEPT_PAYMENTS), emptySet()),
                         ),
                 )
-            val id = attempt(cashier) { payments.pay(null, client, cashPayment(100), today) }.getOrElse { fail(it.toString()) }
-            val options = attempt(cashier) { org.athletica.crm.read.finance.DbClientPaymentOptionsView().byClient(client) }.getOrElse { fail(it.toString()) }
+            val id = attempt(cashier) { payments.pay(null, client, cashPayment(100), today) }
+            val options = attempt(cashier) { org.athletica.crm.read.finance.DbClientPaymentOptionsView().byClient(client) }
             assertTrue(options.entries.isEmpty())
-            assertIs<Either.Left<AppError>>(attempt(cashier) { DbClientLedgerView().byClient(client) })
-            assertIs<Either.Right<*>>(attempt(cashier) { payments.reverse(id, "Mistake") })
-            assertIs<Either.Left<AppError>>(attempt(cashier) { payments.reverse(id, "Again") })
+            assertFailsWith<AppError> { attempt(cashier) { DbClientLedgerView().byClient(client) } }
+            attempt(cashier) { payments.reverse(id, "Mistake") }
+            assertFailsWith<AppError> { attempt(cashier) { payments.reverse(id, "Again") } }
             assertEquals(rub(0), tx { DbClientLedgerView().byClient(client) }.advance)
-            val previousDay = attempt(cashier) { payments.pay(null, client, cashPayment(100), today) }.getOrElse { fail(it.toString()) }
+            val previousDay = attempt(cashier) { payments.pay(null, client, cashPayment(100), today) }
             fixture.at(kotlinx.datetime.LocalDate.fromEpochDays(realToday.toEpochDays() + 1))
-            assertIs<Either.Left<AppError>>(attempt(cashier) { payments.reverse(previousDay, "Yesterday") })
-            assertIs<Either.Right<*>>(attempt { payments.reverse(previousDay, "Manager correction") })
+            assertFailsWith<AppError> { attempt(cashier) { payments.reverse(previousDay, "Yesterday") } }
+            attempt { payments.reverse(previousDay, "Manager correction") }
         }
 
     @Test
@@ -547,7 +542,7 @@ class FinanceTest {
             val payment = tx { payments.pay(null, client, cashPayment(1000), today) }
             val id = sale(800)
             tx { payments.pay(id, client, PaymentInput(fromAdvance = rub(800)), today) }
-            assertIs<Either.Left<AppError>>(attempt { payments.reverse(payment, "Mistake") })
+            assertFailsWith<AppError> { attempt { payments.reverse(payment, "Mistake") } }
             assertEquals(rub(200), tx { DbClientLedgerView().byClient(client) }.advance)
         }
 
@@ -556,7 +551,7 @@ class FinanceTest {
         runTest {
             val id = sale(1000)
             tx { payments.pay(id, client, cashPayment(1000), today) }
-            assertIs<Either.Left<AppError>>(attempt { actions.returnSale(id, rub(500), "Return", CashAccountId.new()) })
+            assertFailsWith<AppError> { attempt { actions.returnSale(id, rub(500), "Return", CashAccountId.new()) } }
             assertEquals(rub(0), tx { DbSaleDetailView().byId(SaleDetailQuery(id, today)) }.returned)
             assertEquals(rub(0), tx { DbClientLedgerView().byClient(client) }.advance)
         }
@@ -601,7 +596,7 @@ class FinanceTest {
     fun `продажа архивному клиенту отклоняется`() =
         runTest {
             tx { clients.activeById(client).archive() }
-            assertIs<Either.Left<AppError>>(attempt { sales.create(SaleId.new(), client, today, listOf(org.athletica.crm.domain.sales.SaleLine("Service", 1, rub(100)))) })
+            assertFailsWith<AppError> { attempt { sales.create(SaleId.new(), client, today, listOf(org.athletica.crm.domain.sales.SaleLine("Service", 1, rub(100)))) } }
         }
 
     @Test
@@ -633,7 +628,7 @@ class FinanceTest {
                 tr.sql("INSERT INTO membership_debits (org_id, membership_id, client_id, session_id, kind) VALUES (:org, :membership, :client, :session, 'REGULAR')")
                     .bind("org", fixture.orgId).bind("membership", membership.id).bind("client", client).bind("session", sessionId).execute()
             }
-            val error = assertIs<Either.Left<AppError>>(attempt { actions.cancel(id, "Error") }).value
+            val error = assertFailsWith<AppError> { attempt { actions.cancel(id, "Error") } }
             assertEquals("MEMBERSHIP_HAS_DEBITS", error.code)
             assertFalse(tx { DbSaleDetailView().byId(SaleDetailQuery(id, today)) }.cancelledAt != null)
             assertEquals(rub(4000), tx { DbCashAccountBalancesView().all() }.total)
@@ -645,10 +640,10 @@ class FinanceTest {
             val income = tx { DbCashArticlesView().all() }.articles.single { it.name == "Прочие доходы" }.id
             tx { operations.record(CashOperationRequest(cash, income, rub(500), today), CashDirection.INCOME) }
             assertEquals(rub(500), tx { DbCashAccountBalancesView().all() }.total)
-            assertIs<Either.Left<AppError>>(attempt { operations.record(CashOperationRequest(cash, income, rub(100), today), CashDirection.EXPENSE) })
-            assertIs<Either.Left<AppError>>(attempt { operations.transfer(TransferCashRequest(cash, cash, rub(100), today)) })
+            assertFailsWith<AppError> { attempt { operations.record(CashOperationRequest(cash, income, rub(100), today), CashDirection.EXPENSE) } }
+            assertFailsWith<AppError> { attempt { operations.transfer(TransferCashRequest(cash, cash, rub(100), today)) } }
             tx { articles.archive(income, true) }
-            assertIs<Either.Left<AppError>>(attempt { operations.record(CashOperationRequest(cash, income, rub(100), today), CashDirection.INCOME) })
+            assertFailsWith<AppError> { attempt { operations.record(CashOperationRequest(cash, income, rub(100), today), CashDirection.INCOME) } }
             assertEquals(rub(500), tx { DbCashFlowReportView().report(CashFlowReportQuery(today, today)) }.receipts)
         }
 }

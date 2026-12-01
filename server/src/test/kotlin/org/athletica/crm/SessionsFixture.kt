@@ -8,7 +8,6 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -40,7 +39,7 @@ class SessionsFixture(
 
     /** Создаёт организацию, филиал и зал. */
     suspend fun setUp() {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("INSERT INTO organizations (id, name, timezone) VALUES (:id, 'Org', :tz)")
                 .bind("id", orgId)
@@ -58,7 +57,7 @@ class SessionsFixture(
 
     /** Создаёт филиал [id] организации. */
     suspend fun insertBranch(id: BranchId) {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
                 .bind("id", id)
@@ -70,7 +69,7 @@ class SessionsFixture(
 
     /** Создаёт группу [name] в филиале [branch]. */
     suspend fun insertGroup(name: String = "Йога", branch: BranchId = branchId): GroupId =
-        orThrow {
+        run {
             val id = GroupId.new()
             TestPostgres.db
                 .sql("INSERT INTO groups (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, :name)")
@@ -90,7 +89,7 @@ class SessionsFixture(
         endTime: LocalTime = LocalTime(19, 0),
         status: String = "scheduled",
     ): SessionId =
-        orThrow {
+        run {
             val id = SessionId.new()
             TestPostgres.db
                 .sql(
@@ -113,7 +112,7 @@ class SessionsFixture(
 
     /** Переводит занятие [id] в статус [status]. */
     suspend fun setStatus(id: SessionId, status: String) {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("UPDATE sessions SET status = :status::session_status WHERE id = :id")
                 .bind("id", id)
@@ -124,7 +123,7 @@ class SessionsFixture(
 
     /** Сохраняет настройки контроля посещаемости организации. */
     suspend fun saveSettings(enabled: Boolean, delayMinutes: Int) {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql(
                     """

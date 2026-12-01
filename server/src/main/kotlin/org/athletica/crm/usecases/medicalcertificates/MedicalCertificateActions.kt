@@ -1,8 +1,5 @@
 package org.athletica.crm.usecases.medicalcertificates
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.ensureNotNull
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -14,8 +11,9 @@ import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.ClientDocId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.UploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
+import org.athletica.crm.core.errors.ensureNotNull
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logUpdate
@@ -56,7 +54,7 @@ class MedicalCertificateActions(
      * Включает или выключает настройку организации. Выключение при открытых задачах на подтверждение
      * справок — `MEDICAL_CERTIFICATES_HAS_OPEN_TASKS` с их числом.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     suspend fun updateSettings(enabled: Boolean) {
         db.transaction {
             if (!enabled && settings.lockedEnabled()) {
@@ -73,7 +71,7 @@ class MedicalCertificateActions(
      * Задаёт срок [validUntil] справки клиента [clientId]. Файл [uploadId] становится документом
      * «Медицинская справка» и заменяет прежний документ справки; без файла прежний документ остаётся.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     suspend fun set(clientId: ClientId, validUntil: LocalDate, uploadId: UploadId?) {
         db.transaction {
             settings.requireEnabled()
@@ -84,7 +82,7 @@ class MedicalCertificateActions(
     }
 
     /** Снимает справку клиента [clientId]: срок и документ справки удаляются. */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     suspend fun clear(clientId: ClientId) {
         db.transaction {
             settings.requireEnabled()
@@ -97,7 +95,7 @@ class MedicalCertificateActions(
      * документом «Медицинская справка», прежний документ справки удаляется, задача завершается системой.
      * Без справки на проверке — `NO_PENDING_MEDICAL_CERTIFICATE`.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     suspend fun confirm(clientId: ClientId, validUntil: LocalDate) {
         db.transaction {
             settings.requireEnabled()
@@ -113,7 +111,7 @@ class MedicalCertificateActions(
      * Отклоняет справку на проверке клиента [clientId]: файл отбрасывается, текущая справка не меняется,
      * задача завершается системой. Без справки на проверке — `NO_PENDING_MEDICAL_CERTIFICATE`.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     suspend fun reject(clientId: ClientId) {
         db.transaction {
             settings.requireEnabled()
@@ -130,7 +128,7 @@ class MedicalCertificateActions(
      * до сохранения файла и ещё раз под блокировкой настройки перед записью, если её выключили во время
      * загрузки. Файл уже проверен на тип и размер маршрутом.
      */
-    context(profile: ClientProfileContext, raise: Raise<AppError>)
+    context(profile: ClientProfileContext)
     suspend fun upload(bytes: ByteArray, originalName: String, contentType: String) {
         db.transaction {
             context(SystemContexts.forOrg(profile.orgId)) {
@@ -163,7 +161,7 @@ class MedicalCertificateActions(
      * Сохраняет изменение справки вместе с клиентом [client]: заменённые документы удаляются из
      * «Документов», клиент сохраняется раньше справки, чтобы её документ уже существовал. Пишет журнал действий.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun MedicalCertificateChange.applyTo(client: ActiveClient) {
         replacedDocs.fold(client) { acc, docId -> acc.deleteDoc(docId) }.save()
         certificate.save()
@@ -171,7 +169,7 @@ class MedicalCertificateActions(
     }
 
     /** Завершает от имени системы задачу на подтверждение справки, если она есть. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun MedicalCertificate.completeTask() {
         val taskId = pendingTaskId ?: return
         context(SystemContexts.forOrg(ctx.orgId)) { tasks.completeBySystem(taskId) }

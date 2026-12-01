@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.groups
 
-import arrow.core.raise.context.Raise
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.athletica.crm.core.EmployeeRequestContext
@@ -9,7 +8,6 @@ import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.DisciplineId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logCreate
 import org.athletica.crm.domain.employees.Employee
@@ -34,7 +32,7 @@ private data class NewGroupSnapshot(
  * [byId] оборачивает результат в [AuditGroup], сохраняя аудит-поведение при дальнейших мутациях.
  */
 class AuditGroups(private val delegate: Groups, private val audit: AuditLog) : Groups by delegate {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(
         id: GroupId,
         name: NonBlankName,
@@ -46,6 +44,6 @@ class AuditGroups(private val delegate: Groups, private val audit: AuditLog) : G
             audit.logCreate("group", id, Json.encodeToString(NewGroupSnapshot(id, name.value, disciplineIds, employees.map { it.id }, shownInWidgets)))
         }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byId(id: GroupId): Group = AuditGroup(delegate.byId(id), audit)
 }

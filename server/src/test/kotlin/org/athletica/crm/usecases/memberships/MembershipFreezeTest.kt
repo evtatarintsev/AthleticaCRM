@@ -8,8 +8,8 @@ import org.athletica.crm.api.schemas.memberships.MembershipFrozenEventSchema
 import org.athletica.crm.api.schemas.memberships.MembershipUnfrozenEventSchema
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.MembershipId
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.subscription.CloseMode
 import org.athletica.crm.core.subscription.FreezeStatus
 import org.athletica.crm.core.subscription.UnfreezeReason
@@ -31,6 +31,7 @@ import org.athletica.crm.storage.asString
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -85,11 +86,11 @@ class MembershipFreezeTest {
         start: LocalDate,
         end: LocalDate,
         reason: String = "отпуск",
-    ) = assertIs<CommonDomainError>(freeze(id, start, end, reason).leftOrNull()).code
+    ) = assertIs<CommonDomainError>(assertFailsWith<AppError> { freeze(id, start, end, reason) }).code
 
     /** Записи аудита абонемента [id]: имя автора и данные, от старых к новым. */
     private suspend fun auditRows(id: MembershipId): List<Pair<String, String>> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT username, data::text AS data FROM audit_logs WHERE entity_id = :id ORDER BY created_at, id")
                 .bind("id", id)
@@ -201,9 +202,9 @@ class MembershipFreezeTest {
         runTest {
             val id = november(fixture.insertClient())
 
-            val result = fixture.attempt { unfreezeMembership(fixture.memberships, calendar, id) }
+            val result = assertFailsWith<AppError> { fixture.attempt { unfreezeMembership(fixture.memberships, calendar, id) } }
 
-            assertEquals("MEMBERSHIP_NOT_FROZEN", assertIs<CommonDomainError>(result.leftOrNull()).code)
+            assertEquals("MEMBERSHIP_NOT_FROZEN", assertIs<CommonDomainError>(result).code)
         }
 
     @Test

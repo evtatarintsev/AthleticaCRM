@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.reports.AmountReportValue
 import org.athletica.crm.api.schemas.reports.CountReportValue
@@ -12,8 +10,8 @@ import org.athletica.crm.api.schemas.reports.ReportsTableExportRequest
 import org.athletica.crm.api.schemas.reports.ReportsTableResponse
 import org.athletica.crm.api.schemas.reports.reportChange
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.reports.ReportPeriods
 import org.athletica.crm.domain.org.OrgCalendar
@@ -52,7 +50,7 @@ fun RouteWithContext.reportsRoutes(
  * `CAN_VIEW_REPORTS`, филиал — из доступных сотруднику, строки — только из тех [sources],
  * на все права которых хватает прав сотрудника.
  */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 internal suspend fun reportsTable(
     filter: ReportFilter,
     today: LocalDate,

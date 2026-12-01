@@ -1,7 +1,5 @@
 package org.athletica.crm.read.attendance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.attendance.JournalParticipantSchema
@@ -14,7 +12,6 @@ import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toHallId
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.storage.Transaction
@@ -26,7 +23,7 @@ import org.athletica.crm.storage.asUuid
 
 /** Реализация [SessionJournalView] одним SQL: состав и тренеры собираются JSONB-агрегатами. */
 class DbSessionJournalView : SessionJournalView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun journal(sessionId: SessionId): SessionJournalResponse =
         tr
             .sql(
@@ -79,7 +76,7 @@ class DbSessionJournalView : SessionJournalView {
             .bind("sessionId", sessionId)
             .bind("orgId", ctx.orgId)
             .firstOrNull { row -> row.toJournal() }
-            ?: raise(CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено"))
+            ?: throw CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено")
 
     /** Собирает журнал из строки выборки. */
     private fun Row.toJournal(): SessionJournalResponse =

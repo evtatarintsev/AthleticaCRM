@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.payment
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Money
@@ -11,7 +10,6 @@ interface PaymentGateway {
      * Создаёт платёж на стороне шлюза и возвращает ссылку на форму оплаты.
      * Сбой шлюза (сеть, отказ API, некорректный ответ) поднимает как [PaymentGatewayError].
      */
-    context(raise: Raise<PaymentGatewayError>)
     suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult
 }
 
@@ -43,6 +41,4 @@ data class PaymentCreateResult(
  */
 data class PaymentGatewayError(
     override val message: String,
-) : AppError {
-    override val code = "PAYMENT_GATEWAY_ERROR"
-}
+) : AppError("PAYMENT_GATEWAY_ERROR", message)

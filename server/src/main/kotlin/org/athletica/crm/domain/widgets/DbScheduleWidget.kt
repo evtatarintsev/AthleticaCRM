@@ -1,12 +1,9 @@
 package org.athletica.crm.domain.widgets
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.ScheduleWidgetId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.requireManageWidgets
 import org.athletica.crm.i18n.Messages
@@ -21,7 +18,7 @@ internal data class DbScheduleWidget(
     override val publicKey: String,
     override val settings: WidgetSettings,
 ) : ScheduleWidget {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun save() {
         requireManageWidgets()
         requireBranchGroups()
@@ -51,7 +48,7 @@ internal data class DbScheduleWidget(
                 .bind("showDisciplines", settings.showDisciplines)
                 .execute()
         if (saved == 0L) {
-            raise(CommonDomainError("WIDGET_NOT_FOUND", Messages.WidgetNotFound.localize()))
+            throw CommonDomainError("WIDGET_NOT_FOUND", Messages.WidgetNotFound.localize())
         }
 
         tr.sql("DELETE FROM schedule_widget_excluded_groups WHERE widget_id = :id")
@@ -70,7 +67,7 @@ internal data class DbScheduleWidget(
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun regenerateKey() {
         requireManageWidgets()
         tr.sql("UPDATE schedule_widgets SET public_key = :key WHERE id = :id AND org_id = :orgId AND branch_id = :branchId")
@@ -81,7 +78,7 @@ internal data class DbScheduleWidget(
             .execute()
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun delete() {
         requireManageWidgets()
         tr.sql("DELETE FROM schedule_widgets WHERE id = :id AND org_id = :orgId AND branch_id = :branchId")
@@ -94,7 +91,7 @@ internal data class DbScheduleWidget(
     override fun withNew(name: NonBlankName, settings: WidgetSettings): ScheduleWidget = copy(name = name.value, settings = settings)
 
     /** Проверяет, что все исключённые группы относятся к филиалу виджета. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun requireBranchGroups() {
         val ids = settings.excludedGroups.distinct()
         if (ids.isEmpty()) {
@@ -107,7 +104,7 @@ internal data class DbScheduleWidget(
                 .bind("branchId", branchId)
                 .firstOrNull { it.asLong("cnt") } ?: 0L
         if (found != ids.size.toLong()) {
-            raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+            throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
         }
     }
 }

@@ -1,9 +1,7 @@
 package org.athletica.crm.demo
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.auth.Auth
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.domain.employees.Employees
@@ -24,7 +22,7 @@ class DemoAuth(
     private val employees: Employees,
     private val calendar: OrgCalendar = DbOrgCalendar(),
 ) : Auth by delegate {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun signup(request: SignUp, lang: Lang, clientIp: String?): AuthenticatedUser {
         val user = delegate.signup(request, lang, clientIp)
         context(ownerContext(user.orgId, employees, lang)) {

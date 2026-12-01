@@ -1,7 +1,5 @@
 package org.athletica.crm.assistant.storage
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.raise
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.assistant.AssistantBlock
 import org.athletica.crm.api.schemas.assistant.AssistantDialogResponse
@@ -12,7 +10,6 @@ import org.athletica.crm.api.schemas.assistant.AssistantMessageStatus
 import org.athletica.crm.api.schemas.assistant.AssistantSettingsResponse
 import org.athletica.crm.assistant.assistantError
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
@@ -28,7 +25,7 @@ import kotlin.uuid.Uuid
 /** SQL только по таблицам помощника; контекст организации и сотрудника обязателен. */
 class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clock = Clock.System) {
     /** Настройки по умолчанию выключены; строка блокируется перед проверкой квоты. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun settings(available: Boolean, lock: Boolean = false): AssistantSettingsResponse {
         tr.sql("INSERT INTO assistant_settings(org_id) VALUES (:org) ON CONFLICT DO NOTHING")
             .bind("org", ctx.orgId).execute()
@@ -43,17 +40,17 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
     }
 
     /** Сохраняет валидированные настройки организации. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun updateSettings(enabled: Boolean, limit: Int) {
         if (limit <= 0) {
-            raise(assistantError("VALIDATION"))
+            throw assistantError("VALIDATION")
         }
         tr.sql("INSERT INTO assistant_settings(org_id, enabled, daily_message_limit) VALUES (:org,:enabled,:limit) ON CONFLICT (org_id) DO UPDATE SET enabled = :enabled, daily_message_limit = :limit")
             .bind("org", ctx.orgId).bind("enabled", enabled).bind("limit", limit).execute()
     }
 
     /** Возвращает последний диалог, создавая первый при необходимости. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun current(): AssistantDialogResponse {
         val id =
             tr.sql("SELECT id FROM assistant_dialogs WHERE org_id = :org AND employee_id = :employee ORDER BY created_at DESC, id DESC LIMIT 1")
@@ -62,7 +59,7 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
     }
 
     /** Новый личный диалог; прошлые диалоги сохраняются на сервере. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun create(): AssistantDialogResponse {
         val id = Uuid.random()
         tr.sql("INSERT INTO assistant_dialogs(id,org_id,employee_id) VALUES (:id,:org,:employee)")
@@ -71,16 +68,16 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
     }
 
     /** Короткая блокировка диалога одновременно проверяет его владельца. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun lockDialog(id: Uuid) {
         tr.sql("SELECT id FROM assistant_dialogs WHERE id = :id AND org_id = :org AND employee_id = :employee FOR UPDATE")
             .bind("id", id).bind("org", ctx.orgId).bind("employee", ctx.employee.id).firstOrNull { it.asUuid("id") }
-            ?: raise(assistantError("DIALOG_UNAVAILABLE"))
+            ?: throw assistantError("DIALOG_UNAVAILABLE")
         expire(id)
     }
 
     /** Просрочка не позволяет позднему ответу оживить прерванный ход. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun expire(id: Uuid) {
         tr.sql("UPDATE assistant_messages SET status = 'failed', error_code = 'ASSISTANT_TIMEOUT' WHERE dialog_id = :dialog AND org_id = :org AND status = 'processing' AND deadline <= :now")
             .bind("dialog", id).bind("org", ctx.orgId).bind("now", clock.now()).execute()
@@ -91,7 +88,7 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
     }
 
     /** Новая карточка, клиентская или пакетная, заменяет прежнюю ожидающую карточку диалога. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun supersedePending(dialog: Uuid) {
         listOf("assistant_client_drafts", "assistant_import_drafts").forEach { table ->
             tr.sql("UPDATE $table SET status = 'superseded' WHERE dialog_id = :dialog AND org_id = :org AND status = 'pending'")
@@ -103,7 +100,7 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
      * Сохранять можно только карточку из завершённого предыдущего обмена ([card] — ход карточки).
      * Прямое подтверждение без [current] отклоняется, пока в диалоге идёт ход: он может заменить карточку.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun requireConfirmable(dialog: Uuid, card: Uuid, current: Uuid?) {
         if (current == null) {
             requireIdle(dialog)
@@ -118,12 +115,12 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
                     .firstOrNull { it.get("earlier", Boolean::class.java) } ?: false
             }
         if (!confirmable) {
-            raise(assistantError("CONFIRMATION_REQUIRED"))
+            throw assistantError("CONFIRMATION_REQUIRED")
         }
     }
 
     /** Сообщения и актуальные состояния карточек восстанавливаются из БД. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun dialog(id: Uuid): AssistantDialogResponse {
         lockDialog(id)
         val drafts =
@@ -162,7 +159,7 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
      * В одной транзакции резервирует квоту и сохраняет вход вместе с ходом. При вложениях [attachments]
      * (имена файлов) текст может быть пустым; [deadline] — срок хода от приёма.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun accept(
         dialogId: Uuid,
         text: String,
@@ -171,11 +168,11 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
         deadline: Duration = TURN_DEADLINE,
     ): Uuid {
         if ((text.isBlank() && attachments.isEmpty()) || text.length > 4000) {
-            raise(assistantError("VALIDATION"))
+            throw assistantError("VALIDATION")
         }
         val settings = settings(available, lock = true)
         if (!settings.enabled) {
-            raise(assistantError("DISABLED"))
+            throw assistantError("DISABLED")
         }
         lockDialog(dialogId)
         requireIdle(dialogId)
@@ -184,7 +181,7 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
             tr.sql("INSERT INTO assistant_usage(org_id,local_date,accepted_messages) VALUES (:org,:date,1) ON CONFLICT (org_id,local_date) DO UPDATE SET accepted_messages = assistant_usage.accepted_messages + 1 WHERE assistant_usage.accepted_messages < :limit RETURNING accepted_messages")
                 .bind("org", ctx.orgId).bind("date", date).bind("limit", settings.dailyMessageLimit).firstOrNull { it.asInt("accepted_messages") }
         if (reserved == null) {
-            raise(assistantError("LIMIT"))
+            throw assistantError("LIMIT")
         }
         insertMessage(dialogId, Uuid.random(), "user", text, "completed", deadline, attachments)
         val id = Uuid.random()
@@ -193,17 +190,17 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
     }
 
     /** Отклоняет действие, пока в диалоге идёт ход; вызывается под блокировкой [lockDialog]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun requireIdle(dialog: Uuid) {
         if (tr.sql("SELECT id FROM assistant_messages WHERE dialog_id = :dialog AND org_id = :org AND status = 'processing'")
                 .bind("dialog", dialog).bind("org", ctx.orgId).firstOrNull { it.asUuid("id") } != null
         ) {
-            raise(assistantError("BUSY"))
+            throw assistantError("BUSY")
         }
     }
 
     /** Записывает одно сообщение принятого хода. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun insertMessage(
         dialog: Uuid,
         id: Uuid,
@@ -219,7 +216,7 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
     }
 
     /** Последние целые успешные обмены, без незавершённых tool call/result. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun history(dialog: Uuid): List<String> {
         lockDialog(dialog)
         return tr.sql("SELECT provider_history::text FROM assistant_messages WHERE dialog_id = :dialog AND org_id = :org AND role = 'assistant' AND status = 'completed' ORDER BY position DESC LIMIT 8")
@@ -227,18 +224,18 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
     }
 
     /** Проверяет живой ход перед каждым tool и завершением. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun requireProcessing(dialog: Uuid, message: Uuid) {
         lockDialog(dialog)
         if (tr.sql("SELECT id FROM assistant_messages WHERE id = :id AND dialog_id = :dialog AND org_id = :org AND status = 'processing' AND deadline > :now")
                 .bind("id", message).bind("dialog", dialog).bind("org", ctx.orgId).bind("now", clock.now()).firstOrNull { it.asUuid("id") } == null
         ) {
-            raise(assistantError("TIMEOUT"))
+            throw assistantError("TIMEOUT")
         }
     }
 
     /** Сохраняет ответ, только пока ход жив; квота уже принята и не возвращается. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun finish(
         dialog: Uuid,
         message: Uuid,

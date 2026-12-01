@@ -1,9 +1,7 @@
 package org.athletica.crm.demo
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 
 /**
@@ -68,7 +66,7 @@ internal object DemoTimestamps {
      * Только строки текущей транзакции. Ограничение: для поясов дальше UTC+12 полдень по местному
      * времени даёт в UTC другую дату — вынести время в параметр, если такие пояса появятся.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun shift(day: LocalDate) {
         ORG_COLUMNS.forEach { (table, column) ->
             tr.sql("UPDATE $table SET $column = $DAY_TS WHERE org_id = :org AND $column >= transaction_timestamp() AND $OWN_ROW")

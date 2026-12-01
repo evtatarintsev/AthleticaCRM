@@ -1,13 +1,11 @@
 package org.athletica.crm.domain.attendance
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toGroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLocalDate
 import org.athletica.crm.storage.asString
@@ -43,13 +41,13 @@ interface Participations {
      * Возвращает участие клиента [clientId] в занятии [sessionId] по текущему состоянию журнала
      * и блокирует строку отметки до конца транзакции. `null` — клиента нет в журнале занятия.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun lock(sessionId: SessionId, clientId: ClientId): Participation?
 }
 
 /** Реализация [Participations] поверх `session_attendance` и `sessions`. */
 class DbParticipations : Participations {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun lock(sessionId: SessionId, clientId: ClientId): Participation? =
         tr
             .sql(

@@ -17,6 +17,7 @@ import io.ktor.http.HttpStatusCode
 import org.athletica.crm.api.schemas.clientapp.ClientAppInvitationSchema
 import org.athletica.crm.api.schemas.clientapp.ClientAppInvitationsResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppProfilesResponse
+import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCallResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCodeResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppTokensResponse
 import org.athletica.mobile.session.MemorySessionStore
@@ -57,9 +58,9 @@ class AppUiTest {
 
             awaitText("Вход")
             onNode(hasSetTextAction()).performTextInput("+7 900 000-00-00")
-            click("Получить код")
-            awaitText("Код отправлен в Telegram или по SMS на номер +7 900 000-00-00")
-            awaitText("Новый код можно запросить через 1:00")
+            click("Получить код в Telegram")
+            awaitText("Код отправлен в Telegram на номер +7 900 000-00-00")
+            awaitText("Повторить можно через 1:00")
             onNode(hasSetTextAction()).performTextInput("123456")
             click("Войти")
             click("Принимаю условия и вхожу")
@@ -69,20 +70,44 @@ class AppUiTest {
         }
 
     @Test
-    fun `код не пришёл в Telegram — повтор по SMS с новым отсчётом`() =
+    fun `код не пришёл в Telegram — вход звонком без ввода кода`() =
         runComposeUiTest {
-            var requests = 0
-            server.json("POST client-app/auth/request-code") { ClientAppRequestCodeResponse(true, if (requests++ == 0) 0 else 60, "v1") }
-            setContent { App(server.api(MemorySessionStore()), LINKS) }
+            val store = MemorySessionStore()
+            var polls = 0
+            server.json("POST client-app/auth/request-code") { ClientAppRequestCodeResponse(true, 0, "v1") }
+            server.json("POST client-app/auth/request-call") { ClientAppRequestCallResponse(true, 60, "78005008275", null, 300, "v1") }
+            server.on("POST client-app/auth/mobile/login") {
+                if (polls++ == 0) businessError("CLIENT_APP_CALL_PENDING", "Ждём звонка") else ok(ClientAppTokensResponse("a1", "r1"))
+            }
+            server.clientData()
+            setContent { App(server.api(store), LINKS) }
 
             awaitText("Вход")
             onNode(hasSetTextAction()).performTextInput("+79000000000")
-            click("Получить код")
-            click("Отправить по SMS")
+            click("Получить код в Telegram")
+            click("Подтвердить звонком")
 
-            awaitText("Код отправлен по SMS на номер +79000000000")
-            awaitText("Новый код можно запросить через 1:00")
-            assertTrue(server.callsTo("POST client-app/auth/request-code").last().body.contains("\"viaSms\":true"))
+            awaitText("Позвонить на +7 800 500-82-75")
+            awaitText("Ждём звонка…")
+            assertTrue(onAllNodesWithText("Отправить по SMS").fetchSemanticsNodes().isEmpty())
+            mainClock.advanceTimeBy(6_000)
+            awaitText("Это кабинет клиента Иван Петров")
+            assertEquals(Session("a1", "r1"), store.session)
+            assertTrue(server.callsTo("POST client-app/auth/mobile/login").none { "\"code\":\"" in it.body })
+        }
+
+    @Test
+    fun `номер не из России — звонок недоступен, остаётся код в Telegram`() =
+        runComposeUiTest {
+            server.on("POST client-app/auth/request-call") { businessError("CLIENT_APP_CALL_UNAVAILABLE", "Вход звонком недоступен") }
+            setContent { App(server.api(MemorySessionStore()), LINKS) }
+
+            awaitText("Вход")
+            onNode(hasSetTextAction()).performTextInput("+77011234567")
+            click("Подтвердить звонком")
+
+            awaitText("Вход звонком недоступен")
+            awaitText("Получить код в Telegram")
         }
 
     @Test
@@ -232,12 +257,12 @@ class AppUiTest {
 
             click("Ещё")
             click("Выйти")
-            awaitText("Получить код")
+            awaitText("Подтвердить звонком")
             assertNull(store.session)
             assertEquals("Bearer a1", server.callsTo("POST client-app/auth/logout").single().auth)
 
             launch++
-            awaitText("Получить код")
+            awaitText("Подтвердить звонком")
         }
 
     @Test
@@ -249,7 +274,7 @@ class AppUiTest {
             server.on("POST client-app/auth/mobile/refresh") { respond("", HttpStatusCode.Unauthorized) }
             setContent { App(server.api(store), LINKS) }
 
-            awaitText("Получить код")
+            awaitText("Подтвердить звонком")
             assertNull(store.session)
         }
 }

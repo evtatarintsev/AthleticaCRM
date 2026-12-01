@@ -1,6 +1,5 @@
 package org.athletica.crm.read.clients
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.clients.ClientListResponse
 import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateFilter
@@ -8,7 +7,6 @@ import org.athletica.crm.core.DateRange
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 
 /**
@@ -86,6 +84,6 @@ data class ClientListQuery(
  */
 interface ClientListView {
     /** Возвращает страницу клиентов согласно [query]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun page(query: ClientListQuery): ClientListResponse
 }

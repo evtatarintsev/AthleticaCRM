@@ -1,17 +1,17 @@
 package org.athletica.crm.schedule
 
-import arrow.core.raise.either
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.entityids.SlotId
-import org.athletica.crm.core.errors.orThrow
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.ConstraintViolation
 import org.athletica.crm.storage.asInt
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -34,7 +34,7 @@ class ScheduleSchemaTest {
     fun `isodow_of переводит день недели в ISO-номер`() =
         runTest {
             val numbers =
-                orThrow {
+                run {
                     DayOfWeek.entries.map { day ->
                         TestPostgres.db
                             .sql("SELECT isodow_of(:day::day_of_week) AS n")
@@ -138,9 +138,9 @@ class ScheduleSchemaTest {
             fixture.insertSession(group, hall, monday, LocalTime(10, 0), LocalTime(11, 0))
 
             val error =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.sql("DELETE FROM groups WHERE id = :id").bind("id", group).execute()
-                }.leftOrNull()
+                }
 
             assertEquals("sessions_group_id_fkey", assertIs<ConstraintViolation>(error).constraint)
         }
@@ -155,9 +155,9 @@ class ScheduleSchemaTest {
             fixture.insertSession(group, hall, monday, LocalTime(10, 0), LocalTime(11, 0), originSlotId = slot)
 
             val error =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.sql("DELETE FROM schedule_slots WHERE id = :id").bind("id", slot).execute()
-                }.leftOrNull()
+                }
 
             assertEquals("sessions_origin_slot_id_fkey", assertIs<ConstraintViolation>(error).constraint)
         }

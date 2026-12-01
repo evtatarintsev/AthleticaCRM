@@ -6,8 +6,6 @@ import org.athletica.crm.attendance.AttendanceFixture
 import org.athletica.crm.core.attendance.AttendanceLabelScope
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.UnhandledAppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.ConstraintViolation
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asUuid
@@ -15,7 +13,6 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 
 /** Проверки ограничений схемы журнала посещаемости на уровне БД. */
 class AttendanceSchemaTest {
@@ -27,7 +24,7 @@ class AttendanceSchemaTest {
     }
 
     private suspend fun insertRow(sessionId: SessionId, clientId: ClientId) =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql(
                     """
@@ -48,12 +45,12 @@ class AttendanceSchemaTest {
             val client = fixture.insertClient("Аня")
             insertRow(session, client)
 
-            assertIs<ConstraintViolation>(assertFailsWith<UnhandledAppError> { insertRow(session, client) }.error)
+            assertFailsWith<ConstraintViolation> { insertRow(session, client) }
         }
 
     @Test
     fun `удаление строки журнала удаляет её связи с метками`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val session = fixture.insertSession()

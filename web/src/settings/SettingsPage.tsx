@@ -16,7 +16,6 @@ import {
   MegaphoneIcon,
   MessagesSquareIcon,
   PanelRightOpenIcon,
-  SendIcon,
   SettingsIcon,
   SparklesIcon,
   StethoscopeIcon,
@@ -52,7 +51,6 @@ import { MedicalCertificatesSheet } from "./medicalCertificates/MedicalCertifica
 import { RolesSheet } from "./roles/RolesSheet";
 import { TariffsSheet } from "./tariffs/TariffsSheet";
 import { ScheduleWidgetsSheet } from "./widgets/ScheduleWidgetsSheet";
-import { TelegramGatewaySheet } from "./telegramGateway/TelegramGatewaySheet";
 import { SettingsPanelSchema, type SettingsPanel } from "./settingsSearch";
 
 /** Куда ведёт пункт настроек. */
@@ -263,13 +261,6 @@ const SETTINGS: readonly SettingSection[] = [
         target: app("/settings/channels"),
       },
       {
-        title: "settings.itemTelegramGateway",
-        subtitle: "settings.itemTelegramGatewaySubtitle",
-        icon: SendIcon,
-        target: panel("telegram-gateway"),
-        permission: "CAN_MANAGE_TELEGRAM_GATEWAY",
-      },
-      {
         title: "settings.itemClientApp",
         subtitle: "settings.itemClientAppSubtitle",
         icon: SmartphoneIcon,
@@ -314,7 +305,6 @@ const SHEETS: Readonly<Record<SettingsPanel, ComponentType<SettingsSheetProps>>>
   "client-card": ClientCardSectionsSheet,
   "medical-certificates": MedicalCertificatesSheet,
   "schedule-widgets": ScheduleWidgetsSheet,
-  "telegram-gateway": TelegramGatewaySheet,
   "client-app": ClientAppSheet,
 };
 

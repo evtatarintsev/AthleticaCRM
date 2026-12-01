@@ -1,11 +1,9 @@
 package org.athletica.crm.domain.medicalcertificates
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.toClientDocId
 import org.athletica.crm.core.entityids.toUploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.tasks.toTaskId
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLocalDateOrNull
@@ -14,7 +12,7 @@ import org.athletica.crm.storage.asUuidOrNull
 
 /** Справки клиентов в таблице `client_medical_certificates`. */
 class DbMedicalCertificates : MedicalCertificates {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byClient(clientId: ClientId): MedicalCertificate {
         tr.sql(
             """
@@ -48,7 +46,7 @@ class DbMedicalCertificates : MedicalCertificates {
             ?: DbMedicalCertificate(clientId)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun openTaskCount(): Int =
         tr.sql(
             """

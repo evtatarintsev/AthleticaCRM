@@ -128,8 +128,6 @@ export const ru = {
   "clientOverview.allTasks": "Все задачи",
   "clientOverview.allMemberships": "Все · {count}",
   "clientOverview.moreMemberships": "Открыть все абонементы: {count}",
-  "clientOverview.noUpcoming": "Ближайших занятий нет",
-  "clientOverview.nearest": "Ближайшее",
   "clientCard.createdAt": "Клиент с",
   "clientOverview.upcoming": "Ближайшие · 14 дней",
   "clientOverview.open": "Открыть",
@@ -152,7 +150,6 @@ export const ru = {
   "clientOverview.ratio": "{count} из {total}",
   "clientOverview.lastVisit": "Был {date}",
   "clientOverview.openSessions": "Посещаемость — открыть занятия",
-  "clientOverview.openSession": "Открыть занятие: {name}",
   "clientOverview.attention": "Требует внимания",
   "clientOverview.history": "История · 180 дней",
   "clientOverview.filter.all": "Все",
@@ -532,10 +529,6 @@ export const ru = {
   "permission.CAN_MANAGE_WIDGETS.name": "Может управлять виджетами расписания",
   "permission.CAN_MANAGE_WIDGETS.description":
     "Сотрудник сможет создавать и настраивать виджеты расписания для сайта и ВКонтакте",
-  "permission.CAN_MANAGE_TELEGRAM_GATEWAY.label": "Telegram Gateway",
-  "permission.CAN_MANAGE_TELEGRAM_GATEWAY.name": "Может настраивать Telegram Gateway",
-  "permission.CAN_MANAGE_TELEGRAM_GATEWAY.description":
-    "Сотрудник сможет подключать Telegram Gateway и отправлять тестовые коды за счёт его баланса",
   "permission.CAN_MANAGE_CLIENT_APP.label": "Клиентский кабинет",
   "permission.CAN_MANAGE_CLIENT_APP.name": "Может управлять клиентским кабинетом",
   "permission.CAN_MANAGE_CLIENT_APP.description":
@@ -572,8 +565,8 @@ export const ru = {
     "Клиенты входят в кабинет по номеру телефона и коду, видят расписание, абонементы и баланс. Войти можно только по приглашению.",
   "clientApp.loadError": "Не удалось загрузить настройки клиентского кабинета",
   "clientApp.enabled": "Клиентский кабинет включён",
-  "clientApp.noCodeTransport":
-    "Клиенты не получат код входа — подключите Telegram Gateway или SMS-канал",
+  "clientApp.loginSuspended": "Клиенты не могут войти в кабинет — пополните баланс",
+  "clientApp.topUpBalance": "Баланс организации",
   "clientApp.bulkTitle": "Пригласить клиентов",
   "clientApp.byGroups": "Только участников выбранных групп",
   "clientApp.ready": {
@@ -620,8 +613,6 @@ export const ru = {
   "clientApp.status.DISABLED": "Отключён",
   "settings.itemClientApp": "Клиентский кабинет",
   "settings.itemClientAppSubtitle": "Вход клиентов по номеру телефона и приглашения",
-  "settings.itemTelegramGateway": "Telegram Gateway",
-  "settings.itemTelegramGatewaySubtitle": "Коды входа в Telegram по номеру телефона",
   "settings.itemScheduleWidgets": "Виджеты расписания",
   "settings.itemScheduleWidgetsSubtitle": "Расписание для сайта клуба и ВКонтакте",
   "widgets.title": "Виджеты расписания",
@@ -1533,21 +1524,6 @@ export const ru = {
   "taskStatus.PAUSED": "На паузе",
   "taskStatus.COMPLETED": "Завершено",
 
-  "telegramGateway.title": "Telegram Gateway",
-  "telegramGateway.hint":
-    "Коды входа уходят в Telegram по номеру телефона за счёт вашего аккаунта Telegram Gateway.",
-  "telegramGateway.loadError": "Не удалось загрузить настройки Telegram Gateway",
-  "telegramGateway.token": "Токен Gateway",
-  "telegramGateway.connect": "Подключить",
-  "telegramGateway.changeToken": "Изменить",
-  "telegramGateway.enabled": "Отправлять коды через Telegram Gateway",
-  "telegramGateway.balance": "Остаток: {amount} на {at}",
-  "telegramGateway.testPhone": "Номер для тестового кода",
-  "telegramGateway.sendTestCode": "Отправить тестовый код",
-  "telegramGateway.outcome.sent": "Код отправлен",
-  "telegramGateway.outcome.undeliverable": "На этот номер Telegram доставить код не может",
-  "telegramGateway.outcome.notConfigured": "Интеграция выключена",
-  "telegramGateway.outcome.failed": "Код не отправлен",
   "channels.title": "Каналы связи",
   "channels.create": "Новый канал",
   "channels.edit": "Изменить канал",
@@ -1689,6 +1665,7 @@ export const ru = {
   "orgBalance.operation.system_fee": "Комиссия сервиса",
   "orgBalance.operation.replenishment": "Пополнение",
   "orgBalance.operation.bonus": "Бонус",
+  "orgBalance.operation.login_verification": "Вход в кабинет",
 
   "import.title": "Импорт клиентов",
   "import.stepUpload": "Файл",

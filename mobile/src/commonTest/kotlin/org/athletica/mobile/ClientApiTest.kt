@@ -1,6 +1,5 @@
 package org.athletica.mobile
 
-import arrow.core.Either
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineStart
@@ -18,11 +17,11 @@ import org.athletica.mobile.session.ProfileKey
 import org.athletica.mobile.session.Session
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Сетевой слой: Bearer, один refresh на 401, сброс сеанса и ошибки сервера значением. */
+/** Сетевой слой: Bearer, один refresh на 401, сброс сеанса и ошибки сервера исключением ApiError. */
 class ClientApiTest {
     private val server = FakeServer()
     private val profile = ProfileKey(OrgId.new(), ClientId.new())
@@ -34,9 +33,7 @@ class ClientApiTest {
             server.on("GET client-app/sessions") { if (it.auth == "Bearer a2") ok(ClientAppSessionsResponse(emptyList())) else respond("", HttpStatusCode.Unauthorized) }
             server.json("POST client-app/auth/mobile/refresh") { ClientAppTokensResponse("a2", "r2") }
 
-            val result = server.api(store).sessions()
-
-            assertIs<Either.Right<ClientAppSessionsResponse>>(result)
+            assertEquals(ClientAppSessionsResponse(emptyList()), server.api(store).sessions())
             assertEquals(Session("a2", "r2", profile), store.session)
             assertEquals(listOf("""{"refreshToken":"r1"}"""), server.callsTo("POST client-app/auth/mobile/refresh").map { it.body })
         }
@@ -50,24 +47,24 @@ class ClientApiTest {
             val api = server.api(store)
             val signedOut = async(start = CoroutineStart.UNDISPATCHED) { api.signedOut.first() }
 
-            val result = api.sessions()
-
-            assertEquals(Either.Left(ApiError.Unavailable), result)
+            assertFailsWith<ApiError.Unavailable> { api.sessions() }
             assertNull(store.session)
             signedOut.await()
             assertEquals(1, server.callsTo("POST client-app/auth/mobile/refresh").size)
         }
 
     @Test
-    fun `бизнес-ошибка сервера — значение с кодом и сообщением — сбой сети — Unavailable`() =
+    fun `бизнес-ошибка сервера — ApiError с кодом и сообщением — сбой сети — Unavailable`() =
         runTest {
             val store = MemorySessionStore(Session("a1", "r1"))
             server.on("POST client-app/connect") { businessError("CLIENT_NOT_FOUND", "Клиент не найден") }
             val api = server.api(store)
 
-            assertEquals(Either.Left(ApiError.Business("CLIENT_NOT_FOUND", "Клиент не найден")), api.connect(ClientAppInvitationRequest(profile.orgId)))
+            val error = assertFailsWith<ApiError.Business> { api.connect(ClientAppInvitationRequest(profile.orgId)) }
+            assertEquals("CLIENT_NOT_FOUND", error.code)
+            assertEquals("Клиент не найден", error.message)
             server.online = false
-            assertEquals(Either.Left(ApiError.Unavailable), api.profiles())
+            assertFailsWith<ApiError.Unavailable> { api.profiles() }
             assertTrue(store.session != null)
         }
 }

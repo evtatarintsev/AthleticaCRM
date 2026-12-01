@@ -32,7 +32,6 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(projects.shared)
-            implementation(libs.arrow.core)
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serializationJson)
             implementation(libs.ktor.client.core)

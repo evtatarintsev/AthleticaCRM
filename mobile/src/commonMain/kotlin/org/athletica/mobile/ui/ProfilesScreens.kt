@@ -121,14 +121,17 @@ fun InvitationsScreen(api: ClientApi, onBack: (() -> Unit)?, onChanged: () -> Un
     var error by remember { mutableStateOf<ApiError?>(null) }
     var busy by remember { mutableStateOf(false) }
 
-    fun answer(action: suspend () -> arrow.core.Either<ApiError, Unit>) {
+    fun answer(action: suspend () -> Unit) {
         scope.launch {
             busy = true
             error = null
-            action().fold({ error = it }, {
+            try {
+                action()
                 loader.reload()
                 onChanged()
-            })
+            } catch (e: ApiError) {
+                error = e
+            }
             busy = false
         }
     }

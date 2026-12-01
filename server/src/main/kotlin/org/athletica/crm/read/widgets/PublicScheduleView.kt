@@ -1,10 +1,8 @@
 package org.athletica.crm.read.widgets
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.widgets.PublicScheduleResponse
 import org.athletica.crm.core.Lang
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -15,7 +13,7 @@ import kotlin.time.Instant
  */
 interface PublicScheduleView {
     /** Возвращает занятия виджета за запрошенный период, обрезанный до периода показа. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun schedule(query: PublicScheduleQuery): PublicScheduleResponse
 }
 

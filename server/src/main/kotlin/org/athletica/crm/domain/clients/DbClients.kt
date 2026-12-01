@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.clients
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.core.EmployeeRequestContext
@@ -17,7 +15,6 @@ import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toLeadSourceId
 import org.athletica.crm.core.entityids.toUploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.customfields.CLIENT_CUSTOM_FIELD_ENTITY_TYPE
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
@@ -32,7 +29,7 @@ import org.athletica.crm.storage.asUuidOrNull
 import kotlin.time.Instant
 
 class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldDefinitions()) : Clients {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: ClientId): Client {
         val scalar =
             tr
@@ -46,7 +43,7 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
                 .bind("id", id)
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { row -> row.toScalarClient() }
-                ?: raise(CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()))
+                ?: throw CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize())
 
         val groups =
             tr
@@ -82,7 +79,7 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
         return scalar.toClient(groups, docs)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(
         id: ClientId,
         name: NonBlankName,
@@ -113,7 +110,7 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
                 .onViolation("clients_pkey") { CommonDomainError("CLIENT_ALREADY_EXISTS", Messages.ClientAlreadyExists.localize()) }
                 .onViolation("clients_lead_source_id_fkey") { CommonDomainError("LEAD_SOURCE_NOT_FOUND", Messages.LeadSourceNotFound.localize()) }
                 .firstOrNull { row -> row.asInstant("created_at") }
-                ?: raise(CommonDomainError("CLIENT_ALREADY_EXISTS", Messages.ClientAlreadyExists.localize()))
+                ?: throw CommonDomainError("CLIENT_ALREADY_EXISTS", Messages.ClientAlreadyExists.localize())
 
         return DbActiveClient(
             id = id,

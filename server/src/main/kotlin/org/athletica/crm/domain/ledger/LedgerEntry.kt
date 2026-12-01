@@ -1,15 +1,13 @@
 package org.athletica.crm.domain.ledger
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.CashAccountId
 import org.athletica.crm.core.entityids.CashArticleId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.LedgerAccountId
 import org.athletica.crm.core.entityids.SaleId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.LedgerKind
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.i18n.LocalizationKey
@@ -55,7 +53,7 @@ class LedgerEntry private constructor(val kind: LedgerKind, val postings: List<L
          * Запись вида [kind] из проводок [postings]: не меньше двух, ненулевые, в валюте организации,
          * с нулевой суммой; кассовые проводки, кроме перевода и начального остатка, — со статьёй.
          */
-        context(ctx: RequestContext, raise: Raise<AppError>)
+        context(ctx: RequestContext)
         fun of(kind: LedgerKind, postings: List<LedgerPosting>): LedgerEntry {
             ensure(kind != LedgerKind.REVERSAL && postings.size >= 2) { ledgerError("LEDGER_POSTINGS_REQUIRED") }
             ensure(postings.all { it.amount.currency == ctx.currency }) { ledgerError("LEDGER_CURRENCY_MISMATCH") }

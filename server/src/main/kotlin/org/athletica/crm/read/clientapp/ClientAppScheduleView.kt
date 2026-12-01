@@ -1,10 +1,8 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.clientapp.ClientAppScheduleResponse
 import org.athletica.crm.core.ClientProfileContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -20,6 +18,6 @@ data class ClientAppScheduleQuery(
 /** Расписание выбранного профиля кабинета за неделю. */
 interface ClientAppScheduleView {
     /** Занятия клиента [ctx] за неделю [query] и ближайшее занятие; нет подключённого доступа — `CLIENT_NOT_FOUND`. */
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     suspend fun schedule(query: ClientAppScheduleQuery): ClientAppScheduleResponse
 }

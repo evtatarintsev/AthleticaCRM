@@ -1,14 +1,11 @@
 package org.athletica.crm.domain.groups
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SlotId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.time.Validity
 import org.athletica.crm.i18n.Messages
@@ -58,14 +55,12 @@ data class NewSlot(
     val key: Pair<DayOfWeek, LocalTime> get() = dayOfWeek to startAt
 
     /** Проверяет, что занятие заканчивается позже, чем начинается. */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     fun validate() {
         if (endAt <= startAt) {
-            raise(
-                CommonDomainError(
-                    "INVALID_SCHEDULE_TIME",
-                    Messages.ScheduleEndBeforeStart.localize(ctx.lang, startAt, endAt),
-                ),
+            throw CommonDomainError(
+                "INVALID_SCHEDULE_TIME",
+                Messages.ScheduleEndBeforeStart.localize(ctx.lang, startAt, endAt),
             )
         }
     }

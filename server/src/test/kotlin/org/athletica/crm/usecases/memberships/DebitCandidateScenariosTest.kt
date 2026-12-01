@@ -14,7 +14,6 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.subscription.CloseMode
 import org.athletica.crm.domain.memberships.Activation
 import org.athletica.crm.domain.memberships.DebitFixture
@@ -51,7 +50,7 @@ class DebitCandidateScenariosTest {
     }
 
     private fun days(n: Int) =
-        orThrow {
+        run {
             if (n >= 0) today.plus(DatePeriod(days = n)) else today.minus(DatePeriod(days = -n))
         }
 
@@ -106,7 +105,7 @@ class DebitCandidateScenariosTest {
             },
             Scenario("закрытый по сроку при позднем проведении", null) { client ->
                 val closed = fixture.issue(client, closeMode = CloseMode.ON_EXPIRY, name = "Закрыт", issuedOn = days(-40))
-                orThrow {
+                run {
                     TestPostgres.db
                         .sql("UPDATE memberships SET state = 'CLOSED', closed_on = :d, close_reason = 'EXPIRY' WHERE id = :id")
                         .bind("d", days(-1))
@@ -117,7 +116,7 @@ class DebitCandidateScenariosTest {
             },
             Scenario("с даты, наступившей сегодня, до фоновой активации", "С даты") { client ->
                 fixture.issue(client, Activation.OnDate(days(1)), name = "С даты", issuedOn = days(-1))
-                orThrow { TestPostgres.db.sql("UPDATE memberships SET activate_on = :d").bind("d", today).execute() }
+                TestPostgres.db.sql("UPDATE memberships SET activate_on = :d").bind("d", today).execute()
                 today
             },
             Scenario("будущая дата активации не подбирается", null) { client ->
@@ -126,7 +125,7 @@ class DebitCandidateScenariosTest {
             },
             Scenario("занятие чужой группы", null) { client ->
                 val other = GroupId.new()
-                orThrow {
+                run {
                     TestPostgres.db
                         .sql("INSERT INTO groups (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, 'Взрослые')")
                         .bind("id", other)
@@ -162,7 +161,7 @@ class DebitCandidateScenariosTest {
 
     /** Ставит абонементу [id] заморозку [start]..[end] напрямую в БД. */
     private suspend fun freeze(id: MembershipId, start: LocalDate, end: LocalDate) {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("UPDATE memberships SET freeze_start = :s, freeze_end = :e, freeze_reason = 'отпуск' WHERE id = :id")
                 .bind("s", start)
@@ -196,7 +195,7 @@ class DebitCandidateScenariosTest {
 
     @Test
     fun `сценарии подбора на списании`() =
-        orThrow {
+        run {
             runTest {
                 scenarios.forEach { scenario ->
                     val client = fixture.insertClient()
@@ -213,7 +212,7 @@ class DebitCandidateScenariosTest {
 
     @Test
     fun `те же сценарии на превью`() =
-        orThrow {
+        run {
             runTest {
                 scenarios.forEach { scenario ->
                     val client = fixture.insertClient()

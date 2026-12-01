@@ -1,9 +1,7 @@
 package org.athletica.crm.domain.clientapp.auth
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.entityids.ClientAppAccountId
 import org.athletica.crm.core.entityids.ClientAppSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -17,7 +15,7 @@ interface ClientAppSessions {
      * Открывает сеанс аккаунта [accountId] в браузере с названием [name] (`Safari, iOS`) в момент [now].
      * Заодно удаляет сеансы аккаунта без активности с момента [staleBefore].
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun new(
         accountId: ClientAppAccountId,
         name: String?,
@@ -31,7 +29,7 @@ interface ClientAppSessions {
      * `null` — сеанса нет, аккаунт удалён или токен заменён раньше окна гонки; в последнем случае сеанс удаляется,
      * поэтому транзакцию вызывающего надо зафиксировать.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun rotate(
         id: ClientAppSessionId,
         accountId: ClientAppAccountId,
@@ -40,15 +38,15 @@ interface ClientAppSessions {
     ): IssuedClientAppSession?
 
     /** Существует ли сеанс [id] аккаунта [accountId] и не удалён ли сам аккаунт. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun isActive(id: ClientAppSessionId, accountId: ClientAppAccountId): Boolean
 
     /** Завершает сеанс [id] аккаунта [accountId]; отсутствующий сеанс — не ошибка. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun delete(id: ClientAppSessionId, accountId: ClientAppAccountId)
 
     /** Завершает все сеансы аккаунта [accountId]. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun deleteAll(accountId: ClientAppAccountId)
 }
 

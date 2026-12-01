@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.memberships
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -16,7 +14,6 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.TariffPlanId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.subscription.ActivationReason
@@ -51,10 +48,10 @@ data class DbInactiveOnDate(
     override val sessionsRemaining: Int?,
 ) : InactiveMembership.OnDate,
     MembershipTerms by terms {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun activate(startDate: LocalDate, reason: ActivationReason): ActiveMembership = activateMembership(this, terms, startDate, reason)
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun revoke(): RevokedMembership = revokeMembership(this, terms, MembershipState.INACTIVE, null, null)
 }
 
@@ -65,10 +62,10 @@ data class DbInactiveOnFirstVisit(
     override val sessionsRemaining: Int?,
 ) : InactiveMembership.OnFirstVisit,
     MembershipTerms by terms {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun activate(startDate: LocalDate, reason: ActivationReason): ActiveMembership = activateMembership(this, terms, startDate, reason)
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun revoke(): RevokedMembership = revokeMembership(this, terms, MembershipState.INACTIVE, null, null)
 }
 
@@ -83,7 +80,7 @@ data class DbActiveMembership(
     override val freeze: MembershipFreeze?,
 ) : ActiveMembership,
     MembershipTerms by terms {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun close(reason: CloseReason, closedOn: LocalDate): ClosedMembership {
         val updated =
             tr
@@ -111,7 +108,7 @@ data class DbActiveMembership(
         return DbClosedMembership(terms, activation, sessionsRemaining, startDate, endDate, closedOn, reason)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun revoke(): RevokedMembership {
         val hasDebits =
             tr
@@ -119,16 +116,16 @@ data class DbActiveMembership(
                 .bind("id", id)
                 .firstOrNull { 1 } != null
         if (hasDebits) {
-            raise(CommonDomainError("MEMBERSHIP_HAS_DEBITS", Messages.MembershipHasDebits.localize()))
+            throw CommonDomainError("MEMBERSHIP_HAS_DEBITS", Messages.MembershipHasDebits.localize())
         }
         return revokeMembership(this, terms, MembershipState.ACTIVE, startDate, endDate)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun debit(participation: Participation, today: LocalDate): Membership {
         val groupId = participation.groupId
         if (groupId == null || !matchesParticipation(participation) || !isDebitCandidate(groupId, participation.sessionDate, today)) {
-            raise(CommonDomainError("SESSION_NOT_UNPAID", Messages.SessionNotUnpaid.localize()))
+            throw CommonDomainError("SESSION_NOT_UNPAID", Messages.SessionNotUnpaid.localize())
         }
         val sessionId = participation.sessionId
         val sessionDate = participation.sessionDate
@@ -169,12 +166,12 @@ data class DbActiveMembership(
         }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     internal suspend fun recordDebt(sessions: List<Participation>, today: LocalDate): Membership {
         val count = sessions.size
         val remaining = sessionsRemaining
         if (remaining != null && count > remaining) {
-            raise(CommonDomainError("DEBT_EXCEEDS_REMAINING", Messages.MembershipDebtExceedsRemaining.localize()))
+            throw CommonDomainError("DEBT_EXCEEDS_REMAINING", Messages.MembershipDebtExceedsRemaining.localize())
         }
         val updated =
             tr
@@ -190,7 +187,7 @@ data class DbActiveMembership(
                 .bind("orgId", ctx.orgId)
                 .execute()
         if (updated != 1L) {
-            raise(CommonDomainError("DEBT_EXCEEDS_REMAINING", Messages.MembershipDebtExceedsRemaining.localize()))
+            throw CommonDomainError("DEBT_EXCEEDS_REMAINING", Messages.MembershipDebtExceedsRemaining.localize())
         }
         sessions.forEach { session ->
             tr
@@ -217,7 +214,7 @@ data class DbActiveMembership(
         }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun reverse(debit: MembershipDebit, today: LocalDate): ActiveMembership {
         reverseDebit(this, debit)
         val returned = copy(sessionsRemaining = sessionsRemaining?.plus(1))
@@ -232,16 +229,16 @@ data class DbActiveMembership(
         return returned.copy(closeNotifiedAt = null)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun freeze(
         start: LocalDate,
         end: LocalDate,
         reason: String,
         today: LocalDate,
     ): ActiveMembership {
-        freezePeriodError(start, end, reason, endDate, today)?.let { raise(it) }
+        freezePeriodError(start, end, reason, endDate, today)?.let { throw it }
         if (freeze != null) {
-            raise(CommonDomainError("MEMBERSHIP_ALREADY_FROZEN", Messages.MembershipAlreadyFrozen.localize()))
+            throw CommonDomainError("MEMBERSHIP_ALREADY_FROZEN", Messages.MembershipAlreadyFrozen.localize())
         }
         val frozen = MembershipFreeze(start, end, reason.trim(), ctx.actingEmployeeId)
         val newEndDate = endDate.plus(DatePeriod(days = frozen.days))
@@ -277,17 +274,17 @@ data class DbActiveMembership(
         return copy(endDate = newEndDate, freeze = frozen)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun extend(newEndDate: LocalDate, reason: String, today: LocalDate): ActiveMembership {
         val trimmed = reason.trim()
         if (trimmed.isEmpty()) {
-            raise(CommonDomainError("EXTENSION_REASON_REQUIRED", Messages.MembershipExtensionReasonRequired.localize()))
+            throw CommonDomainError("EXTENSION_REASON_REQUIRED", Messages.MembershipExtensionReasonRequired.localize())
         }
         if (newEndDate <= endDate) {
-            raise(CommonDomainError("EXTENSION_NOT_LATER", Messages.MembershipExtensionNotLater.localize()))
+            throw CommonDomainError("EXTENSION_NOT_LATER", Messages.MembershipExtensionNotLater.localize())
         }
         if (freeze != null) {
-            raise(CommonDomainError("MEMBERSHIP_FROZEN", Messages.MembershipExtensionFrozen.localize()))
+            throw CommonDomainError("MEMBERSHIP_FROZEN", Messages.MembershipExtensionFrozen.localize())
         }
         val extended = copy(endDate = newEndDate)
         val notifiedAt = closeNotifiedAt?.takeIf { extended.statusAt(today).closePending }
@@ -317,9 +314,9 @@ data class DbActiveMembership(
         return extended.copy(closeNotifiedAt = notifiedAt)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun unfreeze(day: LocalDate, reason: UnfreezeReason): DbActiveMembership {
-        val current = freeze ?: raise(CommonDomainError("MEMBERSHIP_NOT_FROZEN", Messages.MembershipNotFrozen.localize()))
+        val current = freeze ?: throw CommonDomainError("MEMBERSHIP_NOT_FROZEN", Messages.MembershipNotFrozen.localize())
         val newEndDate = endDate.minus(DatePeriod(days = current.unusedDaysFrom(day)))
         val updated =
             tr
@@ -347,7 +344,7 @@ data class DbActiveMembership(
         return copy(endDate = newEndDate, freeze = null)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun markCloseNotified(): ActiveMembership {
         val now = Clock.System.now()
         val updated =
@@ -385,7 +382,7 @@ data class DbClosedMembership(
     override val closeReason: CloseReason,
 ) : ClosedMembership,
     MembershipTerms by terms {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun reverse(debit: MembershipDebit): ClosedMembership {
         reverseDebit(this, debit)
         return copy(sessionsRemaining = sessionsRemaining?.plus(1))
@@ -457,7 +454,7 @@ private const val CLEAR_FREEZE = "freeze_start = NULL, freeze_end = NULL, freeze
  * Возвращает занятие списания [debit] на абонемент [membership]: отменяет списание,
  * увеличивает остаток (кроме безлимита) и пишет возврат в историю.
  */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 private suspend fun reverseDebit(membership: Membership, debit: MembershipDebit) {
     val reversed =
         tr
@@ -496,7 +493,7 @@ internal fun debitPayload(sessionId: SessionId, sessionDate: LocalDate, kind: De
     }
 
 /** Активирует неактивированный абонемент [membership] с датой начала [startDate] по причине [reason]. */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 private suspend fun activateMembership(
     membership: InactiveMembership,
     terms: StoredMembershipTerms,
@@ -523,7 +520,7 @@ private suspend fun activateMembership(
 }
 
 /** Отзывает абонемент [membership] из состояния [from]; [startDate]/[endDate] — его даты, если были. */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 private suspend fun revokeMembership(
     membership: Membership,
     terms: StoredMembershipTerms,
@@ -544,7 +541,7 @@ private suspend fun revokeMembership(
 }
 
 /** Пишет в историю активацию абонемента [id] по причине [reason] со сроком [startDate]..[endDate]. */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 internal suspend fun recordActivation(
     id: MembershipId,
     reason: ActivationReason,
@@ -566,7 +563,7 @@ internal suspend fun recordActivation(
  * Пишет запись истории [kind] с данными [payload] абонемента [id] в текущей транзакции.
  * Автор — сотрудник из [ctx]; для системного контекста — `NULL`.
  */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 internal suspend fun recordMembershipEvent(id: MembershipId, kind: MembershipEventKind, payload: JsonObject = JsonObject(emptyMap())) {
     tr
         .sql(
@@ -584,9 +581,9 @@ internal suspend fun recordMembershipEvent(id: MembershipId, kind: MembershipEve
 }
 
 /** Отклоняет переход, если строка абонемента не обновлена: состояние изменилось параллельно. */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 private fun requireTransition(updatedRows: Long) {
     if (updatedRows != 1L) {
-        raise(CommonDomainError("MEMBERSHIP_CHANGED_CONCURRENTLY", Messages.MembershipChangedConcurrently.localize()))
+        throw CommonDomainError("MEMBERSHIP_CHANGED_CONCURRENTLY", Messages.MembershipChangedConcurrently.localize())
     }
 }

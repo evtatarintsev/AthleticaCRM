@@ -1,22 +1,17 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.Lang
-import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.orThrow
-import org.athletica.crm.domain.branch.Branch
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.security.UserNotFound
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 class DbAuthTest {
     private val hasher = PasswordHasher()
@@ -32,7 +27,7 @@ class DbAuthTest {
         login: String,
         password: String,
     ): UserId =
-        orThrow {
+        run {
             val orgId = OrgId.new()
             val userId = UserId.new()
             TestPostgres.db
@@ -60,10 +55,10 @@ class DbAuthTest {
         runTest {
             val id = insertUser("user1", "pass")
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction { TestPostgres.auth.userById(id, BranchId.new()) }
                 }
-            val user = assertIs<Either.Right<AuthenticatedUser>>(result).value
+            val user = result
             assertEquals("user1", user.username)
         }
 
@@ -71,16 +66,16 @@ class DbAuthTest {
     fun `findById returns UserNotFound when user does not exist`() =
         runTest {
             val result =
-                either {
+                assertFailsWith<UserNotFound> {
                     TestPostgres.db.transaction {
                         TestPostgres.auth.userById(UserId.new(), BranchId.new())
                     }
                 }
-            assertIs<Either.Left<UserNotFound>>(result)
+            result
         }
 
     private suspend fun availableBranches(username: String, password: String) =
-        either {
+        run {
             TestPostgres.db.transaction { TestPostgres.auth.availableBranches(username, password, Lang.RU, clientIp = null) }
         }
 
@@ -88,19 +83,19 @@ class DbAuthTest {
     fun `availableBranches accepts correct credentials`() =
         runTest {
             insertUser("user2", "secret123")
-            assertIs<Either.Right<List<Branch>>>(availableBranches("user2", "secret123"))
+            availableBranches("user2", "secret123")
         }
 
     @Test
     fun `availableBranches returns UserNotFound for wrong password`() =
         runTest {
             insertUser("user3", "correct_password")
-            assertIs<Either.Left<UserNotFound>>(availableBranches("user3", "wrong_password"))
+            assertFailsWith<UserNotFound> { availableBranches("user3", "wrong_password") }
         }
 
     @Test
     fun `availableBranches returns UserNotFound for non-existent user`() =
         runTest {
-            assertIs<Either.Left<UserNotFound>>(availableBranches("ghost_user", "any_password"))
+            assertFailsWith<UserNotFound> { availableBranches("ghost_user", "any_password") }
         }
 }

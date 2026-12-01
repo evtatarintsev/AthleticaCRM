@@ -1,6 +1,5 @@
 package org.athletica.crm.routes.tasks
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.api.schemas.tasks.AssignTaskRequest
 import org.athletica.crm.api.schemas.tasks.AttachTaskUploadRequest
 import org.athletica.crm.api.schemas.tasks.BulkUpdateTasksResponse
@@ -15,7 +14,6 @@ import org.athletica.crm.api.schemas.tasks.UpdateTaskRequest
 import org.athletica.crm.api.schemas.tasks.UpdateTaskStatusRequest
 import org.athletica.crm.api.schemas.upload.UploadResponse
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.tasks.TaskStatus
 import org.athletica.crm.domain.employees.Employees
 import org.athletica.crm.domain.tasks.Task
@@ -140,7 +138,7 @@ fun RouteWithContext.taskRoutes(tasks: Tasks, employees: Employees, views: ReadV
 private val ATTACHMENT_URL_TTL = 7.days
 
 /** Переводит задачу в статус [status] из запроса соответствующей командой агрегата. */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext)
 private fun Task.withStatus(status: TaskStatus): Task =
     when (status) {
         TaskStatus.COMPLETED -> complete()

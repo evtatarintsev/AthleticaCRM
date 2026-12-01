@@ -1,7 +1,5 @@
 package org.athletica.infra.telegram.gateway
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
@@ -25,8 +23,8 @@ import kotlin.test.assertTrue
 /** Тесты отправки кода [ProviderTelegramGateway] с токеном платформы на заглушке Gateway API. */
 class ProviderTelegramGatewayTest {
     private val phone = PhoneDigits.from("+7 900 123-45-67") ?: error("номер")
-    private val code = either { GatewayCode.from("482915") }.getOrElse { error(it.message) }
-    private val ttl = either { GatewayCodeTtl.from(300) }.getOrElse { error(it.message) }
+    private val code = GatewayCode.from("482915")
+    private val ttl = GatewayCodeTtl.from(300)
     private val requests = mutableListOf<HttpRequestData>()
 
     /** Сервис с токеном [token] поверх заглушки, отвечающей [responses] по имени метода Gateway. */

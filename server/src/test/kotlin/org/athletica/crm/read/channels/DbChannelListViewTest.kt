@@ -1,7 +1,5 @@
 package org.athletica.crm.read.channels
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
@@ -18,7 +16,6 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 
 /** Тесты проекции списка каналов [DbChannelListView]: маски секретов и ссылка на бота. */
 class DbChannelListViewTest {
@@ -30,10 +27,7 @@ class DbChannelListViewTest {
         runBlocking { MessagingFixture.insertOrg(orgId) }
     }
 
-    private suspend fun list(): ChannelListResponse =
-        assertIs<Either.Right<ChannelListResponse>>(
-            either { TestPostgres.db.transaction { context(employeeContext(orgId = orgId)) { DbChannelListView().list() } } },
-        ).value
+    private suspend fun list(): ChannelListResponse = TestPostgres.db.transaction { context(employeeContext(orgId = orgId)) { DbChannelListView().list() } }
 
     @Test
     fun `проверенный бот получает ссылку на t me`() =

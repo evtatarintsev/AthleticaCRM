@@ -1,10 +1,7 @@
 package org.athletica.crm.domain.clientapp.auth
 
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.clientapp.codes.VerificationCode
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
 import org.athletica.crm.storage.asString
@@ -31,13 +28,13 @@ class DbClientAppCodesTest {
     }
 
     /** Выпускает код на [phone] в момент [at]. */
-    private suspend fun issue(at: Instant, phone: PhoneDigits = stranger): CodeIssue = orThrow { TestPostgres.db.transaction { codes.issue(phone, at) } }
+    private suspend fun issue(at: Instant, phone: PhoneDigits = stranger): CodeIssue = TestPostgres.db.transaction { codes.issue(phone, at) }
 
     /** Проверяет код [code] номера [stranger] в момент [at]. */
-    private suspend fun check(code: VerificationCode, at: Instant): CodeCheck = orThrow { TestPostgres.db.transaction { codes.check(stranger, code, at) } }
+    private suspend fun check(code: VerificationCode, at: Instant): CodeCheck = TestPostgres.db.transaction { codes.check(stranger, code, at) }
 
     /** Другой код, чем [code]. */
-    private fun otherThan(code: VerificationCode): VerificationCode = orThrow { VerificationCode.from(if (code.value == "000000") "111111" else "000000") }
+    private fun otherThan(code: VerificationCode): VerificationCode = VerificationCode.from(if (code.value == "000000") "111111" else "000000")
 
     @Test
     fun `без выпущенных кодов ограничений нет`() {
@@ -124,12 +121,12 @@ class DbClientAppCodesTest {
         runTest {
             val issued = assertIs<CodeIssue.Issued>(issue(t0))
             val sqlHash =
-                either<AppError, String?> {
+                run {
                     TestPostgres.db.sql("SELECT encode(sha256(convert_to(id::text || :code, 'UTF8')), 'hex') AS h FROM client_app_codes WHERE id = :id")
                         .bind("code", issued.code.value)
                         .bind("id", issued.id)
                         .firstOrNull { it.asString("h") }
-                }.getOrNull()
+                }
 
             assertEquals(codeHash(issued.id, issued.code), sqlHash)
         }
@@ -139,7 +136,7 @@ class DbClientAppCodesTest {
         runTest {
             assertIs<CodeIssue.Issued>(issue(t0))
 
-            val call = orThrow { TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 20.seconds) } }
+            val call = TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 20.seconds) }
 
             assertEquals(40.seconds, assertIs<CallIssue.RateLimited>(call).retryAfter)
         }
@@ -148,9 +145,9 @@ class DbClientAppCodesTest {
     fun `исходы — способ, исход и причина в строке`() =
         runTest {
             val code = assertIs<CodeIssue.Issued>(issue(t0))
-            val call = assertIs<CallIssue.Issued>(orThrow { TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 2.minutes) } })
-            val started = assertIs<CallIssue.Issued>(orThrow { TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 4.minutes) } })
-            orThrow {
+            val call = assertIs<CallIssue.Issued>(TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 2.minutes) })
+            val started = assertIs<CallIssue.Issued>(TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 4.minutes) })
+            run {
                 TestPostgres.db.transaction {
                     codes.recordOutcome(code.id, CodeOutcome.PROVIDER_ERROR, "BALANCE_NOT_ENOUGH")
                     codes.recordOutcome(call.id, CodeOutcome.PROVIDER_ERROR, "TIMEOUT")
@@ -159,7 +156,7 @@ class DbClientAppCodesTest {
             }
 
             val rows =
-                orThrow {
+                run {
                     TestPostgres.db.sql("SELECT channel, outcome, coalesce(failure_reason, check_id) AS r FROM client_app_codes ORDER BY created_at")
                         .list { listOf(it.asString("channel"), it.asString("outcome"), it.asString("r")) }
                 }
@@ -167,14 +164,14 @@ class DbClientAppCodesTest {
                 listOf(listOf("TELEGRAM", "PROVIDER_ERROR", "BALANCE_NOT_ENOUGH"), listOf("CALL", "PROVIDER_ERROR", "TIMEOUT"), listOf("CALL", "SENT", "check-1")),
                 rows,
             )
-            assertEquals("check-1", orThrow { TestPostgres.db.transaction { codes.latestCall(stranger) } }?.checkId)
+            assertEquals("check-1", TestPostgres.db.transaction { codes.latestCall(stranger) }?.checkId)
         }
 
     @Test
     fun `код проверяется по последнему коду, а не по звонку`() =
         runTest {
             val code = assertIs<CodeIssue.Issued>(issue(t0))
-            orThrow { TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 1.minutes) } }
+            TestPostgres.db.transaction { codes.issueCall(stranger, t0 + 1.minutes) }
 
             assertEquals(CodeCheck.ACCEPTED, check(code.code, t0 + 2.minutes))
         }

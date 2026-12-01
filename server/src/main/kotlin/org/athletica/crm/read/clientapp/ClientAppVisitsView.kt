@@ -1,10 +1,8 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.clientapp.ClientAppVisitsResponse
 import org.athletica.crm.core.ClientProfileContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -20,6 +18,6 @@ data class ClientAppVisitsQuery(
 /** История посещений выбранного профиля кабинета за месяц. */
 interface ClientAppVisitsView {
     /** Проведённые занятия клиента [ctx] за месяц [query] с отметкой «был» / «не был»; нет подключённого доступа — `CLIENT_NOT_FOUND`. */
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     suspend fun visits(query: ClientAppVisitsQuery): ClientAppVisitsResponse
 }

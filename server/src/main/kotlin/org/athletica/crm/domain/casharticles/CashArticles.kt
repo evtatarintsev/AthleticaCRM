@@ -1,15 +1,12 @@
 package org.athletica.crm.domain.casharticles
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.CashArticleId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.toCashArticleId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.CashDirection
 import org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_FINANCE
 import org.athletica.crm.core.permissions.requireFinancePermission
@@ -46,25 +43,25 @@ data class CashArticle(
  */
 class CashArticles {
     /** Статья [id] организации из контекста; если её нет — ошибка. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun byId(id: CashArticleId): CashArticle =
         tr.sql("SELECT * FROM cash_articles WHERE id = :id AND org_id = :org")
             .bind("id", id).bind("org", ctx.orgId).firstOrNull {
                 CashArticle(id, it.asString("name"), CashDirection.valueOf(it.asString("direction").uppercase()), it.asUuidOrNull("parent_id")?.toCashArticleId(), it.asBoolean("is_group"), it.asStringOrNull("system_code"), it.asBoolean("archived"))
-            } ?: raise(ledgerError("CASH_ARTICLE_NOT_FOUND"))
+            } ?: throw ledgerError("CASH_ARTICLE_NOT_FOUND")
 
     /** Идентификатор системной статьи с кодом [code]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun system(code: String): CashArticleId =
         tr.sql("SELECT id FROM cash_articles WHERE org_id = :org AND system_code = :code").bind("org", ctx.orgId).bind("code", code)
-            .firstOrNull { it.asUuid("id").toCashArticleId() } ?: raise(ledgerError("CASH_ARTICLE_NOT_FOUND"))
+            .firstOrNull { it.asUuid("id").toCashArticleId() } ?: throw ledgerError("CASH_ARTICLE_NOT_FOUND")
 
     /**
      * Создаёт статью [id] или изменяет существующую: название [name], направление [direction],
      * группа [parentId] и признак группы [isGroup]. Направление и признак группы у статьи с
      * движениями не меняются: иначе ДДС прошлых периодов изменил бы знак или разнёс суммы на группу.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun save(
         id: CashArticleId,
         name: String,
@@ -100,7 +97,7 @@ class CashArticles {
     }
 
     /** Переводит статью [id] в архив или возвращает из него по флагу [archived]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun archive(id: CashArticleId, archived: Boolean) {
         requireFinancePermission(CAN_MANAGE_FINANCE)
         lockCatalog()
@@ -119,13 +116,13 @@ class CashArticles {
      * Были ли движения по статье [id]. Каждая операция по несистемной статье заводит её счёт
      * прихода или расхода в главной книге, поэтому наличия счёта достаточно.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun hasMovements(id: CashArticleId): Boolean =
         tr.sql("SELECT id FROM ledger_accounts WHERE org_id = :org AND article_id = :id LIMIT 1")
             .bind("org", ctx.orgId).bind("id", id).firstOrNull { 1 } != null
 
     /** Блокирует организацию, сериализуя изменения дерева статей. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun lockCatalog() {
         tr.sql("SELECT id FROM organizations WHERE id = :org FOR UPDATE").bind("org", ctx.orgId).firstOrNull { 1 }
     }
@@ -163,7 +160,7 @@ private val SEED_ARTICLES =
     )
 
 /** Создаёт начальные статьи организации [orgId] на языке [lang] в транзакции регистрации. */
-context(tr: Transaction, raise: Raise<AppError>)
+context(tr: Transaction)
 suspend fun seedCashArticles(orgId: OrgId, lang: Lang) {
     SEED_ARTICLES.forEach { article ->
         tr.sql("INSERT INTO cash_articles (org_id, name, direction, system_code) VALUES (:org, :name, :direction, :system)")

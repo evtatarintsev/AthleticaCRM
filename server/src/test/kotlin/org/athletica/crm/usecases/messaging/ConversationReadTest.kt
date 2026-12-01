@@ -1,7 +1,5 @@
 package org.athletica.crm.usecases.messaging
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
@@ -10,7 +8,6 @@ import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.clients.DbClients
 import org.athletica.crm.domain.conversations.DbConversationReadStates
 import org.athletica.crm.domain.conversations.DbConversations
@@ -19,7 +16,7 @@ import org.athletica.crm.storage.asLong
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -50,34 +47,30 @@ class ConversationReadTest {
     }
 
     private suspend fun inbound(at: Instant) {
-        either {
-            TestPostgres.db.transaction {
-                context(ctx) { conversations.forClient(clientId).appendInbound(integrationId, "Привет", at) }
-            }
+        TestPostgres.db.transaction {
+            context(ctx) { conversations.forClient(clientId).appendInbound(integrationId, "Привет", at) }
         }
     }
 
     private suspend fun markRead(
         client: ClientId,
         upTo: Instant,
-    ): Either<AppError, Unit> =
-        either {
+    ): Unit =
+        run {
             TestPostgres.db.transaction {
                 context(ctx) { markConversationRead(client, upTo, clients, conversations, readStates) }
             }
         }
 
     private suspend fun unread(): Long =
-        assertIs<Either.Right<Long>>(
-            either {
-                TestPostgres.db.transaction {
-                    context(ctx) { readStates.unreadCount(conversations.forClient(clientId).id) }
-                }
-            },
-        ).value
+        run {
+            TestPostgres.db.transaction {
+                context(ctx) { readStates.unreadCount(conversations.forClient(clientId).id) }
+            }
+        }
 
     private suspend fun conversationCount(): Long =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT count(*) AS n FROM conversations WHERE org_id = :orgId")
                 .bind("orgId", orgId)
                 .firstOrNull { row -> row.asLong("n") } ?: 0L
@@ -89,7 +82,7 @@ class ConversationReadTest {
             val shown = Clock.System.now() - 1.minutes
             inbound(shown)
 
-            assertIs<Either.Right<Unit>>(markRead(clientId, shown))
+            markRead(clientId, shown)
 
             assertEquals(0L, unread())
         }
@@ -109,7 +102,7 @@ class ConversationReadTest {
     @Test
     fun `без беседы ничего не делает и беседу не создаёт`() =
         runTest {
-            assertIs<Either.Right<Unit>>(markRead(clientId, Clock.System.now()))
+            markRead(clientId, Clock.System.now())
 
             assertEquals(0L, conversationCount())
         }
@@ -117,14 +110,14 @@ class ConversationReadTest {
     @Test
     fun `клиент чужой организации даёт CLIENT_NOT_FOUND`() =
         runTest {
-            val error = assertIs<Either.Left<AppError>>(markRead(otherClientId, Clock.System.now())).value
+            val error = assertFailsWith<AppError> { markRead(otherClientId, Clock.System.now()) }
             assertEquals("CLIENT_NOT_FOUND", error.code)
         }
 
     @Test
     fun `несуществующий клиент даёт CLIENT_NOT_FOUND`() =
         runTest {
-            val error = assertIs<Either.Left<AppError>>(markRead(ClientId.new(), Clock.System.now())).value
+            val error = assertFailsWith<AppError> { markRead(ClientId.new(), Clock.System.now()) }
             assertEquals("CLIENT_NOT_FOUND", error.code)
         }
 }

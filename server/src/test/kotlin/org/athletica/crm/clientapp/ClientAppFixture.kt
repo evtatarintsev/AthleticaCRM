@@ -1,6 +1,5 @@
 package org.athletica.crm.clientapp
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.Lang
@@ -11,7 +10,6 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.messaging.ChannelConfig
 import org.athletica.crm.core.messaging.toJson
 import org.athletica.crm.core.money.Currency
@@ -46,7 +44,6 @@ object ClientAppFixture {
     val SMS_CONFIG = ChannelConfig.SmsAeroSms(email = "sms@example.com", apiKey = "key", sign = "Club")
 
     /** Организация [name] с валютой [currency]; [cabinet] — кабинет включён, [sms] — включён SMS-канал для приглашений. */
-    context(raise: Raise<AppError>)
     suspend fun org(
         name: String,
         cabinet: Boolean = true,
@@ -64,7 +61,6 @@ object ClientAppFixture {
     }
 
     /** Административная операция на [amount] рублей (например `-500.00`) в журнале баланса организации [orgId]. */
-    context(raise: Raise<AppError>)
     suspend fun balance(orgId: OrgId, amount: String) {
         TestPostgres.db.sql(
             """
@@ -75,7 +71,6 @@ object ClientAppFixture {
     }
 
     /** Сотрудник-владелец организации [orgId]. */
-    context(raise: Raise<AppError>)
     suspend fun owner(orgId: OrgId): EmployeeId {
         val userId = UserId.new()
         val employeeId = EmployeeId.new()
@@ -90,7 +85,6 @@ object ClientAppFixture {
      * Клиент [name] организации [orgId] с телефоном [phone] в контактах и доступом в статусе [status],
      * приглашённым в [invitedAt].
      */
-    context(raise: Raise<AppError>)
     suspend fun client(
         orgId: OrgId,
         phone: String,
@@ -118,7 +112,6 @@ object ClientAppFixture {
     }
 
     /** Аккаунт кабинета номера [phone], принявший условия. */
-    context(raise: Raise<AppError>)
     suspend fun account(phone: String): ClientAppAccountId {
         val id = ClientAppAccountId.new()
         TestPostgres.db.sql("INSERT INTO client_app_accounts (id, phone_digits, created_at, terms_accepted_at, terms_version) VALUES (:id, :phone, now(), now(), 'v1')")
@@ -137,13 +130,12 @@ class RecordingSender(
     /** Номера, на которые пытались отправить код. */
     val sent = mutableListOf<PhoneDigits>()
 
-    context(raise: Raise<CodeDeliveryError>)
     override suspend fun send(
         phone: PhoneDigits,
         code: VerificationCode,
     ) {
         sent += phone
-        error?.let { raise.raise(it) }
+        error?.let { throw it }
     }
 }
 

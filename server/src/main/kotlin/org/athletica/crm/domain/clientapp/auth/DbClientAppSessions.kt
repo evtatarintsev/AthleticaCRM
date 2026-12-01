@@ -1,9 +1,7 @@
 package org.athletica.crm.domain.clientapp.auth
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.entityids.ClientAppAccountId
 import org.athletica.crm.core.entityids.ClientAppSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asUuid
@@ -14,7 +12,7 @@ import kotlin.uuid.Uuid
 
 /** Реализация [ClientAppSessions] поверх таблицы `client_app_sessions`. */
 class DbClientAppSessions : ClientAppSessions {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun new(
         accountId: ClientAppAccountId,
         name: String?,
@@ -42,7 +40,7 @@ class DbClientAppSessions : ClientAppSessions {
         return session
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun rotate(
         id: ClientAppSessionId,
         accountId: ClientAppAccountId,
@@ -86,7 +84,7 @@ class DbClientAppSessions : ClientAppSessions {
         return session
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun isActive(id: ClientAppSessionId, accountId: ClientAppAccountId): Boolean =
         tr.sql(
             """
@@ -99,7 +97,7 @@ class DbClientAppSessions : ClientAppSessions {
             .bind("accountId", accountId)
             .firstOrNull { true } ?: false
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun delete(id: ClientAppSessionId, accountId: ClientAppAccountId) {
         tr.sql("DELETE FROM client_app_sessions WHERE id = :id AND account_id = :accountId")
             .bind("id", id)
@@ -107,7 +105,7 @@ class DbClientAppSessions : ClientAppSessions {
             .execute()
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun deleteAll(accountId: ClientAppAccountId) {
         tr.sql("DELETE FROM client_app_sessions WHERE account_id = :accountId").bind("accountId", accountId).execute()
     }

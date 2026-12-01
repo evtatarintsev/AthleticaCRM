@@ -1,9 +1,9 @@
 package org.athletica.crm.admin
 
-import arrow.core.raise.either
 import com.github.ajalt.clikt.command.SuspendingCliktCommand
 import com.github.ajalt.clikt.core.CliktError
 import org.athletica.crm.core.entityids.OrgId
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.money.formatted
 import kotlin.math.pow
@@ -29,23 +29,19 @@ internal suspend fun SuspendingCliktCommand.adjustOrgBalance(
     val amount = Money((rawAmount * scale).roundToLong(), org.currency)
     val ctx = adminContext(OrgId(org.id), org.currency)
 
-    val result =
-        either {
+    val updated =
+        try {
             di.database.transaction {
                 context(ctx) {
                     di.orgBalances.current().adjust(amount, description)
                 }
             }
+        } catch (error: AppError) {
+            throw CliktError("Ошибка: ${error.message}")
         }
-
-    result.fold(
-        { error -> throw CliktError("Ошибка: ${error.message}") },
-        { updated ->
-            val sign = if (amount.isPositive) "+" else ""
-            echo("Корректировка: $sign${amount.formatted}")
-            echo("Новый баланс:  ${updated.totalAmount.formatted}")
-        },
-    )
+    val sign = if (amount.isPositive) "+" else ""
+    echo("Корректировка: $sign${amount.formatted}")
+    echo("Новый баланс:  ${updated.totalAmount.formatted}")
 }
 
 /**

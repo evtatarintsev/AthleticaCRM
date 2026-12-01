@@ -12,8 +12,8 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.SessionId
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.subscription.EndingSoonReason
 import org.athletica.crm.domain.memberships.Activation
 import org.athletica.crm.domain.memberships.MembershipFixture
@@ -21,6 +21,7 @@ import org.athletica.crm.employeeContext
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -53,7 +54,7 @@ class GroupRosterViewTest {
         name: String = "Иван",
         groupId: GroupId = fixture.groupId,
     ): ClientId =
-        orThrow {
+        run {
             val id = ClientId.new()
             TestPostgres.db
                 .sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
@@ -81,7 +82,7 @@ class GroupRosterViewTest {
 
     /** Проведённое занятие группы со вчерашней датой, на котором клиент [clientId] «пришёл» без списания. */
     private suspend fun unpaidVisit(clientId: ClientId) {
-        orThrow {
+        run {
             val hallId = HallId.new()
             val sessionId = SessionId.new()
             TestPostgres.db
@@ -131,7 +132,7 @@ class GroupRosterViewTest {
             member()
             val other = employeeContext(orgId = fixture.orgId)
 
-            val error = fixture.attempt(other) { context(other) { view.list(GroupRosterQuery(fixture.groupId, fixture.clock.now())) } }.leftOrNull()
+            val error = assertFailsWith<AppError> { fixture.attempt(other) { context(other) { view.list(GroupRosterQuery(fixture.groupId, fixture.clock.now())) } } }
 
             assertEquals("GROUP_NOT_FOUND", assertIs<CommonDomainError>(error).code)
         }
@@ -147,7 +148,7 @@ class GroupRosterViewTest {
         runTest {
             val left = member("Ушедший")
             member("Оставшийся")
-            orThrow {
+            run {
                 TestPostgres.db
                     .sql("UPDATE enrollments SET left_at = now() WHERE client_id = :c")
                     .bind("c", left)
@@ -162,7 +163,7 @@ class GroupRosterViewTest {
         runTest {
             val clientId = member()
             val other = GroupId.new()
-            orThrow {
+            run {
                 TestPostgres.db
                     .sql("INSERT INTO groups (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, 'Взрослые')")
                     .bind("id", other)

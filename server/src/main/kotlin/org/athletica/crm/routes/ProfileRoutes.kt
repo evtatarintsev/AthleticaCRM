@@ -1,6 +1,7 @@
 package org.athletica.crm.routes
 
-import arrow.fx.coroutines.parZip
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.athletica.crm.api.schemas.AuthMeResponse
 import org.athletica.crm.api.schemas.ChangePasswordRequest
 import org.athletica.crm.api.schemas.OrgInfo
@@ -37,11 +38,10 @@ fun RouteWithContext.profileRoutes(
         val user = profile()
         val info =
             db.transaction {
-                parZip(
-                    { orgBalances.current() },
-                    { organizations.current() },
-                ) { balance, org ->
-                    OrgInfo(org.name, balance.totalAmount, org.timezone)
+                coroutineScope {
+                    val balance = async { orgBalances.current() }
+                    val org = async { organizations.current() }
+                    OrgInfo(org.await().name, balance.await().totalAmount, org.await().timezone)
                 }
             }
 

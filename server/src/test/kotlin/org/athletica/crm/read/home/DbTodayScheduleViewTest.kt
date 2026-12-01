@@ -1,8 +1,5 @@
 package org.athletica.crm.read.home
 
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -15,8 +12,6 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
@@ -24,7 +19,6 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.uuid.Uuid
 
 /** Тесты read-проекции расписания на день: фильтр статуса, сортировка и подстановка названий. */
@@ -36,14 +30,12 @@ class DbTodayScheduleViewTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org").execute()
-                TestPostgres.db.sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", branchId).bind("orgId", orgId).bind("name", "Основной").execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org").execute()
+            TestPostgres.db.sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", branchId).bind("orgId", orgId).bind("name", "Основной").execute()
         }
     }
 
@@ -61,7 +53,7 @@ class DbTodayScheduleViewTest {
         )
 
     private suspend fun insertHall(name: String): Uuid =
-        orThrow {
+        run {
             val id = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO halls (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, :name)")
@@ -71,7 +63,7 @@ class DbTodayScheduleViewTest {
         }
 
     private suspend fun insertGroup(name: String): Uuid =
-        orThrow {
+        run {
             val id = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO groups (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, :name)")
@@ -88,33 +80,30 @@ class DbTodayScheduleViewTest {
         endTime: LocalTime,
         status: String = "scheduled",
     ) {
-        orThrow {
-            TestPostgres.db
-                .sql(
-                    """
-                    INSERT INTO sessions (id, org_id, group_id, hall_id, date, start_time, end_time, status)
-                    VALUES (:id, :orgId, :groupId, :hallId, :date, :startTime::time, :endTime::time, :status::session_status)
-                    """.trimIndent(),
-                )
-                .bind("id", Uuid.generateV7())
-                .bind("orgId", orgId)
-                .bind("groupId", groupId)
-                .bind("hallId", hallId)
-                .bind("date", date.toJavaLocalDate())
-                .bind("startTime", startTime.toString())
-                .bind("endTime", endTime.toString())
-                .bind("status", status)
-                .execute()
-        }
+        TestPostgres.db
+            .sql(
+                """
+                INSERT INTO sessions (id, org_id, group_id, hall_id, date, start_time, end_time, status)
+                VALUES (:id, :orgId, :groupId, :hallId, :date, :startTime::time, :endTime::time, :status::session_status)
+                """.trimIndent(),
+            )
+            .bind("id", Uuid.generateV7())
+            .bind("orgId", orgId)
+            .bind("groupId", groupId)
+            .bind("hallId", hallId)
+            .bind("date", date.toJavaLocalDate())
+            .bind("startTime", startTime.toString())
+            .bind("endTime", endTime.toString())
+            .bind("status", status)
+            .execute()
     }
 
     private suspend fun sessionsOn(date: LocalDate = today): TodaySessionsResponse =
-        either {
-            val raise: Raise<AppError> = this
+        run {
             TestPostgres.db.transaction {
-                context(ctx, this, raise) { view.sessionsOn(date) }
+                context(ctx, this) { view.sessionsOn(date) }
             }
-        }.getOrElse { fail("Unexpected error: $it") }
+        }
 
     @Test
     fun `пустой день возвращает пустой список с датой`() =

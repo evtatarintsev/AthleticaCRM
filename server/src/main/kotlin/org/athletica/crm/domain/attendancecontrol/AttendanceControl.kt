@@ -1,8 +1,6 @@
 package org.athletica.crm.domain.attendancecontrol
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.sql.JournalWindowSql
 
@@ -18,7 +16,7 @@ interface AttendanceControl {
     fun withNew(enabled: Boolean, delay: JournalCloseDelay): AttendanceControl
 
     /** Сохраняет настройки организации из [ctx]. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun save()
 
     companion object {
@@ -30,6 +28,6 @@ interface AttendanceControl {
 /** Репозиторий настроек контроля посещаемости. */
 interface AttendanceControls {
     /** Настройки организации из [ctx]; если их ещё не сохраняли — значения по умолчанию. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun current(): AttendanceControl
 }

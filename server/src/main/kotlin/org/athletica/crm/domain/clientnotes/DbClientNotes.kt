@@ -1,9 +1,5 @@
 package org.athletica.crm.domain.clientnotes
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.clientnotes.ClientNoteText
 import org.athletica.crm.core.entityids.ClientId
@@ -12,8 +8,8 @@ import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toClientNoteId
 import org.athletica.crm.core.entityids.toEmployeeId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asInstantOrNull
@@ -23,7 +19,7 @@ import kotlin.time.Clock
 
 /** Реализация репозитория заметок о клиентах на основе PostgreSQL через R2DBC. */
 class DbClientNotes : ClientNotes {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: ClientNoteId): ClientNote {
         val note =
             tr.sql(
@@ -38,10 +34,10 @@ class DbClientNotes : ClientNotes {
                 .firstOrNull { row -> row.toDbClientNote() }
 
         return note
-            ?: raise(CommonDomainError("CLIENT_NOTE_NOT_FOUND", "Заметка не найдена"))
+            ?: throw CommonDomainError("CLIENT_NOTE_NOT_FOUND", "Заметка не найдена")
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(clientId: ClientId): List<ClientNote> =
         tr.sql(
             """
@@ -55,7 +51,7 @@ class DbClientNotes : ClientNotes {
             .bind("orgId", ctx.orgId)
             .list { row -> row.toDbClientNote() }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun add(clientId: ClientId, text: ClientNoteText): ClientNote {
         val now = Clock.System.now()
         val id = ClientNoteId.new()
@@ -84,12 +80,13 @@ class DbClientNotes : ClientNotes {
         )
     }
 
-    context(raise: Raise<AppError>)
     private fun io.r2dbc.spi.Row.toDbClientNote(): DbClientNote {
         val rawText = asString("text")
         val parsedText =
-            either { ClientNoteText.from(rawText) }.getOrElse {
-                raise(CommonDomainError("CLIENT_NOTE_TEXT_CORRUPTED", "Невалидный текст заметки в БД"))
+            try {
+                ClientNoteText.from(rawText)
+            } catch (e: DomainError) {
+                throw CommonDomainError("CLIENT_NOTE_TEXT_CORRUPTED", "Невалидный текст заметки в БД")
             }
         return DbClientNote(
             id = asUuid("id").toClientNoteId(),

@@ -1,7 +1,5 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.schemas.clientapp.ClientAppHomeResponse
@@ -14,7 +12,6 @@ import org.athletica.crm.core.clientapp.ClientAppAccessStatus
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.finance.LedgerKind
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
@@ -24,6 +21,7 @@ import org.athletica.crm.storage.asInstantOrNull
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -43,16 +41,16 @@ class ClientAppViewsTest {
     }
 
     /** Контекст профиля клиента [clientId] организации [orgId] для аккаунта [account]. */
-    private suspend fun profile(account: ClientAccountContext, orgId: OrgId, clientId: ClientId): Either<AppError, ClientProfileContext> = either { TestPostgres.db.transaction { context(account) { ClientProfileContexts.profile(orgId, clientId) } } }
+    private suspend fun profile(account: ClientAccountContext, orgId: OrgId, clientId: ClientId): ClientProfileContext = TestPostgres.db.transaction { context(account) { ClientProfileContexts.profile(orgId, clientId) } }
 
     /** Время последней активности доступа клиента [clientId]. */
-    private suspend fun lastSeen(clientId: ClientId) = orThrow { TestPostgres.db.sql("SELECT last_seen_at FROM client_app_access WHERE client_id = :id").bind("id", clientId).firstOrNull { listOfNotNull(it.asInstantOrNull("last_seen_at")) }?.firstOrNull() }
+    private suspend fun lastSeen(clientId: ClientId) = TestPostgres.db.sql("SELECT last_seen_at FROM client_app_access WHERE client_id = :id").bind("id", clientId).firstOrNull { listOfNotNull(it.asInstantOrNull("last_seen_at")) }?.firstOrNull()
 
     @Test
     fun `приглашение без имени клиента, с числом клиентов`() =
         runTest {
             val response =
-                orThrow {
+                run {
                     val dynamo = ClientAppFixture.org("Динамо")
                     ClientAppFixture.client(dynamo, mom, name = "Иван Петров")
                     ClientAppFixture.client(dynamo, "8 (903) 123-45-67", name = "Мария Петрова")
@@ -70,7 +68,7 @@ class ClientAppViewsTest {
     fun `без приглашения организации нет`() =
         runTest {
             val response =
-                orThrow {
+                run {
                     ClientAppFixture.client(ClientAppFixture.org("Динамо"), mom, status = null)
                     ClientAppFixture.client(ClientAppFixture.org("Волна", cabinet = false), mom)
                     ClientAppFixture.client(ClientAppFixture.org("Спартак"), mom, status = ClientAppAccessStatus.NOT_ME)
@@ -85,7 +83,7 @@ class ClientAppViewsTest {
     fun `новый браузер видит подключённые профили и счётчик приглашений`() =
         runTest {
             val (first, second) =
-                orThrow {
+                run {
                     val dynamo = ClientAppFixture.org("Динамо")
                     ClientAppFixture.client(dynamo, mom, ClientAppAccessStatus.CONNECTED, name = "Иван")
                     ClientAppFixture.client(dynamo, mom, ClientAppAccessStatus.CONNECTED, name = "Мария")
@@ -106,7 +104,7 @@ class ClientAppViewsTest {
     fun `профилей нет — пустой список и ноль приглашений`() =
         runTest {
             val response =
-                orThrow {
+                run {
                     val ctx = ClientAppFixture.accountContext(ClientAppFixture.account(mom))
                     TestPostgres.db.transaction { context(ctx) { DbClientAppProfilesView().profiles() } }
                 }
@@ -119,7 +117,7 @@ class ClientAppViewsTest {
     fun `главная приветствует клиента по подключённому доступу`() =
         runTest {
             val home =
-                orThrow {
+                run {
                     val dynamo = ClientAppFixture.org("Динамо")
                     val ivan = ClientAppFixture.client(dynamo, mom, ClientAppAccessStatus.CONNECTED, name = "Иван Петров")
                     val ctx = ClientAppFixture.accountContext(ClientAppFixture.account(mom))
@@ -133,7 +131,7 @@ class ClientAppViewsTest {
     fun `баланс — тип и сумма корректировки без примечания`() =
         runTest {
             val (balance, stranger) =
-                orThrow {
+                run {
                     val dynamo = ClientAppFixture.org("Динамо")
                     val ivan = ClientAppFixture.client(dynamo, mom, ClientAppAccessStatus.CONNECTED)
                     val other = ClientAppFixture.client(dynamo, "+7 999 000-00-00", ClientAppAccessStatus.CONNECTED)
@@ -154,21 +152,21 @@ class ClientAppViewsTest {
                     val ctx = ClientAppFixture.accountContext(ClientAppFixture.account(mom))
                     val balance = TestPostgres.db.transaction { context(ctx) { context(ClientProfileContexts.profile(dynamo, ivan)) { DbClientAppBalanceView().balance() } } }
                     val forged = ClientProfileContext(ctx.accountId, ctx.sessionId, dynamo, other, Currency.RUB, ctx.lang)
-                    balance to either { TestPostgres.db.transaction { context(forged) { DbClientAppBalanceView().balance() } } }
+                    balance to runCatching { TestPostgres.db.transaction { context(forged) { DbClientAppBalanceView().balance() } } }
                 }
 
             assertEquals(Money(50_000, Currency.RUB), balance.balance)
             assertEquals(0, balance.unpaidSessions)
             assertEquals(listOf(LedgerKind.ADJUSTMENT to Money(50_000, Currency.RUB)), balance.entries.map { it.kind to it.amount })
             assertFalse(balance.toString().contains("компенсация"))
-            assertEquals("CLIENT_NOT_FOUND", assertIs<Either.Left<AppError>>(stranger).value.code)
+            assertEquals("CLIENT_NOT_FOUND", assertIs<AppError>(stranger.exceptionOrNull()).code)
         }
 
     @Test
     fun `подмена clientId — CLIENT_NOT_FOUND`() =
         runTest {
             val (ctx, dynamo, strangers) =
-                orThrow {
+                run {
                     val dynamo = ClientAppFixture.org("Динамо")
                     ClientAppFixture.client(dynamo, mom, ClientAppAccessStatus.CONNECTED)
                     val stranger = ClientAppFixture.client(dynamo, "+7 999 000-00-00", ClientAppAccessStatus.CONNECTED)
@@ -177,50 +175,50 @@ class ClientAppViewsTest {
                 }
 
             strangers.forEach {
-                assertEquals("CLIENT_NOT_FOUND", assertIs<Either.Left<AppError>>(profile(ctx, dynamo, it)).value.code)
+                assertEquals("CLIENT_NOT_FOUND", assertFailsWith<AppError> { profile(ctx, dynamo, it) }.code)
             }
             val forged = ClientProfileContext(ctx.accountId, ctx.sessionId, dynamo, strangers.first(), Currency.RUB, ctx.lang)
-            val home = either { TestPostgres.db.transaction { context(forged) { DbClientAppHomeView().home() } } }
-            assertEquals("CLIENT_NOT_FOUND", assertIs<Either.Left<AppError>>(home).value.code)
+            val home = assertFailsWith<AppError> { TestPostgres.db.transaction { context(forged) { DbClientAppHomeView().home() } } }
+            assertEquals("CLIENT_NOT_FOUND", home.code)
         }
 
     @Test
     fun `архив клиента и выключенный кабинет закрывают профиль`() =
         runTest {
             val (ctx, dynamo, ivan) =
-                orThrow {
+                run {
                     val dynamo = ClientAppFixture.org("Динамо")
                     val ivan = ClientAppFixture.client(dynamo, mom, ClientAppAccessStatus.CONNECTED)
                     Triple(ClientAppFixture.accountContext(ClientAppFixture.account(mom)), dynamo, ivan)
                 }
-            assertIs<Either.Right<ClientProfileContext>>(profile(ctx, dynamo, ivan))
+            profile(ctx, dynamo, ivan)
 
-            orThrow { TestPostgres.db.sql("UPDATE clients SET state = 'ARCHIVED' WHERE id = :id").bind("id", ivan).execute() }
-            assertIs<Either.Left<AppError>>(profile(ctx, dynamo, ivan))
+            TestPostgres.db.sql("UPDATE clients SET state = 'ARCHIVED' WHERE id = :id").bind("id", ivan).execute()
+            assertFailsWith<AppError> { profile(ctx, dynamo, ivan) }
 
-            orThrow {
+            run {
                 TestPostgres.db.sql("UPDATE clients SET state = 'ACTIVE' WHERE id = :id").bind("id", ivan).execute()
                 TestPostgres.db.sql("UPDATE organizations SET client_app_enabled = false WHERE id = :id").bind("id", dynamo).execute()
             }
-            assertIs<Either.Left<AppError>>(profile(ctx, dynamo, ivan))
+            assertFailsWith<AppError> { profile(ctx, dynamo, ivan) }
         }
 
     @Test
     fun `активность в другой организации не видна`() =
         runTest {
             val (ctx, volna) =
-                orThrow {
+                run {
                     val volna = ClientAppFixture.org("Волна")
                     ClientAppFixture.accountContext(ClientAppFixture.account(mom)) to volna
                 }
             val (dynamoIvan, volnaIvan) =
-                orThrow {
+                run {
                     ClientAppFixture.client(ClientAppFixture.org("Динамо"), mom, ClientAppAccessStatus.CONNECTED) to
                         ClientAppFixture.client(volna, mom, ClientAppAccessStatus.CONNECTED)
                 }
 
             val now = Clock.System.now()
-            orThrow { TestPostgres.db.transaction { context(ctx) { context(ClientProfileContexts.profile(volna, volnaIvan)) { DbClientAppAccesses().touch(now) } } } }
+            TestPostgres.db.transaction { context(ctx) { context(ClientProfileContexts.profile(volna, volnaIvan)) { DbClientAppAccesses().touch(now) } } }
 
             assertNotNull(lastSeen(volnaIvan))
             assertNull(lastSeen(dynamoIvan))
@@ -230,13 +228,13 @@ class ClientAppViewsTest {
     fun `активность пишется не чаще раза в 5 минут`() =
         runTest {
             val (ctx, dynamo, ivan) =
-                orThrow {
+                run {
                     val dynamo = ClientAppFixture.org("Динамо")
                     Triple(ClientAppFixture.accountContext(ClientAppFixture.account(mom)), dynamo, ClientAppFixture.client(dynamo, mom, ClientAppAccessStatus.CONNECTED))
                 }
             val start = Clock.System.now()
 
-            suspend fun touch(at: Instant) = orThrow { TestPostgres.db.transaction { context(ctx) { context(ClientProfileContexts.profile(dynamo, ivan)) { DbClientAppAccesses().touch(at) } } } }
+            suspend fun touch(at: Instant) = TestPostgres.db.transaction { context(ctx) { context(ClientProfileContexts.profile(dynamo, ivan)) { DbClientAppAccesses().touch(at) } } }
 
             touch(start)
             touch(start + 4.minutes)
@@ -250,7 +248,7 @@ class ClientAppViewsTest {
         runTest {
             val now = Clock.System.now()
             val (response, ids) =
-                orThrow {
+                run {
                     val sessions = DbClientAppSessions()
                     val mine = ClientAppFixture.account(mom)
                     val other = ClientAppFixture.account("+7 903 000-00-00")

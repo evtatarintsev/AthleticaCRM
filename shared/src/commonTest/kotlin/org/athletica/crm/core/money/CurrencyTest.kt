@@ -1,56 +1,37 @@
 package org.athletica.crm.core.money
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.serialization.SerializationException
 import org.athletica.crm.api.appJson
 import org.athletica.crm.core.errors.CommonDomainError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 
 class CurrencyTest {
     @Test
     fun `from принимает поддерживаемые валюты`() {
-        Currency.entries.forEach { c ->
-            either {
-                Currency.from(c.code)
-            }.getOrElse { error(it.message) }
-        }
+        Currency.entries.forEach { assertEquals(it, Currency.from(it.code)) }
     }
 
     @Test
     fun `from не зависит от регистра`() {
-        either {
-            Currency.from("rub")
-        }.getOrElse { error(it.message) }
+        assertEquals(Currency.RUB, Currency.from("rub"))
     }
 
     @Test
     fun `from отвергает неизвестный код`() {
-        either {
-            Currency.from("XXX")
-        }.getOrElse {
-            assertEquals("UNKNOWN_CURRENCY", it.code)
-        }
+        assertEquals("UNKNOWN_CURRENCY", assertFailsWith<CommonDomainError> { Currency.from("XXX") }.code)
     }
 
     @Test
     fun `from отвергает пустую строку`() {
-        either {
-            Currency.from("")
-            error("empty string should be an error")
-        }.getOrElse {
-            assertIs<CommonDomainError>(it)
-        }
+        assertFailsWith<CommonDomainError> { Currency.from("") }
     }
 
     @Test
-    fun `String toCurrency эквивалентен Currency from`() =
-        either {
-            assertEquals(Currency.from("RUB"), "RUB".toCurrency())
-        }.getOrElse { error(it.message) }
+    fun `String toCurrency эквивалентен Currency from`() {
+        assertEquals(Currency.from("RUB"), "RUB".toCurrency())
+    }
 
     @Test
     fun `сериализуется как ISO-код`() {

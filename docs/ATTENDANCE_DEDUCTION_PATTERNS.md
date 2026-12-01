@@ -237,19 +237,19 @@ for (attendance in attendances) {
 suspend fun checkInClient(
     sessionId: UUID, 
     clientId: UUID
-): Either<Error, AttendanceResponse> = either {
+): AttendanceResponse {
     // Валидации
     val instance = groupInstanceRepo.findById(sessionId)
         ?.takeIf { it.status == SessionStatus.SCHEDULED }
-        ?: raise(InstanceNotFound())
+        ?: throw InstanceNotFound()
     
     val membership = membershipRepo.findActiveForClient(clientId, instance.groupId)
-        ?: raise(NoActiveMembership())
+        ?: throw NoActiveMembership()
     
     // Проверка дубля
     val existing = attendanceRepo.findByInstanceAndClient(sessionId, clientId)
     if (existing != null) {
-        raise(AlreadyCheckedIn())  // или update?
+        throw AlreadyCheckedIn()  // или update?
     }
     
     // Создаем черновик (REGISTERED)
@@ -276,10 +276,10 @@ suspend fun checkInClient(
 // ============================================
 suspend fun markInstanceAsCompleted(
     sessionId: UUID
-): Either<Error, InstanceCompletedResponse> = either {
+): InstanceCompletedResponse {
     val instance = groupInstanceRepo.findById(sessionId)
         ?.takeIf { it.status == SessionStatus.SCHEDULED }
-        ?: raise(InstanceNotFound())
+        ?: throw InstanceNotFound()
     
     val registeredAttendances = attendanceRepo.findByInstance(sessionId)
         .filter { it.status == AttendanceStatus.REGISTERED }
@@ -295,12 +295,12 @@ suspend fun markInstanceAsCompleted(
         for (attendance in registeredAttendances) {
             // Находим абонемент
             val membership = membershipRepo.findById(attendance.membershipId)
-                ?: raise(MembershipNotFound())
+                ?: throw MembershipNotFound()
             
             // Проверяем что абонемент все еще активен
             // (может быть, истек за время между CheckIn и Complete)
             if (membership.status != MembershipStatus.ACTIVE) {
-                raise(MembershipExpired())  // Или warn + skip?
+                throw MembershipExpired()  // Или warn + skip?
             }
             
             // Списываем
@@ -339,14 +339,14 @@ suspend fun markInstanceAsCompleted(
 // ============================================
 suspend fun removeAttendance(
     attendanceId: UUID
-): Either<Error, Unit> = either {
+): Unit {
     val attendance = attendanceRepo.findById(attendanceId)
-        ?: raise(AttendanceNotFound())
+        ?: throw AttendanceNotFound()
     
     // Можно удалять только REGISTERED (черновики)
     // Если уже ATTENDED → error, нужно CancelAttendance (другой путь)
     if (attendance.status != AttendanceStatus.REGISTERED) {
-        raise(CannotRemoveCompletedAttendance())
+        throw CannotRemoveCompletedAttendance()
     }
     
     attendanceRepo.delete(attendance)
@@ -360,13 +360,13 @@ suspend fun removeAttendance(
 // ============================================
 suspend fun cancelAttendance(
     attendanceId: UUID
-): Either<Error, Unit> = either {
+): Unit {
     val attendance = attendanceRepo.findById(attendanceId)
-        ?: raise(AttendanceNotFound())
+        ?: throw AttendanceNotFound()
     
     // Можно отменять только ATTENDED
     if (attendance.status != AttendanceStatus.ATTENDED) {
-        raise(CannotCancelUnattendedAttendance())
+        throw CannotCancelUnattendedAttendance()
     }
     
     transaction {

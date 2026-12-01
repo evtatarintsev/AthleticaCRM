@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.memberships
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
@@ -11,7 +9,6 @@ import org.athletica.crm.core.PositiveInt
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.subscription.ActivationMode
@@ -194,7 +191,7 @@ sealed interface IssueOutcome {
  * - Крайняя дата первого посещения не раньше [issuedOn].
  * - «Сразу» активирует с [issuedOn]; «с даты» не позже [issuedOn] активирует с этой даты.
  */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 fun issueOutcome(
     activation: Activation,
     closeMode: CloseMode,
@@ -203,10 +200,10 @@ fun issueOutcome(
     issuedOn: LocalDate,
 ): IssueOutcome {
     if (groupIds.isEmpty()) {
-        raise(CommonDomainError("MEMBERSHIP_GROUPS_REQUIRED", Messages.MembershipGroupsRequired.localize()))
+        throw CommonDomainError("MEMBERSHIP_GROUPS_REQUIRED", Messages.MembershipGroupsRequired.localize())
     }
     if (closeMode == CloseMode.ON_LAST_SESSION && sessions == null) {
-        raise(CommonDomainError("UNLIMITED_CLOSE_ON_LAST_SESSION", Messages.MembershipUnlimitedCloseOnLastSession.localize()))
+        throw CommonDomainError("UNLIMITED_CLOSE_ON_LAST_SESSION", Messages.MembershipUnlimitedCloseOnLastSession.localize())
     }
     return when (activation) {
         Activation.Immediate -> IssueOutcome.Active(issuedOn)
@@ -218,7 +215,7 @@ fun issueOutcome(
             }
         is Activation.OnFirstVisit -> {
             if (activation.deadline != null && activation.deadline < issuedOn) {
-                raise(CommonDomainError("ACTIVATION_DEADLINE_BEFORE_ISSUE", Messages.MembershipDeadlineBeforeIssue.localize()))
+                throw CommonDomainError("ACTIVATION_DEADLINE_BEFORE_ISSUE", Messages.MembershipDeadlineBeforeIssue.localize())
             }
             IssueOutcome.Inactive
         }

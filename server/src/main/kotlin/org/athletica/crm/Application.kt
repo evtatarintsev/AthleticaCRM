@@ -1,6 +1,5 @@
 package org.athletica.crm
 
-import arrow.core.raise.either
 import com.github.ajalt.clikt.command.main
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -40,10 +39,10 @@ import org.athletica.crm.api.schemas.ErrorResponse
 import org.athletica.crm.assistant.assistantRoutes
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.OrgId
+import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.errors.EmployeeBlocked
 import org.athletica.crm.core.errors.SessionRevoked
-import org.athletica.crm.core.errors.UnhandledAppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.routes.CLIENT_JWT
 import org.athletica.crm.routes.attendanceRoutes
 import org.athletica.crm.routes.auditRoutes
@@ -163,23 +162,18 @@ fun Application.configureServer() {
     install(CallLogging)
 
     install(StatusPages) {
-        exception<UnhandledAppError> { call, cause ->
-            if (cause.error == EmployeeBlocked || cause.error == SessionRevoked) {
-                call.respond(HttpStatusCode.Unauthorized, "Token expired or invalid")
-            } else {
-                logger.error("Unhandled exception", cause)
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ErrorResponse(code = "INTERNAL_ERROR", message = "Something went wrong"),
-                )
-            }
-        }
         exception<Throwable> { call, cause ->
-            logger.error("Unhandled exception", cause)
-            call.respond(
-                HttpStatusCode.InternalServerError,
-                ErrorResponse(code = "INTERNAL_ERROR", message = "Something went wrong"),
-            )
+            when (cause) {
+                is EmployeeBlocked, is SessionRevoked -> call.respond(HttpStatusCode.Unauthorized, "Token expired or invalid")
+                is DomainError -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = cause.code, message = cause.message))
+                else -> {
+                    logger.error("Unhandled exception", cause)
+                    call.respond(
+                        HttpStatusCode.InternalServerError,
+                        ErrorResponse(code = "INTERNAL_ERROR", message = "Something went wrong"),
+                    )
+                }
+            }
         }
         status(HttpStatusCode.NotFound) { call, _ ->
             call.respond(
@@ -211,7 +205,11 @@ fun Application.configureServer() {
             verifier(di.clientAppJwtConfig.verifier)
             validate { credential ->
                 clientAppPrincipal(credential.payload) { sessionId, accountId ->
-                    either { di.database.transaction { di.clientAppSessions.isActive(sessionId, accountId) } }.getOrNull() == true
+                    try {
+                        di.database.transaction { di.clientAppSessions.isActive(sessionId, accountId) }
+                    } catch (_: AppError) {
+                        false
+                    }
                 }
             }
             challenge { _, _ ->
@@ -350,18 +348,14 @@ private suspend fun syncSchedulesDaily(di: Di) {
         try {
             val orgIds =
                 di.database.transaction {
-                    orThrow {
-                        sql("SELECT DISTINCT org_id FROM groups")
-                            .list { row -> row.asUuid("org_id") }
-                    }
+                    sql("SELECT DISTINCT org_id FROM groups")
+                        .list { row -> row.asUuid("org_id") }
                 }
             orgIds.forEach { orgUuid ->
                 try {
-                    orThrow {
-                        di.database.transaction {
-                            context(SystemContexts.forOrg(OrgId(orgUuid))) {
-                                di.scheduleSync.sync()
-                            }
+                    di.database.transaction {
+                        context(SystemContexts.forOrg(OrgId(orgUuid))) {
+                            di.scheduleSync.sync()
                         }
                     }
                 } catch (e: Exception) {

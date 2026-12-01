@@ -1,11 +1,9 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.AuthSessionId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -19,7 +17,7 @@ interface AuthSessions {
      * Открывает новую сессию пользователя [userId] организации [orgId] с клиента [userAgent] и [ip]
      * в момент [now]. Заодно удаляет сессии этого пользователя без активности с момента [staleBefore].
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun new(
         userId: UserId,
         orgId: OrgId,
@@ -34,7 +32,7 @@ interface AuthSessions {
      * запоминает IP [ip]. Возвращает `null`, если сессии нет или токен устарел вне окна гонки:
      * в последнем случае сессия удаляется, поэтому транзакцию вызывающего надо зафиксировать.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun rotate(
         id: AuthSessionId,
         presentedJti: Uuid,
@@ -43,19 +41,19 @@ interface AuthSessions {
     ): IssuedSession?
 
     /** Выпускает новый токен обновления действующей сессии [id] без предъявления прежнего (смена филиала). */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun reissue(id: AuthSessionId, now: Instant): IssuedSession
 
     /** Проверяет, что сессия [id] пользователя [userId] существует; иначе поднимает [org.athletica.crm.core.errors.SessionRevoked]. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun requireActive(id: AuthSessionId, userId: UserId)
 
     /** Завершает сессию [id] пользователя [userId]; чужая или несуществующая сессия — ошибка `AUTH_SESSION_NOT_FOUND`. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun delete(id: AuthSessionId, userId: UserId)
 
     /** Завершает все сессии пользователя [userId], кроме [keep]; при `null` — все. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun deleteOthers(userId: UserId, keep: AuthSessionId?)
 }
 

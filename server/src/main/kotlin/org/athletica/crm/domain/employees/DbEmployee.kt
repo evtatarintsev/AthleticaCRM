@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.employees
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
@@ -11,8 +8,8 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.auth.AuthSessions
 import org.athletica.crm.domain.auth.Users
@@ -46,7 +43,7 @@ data class DbEmployee(
      */
     override fun hasPermission(p: UserPermission): Boolean = isOwner || permissionSettings.hasPermission(p)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun save() {
         val (allBranchesAccess, branchIds) =
             when (val access = availableBranches) {
@@ -129,18 +126,18 @@ data class DbEmployee(
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun invite(email: EmailAddress, password: String) {
         when (access) {
             is EmployeeAccess.NoLogin -> {}
-            is EmployeeAccess.Active -> raise(CommonDomainError("EMPLOYEE_ACCESS_ALREADY_SENT", Messages.EmployeeAccessAlreadySent.localize()))
-            is EmployeeAccess.Blocked -> raise(CommonDomainError("EMPLOYEE_BLOCKED", Messages.EmployeeIsBlocked.localize()))
+            is EmployeeAccess.Active -> throw CommonDomainError("EMPLOYEE_ACCESS_ALREADY_SENT", Messages.EmployeeAccessAlreadySent.localize())
+            is EmployeeAccess.Blocked -> throw CommonDomainError("EMPLOYEE_BLOCKED", Messages.EmployeeIsBlocked.localize())
         }
         val user = users.new(email.value, password)
         copy(access = EmployeeAccess.Active(user.id), email = email).save()
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun block() {
         ensureBlockable()
         if (access is EmployeeAccess.Blocked) {
@@ -150,20 +147,20 @@ data class DbEmployee(
         userId?.let { sessions.deleteOthers(it, keep = null) }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun terminateSession(sessionId: AuthSessionId) {
         ensureBlockable()
-        sessions.delete(sessionId, userId ?: raise(CommonDomainError("AUTH_SESSION_NOT_FOUND", Messages.AuthSessionNotFound.localize())))
+        sessions.delete(sessionId, userId ?: throw CommonDomainError("AUTH_SESSION_NOT_FOUND", Messages.AuthSessionNotFound.localize()))
     }
 
     /** Проверяет, что сотрудник не владелец и не автор запроса: только такого можно блокировать и лишать сессий. */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     private fun ensureBlockable() {
         ensure(!isOwner) { CommonDomainError("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED", Messages.EmployeeOwnerCannotBeBlocked.localize()) }
         ensure(id != ctx.employee.id) { CommonDomainError("EMPLOYEE_CANNOT_BLOCK_SELF", Messages.EmployeeCannotBlockSelf.localize()) }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun unblock() {
         if (access is EmployeeAccess.Blocked) {
             updateBlockedAt(null)
@@ -171,7 +168,7 @@ data class DbEmployee(
     }
 
     /** Записывает момент блокировки [blockedAt]; `null` снимает блокировку. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun updateBlockedAt(blockedAt: Instant?) {
         val updated =
             tr.sql("UPDATE employees SET blocked_at = :blockedAt WHERE id = :id AND org_id = :orgId")
@@ -182,7 +179,7 @@ data class DbEmployee(
         ensure(updated == 1L) { CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()) }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun withNew(
         newName: NonBlankName,
         newPermissions: EmployeePermissionSelection,
@@ -203,5 +200,5 @@ data class DbEmployee(
     }
 }
 
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 internal suspend fun resolveEmployeeBranchIds(ids: List<BranchId>): List<BranchId> = DbBranches().byIds(ids).map { it.id }

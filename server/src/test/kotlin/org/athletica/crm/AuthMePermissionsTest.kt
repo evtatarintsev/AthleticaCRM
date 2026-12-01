@@ -1,7 +1,5 @@
 package org.athletica.crm
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -27,7 +25,6 @@ import org.athletica.crm.domain.auth.SignUp
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.uuid.Uuid
 
 /** Тесты списка прав в `GET /auth/me`: владелец получает все права, остальные — права своих ролей. */
@@ -44,7 +41,7 @@ class AuthMePermissionsTest {
     /** Регистрирует организацию и возвращает её владельца. */
     private suspend fun signUpOwner(): AuthenticatedUser {
         val result =
-            either {
+            run {
                 di.database.transaction {
                     di.auth.signup(
                         SignUp(
@@ -60,7 +57,7 @@ class AuthMePermissionsTest {
                     )
                 }
             }
-        return assertIs<Either.Right<AuthenticatedUser>>(result).value
+        return result
     }
 
     /** Отправляет POST-запрос [body] на [path] от имени владельца токена [token]. */

@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.clientapp.codes
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
 import org.slf4j.LoggerFactory
 
@@ -11,7 +10,6 @@ import org.slf4j.LoggerFactory
 class LoggingVerificationCodeSender : VerificationCodeSender {
     private val logger = LoggerFactory.getLogger(LoggingVerificationCodeSender::class.java)
 
-    context(raise: Raise<CodeDeliveryError>)
     override suspend fun send(
         phone: PhoneDigits,
         code: VerificationCode,

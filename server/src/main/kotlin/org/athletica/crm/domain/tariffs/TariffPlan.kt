@@ -1,11 +1,9 @@
 package org.athletica.crm.domain.tariffs
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.PositiveInt
 import org.athletica.crm.core.entityids.TariffPlanId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.subscription.DurationUnit
 import org.athletica.crm.storage.Transaction
@@ -39,15 +37,15 @@ interface TariffPlan {
      * Сохраняет параметры тарифа: INSERT при создании либо UPDATE существующего.
      * Признак архивности не затрагивается — для этого есть [archive] и [unarchive].
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun save()
 
     /** Архивирует тариф: он исчезает из активного списка, но остаётся для ранее выданных абонементов. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun archive()
 
     /** Восстанавливает тариф из архива. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun unarchive()
 
     /** Возвращает копию с новыми параметрами (без записи в БД); архивность сохраняется. */

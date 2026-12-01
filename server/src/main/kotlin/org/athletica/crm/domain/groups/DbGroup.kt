@@ -1,16 +1,13 @@
 package org.athletica.crm.domain.groups
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.DisciplineId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.employees.Employee
 import org.athletica.crm.domain.sessions.ScheduleSync
 import org.athletica.crm.i18n.Messages
@@ -27,7 +24,7 @@ internal data class DbGroup(
     private val sync: ScheduleSync,
     private val syncEmployees: Boolean = false,
 ) : Group {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun save() {
         val updatedRows =
             tr
@@ -40,7 +37,7 @@ internal data class DbGroup(
                 .execute()
 
         if (updatedRows == 0L) {
-            raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+            throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
         }
 
         tr
@@ -78,10 +75,10 @@ internal data class DbGroup(
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun withNewDisciplines(disciplines: List<DisciplineId>): Group = copy(disciplines = disciplines)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun withNewEmployees(employees: List<Employee>): Group {
         employees.forEach { employee ->
             ensure(employee.hasAccessTo(branchId)) { CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()) }
@@ -89,7 +86,7 @@ internal data class DbGroup(
         return copy(employeeIds = employees.map { it.id }, syncEmployees = true)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun withNewName(name: NonBlankName): Group = copy(name = name.value)
 
     override fun withShownInWidgets(shown: Boolean): Group = copy(shownInWidgets = shown)

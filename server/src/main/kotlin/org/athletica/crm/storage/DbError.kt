@@ -5,10 +5,10 @@ import io.r2dbc.spi.R2dbcDataIntegrityViolationException
 import org.athletica.crm.core.errors.AppError
 
 /**
- * Ошибка БД, поднимаемая [QueryBuilder] через `Raise`. Это не [org.athletica.crm.core.errors.DomainError]:
+ * Ошибка БД, которую бросает [QueryBuilder]. Это не [org.athletica.crm.core.errors.DomainError]:
  * если репозиторий не перевёл её в доменную ошибку, маршрут ответит HTTP 500.
  */
-sealed interface DbError : AppError
+sealed class DbError(code: String, message: String) : AppError(code, message)
 
 /**
  * Нарушение ограничения целостности (уникальность, внешний ключ, CHECK, NOT NULL).
@@ -18,9 +18,7 @@ sealed interface DbError : AppError
 data class ConstraintViolation(
     val constraint: String?,
     override val message: String,
-) : DbError {
-    override val code = "CONSTRAINT_VIOLATION"
-}
+) : DbError("CONSTRAINT_VIOLATION", message)
 
 /** Ошибка [ConstraintViolation], соответствующая исключению драйвера. */
 internal fun R2dbcDataIntegrityViolationException.toConstraintViolation(): ConstraintViolation =

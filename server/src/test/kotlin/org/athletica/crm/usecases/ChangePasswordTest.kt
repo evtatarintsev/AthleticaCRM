@@ -1,7 +1,5 @@
 package org.athletica.crm.usecases
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
@@ -14,7 +12,6 @@ import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.audit.PostgresAuditLog
 import org.athletica.crm.domain.auth.AuditAuth
@@ -25,6 +22,7 @@ import org.athletica.crm.storage.asLong
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 class ChangePasswordTest {
@@ -38,7 +36,7 @@ class ChangePasswordTest {
         login: String,
         password: String = "oldPass123",
     ): Triple<UserId, OrgId, EmployeeId> =
-        orThrow {
+        run {
             val orgId = OrgId.new()
             val userId = UserId.new()
             val employeeId = EmployeeId.new()
@@ -84,8 +82,8 @@ class ChangePasswordTest {
         orgId: OrgId,
         employeeId: EmployeeId,
         request: ChangePasswordRequest,
-    ): Either<AppError, Unit> =
-        either {
+    ): Unit =
+        run {
             TestPostgres.db.transaction {
                 context(ctx(userId, orgId, employeeId)) {
                     auth.changePassword(request.oldPassword, request.newPassword)
@@ -94,7 +92,7 @@ class ChangePasswordTest {
         }
 
     private suspend fun availableBranches(login: String, password: String) =
-        either {
+        run {
             TestPostgres.db.transaction { TestPostgres.auth.availableBranches(login, password, Lang.RU, clientIp = null) }
         }
 
@@ -105,7 +103,6 @@ class ChangePasswordTest {
         runTest {
             val (userId, orgId, employeeId) = insertUser("user@example.com")
             val result = runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("oldPass123", "newPass456"))
-            assertIs<Either.Right<Unit>>(result)
         }
 
     @Test
@@ -114,7 +111,7 @@ class ChangePasswordTest {
             val login = "user@example.com"
             val (userId, orgId, employeeId) = insertUser(login, "oldPass123")
             runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("oldPass123", "newPass456"))
-            assertIs<Either.Right<*>>(availableBranches(login, "newPass456"))
+            availableBranches(login, "newPass456")
         }
 
     @Test
@@ -123,19 +120,19 @@ class ChangePasswordTest {
             val login = "user@example.com"
             val (userId, orgId, employeeId) = insertUser(login, "oldPass123")
             runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("oldPass123", "newPass456"))
-            assertIs<Either.Left<*>>(availableBranches(login, "oldPass123"))
+            assertFailsWith<AppError> { availableBranches(login, "oldPass123") }
         }
 
     @Test
     fun `concurrent changes with the same old password produce one success and one audit event`() =
-        orThrow {
+        run {
             runTest {
                 val (userId, orgId, employeeId) = insertUser("user@example.com")
-                val first = async { runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("oldPass123", "newPass456")) }
-                val second = async { runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("oldPass123", "newPass789")) }
+                val first = async { runCatching { runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("oldPass123", "newPass456")) } }
+                val second = async { runCatching { runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("oldPass123", "newPass789")) } }
                 val results = listOf(first.await(), second.await())
-                assertIs<Either.Right<Unit>>(results.single { it.isRight() })
-                assertEquals("WRONG_PASSWORD", assertIs<Either.Left<AppError>>(results.single { it.isLeft() }).value.code)
+                results.single { it.isSuccess }
+                assertEquals("WRONG_PASSWORD", assertIs<AppError>(results.single { it.isFailure }.exceptionOrNull()).code)
 
                 val count =
                     TestPostgres.db
@@ -153,16 +150,16 @@ class ChangePasswordTest {
     fun `changePassword returns WRONG_PASSWORD for incorrect old password`() =
         runTest {
             val (userId, orgId, employeeId) = insertUser("user@example.com", "oldPass123")
-            val result = runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("wrongPass", "newPass456"))
-            val error = assertIs<Either.Left<CommonDomainError>>(result).value
+            val result = assertFailsWith<CommonDomainError> { runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("wrongPass", "newPass456")) }
+            val error = result
             assertEquals("WRONG_PASSWORD", error.code)
         }
 
     @Test
     fun `changePassword returns error when user does not exist`() =
         runTest {
-            val result = runChangePassword(UserId.new(), OrgId.new(), EmployeeId.new(), ChangePasswordRequest("oldPass123", "newPass456"))
-            assertIs<Either.Left<AppError>>(result)
+            val result = assertFailsWith<AppError> { runChangePassword(UserId.new(), OrgId.new(), EmployeeId.new(), ChangePasswordRequest("oldPass123", "newPass456")) }
+            result
         }
 
     @Test
@@ -170,7 +167,7 @@ class ChangePasswordTest {
         runTest {
             val login = "user@example.com"
             val (userId, orgId, employeeId) = insertUser(login, "oldPass123")
-            runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("wrongPass", "newPass456"))
-            assertIs<Either.Right<*>>(availableBranches(login, "oldPass123"))
+            assertFailsWith<AppError> { runChangePassword(userId, orgId, employeeId, ChangePasswordRequest("wrongPass", "newPass456")) }
+            availableBranches(login, "oldPass123")
         }
 }

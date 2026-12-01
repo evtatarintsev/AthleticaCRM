@@ -1,13 +1,11 @@
 package org.athletica.crm.domain.mail
 
-import arrow.core.raise.Raise
 import io.r2dbc.spi.Row
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.OrgEmailId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.toOrgEmailId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asInt
@@ -17,7 +15,7 @@ import kotlin.time.Duration
 
 /** Очередь исходящих писем в таблице `org_emails`. */
 class DbOrgEmails : OrgEmails {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun schedule(
         to: List<EmailAddress>,
         subject: String,
@@ -45,7 +43,7 @@ class DbOrgEmails : OrgEmails {
      * `SKIP LOCKED` не даёт двум конкурентным захватам выбрать одни и те же строки.
      * Если процесс упадёт до отметки результата, письмо снова станет доступно после [lease].
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun claimPending(limit: Int, lease: Duration): List<DbOrgEmail> =
         tr.sql(
             """

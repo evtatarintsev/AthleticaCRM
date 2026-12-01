@@ -1,6 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.api.schemas.clients.AddClientNoteRequest
 import org.athletica.crm.api.schemas.clients.ClientNoteSchema
 import org.athletica.crm.api.schemas.clients.ClientNotesListRequest
@@ -12,7 +11,6 @@ import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.toEmployeeId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clientnotes.ClientNote
 import org.athletica.crm.domain.clientnotes.ClientNotes
 import org.athletica.crm.storage.Database
@@ -58,7 +56,7 @@ fun RouteWithContext.clientNotesRoutes(notes: ClientNotes) {
  * Загружает актуальный список заметок клиента и обогащает их именами авторов.
  * Имя сотрудника собирается на слое routes/projection, в домене хранится только идентификатор.
  */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 private suspend fun listResponseFor(
     notes: ClientNotes,
     clientId: ClientId,
@@ -71,7 +69,6 @@ private suspend fun listResponseFor(
 }
 
 /** Загружает имена сотрудников по набору идентификаторов одной выборкой. */
-context(raise: Raise<AppError>)
 private suspend fun Transaction.loadEmployeeNames(ids: Set<EmployeeId>): Map<EmployeeId, String> {
     if (ids.isEmpty()) {
         return emptyMap()

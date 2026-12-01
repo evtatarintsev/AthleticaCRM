@@ -8,7 +8,6 @@ import kotlinx.coroutines.withContext
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.clientapp.auth.CodeIssue
@@ -40,11 +39,11 @@ class VerificationBillingTest {
         TestPostgres.truncate()
     }
 
-    private suspend fun payer(billing: VerificationBilling = ClientAppFixture.billing()): OrgId? = orThrow { TestPostgres.db.transaction { billing.payer(digits) } }
+    private suspend fun payer(billing: VerificationBilling = ClientAppFixture.billing()): OrgId? = TestPostgres.db.transaction { billing.payer(digits) }
 
     /** Строка кода, за которую списывают; коды разных вызовов — на разные номера, чтобы не упереться в лимит. */
     private suspend fun codeId(): Uuid =
-        orThrow {
+        run {
             val number = checkNotNull(PhoneDigits.from("7900000${(++codes).toString().padStart(4, '0')}"))
             (TestPostgres.db.transaction { DbClientAppCodes().issue(number, now) } as CodeIssue.Issued).id
         }
@@ -56,19 +55,19 @@ class VerificationBillingTest {
         id: Uuid? = null,
     ) {
         val code = id ?: codeId()
-        orThrow { TestPostgres.db.transaction { billing.charge(code, orgId, channel) } }
+        TestPostgres.db.transaction { billing.charge(code, orgId, channel) }
     }
 
     /** Пары (описание, остаток после) операций входа организации [orgId] по возрастанию остатка. */
     private suspend fun journal(orgId: OrgId): List<Pair<String, String>> =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT description, balance_after::text AS b FROM org_balance_journal WHERE org_id = :orgId AND operation_type = 'login_verification' ORDER BY balance_after")
                 .bind("orgId", orgId).list { it.asString("description") to it.asString("b") }
         }
 
     /** Число уведомлений «Клиенты не могут войти» у организации [orgId]. */
     private suspend fun suspendedNotices(orgId: OrgId): Int =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT count(*)::int AS n FROM notifications WHERE org_id = :orgId AND content::jsonb ->> 'kind' = 'client_app_login_suspended'")
                 .bind("orgId", orgId).firstOrNull { it.asInt("n") } ?: 0
         }
@@ -77,7 +76,7 @@ class VerificationBillingTest {
     fun `две организации — платит пригласившая последней`() =
         runBlocking {
             val volna =
-                orThrow {
+                run {
                     ClientAppFixture.client(ClientAppFixture.org("Динамо"), phone, invitedAt = now - 1.days)
                     ClientAppFixture.org("Волна").also { ClientAppFixture.client(it, phone, invitedAt = now) }
                 }
@@ -89,7 +88,7 @@ class VerificationBillingTest {
     fun `свежая организация в долгу — платит следующая`() =
         runBlocking {
             val dinamo =
-                orThrow {
+                run {
                     val dinamo = ClientAppFixture.org("Динамо").also { ClientAppFixture.client(it, phone, invitedAt = now - 1.days) }
                     val volna = ClientAppFixture.org("Волна").also { ClientAppFixture.client(it, phone, invitedAt = now) }
                     ClientAppFixture.balance(volna, "-500.00")
@@ -102,28 +101,28 @@ class VerificationBillingTest {
     @Test
     fun `единственная организация в долгу до порога — плательщика нет, доступ есть`() =
         runBlocking {
-            orThrow { ClientAppFixture.org("Волна").also { ClientAppFixture.client(it, phone) }.let { ClientAppFixture.balance(it, "-500.00") } }
+            ClientAppFixture.org("Волна").also { ClientAppFixture.client(it, phone) }.let { ClientAppFixture.balance(it, "-500.00") }
 
             assertNull(payer())
-            assertTrue(orThrow { TestPostgres.db.transaction { ClientAppFixture.billing().accessible(digits) } })
+            assertTrue(TestPostgres.db.transaction { ClientAppFixture.billing().accessible(digits) })
         }
 
     @Test
     fun `кабинет выключен или номер без приглашения — плательщика и доступа нет`() =
         runBlocking {
-            orThrow {
+            run {
                 ClientAppFixture.client(ClientAppFixture.org("Выключен", cabinet = false), phone)
                 ClientAppFixture.client(ClientAppFixture.org("Без приглашения"), phone, status = null)
             }
 
             assertNull(payer())
-            assertFalse(orThrow { TestPostgres.db.transaction { ClientAppFixture.billing().accessible(digits) } })
+            assertFalse(TestPostgres.db.transaction { ClientAppFixture.billing().accessible(digits) })
         }
 
     @Test
     fun `организация не в рублях — плательщика нет`() =
         runBlocking {
-            orThrow { ClientAppFixture.client(ClientAppFixture.org("Тенге", currency = Currency.KZT), phone) }
+            ClientAppFixture.client(ClientAppFixture.org("Тенге", currency = Currency.KZT), phone)
 
             assertNull(payer())
         }
@@ -131,7 +130,7 @@ class VerificationBillingTest {
     @Test
     fun `цена с наценкой — списано 1,50`() =
         runBlocking {
-            val volna = orThrow { ClientAppFixture.org("Волна") }
+            val volna = ClientAppFixture.org("Волна")
 
             charge(ClientAppFixture.billing(telegram = Money(1_50, Currency.RUB)), volna)
 
@@ -141,7 +140,7 @@ class VerificationBillingTest {
     @Test
     fun `бесплатный звонок — операции нет`() =
         runBlocking {
-            val volna = orThrow { ClientAppFixture.org("Волна") }
+            val volna = ClientAppFixture.org("Волна")
 
             charge(ClientAppFixture.billing(), volna, CodeChannel.CALL)
 
@@ -151,7 +150,7 @@ class VerificationBillingTest {
     @Test
     fun `двойной вызов для одного кода — одно списание`() =
         runBlocking {
-            val volna = orThrow { ClientAppFixture.org("Волна") }
+            val volna = ClientAppFixture.org("Волна")
             val billing = ClientAppFixture.billing(call = Money(1_00, Currency.RUB))
             val id = codeId()
 
@@ -164,7 +163,7 @@ class VerificationBillingTest {
     @Test
     fun `параллельные коды — остатки по очереди`() =
         runBlocking {
-            val volna = orThrow { ClientAppFixture.org("Волна").also { ClientAppFixture.balance(it, "10.00") } }
+            val volna = ClientAppFixture.org("Волна").also { ClientAppFixture.balance(it, "10.00") }
             val billing = ClientAppFixture.billing(telegram = Money(1_50, Currency.RUB))
             val ids = List(2) { codeId() }
 
@@ -176,8 +175,8 @@ class VerificationBillingTest {
     @Test
     fun `порог пройден — владелец получает одно уведомление`() =
         runBlocking {
-            val volna = orThrow { ClientAppFixture.org("Волна").also { ClientAppFixture.owner(it) } }
-            orThrow { ClientAppFixture.balance(volna, "-499.00") }
+            val volna = ClientAppFixture.org("Волна").also { ClientAppFixture.owner(it) }
+            ClientAppFixture.balance(volna, "-499.00")
             val billing = ClientAppFixture.billing(telegram = Money(1_00, Currency.RUB))
 
             charge(billing, volna)
@@ -190,13 +189,13 @@ class VerificationBillingTest {
     @Test
     fun `порог пройден административным списанием — уведомления нет`() =
         runBlocking {
-            val volna = orThrow { ClientAppFixture.org("Волна").also { ClientAppFixture.owner(it) } }
-            orThrow { ClientAppFixture.balance(volna, "-600.00") }
+            val volna = ClientAppFixture.org("Волна").also { ClientAppFixture.owner(it) }
+            ClientAppFixture.balance(volna, "-600.00")
 
             charge(ClientAppFixture.billing(telegram = Money(1_00, Currency.RUB)), volna)
 
             assertEquals(0, suspendedNotices(volna))
-            assertFalse(orThrow { TestPostgres.db.transaction { ClientAppFixture.billing().solvent(volna) } })
+            assertFalse(TestPostgres.db.transaction { ClientAppFixture.billing().solvent(volna) })
         }
 
     @Test

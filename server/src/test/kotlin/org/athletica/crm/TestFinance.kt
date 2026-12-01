@@ -3,7 +3,6 @@ package org.athletica.crm
 import org.athletica.crm.core.SystemRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.ledger.Ledger
 import org.athletica.crm.domain.ledger.LedgerEntries
@@ -12,7 +11,7 @@ import org.athletica.crm.domain.org.DbOrgCalendar
 
 /** Задаёт аванс для теста проекции через настоящую сбалансированную запись. */
 suspend fun setClientAdvance(orgId: OrgId, clientId: ClientId, amount: Money) {
-    orThrow {
+    run {
         TestPostgres.db.transaction {
             context(SystemRequestContext(orgId = orgId, currency = amount.currency)) {
                 val ledger = Ledger()

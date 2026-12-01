@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.attendancecontrol
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.storage.sql.JournalWindowSql
 import kotlin.time.Duration
@@ -32,14 +29,11 @@ value class JournalCloseDelay private constructor(
         val DEFAULT = JournalCloseDelay(JournalWindowSql.DEFAULT_DELAY_MINUTES)
 
         /** Окно длиной [minutes] минут; вне допустимого диапазона поднимает ошибку `INVALID_JOURNAL_CLOSE_DELAY`. */
-        context(raise: Raise<AppError>)
         fun from(minutes: Int): JournalCloseDelay {
             if (minutes !in MIN_MINUTES..MAX_MINUTES) {
-                raise(
-                    CommonDomainError(
-                        "INVALID_JOURNAL_CLOSE_DELAY",
-                        "Время на закрытие журнала должно быть от $MIN_MINUTES минут до $MAX_MINUTES минут",
-                    ),
+                throw CommonDomainError(
+                    "INVALID_JOURNAL_CLOSE_DELAY",
+                    "Время на закрытие журнала должно быть от $MIN_MINUTES минут до $MAX_MINUTES минут",
                 )
             }
             return JournalCloseDelay(minutes)

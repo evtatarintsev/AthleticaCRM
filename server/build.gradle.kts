@@ -20,9 +20,7 @@ application {
 
 dependencies {
     implementation(projects.shared)
-    implementation(libs.arrow.core)
     implementation(libs.clikt)
-    implementation(libs.arrow.fx.coroutines)
     implementation(libs.logback)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.auth)

@@ -1,6 +1,5 @@
 package org.athletica.crm.usecases.memberships
 
-import arrow.core.Either
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,7 +10,6 @@ import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.subscription.CloseMode
 import org.athletica.crm.domain.attendance.DbParticipations
 import org.athletica.crm.domain.memberships.Activation
@@ -218,7 +216,7 @@ class DebitReconciliationTest {
 
     @Test
     fun `занятие чужой группы не списывается`() =
-        orThrow {
+        run {
             runTest {
                 val client = fixture.insertClient()
                 fixture.issue(client)
@@ -305,9 +303,9 @@ class DebitReconciliationTest {
             debits.mark(session, client, "present")
             debits.reconcile(session, client)
 
-            val result = fixture.attempt { revokeMembership(fixture.memberships, issued.id) }
+            val result = assertFailsWith<AppError> { fixture.attempt { revokeMembership(fixture.memberships, issued.id) } }
 
-            assertEquals("MEMBERSHIP_HAS_DEBITS", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("MEMBERSHIP_HAS_DEBITS", result.code)
             assertIs<ActiveMembership>(fixture.reload(issued.id))
         }
 

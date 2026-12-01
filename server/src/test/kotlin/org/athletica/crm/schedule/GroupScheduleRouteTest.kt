@@ -1,7 +1,5 @@
 package org.athletica.crm.schedule
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -28,7 +26,6 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toEmployeeId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.domain.notifications.GroupScheduleChanged
@@ -43,7 +40,6 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -67,34 +63,32 @@ class GroupScheduleRouteTest {
 
     /** Регистрирует организацию, запоминает токен сотрудника и создаёт зал в его филиале. */
     private suspend fun signUpWithHall() {
-        orThrow {
-            val result =
-                either {
-                    di.database.transaction {
-                        di.auth.signup(
-                            SignUp(
-                                companyName = testName("Acme"),
-                                userName = testName("John"),
-                                login = "owner@example.com",
-                                password = "password123",
-                                timezone = "UTC",
-                                currency = Currency.RUB,
-                            ),
-                            lang = Lang.RU,
-                            clientIp = null,
-                        )
-                    }
+        val result =
+            run {
+                di.database.transaction {
+                    di.auth.signup(
+                        SignUp(
+                            companyName = testName("Acme"),
+                            userName = testName("John"),
+                            login = "owner@example.com",
+                            password = "password123",
+                            timezone = "UTC",
+                            currency = Currency.RUB,
+                        ),
+                        lang = Lang.RU,
+                        clientIp = null,
+                    )
                 }
-            user = assertIs<Either.Right<AuthenticatedUser>>(result).value
-            token = testJwtConfig.sessionAccessToken(user)
-            hallId = HallId.new()
-            TestPostgres.db
-                .sql("INSERT INTO halls (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, 'Зал')")
-                .bind("id", hallId)
-                .bind("orgId", user.orgId)
-                .bind("branchId", user.branchId)
-                .execute()
-        }
+            }
+        user = result
+        token = testJwtConfig.sessionAccessToken(user)
+        hallId = HallId.new()
+        TestPostgres.db
+            .sql("INSERT INTO halls (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, 'Зал')")
+            .bind("id", hallId)
+            .bind("orgId", user.orgId)
+            .bind("branchId", user.branchId)
+            .execute()
     }
 
     private suspend fun ApplicationTestBuilder.postJson(path: String, body: String) =
@@ -209,7 +203,7 @@ class GroupScheduleRouteTest {
 
     @Test
     fun `сразу после установки расписания занятия существуют`() =
-        orThrow {
+        run {
             runTest {
                 signUpWithHall()
                 val groupId = GroupId.new()
@@ -238,7 +232,7 @@ class GroupScheduleRouteTest {
         blocked: Boolean = false,
         hasAccess: Boolean = true,
     ): EmployeeId =
-        orThrow {
+        run {
             val id = EmployeeId.new()
             val userId = if (hasAccess) UserId.new() else null
             if (userId != null) {
@@ -267,7 +261,7 @@ class GroupScheduleRouteTest {
 
     /** Получатели уведомлений в порядке возрастания идентификатора. */
     private suspend fun notificationRecipients(): List<EmployeeId> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT employee_id FROM notification_recipients ORDER BY employee_id")
                 .list { it.asUuid("employee_id").toEmployeeId() }
@@ -275,7 +269,7 @@ class GroupScheduleRouteTest {
 
     @Test
     fun `изменение расписания уведомляет коллег с доступом к филиалу группы, кроме автора`() =
-        orThrow {
+        run {
             runTest {
                 signUpWithHall()
                 val colleague = insertColleague("Коллега", allBranches = true)

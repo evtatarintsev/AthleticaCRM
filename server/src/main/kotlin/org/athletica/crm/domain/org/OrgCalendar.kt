@@ -1,12 +1,9 @@
 package org.athletica.crm.domain.org
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
@@ -20,7 +17,7 @@ import kotlin.time.Instant
  */
 interface OrgCalendar {
     /** Текущая дата в часовом поясе организации из [ctx]. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun today(): LocalDate
 }
 
@@ -29,14 +26,14 @@ interface OrgCalendar {
  * Время берётся из [clock], который подменяется в тестах.
  */
 class DbOrgCalendar(private val clock: Clock = Clock.System) : OrgCalendar {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun today(): LocalDate {
         val timezone =
             tr
                 .sql("SELECT timezone FROM organizations WHERE id = :orgId")
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { it.asString("timezone") }
-                ?: raise(CommonDomainError("ORG_NOT_FOUND", Messages.OrgNotFound.localize()))
+                ?: throw CommonDomainError("ORG_NOT_FOUND", Messages.OrgNotFound.localize())
         return dateIn(timezone, clock.now())
     }
 }

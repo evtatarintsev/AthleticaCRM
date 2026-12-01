@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.inbound
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import io.r2dbc.spi.Row
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.ChannelIntegrationId
@@ -10,8 +8,8 @@ import org.athletica.crm.core.entityids.MessageId
 import org.athletica.crm.core.entityids.toChannelIntegrationId
 import org.athletica.crm.core.entityids.toInboundReceiptId
 import org.athletica.crm.core.entityids.toMessageId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asString
@@ -20,7 +18,7 @@ import kotlin.time.Clock
 
 /** Реализация инбокса входящих на PostgreSQL через R2DBC. */
 class DbInboundReceipts : InboundReceipts {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun record(integrationId: ChannelIntegrationId, fromAddress: String, body: String): InboundReceipt {
         val id = InboundReceiptId.new()
         val now = Clock.System.now()
@@ -48,7 +46,7 @@ class DbInboundReceipts : InboundReceipts {
         )
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun unresolvedFrom(integrationId: ChannelIntegrationId, fromAddress: String): List<InboundReceipt> =
         tr.sql(
             """
@@ -65,7 +63,7 @@ class DbInboundReceipts : InboundReceipts {
             .bind("orgId", ctx.orgId)
             .list { row -> row.toReceipt() }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun markResolved(id: InboundReceiptId, messageId: MessageId) {
         val updated =
             tr.sql(

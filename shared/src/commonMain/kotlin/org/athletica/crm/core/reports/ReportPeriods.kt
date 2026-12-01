@@ -1,8 +1,5 @@
 package org.athletica.crm.core.reports
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.ensureNotNull
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
@@ -12,8 +9,9 @@ import org.athletica.crm.api.schemas.reports.ReportCompareMode
 import org.athletica.crm.api.schemas.reports.ReportFilter
 import org.athletica.crm.api.schemas.reports.ReportPeriodKind
 import org.athletica.crm.core.DateRange
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
+import org.athletica.crm.core.errors.ensureNotNull
 
 /**
  * Свой период отчёта: `from` ≤ `to`, не длиннее [MAX_DAYS] дней и не заходит в будущее.
@@ -28,7 +26,6 @@ class CustomPeriod private constructor(
         const val MAX_DAYS = 366
 
         /** Свой период [from] … [to] при сегодняшней дате [today]. */
-        context(raise: Raise<AppError>)
         fun of(
             from: LocalDate?,
             to: LocalDate?,
@@ -56,7 +53,6 @@ data class ReportPeriods(
 ) {
     companion object {
         /** Периоды по выбору пользователя [filter] при сегодняшней дате [today] организации. */
-        context(raise: Raise<AppError>)
         fun of(
             filter: ReportFilter,
             today: LocalDate,

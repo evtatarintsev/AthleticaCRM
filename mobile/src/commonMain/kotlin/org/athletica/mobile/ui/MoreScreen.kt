@@ -93,10 +93,13 @@ fun MoreScreen(
                 TextButton(enabled = !busy, onClick = {
                     scope.launch {
                         busy = true
-                        api.deleteAccount().fold({
-                            error = it
+                        try {
+                            api.deleteAccount()
+                            onSignedOut()
+                        } catch (e: ApiError) {
+                            error = e
                             confirmDelete = false
-                        }, { onSignedOut() })
+                        }
                         busy = false
                     }
                 }) { Text(stringResource(Res.string.account_deleteConfirm), color = MaterialTheme.colorScheme.error) }
@@ -140,7 +143,12 @@ fun DevicesScreen(api: ClientApi) {
                             OutlinedButton(onClick = {
                                 scope.launch {
                                     error = null
-                                    api.terminate(session.id).fold({ error = it }, { loader.reload() })
+                                    try {
+                                        api.terminate(session.id)
+                                        loader.reload()
+                                    } catch (e: ApiError) {
+                                        error = e
+                                    }
                                 }
                             }) { Text(stringResource(Res.string.account_terminate)) }
                         }

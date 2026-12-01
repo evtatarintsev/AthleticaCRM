@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.clientapp.codes
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
 
@@ -14,7 +13,6 @@ enum class CodeChannel { TELEGRAM, CALL }
  */
 interface VerificationCodeSender {
     /** Отправляет [code] на [phone]; неудача — [CodeDeliveryError]. */
-    context(raise: Raise<CodeDeliveryError>)
     suspend fun send(
         phone: PhoneDigits,
         code: VerificationCode,
@@ -22,19 +20,13 @@ interface VerificationCodeSender {
 }
 
 /** Неудача доставки кода. Не бизнес-ошибка: клиенту не показывается, пишется в лог. */
-sealed interface CodeDeliveryError : AppError {
+sealed class CodeDeliveryError(code: String, message: String) : AppError(code, message) {
     /** На номер код не доставить: у номера нет Telegram. */
-    data object Undeliverable : CodeDeliveryError {
-        override val code = "CODE_UNDELIVERABLE"
-        override val message = "Код нельзя доставить этим способом"
-    }
+    class Undeliverable : CodeDeliveryError("CODE_UNDELIVERABLE", "Код нельзя доставить этим способом")
 
     /** Провайдер окончательно отказал в отправке. */
     data class Failed(
         /** Причина отказа для лога; без номера телефона и кода. */
         val reason: String,
-    ) : CodeDeliveryError {
-        override val code = "CODE_DELIVERY_FAILED"
-        override val message = reason
-    }
+    ) : CodeDeliveryError("CODE_DELIVERY_FAILED", reason)
 }

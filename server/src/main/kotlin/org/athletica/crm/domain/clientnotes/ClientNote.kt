@@ -1,13 +1,11 @@
 package org.athletica.crm.domain.clientnotes
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.clientnotes.ClientNoteText
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.ClientNoteId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -39,14 +37,14 @@ interface ClientNote {
      * Сохраняет актуальное состояние заметки в БД, обновляя текст и [updatedAt].
      * Используется после [withText].
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun save()
 
     /**
      * Помечает заметку как удалённую (soft-delete).
      * Требует, чтобы текущий сотрудник был автором заметки, иначе возвращает `PERMISSION_DENIED`.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun delete()
 
     /**
@@ -54,6 +52,6 @@ interface ClientNote {
      * Требует, чтобы текущий сотрудник был автором заметки, иначе возвращает `PERMISSION_DENIED`.
      * Изменения применяются к БД через [save].
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     fun withText(newText: ClientNoteText): ClientNote
 }

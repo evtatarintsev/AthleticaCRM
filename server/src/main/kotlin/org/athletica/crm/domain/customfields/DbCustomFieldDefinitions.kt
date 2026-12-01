@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.customfields
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -11,8 +9,8 @@ import org.athletica.crm.api.appJson
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.customfields.CustomFieldDefinition
 import org.athletica.crm.core.entityids.toCustomFieldDefinitionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInt
@@ -21,10 +19,10 @@ import org.athletica.crm.storage.asUuid
 
 /** R2DBC-реализация [CustomFieldDefinitions]. */
 class DbCustomFieldDefinitions : CustomFieldDefinitions {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun all(entityType: String): List<CustomFieldDefinition> = stored(entityType).map { it.definition }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun stored(entityType: String): List<StoredCustomFieldDefinition> =
         tr.sql(
             """
@@ -54,7 +52,7 @@ class DbCustomFieldDefinitions : CustomFieldDefinitions {
                 )
             }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun saveAll(entityType: String, definitions: List<CustomFieldDefinition>) {
         definitions.forEach { def ->
             val valid =

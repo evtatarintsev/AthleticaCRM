@@ -1,14 +1,12 @@
 package org.athletica.crm.core.time
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.DomainError
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Тесты инварианта периода действия и его границ. */
@@ -18,35 +16,29 @@ class ValidityTest {
 
     @Test
     fun `период с окончанием позже начала создаётся`() {
-        val result = either { Validity.of(march1, june1) }
-
-        val validity = assertIs<Either.Right<Validity>>(result).value
+        val validity = Validity.of(march1, june1)
         assertEquals(march1, validity.from)
         assertEquals(june1, validity.to)
     }
 
     @Test
     fun `бессрочный период создаётся`() {
-        val result = either { Validity.of(march1) }
-
-        assertEquals(null, assertIs<Either.Right<Validity>>(result).value.to)
+        assertEquals(null, Validity.of(march1).to)
     }
 
     @Test
     fun `вырожденный период отклоняется`() {
-        assertIs<Either.Left<*>>(either { Validity.of(march1, march1) })
+        assertFailsWith<DomainError> { Validity.of(march1, march1) }
     }
 
     @Test
     fun `период с окончанием раньше начала отклоняется`() {
-        val result = either { Validity.of(june1, march1) }
-
-        assertEquals("INVALID_VALIDITY", assertIs<Either.Left<AppError>>(result).value.code)
+        assertEquals("INVALID_VALIDITY", assertFailsWith<DomainError> { Validity.of(june1, march1) }.code)
     }
 
     @Test
     fun `начало периода входит в него, окончание — нет`() {
-        val validity = assertIs<Either.Right<Validity>>(either { Validity.of(march1, june1) }).value
+        val validity = Validity.of(march1, june1)
 
         assertTrue(validity.contains(march1))
         assertTrue(validity.contains(LocalDate(2026, 5, 31)))
@@ -56,7 +48,7 @@ class ValidityTest {
 
     @Test
     fun `бессрочный период содержит любую дату не раньше начала`() {
-        val validity = assertIs<Either.Right<Validity>>(either { Validity.of(march1) }).value
+        val validity = Validity.of(march1)
 
         assertTrue(validity.contains(LocalDate(2099, 1, 1)))
         assertFalse(validity.contains(LocalDate(2026, 2, 28)))
@@ -64,9 +56,9 @@ class ValidityTest {
 
     @Test
     fun `closedAt закрывает период указанной датой`() {
-        val validity = assertIs<Either.Right<Validity>>(either { Validity.of(march1) }).value
+        val validity = Validity.of(march1)
 
-        val closed = assertIs<Either.Right<Validity>>(either { validity.closedAt(june1) }).value
+        val closed = validity.closedAt(june1)
 
         assertEquals(march1, closed.from)
         assertEquals(june1, closed.to)
@@ -74,14 +66,14 @@ class ValidityTest {
 
     @Test
     fun `closedAt датой начала отклоняется`() {
-        val validity = assertIs<Either.Right<Validity>>(either { Validity.of(march1) }).value
+        val validity = Validity.of(march1)
 
-        assertIs<Either.Left<*>>(either { validity.closedAt(march1) })
+        assertFailsWith<DomainError> { validity.closedAt(march1) }
     }
 
     @Test
     fun `сериализуется и десериализуется без потери границ`() {
-        val validity = assertIs<Either.Right<Validity>>(either { Validity.of(march1, june1) }).value
+        val validity = Validity.of(march1, june1)
 
         val json = Json.encodeToString(Validity.serializer(), validity)
 

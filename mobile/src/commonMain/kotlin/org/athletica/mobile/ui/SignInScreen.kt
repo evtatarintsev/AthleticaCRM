@@ -109,14 +109,14 @@ fun SignInScreen(api: ClientApi, onSignedIn: () -> Unit) {
         scope.launch {
             busy = true
             notice = null
-            api.requestCode(target).fold(
-                { notice = Notice.Failed(it) },
-                {
-                    code = ""
-                    waiting = false
-                    next(target, it.termsVersion, it.retryAfterSeconds, null)
-                },
-            )
+            try {
+                val response = api.requestCode(target)
+                code = ""
+                waiting = false
+                next(target, response.termsVersion, response.retryAfterSeconds, null)
+            } catch (e: ApiError) {
+                notice = Notice.Failed(e)
+            }
             busy = false
         }
     }
@@ -125,18 +125,18 @@ fun SignInScreen(api: ClientApi, onSignedIn: () -> Unit) {
         scope.launch {
             busy = true
             notice = null
-            api.requestCall(target).fold(
-                { notice = Notice.Failed(it) },
-                {
-                    val callPhone = it.callPhone
-                    if (callPhone == null) {
-                        notice = Notice.RetryIn(it.retryAfterSeconds)
-                    } else {
-                        waiting = true
-                        next(target, it.termsVersion, it.retryAfterSeconds, callPhone)
-                    }
-                },
-            )
+            try {
+                val response = api.requestCall(target)
+                val callPhone = response.callPhone
+                if (callPhone == null) {
+                    notice = Notice.RetryIn(response.retryAfterSeconds)
+                } else {
+                    waiting = true
+                    next(target, response.termsVersion, response.retryAfterSeconds, callPhone)
+                }
+            } catch (e: ApiError) {
+                notice = Notice.Failed(e)
+            }
             busy = false
         }
     }
@@ -167,7 +167,7 @@ fun SignInScreen(api: ClientApi, onSignedIn: () -> Unit) {
         scope.launch {
             busy = true
             notice = null
-            val result = api.login(current.phone, if (current.callPhone == null) code else null, acceptedTermsVersion).leftOrNull()
+            val result = loginError { api.login(current.phone, if (current.callPhone == null) code else null, acceptedTermsVersion) }
             busy = false
             if (current.callPhone != null && result.pending()) {
                 waiting = true
@@ -183,7 +183,7 @@ fun SignInScreen(api: ClientApi, onSignedIn: () -> Unit) {
         LaunchedEffect(current.issue) {
             while (true) {
                 delay(POLL_MS)
-                val result = api.login(current.phone, null, null).leftOrNull()
+                val result = loginError { api.login(current.phone, null, null) }
                 if (!result.pending()) {
                     finished(current, result)
                     return@LaunchedEffect
@@ -285,7 +285,16 @@ fun SignInScreen(api: ClientApi, onSignedIn: () -> Unit) {
 }
 
 /** Ошибка, после которой опрос входа звонком продолжается: звонка ещё нет или нет связи. */
-private fun ApiError?.pending(): Boolean = this == ApiError.Unavailable || (this is ApiError.Business && code == "CLIENT_APP_CALL_PENDING")
+private fun ApiError?.pending(): Boolean = this is ApiError.Unavailable || (this is ApiError.Business && code == "CLIENT_APP_CALL_PENDING")
+
+/** Ошибка входа [login] или `null`, если вход удался. */
+private suspend fun loginError(login: suspend () -> Unit): ApiError? =
+    try {
+        login()
+        null
+    } catch (e: ApiError) {
+        e
+    }
 
 /** Время `м:сс` из [seconds]. */
 private fun duration(seconds: Long): String = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"

@@ -177,7 +177,7 @@ mise run admin org find ЦР   # = bin/athletica admin org find ЦР
 
 | Элемент | Правило |
 |---|---|
-| Интерфейс `XxxView` | один метод, `context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<DomainError>)` |
+| Интерфейс `XxxView` | один метод, `context(ctx: EmployeeRequestContext, tr: Transaction)` |
 | Реализация `DbXxxView` | один SQL на запрос (+ отдельный `COUNT` для пагинации) |
 | Вход `XxxQuery` | собственный тип; нормализация (`limit.coerceIn`, `blank → null`, маппинг полей сортировки) — работа routes |
 | Выход | **тип из `api.schemas` напрямую** |
@@ -209,30 +209,36 @@ mise run admin org find ЦР   # = bin/athletica admin org find ЦР
 синхронным SQL по таблицам записи. Интерфейс `XxxView` — точка, в которой такой
 переход был бы возможен без изменения routes.
 
-### 2. Arrow Either for Error Handling
+### 2. Ошибки — исключения
 ```kotlin
-// Return type: Either<DomainError, SuccessValue>
-context(RequestContext, tr: Transaction)
-suspend fun doSomething(): Either<DomainError, String> = either {
-    val result = validate().bind()  // Short-circuit on error
-    processData(result)
+context(ctx: EmployeeRequestContext, tr: Transaction)
+suspend fun rename(id: GroupId, name: NonBlankName): Group {
+    val group = ensureNotNull(groups.byId(id)) { CommonDomainError("GROUP_NOT_FOUND", "Группа не найдена") }
+    ensure(ctx.hasPermission(CAN_MANAGE_GROUPS)) { CommonDomainError("PERMISSION_DENIED", "Нет прав") }
+    return group.renamed(name)
 }
-
-// Caller uses assertIs<Either.Right<T>> in tests or .getOrElse { } in production
 ```
 
-- **Logical errors** (bad input, business constraints, unavailable resource) → `Either.Left`
-- **`fold`** — terminal handling of both branches (e.g., in routes)
-- **`map`/`mapLeft`** — transform values in a pipeline; not for side effects
-- **`when` on type** — only when different subtypes need different logic
-- **`throw`/`try-catch`** — only for true exceptional conditions (JVM bugs, OOM) or wrapping third-party libraries at the boundary; never inside business logic
-- Explicit `catch` inside business logic is a sign the error should be modelled as `Either`
+- Иерархия (`shared/.../core/errors/AppError.kt`): `AppError` — `open class` поверх `RuntimeException`
+  с `code` и `message`; `DomainError : AppError` — бизнес-ошибка; `CommonDomainError` — data class на 80% случаев.
+- Ожидаемая ошибка бросается `throw` или через `ensure`/`ensureNotNull` из `core/errors` (Kotlin contracts:
+  после вызова работает smart cast). `require`/`check` не подходят — у них нет `code`.
+- HTTP-ответ на ошибку даёт только `StatusPages` в `Application.kt`: `EmployeeBlocked`/`SessionRevoked` → 401,
+  `DomainError` → 400 `ErrorResponse(code, message)`, всё остальное → 500 `INTERNAL_ERROR` с записью в лог.
+  Маршрут ошибки не ловит.
+- `catch` — только по конкретному типу и только на границах: `StatusPages`; верхний цикл фоновых задач и CLI
+  (`Exception`); вызов инструмента в `AssistantService` (`DomainError` → JSON для модели); сериализаторы умных
+  конструкторов (`DomainError` → `SerializationException`); `ValueParsers` и разбор строк импорта (ошибка строки);
+  `VerificationCodeDelivery` (`CodeDeliveryError.Undeliverable` → следующий канал); вебхук ЮKassa
+  (`PaymentAlreadyProcessed` → 200); mobile `Loader` и экраны (`ApiError`). Обёртки библиотек на границе
+  ловят исключения библиотеки. Широкий `catch` в бизнес-логике запрещён.
+- Транзакция `Database.transaction` откатывается на любом исключении.
 
 ### 3. Kotlin Context Parameters (Receiver Types)
 ```kotlin
 // Function requires RequestContext in scope
 context(RequestContext)
-suspend fun clientList(request: ClientListRequest): Either<DomainError, List<ClientListItem>> {
+suspend fun clientList(request: ClientListRequest): List<ClientListItem> {
     // RequestContext is implicitly available (userId, orgId, acting employee)
 }
 
@@ -295,16 +301,18 @@ fun `my test`() = runTest {
     val clientId = insertClient(orgId, "Test Client")
 
     // Act: Call function with test context
-    val result = TestPostgres.db.transaction {
+    val clients = TestPostgres.db.transaction {
         context(testContext, this) {
             clientList(ClientListRequest())
         }
     }
 
-    // Assert: Use Arrow assertion
-    val clients = assertIs<Either.Right<List<ClientListItem>>>(result).value
     assertEquals(1, clients.size)
 }
+
+// Ожидаемая ошибка — assertFailsWith с проверкой кода
+val error = assertFailsWith<CommonDomainError> { /* вызов */ }
+assertEquals("GROUP_NOT_FOUND", error.code)
 
 // Test context: shared helper employeeContext() (server/src/test/.../TestEmployeeContext.kt)
 // builds EmployeeRequestContext around an EmployeeStub; no permissions by default
@@ -331,7 +339,7 @@ private val managerContext =
 
 ### Database Access: R2DBC
 - **Why**: Non-blocking reactive database access (compatible with Kotlin coroutines)
-- **Pattern**: `Transaction` receiver type for queries; use `.bind()` for prepared statements
+- **Pattern**: `Transaction` receiver type for queries; `.bind(name, value)` for prepared statement parameters
 - **Pooling**: `r2dbc-pool` for connection pooling
 
 ### Multimodule Gradle
@@ -340,10 +348,9 @@ private val managerContext =
 - Use `projects.shared` in dependencies (type-safe project accessors)
 
 ### Error Handling Strategy
-- **Иерархия ошибок** (`core/errors/AppError.kt`): `AppError` — любая ожидаемая ошибка в `Raise<AppError>`;
-  `DomainError : AppError` — бизнес-ошибка, маршрут отвечает HTTP 400 с её `code`/`message`;
-  любая другая `AppError` (например, ошибка инфраструктуры) — HTTP 500 через `UnhandledAppError` и `StatusPages`.
-  Ответ на ошибку в маршрутах — только через `RoutingCall.respondError`
+- **Иерархия ошибок** (`core/errors/AppError.kt`): `AppError` — любая ожидаемая ошибка (исключение);
+  `DomainError : AppError` — бизнес-ошибка, `StatusPages` отвечает HTTP 400 с её `code`/`message`;
+  любая другая `AppError` (например, ошибка инфраструктуры) — HTTP 500 `INTERNAL_ERROR`. См. «Ошибки — исключения»
 - **Common errors**: `CommonDomainError(code: String, message: String)` for 80% of cases
 - **Client errors**: HTTP 400 (validation) → 404 (not found) → 409 (conflict)
 - **Server errors**: HTTP 500 (log to audit trail)
@@ -356,10 +363,9 @@ private val managerContext =
 **Parse, Don't Validate** (Alexis King) и **Make Illegal States Unrepresentable** (Yaron Minsky).
 
 Реализация в Kotlin: `value class` с приватным основным конструктором и фабричным методом
-в `companion object` с `context(raise: Raise<DomainError>)`, как и остальной код. Дополнительно — `String.toX()`-расширение
-для удобства и кастомный `KSerializer`, чтобы инвариант проверялся уже на десериализации.
-Там, где ошибку нужно разобрать на месте (сериализатор, чтение из БД, тесты), вызов оборачивается
-в `either { ... }`.
+в `companion object`, который бросает `DomainError`. Дополнительно — `String.toX()`-расширение
+для удобства и кастомный `KSerializer`, чтобы инвариант проверялся уже на десериализации:
+сериализатор ловит `DomainError` и бросает `SerializationException`.
 
 **Пример** — `CustomFieldKey` (`shared/src/commonMain/kotlin/org/athletica/crm/core/customfields/CustomFieldKey.kt`):
 ```kotlin
@@ -368,21 +374,23 @@ private val managerContext =
 value class CustomFieldKey private constructor(val value: String) {
     companion object {
         private val REGEX = Regex("[a-z_]+")
-        context(raise: Raise<DomainError>)
         fun from(value: String): CustomFieldKey {
             if (!value.matches(REGEX)) {
-                raise(CommonDomainError("INVALID_FIELD_KEY", "..."))
+                throw CommonDomainError("INVALID_FIELD_KEY", "...")
             }
             return CustomFieldKey(value)
         }
     }
     object Serializer : KSerializer<CustomFieldKey> {
         override fun deserialize(decoder: Decoder): CustomFieldKey =
-            either { from(decoder.decodeString()) }.getOrElse { throw SerializationException(it.message) }
+            try {
+                from(decoder.decodeString())
+            } catch (err: DomainError) {
+                throw SerializationException(err.message)
+            }
         // ...
     }
 }
-context(raise: Raise<DomainError>)
 fun String.toFieldKey(): CustomFieldKey = CustomFieldKey.from(this)
 ```
 
@@ -431,12 +439,11 @@ Domain ничего не знает про схемы запросов и отв
 `@Serializable` на доменной сущности, поля-объекты соседних агрегатов в data class-ах.
 
 ### Нарушения ограничений БД
-- `execute`/`list`/`firstOrNull` требуют `Raise<AppError>`; нарушение ограничения (unique, FK, check)
-  поднимается как `ConstraintViolation(constraint)` (`storage/DbError.kt`) — HTTP 500, если не перемаплено.
+- Нарушение ограничения (unique, FK, check) в `execute`/`list`/`firstOrNull`
+  бросается как `ConstraintViolation(constraint)` (`storage/DbError.kt`) — HTTP 500, если не перемаплено.
 - Ожидаемое нарушение переводится в доменную ошибку по имени ограничения прямо в запросе:
   `.onViolation("uq_groups_org_name") { CommonDomainError(...) }`. `catch` исключений драйвера в `domain/` не нужен.
 - Прочие ошибки драйвера (соединение, синтаксис SQL) остаются исключениями.
-- Код вне HTTP-запроса (фоновые задачи, CLI, тестовые фикстуры) оборачивает обращения к БД в `orThrow { }`.
 
 ## Dependency Injection (Manual)
 
@@ -454,7 +461,7 @@ No reflection-based DI framework; all wiring is explicit and visible.
 1. Create business logic in `usecases/[domain]/` (context-based)
 2. Create test in `server/src/test/kotlin/org/athletica/crm/usecases/`
 3. Register route in `routes/[Domain]Routes.kt` using `post` or `get`
-4. Return `Either<DomainError, SuccessType>`
+4. Return the result; expected failures are thrown as `DomainError`
 
 Если функция ничего не меняет и только собирает данные — это не usecase,
 а проекция: см. ниже.
@@ -625,7 +632,7 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
   `:mobile` (`com.android.kotlin.multiplatform.library`), Activity и манифест — в `:mobile:androidApp`.
 - Схемы запросов и ответов, `Money`, ID берутся из `shared` напрямую — контракты не генерируются.
 - Сеть — `api/ClientApi.kt`: Bearer-токены из `/client-app/auth/mobile/login`, один `mobile/refresh` на 401,
-  ошибки — `Either<ApiError, T>`, а не исключения. Сеанс и выбранный профиль — единственное, что хранится
+  методы возвращают `T` и бросают `ApiError` (`Business`, `Unavailable`), экраны ловят `ApiError`. Сеанс и выбранный профиль — единственное, что хранится
   на устройстве (`SessionStore`; на Android — зашифрованный DataStore вне резервных копий).
 - Экраны читают данные через `rememberLoader` (view-модель со `StateFlow`); строки — только из
   `composeResources/values*/strings.xml` (`ru` по умолчанию, `en`).
@@ -646,7 +653,7 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
 
 2. **TestPostgres.truncate() Is Global**: All tests share the same database connection pool. Use `@Before` to clean up between tests, or tests will pollute each other.
 
-3. **Arrow Either Short-Circuit**: `.bind()` only works inside `either { }` blocks; calling `.bind()` on a raw `Either` type outside throws an exception. Use `.getOrElse { }` or pattern match instead.
+3. **Broad `catch` Swallows Domain Errors**: `catch (e: Exception)` also catches `DomainError`. Catch only concrete types, and only at the boundaries listed in «Ошибки — исключения».
 
 4. **FK Constraints on Insert**: If you insert a client with a non-existent orgId, PostgreSQL will reject it. Tests use valid IDs; production must validate.
 

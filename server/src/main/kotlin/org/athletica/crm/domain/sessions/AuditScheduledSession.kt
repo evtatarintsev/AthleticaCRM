@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.sessions
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.serialization.Serializable
@@ -8,7 +7,6 @@ import kotlinx.serialization.json.Json
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.HallId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logUpdate
 import org.athletica.crm.domain.employees.Employee
@@ -43,10 +41,10 @@ private fun Session.snapshot() =
  * В журнал пишется состояние занятия после перехода.
  */
 class AuditScheduledSession(private val delegate: ScheduledSession, private val audit: AuditLog) : ScheduledSession by delegate {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun cancel(): CancelledSession = delegate.cancel().also { logged(it) }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun reschedule(
         newDate: LocalDate,
         newStartTime: LocalTime,
@@ -54,14 +52,14 @@ class AuditScheduledSession(private val delegate: ScheduledSession, private val 
         newHallId: HallId,
     ): ScheduledSession = AuditScheduledSession(delegate.reschedule(newDate, newStartTime, newEndTime, newHallId).also { logged(it) }, audit)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun complete(): CompletedSession = delegate.complete().also { logged(it) }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun setEmployees(employees: List<Employee>): ScheduledSession = AuditScheduledSession(delegate.setEmployees(employees).also { logged(it) }, audit)
 
     /** Пишет в журнал аудита снимок занятия [session] после перехода. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun logged(session: Session) {
         audit.logUpdate("session", id, session.snapshot())
     }

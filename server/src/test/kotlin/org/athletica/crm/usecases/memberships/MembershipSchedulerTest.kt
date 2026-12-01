@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.subscription.ActivationReason
 import org.athletica.crm.core.subscription.CloseMode
 import org.athletica.crm.core.subscription.CloseReason
@@ -53,7 +52,7 @@ class MembershipSchedulerTest {
     }
 
     private suspend fun notificationsCount(): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) AS c FROM notification_recipients WHERE employee_id = :e")
                 .bind("e", fixture.employeeId)
@@ -62,7 +61,7 @@ class MembershipSchedulerTest {
 
     @Test
     fun `активация по наступлении даты — с этой датой и системным автором`() =
-        orThrow {
+        run {
             runTest {
                 val issued = fixture.issue(fixture.insertClient(), Activation.OnDate(LocalDate(2026, 10, 20)))
 
@@ -177,7 +176,7 @@ class MembershipSchedulerTest {
 
     @Test
     fun `удалённому выдавшему уведомление не отправляется`() =
-        orThrow {
+        run {
             runTest {
                 val issued = fixture.issue(fixture.insertClient())
                 TestPostgres.db.sql("UPDATE employees SET blocked_at = now() WHERE id = :id").bind("id", fixture.employeeId).execute()

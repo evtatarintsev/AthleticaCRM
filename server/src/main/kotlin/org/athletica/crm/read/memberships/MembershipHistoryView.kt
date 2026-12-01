@@ -1,10 +1,8 @@
 package org.athletica.crm.read.memberships
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.api.schemas.memberships.MembershipHistoryResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.MembershipId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 
 /**
@@ -16,6 +14,6 @@ interface MembershipHistoryView {
      * Возвращает историю абонемента [membershipId] от новых записей к старым.
      * Ошибка, если абонемент не найден в организации.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun byMembership(membershipId: MembershipId): MembershipHistoryResponse
 }

@@ -1,11 +1,9 @@
 package org.athletica.crm.usecases.clientapp
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toOrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.clientapp.codes.CodeChannel
@@ -58,7 +56,7 @@ class VerificationBilling(
     private val prices: VerificationPrices,
 ) {
     /** Организация, которая платит за подтверждение входа номера [phone]; `null` — платить некому. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun payer(phone: PhoneDigits): OrgId? =
         tr.sql(
             """
@@ -75,14 +73,14 @@ class VerificationBilling(
             .firstOrNull { it.asUuid("org_id").toOrgId() }
 
     /** Есть ли у номера [phone] доступ `приглашён` или `подключён` в организации с включённым кабинетом, независимо от баланса. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun accessible(phone: PhoneDigits): Boolean =
         tr.sql("SELECT EXISTS (SELECT 1 $ELIGIBLE_ACCESS WHERE $ELIGIBLE_WHERE) AS found")
             .bind("phone", phone.value)
             .firstOrNull { it.asBoolean("found") } ?: false
 
     /** Выше ли баланс организации [orgId] минус порога долга: только тогда её клиенты могут входить в кабинет. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun solvent(orgId: OrgId): Boolean =
         tr.sql("SELECT ${balanceSum(":orgId")} > -:threshold AS solvent")
             .bind("orgId", orgId)
@@ -95,7 +93,7 @@ class VerificationBilling(
      * операции в журнале нет. Если баланс до списания был выше минус порога, а после — нет, владельцу уходит
      * [ClientAppLoginSuspended].
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun charge(codeId: Uuid, orgId: OrgId, channel: CodeChannel) {
         val claimed =
             tr.sql("UPDATE client_app_codes SET charged_org_id = :orgId WHERE id = :id AND charged_org_id IS NULL")
@@ -116,7 +114,7 @@ class VerificationBilling(
     }
 
     /** Владельцы организации [orgId]. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun owners(orgId: OrgId) =
         tr.sql("SELECT id FROM employees WHERE org_id = :orgId AND is_owner")
             .bind("orgId", orgId)

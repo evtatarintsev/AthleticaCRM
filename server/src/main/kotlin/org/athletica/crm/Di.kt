@@ -1,6 +1,5 @@
 package org.athletica.crm
 
-import arrow.core.getOrElse
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.application.Application
 import io.ktor.server.application.log
@@ -452,7 +451,6 @@ fun Application.di(): Di {
 fun Application.telegramProxies(): List<TelegramProxy> =
     TelegramProxy
         .parseList(environment.config.property("telegram.proxies").getString())
-        .getOrElse { error(it) }
 
 /**
  * Цены подтверждения входа в кабинет и порог долга из `clientApp.verification` (рубли, например `1.50`).

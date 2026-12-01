@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.memberships
 
-import arrow.core.Either
-import arrow.core.raise.either
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.OrgId
@@ -13,8 +11,8 @@ import org.athletica.crm.employeeContext
 import org.athletica.crm.testPositiveInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Юнит-тесты чистых правил абонемента: срок, выводимые свойства, правила выдачи. */
@@ -59,44 +57,44 @@ class MembershipRulesTest {
         assertFalse(expired.needsCloseNotification(CloseMode.ON_EXPIRY))
     }
 
-    private fun outcome(activation: Activation, closeMode: CloseMode = CloseMode.MANUAL, sessions: Int? = 8): Either<AppError, IssueOutcome> = either { context(ctx, this) { issueOutcome(activation, closeMode, sessions, listOf(GroupId.new()), date(16, 10, 2026)) } }
+    private fun outcome(activation: Activation, closeMode: CloseMode = CloseMode.MANUAL, sessions: Int? = 8): IssueOutcome = context(ctx) { issueOutcome(activation, closeMode, sessions, listOf(GroupId.new()), date(16, 10, 2026)) }
 
     @Test
     fun `сразу активирует датой выдачи`() {
-        assertEquals(IssueOutcome.Active(date(16, 10, 2026)), assertIs<Either.Right<IssueOutcome>>(outcome(Activation.Immediate)).value)
+        assertEquals(IssueOutcome.Active(date(16, 10, 2026)), outcome(Activation.Immediate))
     }
 
     @Test
     fun `с прошедшей даты активирует этой датой`() {
         val result = outcome(Activation.OnDate(date(10, 10, 2026)))
-        assertEquals(IssueOutcome.Active(date(10, 10, 2026)), assertIs<Either.Right<IssueOutcome>>(result).value)
+        assertEquals(IssueOutcome.Active(date(10, 10, 2026)), result)
     }
 
     @Test
     fun `с сегодняшней даты активирует сразу`() {
         val result = outcome(Activation.OnDate(date(16, 10, 2026)))
-        assertEquals(IssueOutcome.Active(date(16, 10, 2026)), assertIs<Either.Right<IssueOutcome>>(result).value)
+        assertEquals(IssueOutcome.Active(date(16, 10, 2026)), result)
     }
 
     @Test
     fun `с будущей даты — неактивирован`() {
-        assertEquals(IssueOutcome.Inactive, assertIs<Either.Right<IssueOutcome>>(outcome(Activation.OnDate(date(20, 10, 2026)))).value)
+        assertEquals(IssueOutcome.Inactive, outcome(Activation.OnDate(date(20, 10, 2026))))
     }
 
     @Test
     fun `крайняя дата раньше выдачи отклоняется`() {
-        val error = assertIs<Either.Left<AppError>>(outcome(Activation.OnFirstVisit(date(15, 10, 2026)))).value
+        val error = assertFailsWith<AppError> { outcome(Activation.OnFirstVisit(date(15, 10, 2026))) }
         assertEquals("ACTIVATION_DEADLINE_BEFORE_ISSUE", error.code)
     }
 
     @Test
     fun `крайняя дата в день выдачи допустима`() {
-        assertEquals(IssueOutcome.Inactive, assertIs<Either.Right<IssueOutcome>>(outcome(Activation.OnFirstVisit(date(16, 10, 2026)))).value)
+        assertEquals(IssueOutcome.Inactive, outcome(Activation.OnFirstVisit(date(16, 10, 2026))))
     }
 
     @Test
     fun `безлимит с закрытием по занятиям отклоняется`() {
-        val error = assertIs<Either.Left<AppError>>(outcome(Activation.Immediate, CloseMode.ON_LAST_SESSION, sessions = null)).value
+        val error = assertFailsWith<AppError> { outcome(Activation.Immediate, CloseMode.ON_LAST_SESSION, sessions = null) }
         assertEquals("UNLIMITED_CLOSE_ON_LAST_SESSION", error.code)
     }
 }

@@ -1,11 +1,9 @@
 package org.athletica.crm.domain.orgbalance
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.AdminRequestContext
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.SystemRequestContext
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.storage.Transaction
 import java.util.concurrent.ConcurrentHashMap
@@ -26,25 +24,25 @@ import java.util.concurrent.ConcurrentHashMap
 class LocMemCachedOrgBalances(private val delegate: OrgBalances) : OrgBalances {
     private val orgs: ConcurrentHashMap<OrgId, OrgBalance> = ConcurrentHashMap()
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun current(): OrgBalance = orgs[ctx.orgId] ?: delegate.current().let { CachedOrgBalance(it) }.also { orgs[ctx.orgId] = it }
 
     private inner class CachedOrgBalance(private val inner: OrgBalance) : OrgBalance by inner {
-        context(ctx: AdminRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: AdminRequestContext, tr: Transaction)
         override suspend fun adjust(amount: Money, description: String): OrgBalance {
             val updated = inner.adjust(amount, description)
             orgs.remove(ctx.orgId)
             return CachedOrgBalance(updated)
         }
 
-        context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: SystemRequestContext, tr: Transaction)
         override suspend fun replenish(amount: Money, description: String): OrgBalance {
             val updated = inner.replenish(amount, description)
             orgs.remove(ctx.orgId)
             return CachedOrgBalance(updated)
         }
 
-        context(ctx: SystemRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: SystemRequestContext, tr: Transaction)
         override suspend fun charge(amount: Money, description: String): OrgBalance {
             val updated = inner.charge(amount, description)
             orgs.remove(ctx.orgId)

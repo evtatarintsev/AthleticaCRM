@@ -34,7 +34,7 @@ import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.toClientId
-import org.athletica.crm.core.errors.DomainError
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
 import org.athletica.crm.domain.employees.Employees
@@ -147,7 +147,7 @@ class AssistantService(
                                         }
                                     },
                                 )
-                            } catch (e: DomainError) {
+                            } catch (e: AppError) {
                                 Json.encodeToString(mapOf("error" to e.code, "field" to e.message))
                             }
                     },
@@ -169,7 +169,7 @@ class AssistantService(
                                         }
                                     },
                                 )
-                            } catch (e: DomainError) {
+                            } catch (e: AppError) {
                                 Json.encodeToString(mapOf("error" to e.code))
                             }
                     },
@@ -188,7 +188,7 @@ class AssistantService(
                                         imports.prepare(dialog, message, args).also { blocks.add(it.first) }.second
                                     }
                                 }
-                            } catch (e: DomainError) {
+                            } catch (e: AppError) {
                                 Json.encodeToString(mapOf("error" to e.code))
                             }
                     },
@@ -210,7 +210,7 @@ class AssistantService(
                                         }
                                     },
                                 )
-                            } catch (e: DomainError) {
+                            } catch (e: AppError) {
                                 Json.encodeToString(mapOf("error" to e.code))
                             }
                     },
@@ -230,7 +230,7 @@ class AssistantService(
                 }
             answer = result.text
             exchange = result.history
-        } catch (e: DomainError) {
+        } catch (e: AppError) {
             error = e.code
         } catch (_: TimeoutCancellationException) {
             error = "ASSISTANT_TIMEOUT"

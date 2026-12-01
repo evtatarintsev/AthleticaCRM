@@ -23,6 +23,7 @@ import org.athletica.crm.storage.asLocalDateOrNull
 import org.athletica.crm.storage.asLocalTime
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import org.athletica.crm.storage.stored
 
 /** Реализация [GroupSchedule] поверх PostgreSQL: версии слотов в `schedule_slots.validity`. */
 class DbGroupSchedule(
@@ -222,7 +223,7 @@ class DbGroupSchedule(
 
 /**
  * Собирает [ScheduleSlot] из строки выборки.
- * Период в БД защищён `CHECK`-ограничениями, поэтому [Validity.of] здесь не может вернуть ошибку.
+ * Период в БД защищён `CHECK`-ограничениями, а нарушение — ошибка программы (см. [stored]).
  */
 private fun io.r2dbc.spi.Row.toSlot(): ScheduleSlot {
     val from = asLocalDateOrNull("valid_from")!!
@@ -234,6 +235,6 @@ private fun io.r2dbc.spi.Row.toSlot(): ScheduleSlot {
         startAt = asLocalTime("start_time"),
         endAt = asLocalTime("end_time"),
         hallId = asUuid("hall_id").toHallId(),
-        validity = Validity.of(from, to),
+        validity = stored("период слота $from–$to") { Validity.of(from, to) },
     )
 }

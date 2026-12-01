@@ -363,3 +363,15 @@ fun Row.asBoolean(pos: Int) = asBooleanOrNull(pos)!!
 fun Row.asBoolean(column: String) = asBooleanOrNull(column)!!
 
 fun Row.asLocalTime(column: String): LocalTime = get(column, java.time.LocalTime::class.java)!!.toKotlinLocalTime()
+
+/**
+ * Значение из [block], собранное из сохранённых данных: [DomainError] умного конструктора здесь означает
+ * нарушение инварианта в БД — ошибку программы, а не клиента, поэтому она становится [IllegalStateException]
+ * (HTTP 500 с записью в лог) с описанием [what].
+ */
+inline fun <T> stored(what: String, block: () -> T): T =
+    try {
+        block()
+    } catch (e: DomainError) {
+        throw IllegalStateException("Некорректные данные в БД: $what — ${e.message}", e)
+    }

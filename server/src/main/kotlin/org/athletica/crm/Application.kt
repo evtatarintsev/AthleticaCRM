@@ -39,6 +39,7 @@ import org.athletica.crm.api.schemas.ErrorResponse
 import org.athletica.crm.assistant.assistantRoutes
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.OrgId
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.errors.EmployeeBlocked
 import org.athletica.crm.core.errors.SessionRevoked
@@ -204,7 +205,11 @@ fun Application.configureServer() {
             verifier(di.clientAppJwtConfig.verifier)
             validate { credential ->
                 clientAppPrincipal(credential.payload) { sessionId, accountId ->
-                    di.database.transaction { di.clientAppSessions.isActive(sessionId, accountId) }
+                    try {
+                        di.database.transaction { di.clientAppSessions.isActive(sessionId, accountId) }
+                    } catch (_: AppError) {
+                        false
+                    }
                 }
             }
             challenge { _, _ ->

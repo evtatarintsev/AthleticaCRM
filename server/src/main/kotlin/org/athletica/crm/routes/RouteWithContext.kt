@@ -29,6 +29,7 @@ import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toOrgId
 import org.athletica.crm.core.entityids.toUserId
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.errors.EmployeeBlocked
 import org.athletica.crm.core.errors.SessionRevoked
 import org.athletica.crm.core.errors.ensure
@@ -165,8 +166,8 @@ fun RoutingCall.langFromRequest(): Lang {
  * Собирает [EmployeeRequestContext] из JWT-токена и заголовков запроса.
  * Извлекает [UserId], [EmployeeId] и [OrgId] из claims токена, язык — из `Accept-Language`,
  * IP-адрес клиента — из `X-Forwarded-For` или прямого подключения.
- * Заблокированный сотрудник получает [EmployeeBlocked], а токен завершённой сессии из [sessions] —
- * [SessionRevoked] (оба HTTP 401); активность сотрудника отмечается в [presence] в транзакции
+ * Заблокированный сотрудник получает [EmployeeBlocked], а токен завершённой сессии из [sessions] или
+ * несуществующего сотрудника — [SessionRevoked] (оба HTTP 401); активность сотрудника отмечается в [presence] в транзакции
  * контекста, независимо от исхода самого запроса.
  */
 suspend fun RoutingCall.contextFromRequest(
@@ -185,7 +186,12 @@ suspend fun RoutingCall.contextFromRequest(
     val (currency, employee) =
         db.transaction {
             context(SystemContexts.forOrg(orgId)) {
-                val employee = employees.byId(employeeId)
+                val employee =
+                    try {
+                        employees.byId(employeeId)
+                    } catch (_: DomainError) {
+                        throw SessionRevoked()
+                    }
                 ensure(employee.access !is EmployeeAccess.Blocked) { EmployeeBlocked() }
                 sessions.requireActive(sessionId, userId)
                 presence.touch(employeeId, Clock.System.now())

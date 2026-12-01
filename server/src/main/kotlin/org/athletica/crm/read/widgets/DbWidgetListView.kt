@@ -17,6 +17,7 @@ import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import org.athletica.crm.storage.stored
 
 /** Реализация [WidgetListView] поверх PostgreSQL со скоупом по `org_id` и `branch_id`. */
 class DbWidgetListView : WidgetListView {
@@ -68,7 +69,7 @@ class DbWidgetListView : WidgetListView {
             name = asString("name"),
             publicKey = asString("public_key"),
             enabled = asBoolean("enabled"),
-            horizon = WidgetHorizon.from(asInt("horizon_days")),
+            horizon = stored("горизонт виджета") { WidgetHorizon.from(asInt("horizon_days")) },
             showCoaches = asBoolean("show_coaches"),
             showHall = asBoolean("show_hall"),
             showDisciplines = asBoolean("show_disciplines"),

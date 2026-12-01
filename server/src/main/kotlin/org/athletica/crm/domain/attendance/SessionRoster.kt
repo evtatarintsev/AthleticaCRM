@@ -12,6 +12,7 @@ import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asStringOrNull
 import org.athletica.crm.storage.asUuid
+import org.athletica.crm.storage.stored
 import kotlin.uuid.Uuid
 
 /**
@@ -71,7 +72,7 @@ object SessionRoster {
             }
 
     /** Отметка, сохранённая в БД; нарушение инварианта в данных — ошибка программы, а не домена. */
-    private fun markOf(presence: AttendancePresence?, labelIds: List<AttendanceLabelId>): AttendanceMark = AttendanceMark.from(presence, labelIds)
+    private fun markOf(presence: AttendancePresence?, labelIds: List<AttendanceLabelId>): AttendanceMark = stored("отметка $presence $labelIds") { AttendanceMark.from(presence, labelIds) }
 }
 
 /** Значение enum-типа `attendance_kind` в БД. */

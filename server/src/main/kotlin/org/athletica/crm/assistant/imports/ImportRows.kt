@@ -329,7 +329,11 @@ private class RowParser(
     /** Дата в формате пользователя или распространённых форматах; ISO — формат дат-ячеек xlsx. */
     private fun date(raw: String?, field: String = "birthday") =
         ValueParsers.parseDate(raw, args.dateFormat).fold({ ValueParsers.parseDate(raw, "yyyy-MM-dd").getOrNull() }, { it })
-            .let { if (it == null && !raw.isNullOrBlank()) throw RowError(AssistantImportRowError.INVALID_DATE, field) else it }
+            .also {
+                if (it == null && !raw.isNullOrBlank()) {
+                    throw RowError(AssistantImportRowError.INVALID_DATE, field)
+                }
+            }
 
     /**
      * Контакты колонок с разбиением по `,;`; неуверенный контакт выбрасывается с предупреждением.

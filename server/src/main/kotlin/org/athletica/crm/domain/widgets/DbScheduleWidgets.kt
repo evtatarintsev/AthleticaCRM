@@ -12,6 +12,7 @@ import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import org.athletica.crm.storage.stored
 
 /** R2DBC-реализация [ScheduleWidgets]. */
 class DbScheduleWidgets : ScheduleWidgets {
@@ -44,7 +45,7 @@ class DbScheduleWidgets : ScheduleWidgets {
                     settings =
                         WidgetSettings(
                             enabled = row.asBoolean("enabled"),
-                            horizon = WidgetHorizon.from(row.asInt("horizon_days")),
+                            horizon = stored("горизонт виджета") { WidgetHorizon.from(row.asInt("horizon_days")) },
                             showCoaches = row.asBoolean("show_coaches"),
                             showHall = row.asBoolean("show_hall"),
                             showDisciplines = row.asBoolean("show_disciplines"),

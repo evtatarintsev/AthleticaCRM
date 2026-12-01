@@ -2,6 +2,7 @@ package org.athletica.crm.api.schemas.clients
 
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
+import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateSchema
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.customfields.CustomFieldValue
 import org.athletica.crm.core.entityids.ClientId
@@ -39,4 +40,6 @@ data class ClientDetailResponse(
     val contacts: List<ClientContactSchema> = emptyList(),
     /** Состояние клиента: активный или архивный. */
     val state: ClientState = ClientState.ACTIVE,
+    /** Медицинская справка; `null` — настройка «Медицинские справки» выключена. */
+    val medicalCertificate: MedicalCertificateSchema? = null,
 )

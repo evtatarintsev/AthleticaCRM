@@ -39,6 +39,7 @@ const carl = ClientDetailResponseSchema.parse({
   groups: [morning],
   balance: { minorUnits: 0, currency: "RUB" },
   docs: [],
+  medicalCertificate: null,
   leadSourceId: null,
   customFields: [],
   contacts: [],

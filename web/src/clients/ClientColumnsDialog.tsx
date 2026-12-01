@@ -33,6 +33,7 @@ export function ClientColumnsDialog({
   open,
   columns,
   customFields,
+  medicalCertificates,
   onOpenChange,
 }: {
   /** Клиент API для сохранения настроек. */
@@ -43,12 +44,14 @@ export function ClientColumnsDialog({
   readonly columns: readonly ClientColumn[];
   /** Определения дополнительных полей для выключенных колонок. */
   readonly customFields: readonly CustomFieldDefinition[];
+  /** Включена настройка «Медицинские справки»: доступна колонка «Справка». */
+  readonly medicalCertificates: boolean;
   /** Смена состояния диалога. */
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
-  const available = availableClientColumns(columns, customFields);
+  const available = availableClientColumns(columns, customFields, medicalCertificates);
 
   const save = async (keys: readonly string[]): Promise<void> => {
     const result = await api.call("display-settings/update", { clients: { columns: keys } });

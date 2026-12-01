@@ -16,4 +16,7 @@ enum class ClientListColumn(
     GROUPS("groups"),
     MEMBERSHIPS("memberships"),
     BALANCE("balance"),
+
+    /** Медицинская справка; не показывается по умолчанию и доступна при включённой настройке. */
+    MEDICAL_CERTIFICATE("medicalCertificate"),
 }

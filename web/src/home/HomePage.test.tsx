@@ -70,6 +70,8 @@ describe("главная", () => {
         state: "ACTIVE",
         memberships: [],
         unpaidSessions: 0,
+        medicalCertificate: null,
+        medicalCertificatePending: false,
         balance: { minorUnits: 0, currency: "RUB" },
       });
       const last = {
@@ -210,6 +212,8 @@ describe("главная", () => {
       state: "ACTIVE",
       memberships: [],
       unpaidSessions: 0,
+      medicalCertificate: null,
+      medicalCertificatePending: false,
     });
     const fake = appServer({
       "display-settings": () =>

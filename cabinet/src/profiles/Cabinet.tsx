@@ -12,6 +12,7 @@ import type {
 import { Account } from "../account/Account";
 import { Balance, BalanceBlock } from "../balance/Balance";
 import { useI18n } from "../i18n/context";
+import { MedicalCertificateBlock } from "../medicalCertificate/MedicalCertificate";
 import { MembershipBlock, Memberships } from "../memberships/Memberships";
 import { NextSessionBlock, Schedule } from "../schedule/Schedule";
 import { Failure } from "../ui/Failure";
@@ -235,6 +236,7 @@ function Home({
           <NextSessionBlock api={api} profile={profile} onOpen={onSchedule} />
           <MembershipBlock api={api} profile={profile} onOpen={onMemberships} />
           <BalanceBlock api={api} profile={profile} onOpen={onBalance} />
+          <MedicalCertificateBlock api={api} profile={profile} />
           <VisitsBlock api={api} profile={profile} onOpen={onVisits} />
         </>
       );

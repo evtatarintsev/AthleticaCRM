@@ -103,6 +103,7 @@ const alice = ClientDetailResponseSchema.parse({
   groups: [],
   balance: { minorUnits: 0, currency: "RUB" },
   docs: [],
+  medicalCertificate: null,
   leadSourceId: null,
   customFields: [],
   contacts: [
@@ -129,7 +130,12 @@ function clientFormServer(initial: readonly ClientDetailResponse[] = []) {
     "custom-fields/list": () => json(customFieldDefs),
     "clients/list": () =>
       json({
-        clients: clients.map((client) => ({ ...client, memberships: [], unpaidSessions: 0 })),
+        clients: clients.map((client) => ({
+          ...client,
+          memberships: [],
+          unpaidSessions: 0,
+          medicalCertificatePending: false,
+        })),
         total: clients.length,
       }),
     "display-settings": () =>
@@ -162,6 +168,7 @@ function clientFormServer(initial: readonly ClientDetailResponse[] = []) {
           isPrimary: contact.isPrimary ?? false,
         })),
         state: "ACTIVE",
+        medicalCertificate: null,
       };
       clients = [...clients, client];
       return json(client);
@@ -193,6 +200,7 @@ function clientFormServer(initial: readonly ClientDetailResponse[] = []) {
           isPrimary: contact.isPrimary ?? false,
         })),
         state: existing?.state ?? "ACTIVE",
+        medicalCertificate: null,
       };
       clients = clients.map((c) => (c.id === request.id ? updated : c));
       return json(updated);

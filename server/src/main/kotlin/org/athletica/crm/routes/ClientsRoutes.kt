@@ -28,8 +28,13 @@ import org.athletica.crm.api.schemas.clients.RenameClientDocRequest
 import org.athletica.crm.api.schemas.clients.RestoreClientRequest
 import org.athletica.crm.api.schemas.clients.field
 import org.athletica.crm.api.schemas.export.ExportFormat
+import org.athletica.crm.api.schemas.medicalcertificates.ConfirmMedicalCertificateRequest
+import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateClientRequest
+import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateSchema
+import org.athletica.crm.api.schemas.medicalcertificates.SetMedicalCertificateRequest
 import org.athletica.crm.api.schemas.memberships.UnpaidSessionsResponse
 import org.athletica.crm.api.schemas.settings.SortDirectionSchema
+import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.customfields.CustomFieldDefinition
@@ -65,6 +70,10 @@ import org.athletica.crm.routes.export.ExportTable
 import org.athletica.crm.routes.export.exportFile
 import org.athletica.crm.routes.export.textCell
 import org.athletica.crm.storage.Database
+import org.athletica.crm.storage.MinioService
+import org.athletica.crm.storage.Transaction
+import org.athletica.crm.usecases.medicalcertificates.MedicalCertificateActions
+import kotlin.time.Clock
 
 /**
  * Регистрирует маршруты для работы с клиентами:
@@ -79,6 +88,8 @@ fun RouteWithContext.clientsRoutes(
     definitions: CustomFieldDefinitions,
     contacts: ClientContacts,
     calendar: OrgCalendar,
+    certificates: MedicalCertificateActions,
+    minio: MinioService,
 ) {
     post<ClientUnpaidSessionsRequest, UnpaidSessionsResponse>("/clients/unpaid-sessions") { request ->
         db.transaction { views.unpaidSessions.byClient(request.clientId) }
@@ -102,7 +113,7 @@ fun RouteWithContext.clientsRoutes(
     get<ClientDetailRequest, ClientDetailResponse>("/clients/detail") { request ->
         db.transaction {
             val client = clients.byId(request.id)
-            client.detailResponse(views.clientBalance.byClient(client.id), contacts.byClient(client.id))
+            client.detailResponse(views.clientBalance.byClient(client.id), contacts.byClient(client.id), views.certificateOf(client.id, minio))
         }
     }
 
@@ -121,7 +132,7 @@ fun RouteWithContext.clientsRoutes(
                     )
             contacts.replace(client, request.contacts.toDomain(client.id))
             val balance = views.clientBalance.byClient(client.id)
-            client.detailResponse(balance, contacts.byClient(client.id))
+            client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio))
         }
     }
 
@@ -141,7 +152,7 @@ fun RouteWithContext.clientsRoutes(
                     .apply { save() }
             contacts.replace(client, request.contacts.toDomain(client.id))
             val balance = views.clientBalance.byClient(client.id)
-            client.detailResponse(balance, contacts.byClient(client.id))
+            client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio))
         }
     }
 
@@ -190,6 +201,22 @@ fun RouteWithContext.clientsRoutes(
         }
     }
 
+    post<SetMedicalCertificateRequest, Unit>("/clients/medical-certificate/set") { request ->
+        certificates.set(request.clientId, request.validUntil, request.uploadId)
+    }
+
+    post<MedicalCertificateClientRequest, Unit>("/clients/medical-certificate/clear") { request ->
+        certificates.clear(request.clientId)
+    }
+
+    post<ConfirmMedicalCertificateRequest, Unit>("/clients/medical-certificate/confirm") { request ->
+        certificates.confirm(request.clientId, request.validUntil)
+    }
+
+    post<MedicalCertificateClientRequest, Unit>("/clients/medical-certificate/reject") { request ->
+        certificates.reject(request.clientId)
+    }
+
     post<ArchiveClientRequest, Unit>("/clients/archive") { request ->
         db.transaction {
             request.clientIds.forEach { id -> clients.archive(id) }
@@ -203,7 +230,12 @@ fun RouteWithContext.clientsRoutes(
     }
 }
 
-fun Client.detailResponse(balance: Money, contacts: List<ClientContact>) =
+/** Справка клиента [id] для ответа карточки со ссылками от [minio]; `null` — настройка выключена. */
+context(ctx: EmployeeRequestContext, tr: Transaction)
+private suspend fun ReadViews.certificateOf(id: ClientId, minio: MinioService) = clientMedicalCertificate.byClient(id, Clock.System.now())?.toSchema(minio)
+
+/** Ответ карточки клиента с балансом [balance], контактами [contacts] и справкой [medicalCertificate]. */
+fun Client.detailResponse(balance: Money, contacts: List<ClientContact>, medicalCertificate: MedicalCertificateSchema? = null) =
     ClientDetailResponse(
         id = id,
         name = name,
@@ -218,6 +250,7 @@ fun Client.detailResponse(balance: Money, contacts: List<ClientContact>) =
         customFields = customFields,
         contacts = contacts.map { it.toSchema() },
         state = state,
+        medicalCertificate = medicalCertificate,
     )
 
 /** Состояние клиента в терминах API-схемы (выводится из типа доменной сущности). */
@@ -267,6 +300,7 @@ internal fun ClientListRequest.toQuery(today: LocalDate): ClientListQuery {
         noGroup = noGroup,
         groupId = groupId,
         birthday = birthday,
+        medicalCertificate = medicalCertificate,
         sort =
             criteria.map { criterion ->
                 ClientSortCriterion(
@@ -276,6 +310,7 @@ internal fun ClientListRequest.toQuery(today: LocalDate): ClientListQuery {
                             ClientSortField.BALANCE -> ClientSortColumn.BALANCE
                             ClientSortField.BIRTHDAY -> ClientSortColumn.BIRTHDAY
                             ClientSortField.NEXT_BIRTHDAY -> ClientSortColumn.NEXT_BIRTHDAY
+                            ClientSortField.MEDICAL_CERTIFICATE -> ClientSortColumn.MEDICAL_CERTIFICATE
                         },
                     ascending = criterion.direction == SortDirectionSchema.Asc,
                 )

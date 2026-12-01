@@ -1,6 +1,5 @@
 package org.athletica.crm.admin
 
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.storage.Database
 
@@ -16,11 +15,9 @@ class UserPasswords(
     /** Есть ли пользователь с логином [login] (точное совпадение, как при входе). */
     suspend fun exists(login: String): Boolean =
         database.transaction {
-            orThrow {
-                sql("SELECT 1 FROM users WHERE login = :login")
-                    .bind("login", login)
-                    .firstOrNull { true } ?: false
-            }
+            sql("SELECT 1 FROM users WHERE login = :login")
+                .bind("login", login)
+                .firstOrNull { true } ?: false
         }
 
     /**
@@ -29,11 +26,9 @@ class UserPasswords(
      */
     suspend fun reset(login: String, password: String): Boolean =
         database.transaction {
-            orThrow {
-                sql("UPDATE users SET password_hash = :hash WHERE login = :login")
-                    .bind("hash", passwordHasher.hash(password).value)
-                    .bind("login", login)
-                    .execute() > 0
-            }
+            sql("UPDATE users SET password_hash = :hash WHERE login = :login")
+                .bind("hash", passwordHasher.hash(password).value)
+                .bind("login", login)
+                .execute() > 0
         }
 }

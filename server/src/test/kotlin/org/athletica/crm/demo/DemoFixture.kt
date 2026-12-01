@@ -1,9 +1,5 @@
 package org.athletica.crm.demo
 
-import arrow.core.Either
-import arrow.core.raise.Raise
-import arrow.core.raise.context.raise
-import arrow.core.raise.either
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
@@ -13,9 +9,7 @@ import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.domain.auth.DbUsers
@@ -50,7 +44,7 @@ object DemoFixture {
     /** Хранилище задач, отказывающее при создании задачи, — сбой посередине наполнения. */
     val failingTasks: Tasks =
         object : Tasks by DbTasks() {
-            context(ctx: RequestContext, tr: Transaction, raise: arrow.core.raise.context.Raise<AppError>)
+            context(ctx: RequestContext, tr: Transaction)
             override suspend fun new(
                 id: TaskId,
                 title: NonBlankName,
@@ -58,7 +52,7 @@ object DemoFixture {
                 clientId: ClientId?,
                 dueDate: Instant?,
                 dueDateEnd: Instant?,
-            ): Task = raise(CommonDomainError("BOOM", "сбой хранилища задач"))
+            ): Task = throw CommonDomainError("BOOM", "сбой хранилища задач")
         }
 
     /** Сегодняшняя дата тестовых организаций. */
@@ -66,7 +60,7 @@ object DemoFixture {
 
     /** Регистрирует организацию через [org.athletica.crm.domain.auth.DbAuth.signup] и возвращает её идентификатор. */
     suspend fun signup(name: String = "Клуб"): OrgId =
-        orThrow {
+        run {
             TestPostgres.db.transaction {
                 TestPostgres.auth.signup(
                     SignUp(testName(name), testName("Владелец"), "owner-${Uuid.random()}@example.com", "password123", TIMEZONE, Currency.RUB),
@@ -87,8 +81,8 @@ object DemoFixture {
         today: LocalDate = today(),
         history: DatePeriod = DatePeriod(months = profile.historyMonths),
         demoData: DemoData = DemoData(),
-    ): Either<AppError, DemoSummary> =
-        either {
+    ): DemoSummary =
+        run {
             TestPostgres.db.transaction {
                 context(ownerContext(orgId, employees)) {
                     demoData.fill(profile, Random(seed), today, history)
@@ -97,11 +91,10 @@ object DemoFixture {
         }
 
     /** Выполняет [block] в транзакции от имени владельца организации [orgId]; ошибка домена роняет тест. */
-    suspend fun <T> asOwner(orgId: OrgId, block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): T =
-        orThrow {
-            val raise: Raise<AppError> = this
+    suspend fun <T> asOwner(orgId: OrgId, block: suspend context(EmployeeRequestContext, Transaction) () -> T): T =
+        run {
             TestPostgres.db.transaction {
-                context(ownerContext(orgId, employees), this, raise) { block() }
+                context(ownerContext(orgId, employees), this) { block() }
             }
         }
 
@@ -115,7 +108,7 @@ object DemoFixture {
 
     /** Число событий, ожидающих обработки прямо сейчас. */
     private suspend fun pendingEvents(): Long =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT count(*) AS n FROM domain_events WHERE processed_at IS NULL AND failed_at IS NULL AND next_attempt_at <= now()")
                 .firstOrNull { it.asLong("n") } ?: 0
         }

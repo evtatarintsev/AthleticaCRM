@@ -1,13 +1,11 @@
 package org.athletica.crm.domain.widgets
 
-import arrow.core.raise.context.Raise
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.ScheduleWidgetId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logCreate
 import org.athletica.crm.domain.audit.logDelete
@@ -16,10 +14,10 @@ import org.athletica.crm.storage.Transaction
 
 /** Декоратор [ScheduleWidgets], оборачивающий выдаваемые виджеты в [AuditScheduleWidget]. */
 class AuditScheduleWidgets(private val delegate: ScheduleWidgets, private val audit: AuditLog) : ScheduleWidgets by delegate {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(id: ScheduleWidgetId, name: NonBlankName, settings: WidgetSettings) = AuditScheduleWidget(delegate.new(id, name, settings), audit, isNew = true)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: ScheduleWidgetId) = AuditScheduleWidget(delegate.byId(id), audit, isNew = false)
 }
 
@@ -32,7 +30,7 @@ class AuditScheduleWidget(
     private val audit: AuditLog,
     private val isNew: Boolean,
 ) : ScheduleWidget by delegate {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun save() =
         delegate.save().also {
             val data = Json.encodeToString(snapshot())
@@ -43,13 +41,13 @@ class AuditScheduleWidget(
             }
         }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun regenerateKey() =
         delegate.regenerateKey().also {
             audit.logUpdate("schedule_widget", id, Json.encodeToString(KeyRegeneratedAuditData(keyRegenerated = true)))
         }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun delete() =
         delegate.delete().also {
             audit.logDelete("schedule_widget", id, Json.encodeToString(snapshot()))

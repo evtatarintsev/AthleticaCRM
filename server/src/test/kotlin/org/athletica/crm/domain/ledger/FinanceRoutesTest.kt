@@ -3,6 +3,7 @@ package org.athletica.crm.domain.ledger
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -25,7 +26,6 @@ import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.CashAccountId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.MembershipId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.finance.CashAccountKind
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
@@ -45,7 +45,10 @@ import org.athletica.crm.testJwtConfig
 import org.athletica.crm.testName
 import org.athletica.crm.testPositiveInt
 import org.athletica.crm.usecases.finance.ClientPayments
+import org.dhatim.fastexcel.reader.CellType
+import org.dhatim.fastexcel.reader.ReadableWorkbook
 import org.junit.Before
+import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -70,7 +73,7 @@ class FinanceRoutesTest {
             TestPostgres.truncate()
             fixture.setUp()
             clientId = fixture.insertClient()
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     seedCashArticles(fixture.orgId, Lang.RU)
                     context(ctx) { CashAccounts().save(cash, "Cash", CashAccountKind.CASH, null, null, null) }
@@ -92,7 +95,7 @@ class FinanceRoutesTest {
     @Test
     fun `маршруты финансов отклоняют сотрудника без прав`() =
         testApplication {
-            orThrow { TestPostgres.db.sql("UPDATE employees SET is_owner = false WHERE id = :id").bind("id", fixture.employeeId).execute() }
+            TestPostgres.db.sql("UPDATE employees SET is_owner = false WHERE id = :id").bind("id", fixture.employeeId).execute()
             val di = testDi()
             application { context(di) { configureServer() } }
             val response = client.post("/api/finance/cash-accounts") { header(HttpHeaders.Authorization, "Bearer ${token()}") }
@@ -128,7 +131,7 @@ class FinanceRoutesTest {
                         setBody(Json.encodeToString(invalid))
                     }
                 assertEquals(HttpStatusCode.BadRequest, response.status, response.bodyAsText())
-                assertEquals(0, orThrow { TestPostgres.db.sql("SELECT COUNT(*)::int AS n FROM sales WHERE org_id = :org").bind("org", fixture.orgId).firstOrNull { it.asInt("n") } })
+                assertEquals(0, TestPostgres.db.sql("SELECT COUNT(*)::int AS n FROM sales WHERE org_id = :org").bind("org", fixture.orgId).firstOrNull { it.asInt("n") })
             }
             val response =
                 client.post("/api/memberships/issue") {
@@ -182,12 +185,27 @@ class FinanceRoutesTest {
                 }
             assertEquals(HttpStatusCode.OK, report.status)
             assertTrue(report.bodyAsText().contains("Поступления от клиентов"))
+            val book =
+                client.post("/api/finance/journal/export?format=xlsx") {
+                    header(HttpHeaders.Authorization, "Bearer ${token()}")
+                    contentType(ContentType.Application.Json)
+                    setBody(request)
+                }
+            assertEquals(HttpStatusCode.OK, book.status)
+            assertTrue(book.headers[HttpHeaders.ContentDisposition].orEmpty().contains("cash-journal.xlsx"))
+            ReadableWorkbook(book.bodyAsBytes().inputStream()).use { workbook ->
+                val rows = workbook.firstSheet.read()
+                assertEquals(3, rows.size)
+                val amount = rows[1].getCell(4)
+                assertEquals(CellType.NUMBER, amount.type)
+                assertEquals(0, BigDecimal("1000.00").compareTo(amount.asNumber()))
+            }
         }
 
     @Test
     fun `регистрация создаёт системные и пользовательские статьи организации`() =
         runTest {
-            orThrow {
+            run {
                 val user = TestPostgres.db.transaction { TestPostgres.auth.signup(SignUp(testName("Finance"), testName("Owner"), "finance@example.test", "password123", "UTC", Currency.RUB), Lang.EN, null) }
                 val count = TestPostgres.db.sql("SELECT COUNT(*)::int AS n FROM cash_articles WHERE org_id = :org").bind("org", user.orgId).firstOrNull { it.asInt("n") }
                 assertEquals(10, count)

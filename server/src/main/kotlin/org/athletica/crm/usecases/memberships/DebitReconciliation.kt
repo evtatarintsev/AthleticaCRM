@@ -1,14 +1,10 @@
 package org.athletica.crm.usecases.memberships
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.attendance.Participations
 import org.athletica.crm.domain.employees.Employees
 import org.athletica.crm.domain.events.AttendanceChanged
@@ -69,16 +65,14 @@ class DebitReconciliation(
      */
     suspend fun reconcile(orgId: OrgId, sessionId: SessionId, clientId: ClientId) {
         db.transaction {
-            either {
-                context(SystemContexts.forOrg(orgId)) {
-                    reconcileParticipation(sessionId, clientId)
-                }
-            }.getOrElse { throw IllegalStateException("Сверка списания $sessionId/$clientId не выполнена: $it") }
+            context(SystemContexts.forOrg(orgId)) {
+                reconcileParticipation(sessionId, clientId)
+            }
         }
     }
 
     /** Приводит списание за участие в соответствие с журналом. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun reconcileParticipation(sessionId: SessionId, clientId: ClientId) {
         val participation = participations.lock(sessionId, clientId)
         val today = calendar.today()

@@ -1,13 +1,10 @@
 package org.athletica.crm.domain.attendance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.attendance.AttendanceLabelScope
 import org.athletica.crm.core.entityids.AttendanceLabelId
 import org.athletica.crm.core.entityids.toAttendanceLabelId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
@@ -18,7 +15,7 @@ import org.athletica.crm.storage.asUuid
 
 /** R2DBC-реализация справочника меток посещаемости. */
 class DbAttendanceLabels : AttendanceLabels {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(includeArchived: Boolean): List<AttendanceLabel> =
         tr
             .sql(
@@ -33,7 +30,7 @@ class DbAttendanceLabels : AttendanceLabels {
             .bind("includeArchived", includeArchived)
             .list { it.toLabel() }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(id: AttendanceLabelId, name: String, scope: AttendanceLabelScope): AttendanceLabel {
         val position =
             tr
@@ -43,10 +40,10 @@ class DbAttendanceLabels : AttendanceLabels {
         return DbAttendanceLabel(id = id, name = name.trim(), scope = scope, position = position, isArchived = false)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: AttendanceLabelId): AttendanceLabel = byIds(listOf(id)).single()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byIds(ids: Collection<AttendanceLabelId>): List<AttendanceLabel> {
         val distinctIds = ids.distinct()
         if (distinctIds.isEmpty()) {
@@ -59,7 +56,7 @@ class DbAttendanceLabels : AttendanceLabels {
                 .bind("orgId", ctx.orgId)
                 .list { it.toLabel() }
         if (labels.size != distinctIds.size) {
-            raise(CommonDomainError("ATTENDANCE_LABEL_NOT_FOUND", Messages.AttendanceLabelNotFound.localize()))
+            throw CommonDomainError("ATTENDANCE_LABEL_NOT_FOUND", Messages.AttendanceLabelNotFound.localize())
         }
         return labels
     }

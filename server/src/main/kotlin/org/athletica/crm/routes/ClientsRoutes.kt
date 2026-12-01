@@ -1,8 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
-import io.ktor.http.HttpHeaders
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.schemas.clients.AddClientToGroupsRequest
 import org.athletica.crm.api.schemas.clients.AddClientsToGroupRequest
@@ -27,8 +24,10 @@ import org.athletica.crm.api.schemas.clients.CreateClientRequest
 import org.athletica.crm.api.schemas.clients.DeleteClientDocRequest
 import org.athletica.crm.api.schemas.clients.EditClientRequest
 import org.athletica.crm.api.schemas.clients.RemoveClientFromGroupRequest
+import org.athletica.crm.api.schemas.clients.RenameClientDocRequest
 import org.athletica.crm.api.schemas.clients.RestoreClientRequest
 import org.athletica.crm.api.schemas.clients.field
+import org.athletica.crm.api.schemas.export.ExportFormat
 import org.athletica.crm.api.schemas.memberships.UnpaidSessionsResponse
 import org.athletica.crm.api.schemas.settings.SortDirectionSchema
 import org.athletica.crm.core.Gender
@@ -37,15 +36,14 @@ import org.athletica.crm.core.customfields.CustomFieldDefinition
 import org.athletica.crm.core.customfields.displayValue
 import org.athletica.crm.core.entityids.ClientContactId
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.Money
-import org.athletica.crm.core.money.formatted
 import org.athletica.crm.domain.clientcontacts.ClientContact
 import org.athletica.crm.domain.clientcontacts.ClientContacts
 import org.athletica.crm.domain.clients.ActiveClient
 import org.athletica.crm.domain.clients.ArchivedClient
 import org.athletica.crm.domain.clients.Client
+import org.athletica.crm.domain.clients.ClientDocName
 import org.athletica.crm.domain.clients.Clients
 import org.athletica.crm.domain.clients.activeById
 import org.athletica.crm.domain.clients.archive
@@ -62,6 +60,10 @@ import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.clients.ClientListQuery
 import org.athletica.crm.read.clients.ClientSortColumn
 import org.athletica.crm.read.clients.ClientSortCriterion
+import org.athletica.crm.routes.export.ExportCell
+import org.athletica.crm.routes.export.ExportTable
+import org.athletica.crm.routes.export.exportFile
+import org.athletica.crm.routes.export.textCell
 import org.athletica.crm.storage.Database
 
 /**
@@ -89,23 +91,12 @@ fun RouteWithContext.clientsRoutes(
     }
 
     post<ClientExportRequest, ByteArray>("/clients/export") { request, call ->
-        val format = call.request.queryParameters["format"] ?: "csv"
-
         val (items, customDefs) =
             db.transaction {
                 val items = views.clientList.page(ClientListQuery(today = calendar.today(), withMemberships = false, limit = null)).clients
                 Pair(items, definitions.all(CLIENT_CUSTOM_FIELD_ENTITY_TYPE))
             }
-
-        val csvContent = generateCsvContent(items, request.fields, customDefs)
-
-        call.response.headers.append(HttpHeaders.ContentDisposition, "attachment; filename=\"clients.${format}\"")
-        call.response.headers.append(
-            HttpHeaders.ContentType,
-            if (format == "xlsx") "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" else "text/csv; charset=UTF-8",
-        )
-
-        csvContent
+        call.exportFile("clients", ExportFormat.byExtension(call.request.queryParameters["format"]), clientsTable(items, request.fields, customDefs))
     }
 
     get<ClientDetailRequest, ClientDetailResponse>("/clients/detail") { request ->
@@ -176,7 +167,16 @@ fun RouteWithContext.clientsRoutes(
         db.transaction {
             clients
                 .activeById(request.clientId)
-                .attachDoc(clientDoc(request.uploadId, request.name, request.docId))
+                .attachDoc(clientDoc(request.uploadId, ClientDocName.from(request.name), request.docId))
+                .save()
+        }
+    }
+
+    post<RenameClientDocRequest, Unit>("/clients/docs/rename") { request ->
+        db.transaction {
+            clients
+                .activeById(request.clientId)
+                .renameDoc(request.docId, ClientDocName.from(request.name))
                 .save()
         }
     }
@@ -213,7 +213,7 @@ fun Client.detailResponse(balance: Money, contacts: List<ClientContact>) =
         gender = gender,
         groups = groups.map { ClientGroup(it.id, it.name) },
         balance = balance,
-        docs = docs.map { ClientDoc(it.id, it.uploadId, it.name, it.createdAt) },
+        docs = docs.map { ClientDoc(it.id, it.uploadId, it.name.value, it.createdAt) },
         leadSourceId = leadSourceId,
         customFields = customFields,
         contacts = contacts.map { it.toSchema() },
@@ -250,13 +250,13 @@ private const val MAX_CLIENT_PAGE_SIZE = 100
  * если поле сортировки повторяется или `NEXT_BIRTHDAY` задан без фильтра по дню рождения.
  * [today] — «сегодня» организации, на которое проекция выводит признаки абонементов.
  */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 internal fun ClientListRequest.toQuery(today: LocalDate): ClientListQuery {
     val criteria = sort?.takeIf { it.isNotEmpty() } ?: listOf(ClientSort(sortField, sortDirection))
     if (criteria.map { it.field }.distinct().size != criteria.size ||
         (birthday == null && criteria.any { it.field == ClientSortField.NEXT_BIRTHDAY })
     ) {
-        raise(CommonDomainError("INVALID_CLIENT_SORT", Messages.InvalidClientSort.localize()))
+        throw CommonDomainError("INVALID_CLIENT_SORT", Messages.InvalidClientSort.localize())
     }
     return ClientListQuery(
         today = today,
@@ -286,40 +286,32 @@ internal fun ClientListRequest.toQuery(today: LocalDate): ClientListQuery {
 }
 
 /**
- * Генерирует CSV контент для экспорта списка клиентов.
+ * Таблица выгрузки списка клиентов [clients].
  * Колонка «Имя» всегда первая. Остальные колонки соответствуют [fields] в порядке передачи.
  * Неизвестные ключи (не из [ClientField] и не из [customDefs]) молча пропускаются.
- * Возвращает ByteArray с CSV данными в кодировке UTF-8.
  */
-private fun generateCsvContent(
+private fun clientsTable(
     clients: List<ClientListItem>,
     fields: List<String>,
     customDefs: List<CustomFieldDefinition>,
-): ByteArray {
+): ExportTable {
     val customByKey = customDefs.associateBy { it.fieldKey.value }
     val resolved =
         fields.mapNotNull { key ->
             ClientField.byKey(key)?.let { ResolvedField.Standard(it) }
                 ?: customByKey[key]?.let { ResolvedField.Custom(it) }
         }
-
-    val sb = StringBuilder()
-    val header = listOf("Имя") + resolved.map { it.header() }
-    sb.appendLine(header.joinToString(","))
-
-    clients.forEach { client ->
-        val row = listOf(client.name) + resolved.map { it.value(client) }
-        sb.appendLine(row.joinToString(","))
-    }
-
-    return sb.toString().toByteArray(Charsets.UTF_8)
+    return ExportTable(
+        headers = listOf("Имя") + resolved.map { it.header() },
+        rows = clients.map { client -> listOf(ExportCell.Text(client.name)) + resolved.map { it.value(client) } },
+    )
 }
 
 /** Колонка экспорта, разрешённая в стандартное или кастомное поле. */
 private sealed class ResolvedField {
     abstract fun header(): String
 
-    abstract fun value(client: ClientListItem): String
+    abstract fun value(client: ClientListItem): ExportCell
 
     data class Standard(val field: ClientField) : ResolvedField() {
         override fun header(): String =
@@ -330,23 +322,23 @@ private sealed class ResolvedField {
                 ClientField.BALANCE -> "Баланс"
             }
 
-        override fun value(client: ClientListItem): String =
+        override fun value(client: ClientListItem): ExportCell =
             when (field) {
-                ClientField.BIRTHDAY -> client.birthday?.toString() ?: ""
+                ClientField.BIRTHDAY -> client.birthday?.let(ExportCell::Day) ?: ExportCell.Empty
                 ClientField.GENDER ->
                     when (client.gender) {
-                        Gender.MALE -> "М"
-                        Gender.FEMALE -> "Ж"
+                        Gender.MALE -> ExportCell.Text("М")
+                        Gender.FEMALE -> ExportCell.Text("Ж")
                     }
 
-                ClientField.GROUPS -> client.groups.joinToString("; ") { it.name }
-                ClientField.BALANCE -> client.balance.formatted
+                ClientField.GROUPS -> textCell(client.groups.joinToString("; ") { it.name })
+                ClientField.BALANCE -> ExportCell.Amount(client.balance)
             }
     }
 
     data class Custom(val definition: CustomFieldDefinition) : ResolvedField() {
         override fun header(): String = definition.label
 
-        override fun value(client: ClientListItem): String = client.field(definition.fieldKey.value)?.displayValue() ?: ""
+        override fun value(client: ClientListItem): ExportCell = textCell(client.field(definition.fieldKey.value)?.displayValue())
     }
 }

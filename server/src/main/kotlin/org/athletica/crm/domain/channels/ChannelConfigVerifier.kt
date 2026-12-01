@@ -1,8 +1,6 @@
 package org.athletica.crm.domain.channels
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.messaging.ChannelConfig
 
 /**
@@ -12,8 +10,8 @@ import org.athletica.crm.core.messaging.ChannelConfig
 interface ChannelConfigVerifier {
     /**
      * Проверяет [config] и возвращает его, дополненный данными провайдера (например, имя бота).
-     * Ошибка провайдера — `Raise` с кодом, специфичным для вида канала, и текстом на языке [ctx].
+     * Ошибка провайдера — `DomainError` с кодом, специфичным для вида канала, и текстом на языке [ctx].
      */
-    context(ctx: RequestContext, raise: Raise<AppError>)
+    context(ctx: RequestContext)
     suspend fun verified(config: ChannelConfig): ChannelConfig
 }

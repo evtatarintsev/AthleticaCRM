@@ -454,11 +454,17 @@ describe("карточка клиента", () => {
     });
     openApp(`/clients/${alice.id}`, api.fetch);
 
-    await screen.findByRole("link", { name: /Открыть занятие: Утренняя группа/ });
+    await screen.findByRole("link", { name: group.name });
     const user = userEvent.setup();
     await user.click(
       await screen.findByRole("button", { name: ru["clientOverview.openSessions"] }),
     );
+    const panel = await screen.findByRole("dialog");
+    expect(
+      (await within(panel).findAllByRole("link")).some(
+        (link) => link.getAttribute("href") === "/sessions/0199a0b2-7c3e-7d2a-9f10-000000000c01",
+      ),
+    ).toBe(true);
     expect(await screen.findAllByText(/Посещённая группа/)).toHaveLength(1);
     expect(screen.getByText(/Пропущенная группа/)).toBeInTheDocument();
     expect(screen.getByText("Болезнь")).toBeInTheDocument();

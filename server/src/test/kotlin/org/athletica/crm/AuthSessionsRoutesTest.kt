@@ -1,7 +1,5 @@
 package org.athletica.crm
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import io.ktor.client.request.get
@@ -31,7 +29,6 @@ import org.junit.Before
 import java.util.Date
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -49,7 +46,7 @@ class AuthSessionsRoutesTest {
     /** Регистрирует организацию с владельцем `owner@example.com` и возвращает владельца. */
     private suspend fun signUpOwner(): AuthenticatedUser {
         val result =
-            either {
+            run {
                 di.database.transaction {
                     di.auth.signup(
                         SignUp(
@@ -65,7 +62,7 @@ class AuthSessionsRoutesTest {
                     )
                 }
             }
-        return assertIs<Either.Right<AuthenticatedUser>>(result).value
+        return result
     }
 
     /** Входит логином [login] в филиал владельца [owner] с User-Agent [userAgent]. */

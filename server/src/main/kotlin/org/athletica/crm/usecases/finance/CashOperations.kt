@@ -1,13 +1,11 @@
 package org.athletica.crm.usecases.finance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import org.athletica.crm.api.schemas.finance.CashOperationRequest
 import org.athletica.crm.api.schemas.finance.TransferCashRequest
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.LedgerTransactionId
 import org.athletica.crm.core.entityids.toCashAccountId
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.CashDirection
 import org.athletica.crm.core.finance.LedgerKind
 import org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_FINANCE
@@ -25,7 +23,7 @@ import org.athletica.crm.storage.asUuid
 /** Прочие приходы, расходы и переводы между кассами и их отмена. */
 class CashOperations(private val ledger: Ledger = Ledger(), private val accounts: CashAccounts = CashAccounts(), private val articles: CashArticles = CashArticles()) {
     /** Записывает приход или расход [direction] по статье из [request]; системные статьи недоступны. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun record(request: CashOperationRequest, direction: CashDirection): LedgerTransactionId {
         requireFinancePermission(CAN_MANAGE_FINANCE)
         ensure(request.amount.currency == ctx.currency && request.amount.isPositive) { ledgerError("FINANCE_AMOUNT_INVALID") }
@@ -41,7 +39,7 @@ class CashOperations(private val ledger: Ledger = Ledger(), private val accounts
     }
 
     /** Переводит деньги между двумя разными активными кассами из [request]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun transfer(request: TransferCashRequest): LedgerTransactionId {
         requireFinancePermission(CAN_MANAGE_FINANCE)
         ensure(request.fromCashAccountId != request.toCashAccountId) { ledgerError("CASH_TRANSFER_SAME_ACCOUNT") }
@@ -52,7 +50,7 @@ class CashOperations(private val ledger: Ledger = Ledger(), private val accounts
     }
 
     /** Сторнирует приход, расход или перевод [id] с причиной [reason]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun reverse(id: LedgerTransactionId, reason: String): LedgerTransactionId {
         requireFinancePermission(CAN_MANAGE_FINANCE)
         val kind = tr.sql("SELECT kind FROM ledger_transactions WHERE id = :id AND org_id = :org").bind("id", id).bind("org", ctx.orgId).firstOrNull { LedgerKind.valueOf(it.asString("kind").uppercase()) }
@@ -66,7 +64,7 @@ class CashOperations(private val ledger: Ledger = Ledger(), private val accounts
  * Проверяет доступ сотрудника ко всем кассам транзакций [ids]: сторно доступно и для архивной
  * кассы, но не для кассы недоступного филиала.
  */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 internal suspend fun requireTransactionCashAccess(ids: List<LedgerTransactionId>, accounts: CashAccounts) {
     if (ids.isEmpty()) {
         return

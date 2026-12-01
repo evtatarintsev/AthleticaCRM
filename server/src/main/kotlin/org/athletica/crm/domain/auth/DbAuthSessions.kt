@@ -1,15 +1,12 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.AuthSessionId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.SessionRevoked
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
@@ -21,7 +18,7 @@ import kotlin.uuid.Uuid
 
 /** Реализация [AuthSessions] поверх таблицы `auth_sessions`. */
 class DbAuthSessions : AuthSessions {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun new(
         userId: UserId,
         orgId: OrgId,
@@ -52,7 +49,7 @@ class DbAuthSessions : AuthSessions {
         return session
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun rotate(
         id: AuthSessionId,
         presentedJti: Uuid,
@@ -73,20 +70,20 @@ class DbAuthSessions : AuthSessions {
         return replaceJti(id, now, ip)
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
-    override suspend fun reissue(id: AuthSessionId, now: Instant): IssuedSession = replaceJti(id, now, null) ?: raise(SessionRevoked)
+    context(tr: Transaction)
+    override suspend fun reissue(id: AuthSessionId, now: Instant): IssuedSession = replaceJti(id, now, null) ?: throw SessionRevoked()
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun requireActive(id: AuthSessionId, userId: UserId) {
         val exists =
             tr.sql("SELECT 1 FROM auth_sessions WHERE id = :id AND user_id = :userId")
                 .bind("id", id)
                 .bind("userId", userId)
                 .firstOrNull { true } ?: false
-        ensure(exists) { SessionRevoked }
+        ensure(exists) { SessionRevoked() }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun delete(id: AuthSessionId, userId: UserId) {
         val deleted =
             tr.sql("DELETE FROM auth_sessions WHERE id = :id AND user_id = :userId")
@@ -96,7 +93,7 @@ class DbAuthSessions : AuthSessions {
         ensure(deleted == 1L) { CommonDomainError("AUTH_SESSION_NOT_FOUND", Messages.AuthSessionNotFound.localize()) }
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun deleteOthers(userId: UserId, keep: AuthSessionId?) {
         if (keep == null) {
             tr.sql("DELETE FROM auth_sessions WHERE user_id = :userId").bind("userId", userId).execute()
@@ -112,7 +109,7 @@ class DbAuthSessions : AuthSessions {
      * Выпускает новый токен обновления сессии [id] в момент [now]: прежний становится предыдущим,
      * IP обновляется на [ip], если он известен. Возвращает `null`, если сессии нет.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     private suspend fun replaceJti(id: AuthSessionId, now: Instant, ip: String?): IssuedSession? {
         val session = IssuedSession(id, Uuid.generateV7())
         val updated =

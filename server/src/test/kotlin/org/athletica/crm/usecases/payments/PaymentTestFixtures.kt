@@ -5,14 +5,13 @@ import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.employeeContext
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asString
 
 /** Создаёт организацию в рублях с одним сотрудником и возвращает контекст этого сотрудника. */
 suspend fun paymentTestContext(): EmployeeRequestContext =
-    orThrow {
+    run {
         val orgId = OrgId.new()
         val userId = UserId.new()
         val employeeId = EmployeeId.new()
@@ -36,7 +35,7 @@ suspend fun paymentTestContext(): EmployeeRequestContext =
 
 /** Статус платежа [externalPaymentId] или `null`, если записи нет. */
 suspend fun paymentStatus(externalPaymentId: String): String? =
-    orThrow {
+    run {
         TestPostgres.db
             .sql("SELECT status FROM payment_transactions WHERE external_payment_id = :id")
             .bind("id", externalPaymentId)
@@ -45,7 +44,7 @@ suspend fun paymentStatus(externalPaymentId: String): String? =
 
 /** Число платежей организации [orgId]. */
 suspend fun paymentCount(orgId: OrgId): Long =
-    orThrow {
+    run {
         TestPostgres.db
             .sql("SELECT COUNT(*) AS cnt FROM payment_transactions WHERE org_id = :orgId")
             .bind("orgId", orgId)
@@ -54,7 +53,7 @@ suspend fun paymentCount(orgId: OrgId): Long =
 
 /** Число записей журнала баланса организации [orgId]. */
 suspend fun orgBalanceEntryCount(orgId: OrgId): Long =
-    orThrow {
+    run {
         TestPostgres.db
             .sql("SELECT COUNT(*) AS cnt FROM org_balance_journal WHERE org_id = :orgId")
             .bind("orgId", orgId)

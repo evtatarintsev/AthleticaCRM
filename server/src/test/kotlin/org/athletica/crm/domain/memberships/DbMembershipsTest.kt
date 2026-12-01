@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.memberships
 
-import arrow.core.Either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -8,7 +7,6 @@ import kotlinx.serialization.json.Json
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.subscription.ActivationReason
@@ -23,6 +21,7 @@ import org.athletica.crm.usecases.memberships.revokeMembership
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
@@ -136,9 +135,9 @@ class DbMembershipsTest {
         runTest {
             val issued = fixture.issue(fixture.insertClient(), Activation.OnFirstVisit(null))
 
-            val result = fixture.attempt { closeMembership(fixture.memberships, calendar, issued.id) }
+            val result = assertFailsWith<AppError> { fixture.attempt { closeMembership(fixture.memberships, calendar, issued.id) } }
 
-            assertEquals("MEMBERSHIP_NOT_ACTIVE", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("MEMBERSHIP_NOT_ACTIVE", result.code)
             assertIs<InactiveMembership>(fixture.reload(issued.id))
         }
 
@@ -170,11 +169,11 @@ class DbMembershipsTest {
             val issued = fixture.issue(fixture.insertClient())
             fixture.tx { closeMembership(fixture.memberships, calendar, issued.id) }
 
-            val revoke = fixture.attempt { revokeMembership(fixture.memberships, issued.id) }
-            val close = fixture.attempt { closeMembership(fixture.memberships, calendar, issued.id) }
+            val revoke = assertFailsWith<AppError> { fixture.attempt { revokeMembership(fixture.memberships, issued.id) } }
+            val close = assertFailsWith<AppError> { fixture.attempt { closeMembership(fixture.memberships, calendar, issued.id) } }
 
-            assertEquals("MEMBERSHIP_FINAL", assertIs<Either.Left<AppError>>(revoke).value.code)
-            assertEquals("MEMBERSHIP_FINAL", assertIs<Either.Left<AppError>>(close).value.code)
+            assertEquals("MEMBERSHIP_FINAL", revoke.code)
+            assertEquals("MEMBERSHIP_FINAL", close.code)
             assertIs<ClosedMembership>(fixture.reload(issued.id))
             assertEquals(listOf("ISSUED", "ACTIVATED", "CLOSED"), fixture.eventKinds(issued.id))
         }
@@ -185,9 +184,9 @@ class DbMembershipsTest {
             val issued = fixture.issue(fixture.insertClient())
             fixture.tx { revokeMembership(fixture.memberships, issued.id) }
 
-            val close = fixture.attempt { closeMembership(fixture.memberships, calendar, issued.id) }
+            val close = assertFailsWith<AppError> { fixture.attempt { closeMembership(fixture.memberships, calendar, issued.id) } }
 
-            assertEquals("MEMBERSHIP_FINAL", assertIs<Either.Left<AppError>>(close).value.code)
+            assertEquals("MEMBERSHIP_FINAL", close.code)
             assertIs<RevokedMembership>(fixture.reload(issued.id))
         }
 
@@ -196,24 +195,26 @@ class DbMembershipsTest {
         runTest {
             val clientId = fixture.insertClient()
             val result =
-                fixture.attempt {
-                    org.athletica.crm.usecases.memberships.issueMembership(
-                        fixture.memberships,
-                        org.athletica.crm.core.entityids.MembershipId.new(),
-                        clientId,
-                        null,
-                        "Безлимит",
-                        null,
-                        listOf(fixture.groupId),
-                        MembershipDuration(testPositiveInt(1), org.athletica.crm.core.subscription.DurationUnit.MONTHS),
-                        Money(1_000_00, Currency.RUB),
-                        Activation.Immediate,
-                        CloseMode.ON_LAST_SESSION,
-                        LocalDate(2026, 10, 16),
-                    )
+                assertFailsWith<AppError> {
+                    fixture.attempt {
+                        org.athletica.crm.usecases.memberships.issueMembership(
+                            fixture.memberships,
+                            org.athletica.crm.core.entityids.MembershipId.new(),
+                            clientId,
+                            null,
+                            "Безлимит",
+                            null,
+                            listOf(fixture.groupId),
+                            MembershipDuration(testPositiveInt(1), org.athletica.crm.core.subscription.DurationUnit.MONTHS),
+                            Money(1_000_00, Currency.RUB),
+                            Activation.Immediate,
+                            CloseMode.ON_LAST_SESSION,
+                            LocalDate(2026, 10, 16),
+                        )
+                    }
                 }
 
-            assertEquals("UNLIMITED_CLOSE_ON_LAST_SESSION", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("UNLIMITED_CLOSE_ON_LAST_SESSION", result.code)
             assertEquals(emptyList(), fixture.tx { fixture.memberships.forClient(clientId) })
         }
 
@@ -222,9 +223,9 @@ class DbMembershipsTest {
         runTest {
             val clientId = fixture.insertClient()
 
-            val result = runCatchingIssue(clientId, emptyList())
+            val result = assertFailsWith<AppError> { runCatchingIssue(clientId, emptyList()) }
 
-            assertEquals("MEMBERSHIP_GROUPS_REQUIRED", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("MEMBERSHIP_GROUPS_REQUIRED", result.code)
             assertEquals(emptyList(), fixture.tx { fixture.memberships.forClient(clientId) })
         }
 
@@ -235,9 +236,9 @@ class DbMembershipsTest {
             other.setUp()
             val clientId = fixture.insertClient()
 
-            val result = runCatchingIssue(clientId, listOf(fixture.groupId, other.groupId))
+            val result = assertFailsWith<AppError> { runCatchingIssue(clientId, listOf(fixture.groupId, other.groupId)) }
 
-            assertEquals("GROUP_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("GROUP_NOT_FOUND", result.code)
             assertEquals(emptyList(), fixture.tx { fixture.memberships.forClient(clientId) })
         }
 
@@ -282,7 +283,7 @@ class DbMembershipsTest {
 
     @Test
     fun `декоратор пишет в аудит заморозку от сотрудника и разморозку от системы`() =
-        orThrow {
+        run {
             runTest {
                 val id = fixture.issue(fixture.insertClient()).id
                 val day = LocalDate(2026, 10, 20)

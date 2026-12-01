@@ -1,77 +1,66 @@
 package org.athletica.crm.core.customfields
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.serialization.SerializationException
 import org.athletica.crm.api.appJson
 import org.athletica.crm.core.errors.CommonDomainError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 
 class CustomFieldKeyTest {
     // ─── from ────────────────────────────────────────────────────────────────
 
     @Test
     fun `from принимает строчные латинские буквы`() {
-        val result = either { CustomFieldKey.from("first_name") }
-        assertEquals("first_name", assertIs<Either.Right<CustomFieldKey>>(result).value.value)
+        assertEquals("first_name", CustomFieldKey.from("first_name").value)
     }
 
     @Test
     fun `from принимает одиночный символ`() {
-        val result = either { CustomFieldKey.from("a") }
-        assertEquals("a", assertIs<Either.Right<CustomFieldKey>>(result).value.value)
+        assertEquals("a", CustomFieldKey.from("a").value)
     }
 
     @Test
     fun `from принимает только подчёркивания`() {
-        val result = either { CustomFieldKey.from("___") }
-        assertEquals("___", assertIs<Either.Right<CustomFieldKey>>(result).value.value)
+        assertEquals("___", CustomFieldKey.from("___").value)
     }
 
     @Test
     fun `from отвергает заглавные буквы`() {
-        val result = either { CustomFieldKey.from("FirstName") }
-        val left = assertIs<Either.Left<CommonDomainError>>(result).value
+        val left = assertFailsWith<CommonDomainError> { CustomFieldKey.from("FirstName") }
         assertEquals("INVALID_FIELD_KEY", left.code)
     }
 
     @Test
     fun `from отвергает цифры`() {
-        val result = either { CustomFieldKey.from("field1") }
-        assertIs<Either.Left<CommonDomainError>>(result)
+        assertFailsWith<CommonDomainError> { CustomFieldKey.from("field1") }
     }
 
     @Test
     fun `from отвергает дефис`() {
-        val result = either { CustomFieldKey.from("with-dash") }
-        assertIs<Either.Left<CommonDomainError>>(result)
+        assertFailsWith<CommonDomainError> { CustomFieldKey.from("with-dash") }
     }
 
     @Test
     fun `from отвергает пустую строку`() {
-        val result = either { CustomFieldKey.from("") }
-        assertIs<Either.Left<CommonDomainError>>(result)
+        assertFailsWith<CommonDomainError> { CustomFieldKey.from("") }
     }
 
     @Test
     fun `from отвергает пробелы`() {
-        val result = either { CustomFieldKey.from("first name") }
-        assertIs<Either.Left<CommonDomainError>>(result)
+        assertFailsWith<CommonDomainError> { CustomFieldKey.from("first name") }
     }
 
     @Test
     fun `String toFieldKey эквивалентен from`() {
-        val viaExtension = either { "first_name".toFieldKey() }
-        val viaCompanion = either { CustomFieldKey.from("first_name") }
+        val viaExtension = "first_name".toFieldKey()
+        val viaCompanion = CustomFieldKey.from("first_name")
         assertEquals(viaCompanion, viaExtension)
     }
 
     @Test
     fun `toString возвращает значение ключа`() {
-        val k = assertIs<Either.Right<CustomFieldKey>>(either { CustomFieldKey.from("custom_key") }).value
+        val k = CustomFieldKey.from("custom_key")
         assertEquals("custom_key", k.toString())
     }
 
@@ -79,7 +68,7 @@ class CustomFieldKeyTest {
 
     @Test
     fun `сериализуется как обычная JSON-строка`() {
-        val k = assertIs<Either.Right<CustomFieldKey>>(either { CustomFieldKey.from("first_name") }).value
+        val k = CustomFieldKey.from("first_name")
         val encoded = appJson.encodeToString(CustomFieldKey.serializer(), k)
         assertEquals("\"first_name\"", encoded)
     }
@@ -106,7 +95,7 @@ class CustomFieldKeyTest {
 
     @Test
     fun `round-trip через сериализацию сохраняет значение`() {
-        val original = assertIs<Either.Right<CustomFieldKey>>(either { CustomFieldKey.from("abc_def") }).value
+        val original = CustomFieldKey.from("abc_def")
         val encoded = appJson.encodeToString(CustomFieldKey.serializer(), original)
         val decoded = appJson.decodeFromString(CustomFieldKey.serializer(), encoded)
         assertEquals(original, decoded)

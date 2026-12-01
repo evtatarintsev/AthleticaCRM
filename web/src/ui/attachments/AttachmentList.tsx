@@ -8,16 +8,22 @@ export type { AttachmentItem } from "./AttachmentTile";
  * Вложения [items] сеткой плиток в исходном порядке; нажатие на плитку открывает
  * просмотрщик поверх страницы. Данные о файлах компонент получает готовыми и сам их
  * не запрашивает. Если передан [onRemove], у плиток есть кнопка удаления с подписью
- * [removeLabel]; подтверждение удаления — забота вызывающего.
+ * [removeLabel]; подтверждение удаления — забота вызывающего. Если передан [onRename],
+ * подпись плитки можно изменить на месте; [onRename] возвращает текст ошибки или `null`
+ * при успехе, [renameLabel] — доступное имя кнопки переименования.
  */
 export function AttachmentList({
   items,
   onRemove,
   removeLabel,
+  onRename,
+  renameLabel,
 }: {
   readonly items: readonly AttachmentItem[];
   readonly onRemove?: (item: AttachmentItem) => void;
   readonly removeLabel?: (name: string) => string;
+  readonly onRename?: (item: AttachmentItem, name: string) => Promise<string | null>;
+  readonly renameLabel?: (name: string) => string;
 }) {
   const [opened, setOpened] = useState<number | null>(null);
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
@@ -61,6 +67,8 @@ export function AttachmentList({
                   }
             }
             removeLabel={removeLabel?.(item.name) ?? item.name}
+            onRename={onRename === undefined ? undefined : (name) => onRename(item, name)}
+            renameLabel={renameLabel?.(item.name) ?? item.name}
           />
         ))}
       </ul>

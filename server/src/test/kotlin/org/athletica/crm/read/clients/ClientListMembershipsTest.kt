@@ -15,7 +15,6 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.subscription.ActivationMode
@@ -62,7 +61,7 @@ class ClientListMembershipsTest {
 
     /** Клиент организации с именем [name]. */
     private suspend fun client(name: String = "Анна"): ClientId =
-        orThrow {
+        run {
             val id = ClientId.new()
             TestPostgres.db
                 .sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'FEMALE'::gender)")
@@ -83,7 +82,7 @@ class ClientListMembershipsTest {
         remaining: Int? = total,
     ): MembershipId {
         val id = fixture.issue(clientId, sessions = total, issuedOn = LocalDate(2026, 11, 1), name = name).id
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("UPDATE memberships SET start_date = :start, end_date = :end, sessions_remaining = :remaining WHERE id = :id")
                 .bind("start", start)
@@ -107,7 +106,7 @@ class ClientListMembershipsTest {
         id: MembershipId,
         state: String,
     ) {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql(
                     """
@@ -129,7 +128,7 @@ class ClientListMembershipsTest {
         name: String,
         branchId: BranchId = fixture.branchId,
     ): GroupId =
-        orThrow {
+        run {
             val id = GroupId.new()
             TestPostgres.db
                 .sql("INSERT INTO groups (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, :name)")
@@ -143,7 +142,7 @@ class ClientListMembershipsTest {
 
     /** Ещё один филиал организации. */
     private suspend fun otherBranch(): BranchId =
-        orThrow {
+        run {
             val id = BranchId.new()
             TestPostgres.db
                 .sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, 'Север')")
@@ -158,7 +157,7 @@ class ClientListMembershipsTest {
         clientId: ClientId,
         groupId: GroupId,
     ) {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("INSERT INTO enrollments (group_id, client_id) VALUES (:g, :c)")
                 .bind("g", groupId)
@@ -178,7 +177,7 @@ class ClientListMembershipsTest {
         status: String = "completed",
         presence: String = "present",
     ): SessionId =
-        orThrow {
+        run {
             val hallId = HallId.new()
             val sessionId = SessionId.new()
             TestPostgres.db
@@ -223,7 +222,7 @@ class ClientListMembershipsTest {
         sessionId: SessionId,
         reversed: Boolean,
     ) {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql(
                     """

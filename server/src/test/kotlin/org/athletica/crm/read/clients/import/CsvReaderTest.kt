@@ -1,18 +1,16 @@
 package org.athletica.crm.read.clients.import
 
-import arrow.core.Either
-import arrow.core.raise.either
 import org.athletica.crm.core.errors.DomainError
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 class CsvReaderTest {
     /** Разбирает [bytes] и проверяет, что разбор прошёл без ошибки. */
-    private fun parse(bytes: ByteArray): CsvReader.Parsed = assertIs<Either.Right<CsvReader.Parsed>>(either { CsvReader.parse(bytes) }).value
+    private fun parse(bytes: ByteArray): CsvReader.Parsed = CsvReader.parse(bytes)
 
     /** Разбирает [csv] и возвращает поднятую ошибку. */
-    private fun parseError(csv: String): DomainError = assertIs<Either.Left<DomainError>>(either { CsvReader.parse(csv.toByteArray(Charsets.UTF_8)) }).value
+    private fun parseError(csv: String): DomainError = assertFailsWith<DomainError> { CsvReader.parse(csv.toByteArray(Charsets.UTF_8)) }
 
     @Test
     fun `парсит CSV с разделителем точка-с-запятой`() {

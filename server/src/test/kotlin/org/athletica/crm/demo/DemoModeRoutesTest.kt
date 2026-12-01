@@ -19,7 +19,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.configureServer
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.testDi
 import org.junit.Before
@@ -51,7 +50,7 @@ class DemoModeRoutesTest {
     }
 
     /** Значение `n` запроса [sql]. */
-    private suspend fun num(sql: String): Long = orThrow { TestPostgres.db.sql(sql).firstOrNull { it.asLong("n") } ?: 0 }
+    private suspend fun num(sql: String): Long = TestPostgres.db.sql(sql).firstOrNull { it.asLong("n") } ?: 0
 
     /** Поднимает приложение с зависимостями [di] и выполняет [block] его клиентом. */
     private fun withApp(di: Di, block: suspend (HttpClient) -> Unit) =
@@ -69,7 +68,7 @@ class DemoModeRoutesTest {
             assertTrue(num("SELECT count(*) AS n FROM clients") > 0)
             assertTrue(num("SELECT count(*) AS n FROM sessions WHERE status = 'completed'") > 0)
             assertTrue(num("SELECT count(*) AS n FROM sales") > 0)
-            assertEquals("Демо-клуб", orThrow { TestPostgres.db.sql("SELECT name AS n FROM organizations").firstOrNull { it.get("n", String::class.java) } })
+            assertEquals("Демо-клуб", TestPostgres.db.sql("SELECT name AS n FROM organizations").firstOrNull { it.get("n", String::class.java) })
         }
 
     @Test

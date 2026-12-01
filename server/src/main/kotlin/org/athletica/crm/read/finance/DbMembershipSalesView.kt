@@ -1,13 +1,11 @@
 package org.athletica.crm.read.finance
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.api.schemas.memberships.MembershipSaleSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.toMembershipId
 import org.athletica.crm.core.entityids.toSaleId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.finance.SalePaymentState
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asMoney
@@ -15,7 +13,7 @@ import org.athletica.crm.storage.asUuid
 
 /** [MembershipSalesView] одним SQL: оплачено — неотменённые оплаты, долг — остаток счёта долга. */
 class DbMembershipSalesView : MembershipSalesView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byClient(clientId: ClientId): Map<MembershipId, MembershipSaleSchema> =
         tr.sql(
             """

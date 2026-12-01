@@ -1,11 +1,9 @@
 package org.athletica.crm.domain.clientapp
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.clientapp.ClientAppAccessStatus
 import org.athletica.crm.core.entityids.ClientAppAccessId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Duration.Companion.days
@@ -69,7 +67,7 @@ interface NotInvitedClientAppAccess : ClientAppAccess {
     override val status: ClientAppAccessStatus get() = ClientAppAccessStatus.NOT_INVITED
 
     /** Приглашает номер; [channel] — название канала, которым ушло уведомление, `null` — не ушло. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun invite(channel: String? = null): InvitedClientAppAccess
 }
 
@@ -78,15 +76,15 @@ interface InvitedClientAppAccess : StoredClientAppAccess {
     override val status: ClientAppAccessStatus get() = ClientAppAccessStatus.INVITED
 
     /** Подключает владельца номера: он начинает видеть данные клиента. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun connect(): ConnectedClientAppAccess
 
     /** Отмечает, что владелец номера отказался от приглашения: «Это не я». */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun rejectAsNotMe(): NotMeClientAppAccess
 
     /** Отключает доступ. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun disable(): DisabledClientAppAccess
 
     /** Момент, с которого можно напомнить о приглашении: через сутки после прошлого уведомления. */
@@ -96,7 +94,7 @@ interface InvitedClientAppAccess : StoredClientAppAccess {
      * Отмечает напоминание о приглашении каналом [channel] (`null` — уведомление не ушло).
      * Раньше [remindAvailableAt] — ошибка `CLIENT_APP_REMIND_TOO_SOON`.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun remind(channel: String?): InvitedClientAppAccess
 
     /** Правила напоминаний. */
@@ -111,7 +109,7 @@ interface ConnectedClientAppAccess : StoredClientAppAccess {
     override val status: ClientAppAccessStatus get() = ClientAppAccessStatus.CONNECTED
 
     /** Отключает доступ. Сеансы аккаунта номера не завершаются. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun disable(): DisabledClientAppAccess
 }
 
@@ -120,7 +118,7 @@ interface NotMeClientAppAccess : StoredClientAppAccess {
     override val status: ClientAppAccessStatus get() = ClientAppAccessStatus.NOT_ME
 
     /** Приглашает номер снова; [channel] — название канала, которым ушло уведомление, `null` — не ушло. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun invite(channel: String? = null): InvitedClientAppAccess
 }
 
@@ -129,6 +127,6 @@ interface DisabledClientAppAccess : StoredClientAppAccess {
     override val status: ClientAppAccessStatus get() = ClientAppAccessStatus.DISABLED
 
     /** Приглашает номер снова; [channel] — название канала, которым ушло уведомление, `null` — не ушло. */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun invite(channel: String? = null): InvitedClientAppAccess
 }

@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.channels
 
-import arrow.core.Either
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
@@ -17,7 +14,7 @@ import org.athletica.crm.storage.Transaction
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 /** Тесты хранилища связок «адрес чата ↔ клиент» [DbChannelBindings]. */
 class DbChannelBindingsTest {
@@ -38,8 +35,8 @@ class DbChannelBindingsTest {
         }
     }
 
-    private suspend fun <T> inOrg(block: suspend context(RequestContext, Transaction, Raise<AppError>) () -> T): Either<AppError, T> =
-        either {
+    private suspend fun <T> inOrg(block: suspend context(RequestContext, Transaction) () -> T): T =
+        run {
             TestPostgres.db.transaction {
                 context(SystemContexts.forOrg(orgId)) { block() }
             }
@@ -48,11 +45,11 @@ class DbChannelBindingsTest {
     @Test
     fun `повторная привязка адреса даёт CHAT_ALREADY_LINKED и не перепривязывает`() =
         runTest {
-            assertIs<Either.Right<ChannelBinding>>(inOrg { bindings.link(integrationId, clientId, "chat-1") })
+            inOrg { bindings.link(integrationId, clientId, "chat-1") }
 
-            val result = inOrg { bindings.link(integrationId, otherClientId, "chat-1") }
+            val result = assertFailsWith<AppError> { inOrg { bindings.link(integrationId, otherClientId, "chat-1") } }
 
-            assertEquals("CHAT_ALREADY_LINKED", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("CHAT_ALREADY_LINKED", result.code)
             assertEquals(clientId.toString(), MessagingFixture.boundClient(integrationId, "chat-1"))
         }
 
@@ -66,10 +63,10 @@ class DbChannelBindingsTest {
             inOrg { bindings.touchInbound(integrationId, "chat-1") }
             inOrg { bindings.touchInbound(integrationId, "chat-2") }
 
-            assertEquals("chat-2", assertIs<Either.Right<String?>>(inOrg { bindings.addressFor(integrationId, clientId) }).value)
+            assertEquals("chat-2", inOrg { bindings.addressFor(integrationId, clientId) })
 
             inOrg { bindings.touchInbound(integrationId, "chat-1") }
 
-            assertEquals("chat-1", assertIs<Either.Right<String?>>(inOrg { bindings.addressFor(integrationId, clientId) }).value)
+            assertEquals("chat-1", inOrg { bindings.addressFor(integrationId, clientId) })
         }
 }

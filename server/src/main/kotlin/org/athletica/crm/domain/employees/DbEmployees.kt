@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.employees
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.athletica.crm.core.EmailAddress
@@ -14,7 +12,6 @@ import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toUploadId
 import org.athletica.crm.core.entityids.toUserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.toEmailAddress
@@ -54,7 +51,7 @@ class DbEmployees(
     private val roles: Roles,
     private val sessions: AuthSessions = DbAuthSessions(),
 ) : Employees {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(
         id: EmployeeId,
         name: NonBlankName,
@@ -123,12 +120,12 @@ class DbEmployees(
         )
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byId(id: EmployeeId): Employee =
         byIds(listOf(id)).singleOrNull()
-            ?: raise(CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()))
+            ?: throw CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize())
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byIds(ids: List<EmployeeId>): List<Employee> {
         val distinctIds = ids.distinct()
         if (distinctIds.isEmpty()) {
@@ -171,12 +168,12 @@ class DbEmployees(
                     )
                 }
         if (result.size != distinctIds.size) {
-            raise(CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()))
+            throw CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize())
         }
         return result
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun activeIdsWithAccessTo(branchId: BranchId): List<EmployeeId> =
         tr
             .sql(

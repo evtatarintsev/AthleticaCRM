@@ -1,7 +1,5 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DateTimeUnit
@@ -16,7 +14,6 @@ import org.athletica.crm.api.schemas.schedule.ScheduleCoachSchema
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.read.SessionSql
 import org.athletica.crm.storage.Transaction
@@ -34,7 +31,7 @@ import org.athletica.crm.storage.asUuid
  * и ближайшее занятие одним SQL-шаблоном — занятия, на которых клиент числится ([ClientProfileContexts.IN_SESSION]).
  */
 class DbClientAppScheduleView : ClientAppScheduleView {
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     override suspend fun schedule(query: ClientAppScheduleQuery): ClientAppScheduleResponse {
         val today =
             tr.sql(TODAY_SQL)
@@ -43,7 +40,7 @@ class DbClientAppScheduleView : ClientAppScheduleView {
                 .bind("orgId", ctx.orgId)
                 .bind("clientId", ctx.clientId)
                 .firstOrNull { it.asLocalDate("today") }
-                ?: raise(ClientProfileContexts.clientNotFound(ctx.lang))
+                ?: throw ClientProfileContexts.clientNotFound(ctx.lang)
         val day = query.weekOf ?: today
         val weekStart = day.minus(day.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
         val sessions =

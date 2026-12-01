@@ -20,6 +20,12 @@ enum class UserPermission : Permission {
     /** Позволяет просматривать кассовый журнал, остатки касс и отчёт ДДС. */
     CAN_VIEW_FINANCE,
 
+    /**
+     * Позволяет открывать раздел «Отчёты». Денежные отчёты дополнительно требуют
+     * [CAN_VIEW_FINANCE] или [CAN_VIEW_CLIENT_BALANCE].
+     */
+    CAN_VIEW_REPORTS,
+
     /** Позволяет видеть задачи всех сотрудников, а не только свои. */
     CAN_VIEW_ALL_TASKS,
 
@@ -31,9 +37,6 @@ enum class UserPermission : Permission {
 
     /** Позволяет создавать, настраивать и удалять виджеты расписания для сайта и ВКонтакте. */
     CAN_MANAGE_WIDGETS,
-
-    /** Позволяет подключать Telegram Gateway организации и отправлять тестовые коды за её счёт. */
-    CAN_MANAGE_TELEGRAM_GATEWAY,
 
     /** Позволяет включать и выключать кабинет клиента и приглашать в него всех клиентов сразу. */
     CAN_MANAGE_CLIENT_APP,

@@ -1,10 +1,8 @@
 package org.athletica.crm.usecases.groups
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.employees.Employees
 import org.athletica.crm.domain.groups.GroupSchedule
 import org.athletica.crm.domain.groups.Groups
@@ -18,7 +16,7 @@ import org.athletica.crm.storage.Transaction
  * (`null` — с сегодняшнего дня), приводит занятия в соответствие с ним
  * и уведомляет об изменении остальных активных сотрудников, которым доступен филиал группы.
  */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 suspend fun setGroupSchedule(
     schedule: GroupSchedule,
     groups: Groups,

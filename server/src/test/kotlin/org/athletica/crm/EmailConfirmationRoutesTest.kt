@@ -17,7 +17,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.storage.asString
@@ -39,14 +38,14 @@ class EmailConfirmationRoutesTest {
     }
 
     private suspend fun signup(email: String = "owner@example.com"): AuthenticatedUser =
-        orThrow {
+        run {
             TestPostgres.db.transaction {
                 di.auth.signup(SignUp(testName("Club"), testName("Owner"), email, "password123", "UTC", Currency.RUB), Lang.EN, null)
             }
         }
 
     private suspend fun token(user: AuthenticatedUser): String =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT text_body FROM org_emails WHERE org_id = :orgId").bind("orgId", user.orgId)
                 .firstOrNull { it.asString("text_body") }!!.substringAfter("#token=").substringBefore('\n').trim()
         }
@@ -165,11 +164,11 @@ class EmailConfirmationRoutesTest {
                 }
             assertEquals(HttpStatusCode.OK, response.status)
             val access = Json.parseToJsonElement(response.bodyAsText()).jsonObject.getValue("accessToken").jsonPrimitive.content
-            val body = orThrow { TestPostgres.db.sql("SELECT text_body FROM org_emails").firstOrNull { it.asString("text_body") }!! }
+            val body = TestPostgres.db.sql("SELECT text_body FROM org_emails").firstOrNull { it.asString("text_body") }!!
             assertContains(body, "Добро пожаловать")
             assertFalse(body.contains("evil.example.com"))
             assertContains(body, "http://localhost:5173/confirm-email#token=")
-            orThrow { TestPostgres.db.sql("DELETE FROM user_email_verifications").execute() }
+            TestPostgres.db.sql("DELETE FROM user_email_verifications").execute()
             val profile = client.get("/api/auth/me") { header(HttpHeaders.Authorization, "Bearer $access") }
             assertFalse(Json.parseToJsonElement(profile.bodyAsText()).jsonObject.getValue("emailVerificationPending").jsonPrimitive.boolean)
             val resend = client.post("/api/auth/me/resend-email-confirmation") { header(HttpHeaders.Authorization, "Bearer $access") }

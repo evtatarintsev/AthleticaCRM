@@ -1,7 +1,5 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.appJson
@@ -13,7 +11,6 @@ import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipsResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.entityids.toMembershipId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.subscription.ActiveStatus
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asIntOrNull
@@ -28,7 +25,7 @@ import org.athletica.crm.storage.asUuid
  * [ActiveStatus.of] в Kotlin — ответ непостраничный и небольшой.
  */
 class DbClientAppMembershipsView : ClientAppMembershipsView {
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     override suspend fun memberships(query: ClientAppMembershipsQuery): ClientAppMembershipsResponse {
         val today =
             tr.sql(TODAY_SQL)
@@ -37,7 +34,7 @@ class DbClientAppMembershipsView : ClientAppMembershipsView {
                 .bind("orgId", ctx.orgId)
                 .bind("clientId", ctx.clientId)
                 .firstOrNull { it.asLocalDate("today") }
-                ?: raise(ClientProfileContexts.clientNotFound(ctx.lang))
+                ?: throw ClientProfileContexts.clientNotFound(ctx.lang)
         val memberships =
             tr.sql(SQL)
                 .bind("orgId", ctx.orgId)

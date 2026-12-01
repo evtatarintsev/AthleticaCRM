@@ -1,14 +1,9 @@
 package org.athletica.crm.domain.widgets
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.ScheduleWidgetId
 import org.athletica.crm.core.entityids.toGroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.widgets.WidgetHorizon
 import org.athletica.crm.i18n.Messages
@@ -17,13 +12,14 @@ import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import org.athletica.crm.storage.stored
 
 /** R2DBC-реализация [ScheduleWidgets]. */
 class DbScheduleWidgets : ScheduleWidgets {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(id: ScheduleWidgetId, name: NonBlankName, settings: WidgetSettings): ScheduleWidget = DbScheduleWidget(id, ctx.branchId, name.value, newWidgetKey(), settings)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: ScheduleWidgetId): ScheduleWidget {
         val excluded =
             tr.sql("SELECT group_id FROM schedule_widget_excluded_groups WHERE widget_id = :id ORDER BY group_id")
@@ -49,7 +45,7 @@ class DbScheduleWidgets : ScheduleWidgets {
                     settings =
                         WidgetSettings(
                             enabled = row.asBoolean("enabled"),
-                            horizon = either { WidgetHorizon.from(row.asInt("horizon_days")) }.getOrElse { error(it) },
+                            horizon = stored("горизонт виджета") { WidgetHorizon.from(row.asInt("horizon_days")) },
                             showCoaches = row.asBoolean("show_coaches"),
                             showHall = row.asBoolean("show_hall"),
                             showDisciplines = row.asBoolean("show_disciplines"),
@@ -57,6 +53,6 @@ class DbScheduleWidgets : ScheduleWidgets {
                         ),
                 )
             }
-            ?: raise(CommonDomainError("WIDGET_NOT_FOUND", Messages.WidgetNotFound.localize()))
+            ?: throw CommonDomainError("WIDGET_NOT_FOUND", Messages.WidgetNotFound.localize())
     }
 }

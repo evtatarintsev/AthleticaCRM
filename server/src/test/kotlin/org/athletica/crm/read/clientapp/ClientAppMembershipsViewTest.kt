@@ -1,7 +1,5 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -18,7 +16,6 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.subscription.EndingSoonReason
@@ -28,8 +25,8 @@ import org.athletica.crm.domain.memberships.MembershipFixture
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 
 /** DB-тесты проекции абонементов кабинета клиента. */
 class ClientAppMembershipsViewTest {
@@ -44,19 +41,19 @@ class ClientAppMembershipsViewTest {
         runBlocking {
             fixture.setUp()
             debits.setUp()
-            orThrow { TestPostgres.db.sql("UPDATE organizations SET client_app_enabled = true WHERE id = :id").bind("id", fixture.orgId).execute() }
+            TestPostgres.db.sql("UPDATE organizations SET client_app_enabled = true WHERE id = :id").bind("id", fixture.orgId).execute()
         }
     }
 
     /** Подключённый к аккаунту мамы клиент организации фикстуры с телефоном [phone]. */
-    private suspend fun connected(phone: String = mom): ClientId = orThrow { ClientAppFixture.client(fixture.orgId, phone, ClientAppAccessStatus.CONNECTED) }
+    private suspend fun connected(phone: String = mom): ClientId = ClientAppFixture.client(fixture.orgId, phone, ClientAppAccessStatus.CONNECTED)
 
     /** Контекст нового аккаунта мамы. */
-    private suspend fun momContext(): ClientAccountContext = orThrow { ClientAppFixture.accountContext(ClientAppFixture.account(mom)) }
+    private suspend fun momContext(): ClientAccountContext = ClientAppFixture.accountContext(ClientAppFixture.account(mom))
 
     /** Абонементы клиента [clientId] глазами аккаунта [ctx] на момент часов фикстуры. */
     private suspend fun memberships(clientId: ClientId, ctx: ClientAccountContext? = null): ClientAppMembershipsResponse =
-        orThrow {
+        run {
             val account = ctx ?: momContext()
             TestPostgres.db.transaction {
                 context(account) { context(ClientProfileContexts.profile(fixture.orgId, clientId)) { view.memberships(ClientAppMembershipsQuery(fixture.clock.now())) } }
@@ -71,7 +68,7 @@ class ClientAppMembershipsViewTest {
         reversed: Boolean = false,
     ): SessionId {
         val sessionId = debits.session(date)
-        orThrow {
+        run {
             TestPostgres.db.sql(
                 """
                 INSERT INTO membership_debits (org_id, membership_id, client_id, session_id, kind, reversed_at)
@@ -111,7 +108,7 @@ class ClientAppMembershipsViewTest {
             val closed = fixture.issue(ivan, issuedOn = LocalDate(2026, 8, 1), name = "Старый").id
             val frozen = fixture.issue(ivan, name = "Текущий").id
             val next = fixture.issue(ivan, activation = Activation.OnDate(LocalDate(2026, 11, 20)), name = "Следующий").id
-            orThrow {
+            run {
                 TestPostgres.db.sql("UPDATE memberships SET state = 'CLOSED', closed_on = '2026-09-01', close_reason = 'MANUAL' WHERE id = :id").bind("id", closed).execute()
                 TestPostgres.db.sql("UPDATE memberships SET freeze_start = '2026-11-10', freeze_end = '2026-11-20', freeze_reason = 'травма колена' WHERE id = :id").bind("id", frozen).execute()
             }
@@ -134,7 +131,7 @@ class ClientAppMembershipsViewTest {
             val exhausted = fixture.issue(ivan, name = "Без занятий").id
             debits.setTerm(exhausted, LocalDate(2026, 10, 1), LocalDate(2026, 10, 31))
             fixture.setRemaining(exhausted, 0)
-            orThrow {
+            run {
                 TestPostgres.db.sql("UPDATE memberships SET freeze_start = '2026-10-01', freeze_end = '2026-10-15', freeze_reason = 'отпуск' WHERE id = :id").bind("id", exhausted).execute()
             }
 
@@ -153,9 +150,9 @@ class ClientAppMembershipsViewTest {
 
             val ctx = momContext()
             val forged = ClientProfileContext(ctx.accountId, ctx.sessionId, fixture.orgId, other, Currency.RUB, ctx.lang)
-            val stranger = either { TestPostgres.db.transaction { context(forged) { view.memberships(ClientAppMembershipsQuery(fixture.clock.now())) } } }
+            val stranger = assertFailsWith<AppError> { TestPostgres.db.transaction { context(forged) { view.memberships(ClientAppMembershipsQuery(fixture.clock.now())) } } }
 
-            assertEquals("CLIENT_NOT_FOUND", assertIs<Either.Left<AppError>>(stranger).value.code)
+            assertEquals("CLIENT_NOT_FOUND", stranger.code)
             assertEquals(emptyList(), memberships(ivan, ctx).memberships)
         }
 }

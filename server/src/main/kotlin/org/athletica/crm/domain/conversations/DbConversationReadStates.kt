@@ -1,10 +1,8 @@
 package org.athletica.crm.domain.conversations
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ConversationId
 import org.athletica.crm.core.entityids.toConversationId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asLong
@@ -13,7 +11,7 @@ import kotlin.time.Instant
 
 /** Реализация read horizon диалогов на PostgreSQL через R2DBC. */
 class DbConversationReadStates : ConversationReadStates {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun markRead(conversationId: ConversationId, at: Instant) {
         tr.sql(
             """
@@ -29,7 +27,7 @@ class DbConversationReadStates : ConversationReadStates {
             .execute()
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byConversation(conversationId: ConversationId): ConversationReadState? =
         tr.sql(
             """
@@ -47,7 +45,7 @@ class DbConversationReadStates : ConversationReadStates {
                 )
             }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun unreadCount(conversationId: ConversationId): Long =
         tr.sql(
             """

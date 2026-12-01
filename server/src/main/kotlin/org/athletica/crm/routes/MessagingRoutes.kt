@@ -65,7 +65,7 @@ fun RouteWithContext.messagingRoutes(
         post<MarkConversationReadRequest, Unit>("/conversation/read") { request ->
             val upTo =
                 Instant.parseOrNull(request.upTo)
-                    ?: raise(CommonDomainError("INVALID_TIMESTAMP", Messages.InvalidTimestamp.localize()))
+                    ?: throw CommonDomainError("INVALID_TIMESTAMP", Messages.InvalidTimestamp.localize())
             db.transaction {
                 markConversationRead(request.clientId, upTo, clients, conversations, readStates)
             }

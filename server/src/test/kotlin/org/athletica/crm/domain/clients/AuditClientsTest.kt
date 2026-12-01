@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.clients
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.EmployeeRequestContext
@@ -18,7 +16,6 @@ import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
@@ -40,7 +37,7 @@ private object FakeTransaction : Transaction {
 private class AuditLogStub : AuditLog {
     val events: MutableList<AuditEvent> = mutableListOf()
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun log(event: AuditEvent) {
         events.add(event)
     }
@@ -58,21 +55,24 @@ private data class ClientStub(
     override val leadSourceId: LeadSourceId? = null,
     override val customFields: List<CustomFieldValue> = emptyList(),
 ) : ActiveClient {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun save() {
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun archive() {
     }
 
     context(ctx: EmployeeRequestContext)
     override fun attachDoc(doc: ClientDoc) = copy(docs = docs + doc)
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun deleteDoc(docId: ClientDocId) = copy(docs = docs.filterNot { it.id == docId })
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
+    override fun renameDoc(docId: ClientDocId, name: ClientDocName) = this
+
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun withNew(
         newName: NonBlankName,
         newAvatarId: UploadId?,
@@ -93,10 +93,10 @@ private data class ClientStub(
 private class ClientsStub(clients: List<ClientStub>) : Clients {
     val clients: MutableList<ClientStub> = clients.toMutableList()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: ClientId): ActiveClient = clients.first { it.id == id }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(
         id: ClientId,
         name: NonBlankName,
@@ -135,11 +135,11 @@ class AuditClientsTest {
             val subject = AuditClients(ClientsStub(listOf(ClientStub(id, "Иван"))), AuditLogStub())
 
             val client =
-                either {
+                run {
                     context(ctx, tr) {
                         subject.byId(id)
                     }
-                }.getOrNull()
+                }
 
             assertIs<AuditActiveClient>(client)
         }
@@ -150,11 +150,11 @@ class AuditClientsTest {
             val subject = AuditClients(ClientsStub(emptyList()), AuditLogStub())
 
             val client =
-                either {
+                run {
                     context(ctx, tr) {
                         subject.new(ClientId.new(), testName("Мария"), null, null, Gender.FEMALE, null, emptyList())
                     }
-                }.getOrNull()
+                }
 
             assertIs<AuditActiveClient>(client)
         }
@@ -166,7 +166,7 @@ class AuditClientsTest {
             val audit = AuditLogStub()
             val subject = AuditClients(ClientsStub(listOf(ClientStub(id, "Иван"))), audit)
 
-            either {
+            run {
                 context(ctx, tr) {
                     val updated = (subject.byId(id) as ActiveClient).withNew(testName("Иван Петров"), null, null, Gender.MALE, null, emptyList())
                     updated.save()
@@ -188,7 +188,7 @@ class AuditClientsTest {
             val audit = AuditLogStub()
             val subject = AuditClients(ClientsStub(listOf(ClientStub(id, "Иван"))), audit)
 
-            either {
+            run {
                 context(ctx, tr) {
                     (subject.byId(id) as ActiveClient).save()
                 }

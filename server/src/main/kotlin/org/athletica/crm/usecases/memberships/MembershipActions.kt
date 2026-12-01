@@ -1,6 +1,5 @@
 package org.athletica.crm.usecases.memberships
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.PositiveInt
 import org.athletica.crm.core.RequestContext
@@ -9,7 +8,6 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.SaleId
 import org.athletica.crm.core.entityids.TariffPlanId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.finance.SaleItemKind
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.subscription.CloseMode
@@ -34,7 +32,7 @@ import org.athletica.crm.storage.Transaction
  * Выдаёт абонемент [id] клиенту [clientId] и оформляет его продажу [saleId] на цену [price]
  * одной транзакцией вызывающего. Остальные параметры — условия абонемента, как в [Memberships.issue].
  */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 suspend fun issueMembership(
     memberships: Memberships,
     id: MembershipId,
@@ -59,21 +57,21 @@ suspend fun issueMembership(
  * Закрывает абонемент [id] вручную сегодняшней датой организации из [calendar].
  * Закрыть можно только активный абонемент; иначе — ошибка, абонемент не меняется.
  */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 suspend fun closeMembership(memberships: Memberships, calendar: OrgCalendar, id: MembershipId): ClosedMembership = memberships.byId(id).closeManually(calendar.today())
 
 /**
  * Отзывает абонемент [id]. Отозвать можно неактивированный или активный абонемент;
  * закрытый и отозванный — финальные, для них ошибка.
  */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 suspend fun revokeMembership(memberships: Memberships, id: MembershipId): RevokedMembership = memberships.byId(id).revokeManually()
 
 /**
  * Замораживает активный абонемент [id] на период [start]..[end] по причине [reason].
  * Сохранённая, но закончившаяся заморозка сначала снимается.
  */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 suspend fun freezeMembership(
     memberships: Memberships,
     calendar: OrgCalendar,
@@ -88,7 +86,7 @@ suspend fun freezeMembership(
  * Сохранённая, но закончившаяся заморозка сначала снимается; действующая или запланированная —
  * ошибка, абонемент не меняется.
  */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 suspend fun extendMembership(
     memberships: Memberships,
     calendar: OrgCalendar,
@@ -101,7 +99,7 @@ suspend fun extendMembership(
  * Снимает заморозку абонемента [id] сегодняшней датой организации:
  * запланированная отменяется целиком, действующая размораживается досрочно.
  */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 suspend fun unfreezeMembership(
     memberships: Memberships,
     calendar: OrgCalendar,

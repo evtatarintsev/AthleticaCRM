@@ -11,8 +11,8 @@ import kotlin.time.Instant
 data class ClientAppSettingsResponse(
     /** Включён ли кабинет. */
     val enabled: Boolean,
-    /** Есть ли у организации способ доставки кодов входа: включённый Telegram Gateway или SMS-канал. */
-    val codeTransportAvailable: Boolean,
+    /** Клиенты не могут войти в кабинет: долг организации дошёл до порога, нужно пополнить баланс. */
+    val loginSuspended: Boolean,
 )
 
 /** Включение или выключение кабинета. */

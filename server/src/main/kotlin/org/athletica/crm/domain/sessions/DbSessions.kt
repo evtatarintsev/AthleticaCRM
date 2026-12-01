@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.sessions
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toJavaLocalDate
@@ -18,8 +15,8 @@ import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toHallId
 import org.athletica.crm.core.entityids.toSessionId
 import org.athletica.crm.core.entityids.toSlotId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.employees.Employee
 import org.athletica.crm.domain.events.DomainEvents
@@ -39,7 +36,7 @@ import org.athletica.crm.storage.asUuidOrNull
  * [events] передаётся занятиям для публикации событий о проведении и отмене.
  */
 class DbSessions(private val events: DomainEvents) : Sessions {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun new(
         id: SessionId,
         groupId: GroupId,
@@ -57,7 +54,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
                 .bind("groupId", groupId)
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { row -> row.asUuid("branch_id").toBranchId() }
-                ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+                ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
         val distinctEmployees = employees.distinctBy { it.id }
         distinctEmployees.forEach { employee ->
             ensure(employee.hasAccessTo(branchId)) { CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()) }
@@ -93,7 +90,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
         return byId(id)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun list(
         groupId: GroupId,
         from: LocalDate,
@@ -126,7 +123,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
         }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun listAll(
         from: LocalDate,
         to: LocalDate,
@@ -157,12 +154,12 @@ class DbSessions(private val events: DomainEvents) : Sessions {
         }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byId(id: SessionId): Session =
         byIdOrNull(id)
-            ?: raise(CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено"))
+            ?: throw CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено")
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun byIdOrNull(id: SessionId): Session? =
         tr
             .sql(
@@ -181,7 +178,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
                 row.toSession(employeeIdsBySession[id] ?: emptyList(), events)
             }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun loadEmployeeIds(sessionIds: List<SessionId>): Map<SessionId, List<EmployeeId>> =
         tr
             .sql(
@@ -254,7 +251,7 @@ private fun SessionRow.toSession(
 }
 
 /** Проверяет, что зал [hallId] принадлежит организации и филиалу группы [groupId]; иначе ошибка `HALL_NOT_FOUND`. */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 internal suspend fun requireHallInGroupBranch(
     groupId: GroupId,
     hallId: HallId,
@@ -272,10 +269,9 @@ internal suspend fun requireHallInGroupBranch(
         .bind("groupId", groupId)
         .bind("orgId", ctx.orgId)
         .firstOrNull { 1 }
-        ?: raise(CommonDomainError("HALL_NOT_FOUND", Messages.HallNotFound.localize()))
+        ?: throw CommonDomainError("HALL_NOT_FOUND", Messages.HallNotFound.localize())
 }
 
-context(raise: Raise<AppError>)
 internal fun ensureValidSessionTime(startTime: LocalTime, endTime: LocalTime) {
     ensure(endTime > startTime) {
         CommonDomainError("INVALID_SESSION_TIME", "Время окончания должно быть позже времени начала")

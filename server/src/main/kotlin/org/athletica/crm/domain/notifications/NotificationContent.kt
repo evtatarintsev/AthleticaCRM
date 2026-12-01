@@ -83,3 +83,14 @@ data class MembershipClosePending(
 
     override fun body(lang: Lang): String = Messages.MembershipClosePendingBody.localize(lang)
 }
+
+/** Долг организации дошёл до порога после списания за вход в кабинет: клиенты не могут войти, пока баланс не пополнен. */
+@Serializable
+@SerialName("client_app_login_suspended")
+data object ClientAppLoginSuspended : NotificationContent {
+    override val subject: NotificationSubject get() = NotificationSubject.None
+
+    override fun title(lang: Lang): String = Messages.ClientAppLoginSuspendedTitle.localize(lang)
+
+    override fun body(lang: Lang): String = Messages.ClientAppLoginSuspendedBody.localize(lang)
+}

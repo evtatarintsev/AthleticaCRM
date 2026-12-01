@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.clientcontacts
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import org.athletica.crm.core.contacts.ContactType
 import org.athletica.crm.core.entityids.ClientContactId
 import org.athletica.crm.core.entityids.ClientId
@@ -9,6 +7,7 @@ import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.DomainError
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
@@ -23,9 +22,9 @@ class ClientContactsNormalizedTest {
         isPrimary: Boolean = false,
     ) = ClientContact(ClientContactId.new(), clientId, type, value, label, isPrimary)
 
-    private fun List<ClientContact>.normalizedOrError(): Either<DomainError, List<ClientContact>> = either { normalized() }
+    private fun List<ClientContact>.normalizedOrError(): List<ClientContact> = normalized()
 
-    private fun List<ClientContact>.stored(): List<ClientContact> = assertIs<Either.Right<List<ClientContact>>>(normalizedOrError()).value
+    private fun List<ClientContact>.stored(): List<ClientContact> = normalizedOrError()
 
     @Test
     fun `единственный телефон становится основным`() {
@@ -91,22 +90,24 @@ class ClientContactsNormalizedTest {
     @Test
     fun `два основных одного типа отклоняются`() {
         val result =
-            listOf(
-                contact(ContactType.PHONE, "1", isPrimary = true),
-                contact(ContactType.PHONE, "2", isPrimary = true),
-            ).normalizedOrError()
+            assertFailsWith<DomainError> {
+                listOf(
+                    contact(ContactType.PHONE, "1", isPrimary = true),
+                    contact(ContactType.PHONE, "2", isPrimary = true),
+                ).normalizedOrError()
+            }
 
-        val error = assertIs<Either.Left<DomainError>>(result).value
+        val error = result
         assertEquals("CONTACT_PRIMARY_DUPLICATE", assertIs<CommonDomainError>(error).code)
     }
 
     @Test
     fun `комментарий длиннее предела отклоняется, ровно на пределе — принимается`() {
         val atLimit = listOf(contact(ContactType.PHONE, "1", " " + "м".repeat(MAX_CONTACT_LABEL_LENGTH) + " ")).stored()
-        val result = listOf(contact(ContactType.PHONE, "1", "м".repeat(MAX_CONTACT_LABEL_LENGTH + 1))).normalizedOrError()
+        val result = assertFailsWith<DomainError> { listOf(contact(ContactType.PHONE, "1", "м".repeat(MAX_CONTACT_LABEL_LENGTH + 1))).normalizedOrError() }
 
         assertEquals(MAX_CONTACT_LABEL_LENGTH, atLimit[0].label?.length)
-        val error = assertIs<Either.Left<DomainError>>(result).value
+        val error = result
         assertEquals("CONTACT_LABEL_TOO_LONG", assertIs<CommonDomainError>(error).code)
     }
 }

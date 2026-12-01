@@ -1,7 +1,5 @@
 package org.athletica.crm.read.memberships
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
@@ -25,7 +23,6 @@ import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.subscription.ActivationMode
 import org.athletica.crm.core.subscription.ActivationReason
@@ -43,14 +40,14 @@ import kotlin.uuid.Uuid
 
 /** Реализация [MembershipHistoryView] поверх `membership_events` одним запросом. */
 class DbMembershipHistoryView : MembershipHistoryView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byMembership(membershipId: MembershipId): MembershipHistoryResponse {
         tr
             .sql("SELECT 1 FROM memberships WHERE id = :id AND org_id = :orgId")
             .bind("id", membershipId)
             .bind("orgId", ctx.orgId)
             .firstOrNull { 1 }
-            ?: raise(CommonDomainError("MEMBERSHIP_NOT_FOUND", Messages.MembershipNotFound.localize()))
+            ?: throw CommonDomainError("MEMBERSHIP_NOT_FOUND", Messages.MembershipNotFound.localize())
         val entries =
             tr
                 .sql(

@@ -1,12 +1,9 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.clientapp.ClientAppBalanceResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.read.finance.moneyJsonSql
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
@@ -18,7 +15,7 @@ import org.athletica.crm.storage.asString
  * в отличие от лицевого счёта в CRM.
  */
 class DbClientAppBalanceView : ClientAppBalanceView {
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     override suspend fun balance(): ClientAppBalanceResponse =
         tr.sql(SQL)
             .bind("accountId", ctx.accountId)
@@ -26,7 +23,7 @@ class DbClientAppBalanceView : ClientAppBalanceView {
             .bind("clientId", ctx.clientId)
             .bind("currency", ctx.currency.code)
             .firstOrNull { Json.decodeFromString<ClientAppBalanceResponse>(it.asString("response")) }
-            ?: raise(ClientProfileContexts.clientNotFound(ctx.lang))
+            ?: throw ClientProfileContexts.clientNotFound(ctx.lang)
 
     private companion object {
         val SQL =

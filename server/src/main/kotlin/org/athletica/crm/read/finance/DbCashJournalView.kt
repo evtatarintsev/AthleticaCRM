@@ -1,10 +1,8 @@
 package org.athletica.crm.read.finance
 
-import arrow.core.raise.context.Raise
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.finance.CashJournalResponse
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.permissions.UserPermission.CAN_ACCEPT_PAYMENTS
 import org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_FINANCE
 import org.athletica.crm.core.permissions.UserPermission.CAN_VIEW_FINANCE
@@ -14,7 +12,7 @@ import org.athletica.crm.storage.asString
 
 /** [CashJournalView] одним SQL: страница, количество и итоги собираются в один JSON-ответ. */
 class DbCashJournalView : CashJournalView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun page(query: CashJournalQuery): CashJournalResponse {
         requireFinancePermission(CAN_VIEW_FINANCE)
         return checkNotNull(

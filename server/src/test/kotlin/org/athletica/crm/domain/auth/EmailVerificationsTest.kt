@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,9 +12,7 @@ import org.athletica.crm.core.Lang
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.EmployeeId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
@@ -58,7 +54,7 @@ class EmailVerificationsTest {
     private fun request(login: String = "owner@example.com") = SignUp(testName("Club"), testName("Owner"), login, "password123", "UTC", Currency.RUB)
 
     private suspend fun signup(di: Di = testDi(), login: String = "owner@example.com"): AuthenticatedUser =
-        orThrow {
+        run {
             db.transaction { di.auth.signup(request(login), Lang.EN, "127.0.0.1") }
         }
 
@@ -72,25 +68,23 @@ class EmailVerificationsTest {
     ) = EmailVerifications(emails, notifications, audit, config, clock)
 
     private suspend fun token(): String =
-        orThrow {
+        run {
             db.sql("SELECT text_body FROM org_emails ORDER BY created_at DESC LIMIT 1").firstOrNull { it.asString("text_body") }!!.substringAfter("#token=").substringBefore('\n').trim()
         }
 
-    private suspend fun count(table: String): Long = orThrow { db.sql("SELECT count(*) AS n FROM $table").firstOrNull { it.asLong("n") }!! }
+    private suspend fun count(table: String): Long = db.sql("SELECT count(*) AS n FROM $table").firstOrNull { it.asLong("n") }!!
 
-    private suspend fun allowResend() = orThrow { db.sql("UPDATE user_email_verifications SET last_sent_at = now() - interval '61 seconds'").execute() }
+    private suspend fun allowResend() = db.sql("UPDATE user_email_verifications SET last_sent_at = now() - interval '61 seconds'").execute()
 
     private val failingEmails =
         object : OrgEmails by DbOrgEmails() {
-            context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+            context(ctx: RequestContext, tr: Transaction)
             override suspend fun schedule(
                 to: List<EmailAddress>,
                 subject: String,
                 textBody: String,
                 htmlBody: String,
-            ) {
-                raise(CommonDomainError("MAIL_FAILED", "Mail failed"))
-            }
+            ): Unit = throw CommonDomainError("MAIL_FAILED", "Mail failed")
         }
 
     @Test
@@ -101,7 +95,7 @@ class EmailVerificationsTest {
             val token = token()
             assertEquals(43, token.length)
             assertEquals(1L, count("org_emails"))
-            orThrow {
+            run {
                 db.transaction {
                     val row = sql("SELECT * FROM user_email_verifications").firstOrNull { Triple(it.asString("token_hash"), it.asInstant("expires_at") - it.asInstant("last_sent_at"), it.asInstantOrNull("verified_at")) }!!
                     assertEquals(64, row.first.length)
@@ -112,7 +106,7 @@ class EmailVerificationsTest {
                     assertEquals(user.id, di.auth.login(user.username, "password123", user.branchId, Lang.EN, null).id)
                 }
             }
-            val body = orThrow { db.sql("SELECT text_body FROM org_emails").firstOrNull { it.asString("text_body") }!! }
+            val body = db.sql("SELECT text_body FROM org_emails").firstOrNull { it.asString("text_body") }!!
             assertContains(body, "Welcome to AthleticaCRM")
             assertFalse(body.contains("password123"))
         }
@@ -136,7 +130,7 @@ class EmailVerificationsTest {
             val user = signup()
             val old = token()
             val verification = service()
-            orThrow {
+            run {
                 db.transaction {
                     context(ctx(user)) {
                         val limited = assertIs<ResendResult.RateLimited>(verification.resend())
@@ -146,13 +140,13 @@ class EmailVerificationsTest {
             }
             assertEquals(1L, count("org_emails"))
             allowResend()
-            orThrow { db.transaction { context(ctx(user)) { assertIs<ResendResult.Queued>(verification.resend()) } } }
+            db.transaction { context(ctx(user)) { assertIs<ResendResult.Queued>(verification.resend()) } }
             val fresh = token()
             assertNotEquals(old, fresh)
             assertEquals(2L, count("org_emails"))
-            assertFails { orThrow { db.transaction { verification.confirm(old, Lang.EN, null) } } }
-            orThrow { db.transaction { assertEquals(ConfirmResult.CONFIRMED, verification.confirm(fresh, Lang.EN, null)) } }
-            orThrow { db.transaction { context(ctx(user)) { assertEquals(ResendResult.AlreadyConfirmed, verification.resend()) } } }
+            assertFails { db.transaction { verification.confirm(old, Lang.EN, null) } }
+            db.transaction { assertEquals(ConfirmResult.CONFIRMED, verification.confirm(fresh, Lang.EN, null)) }
+            db.transaction { context(ctx(user)) { assertEquals(ResendResult.AlreadyConfirmed, verification.resend()) } }
             assertEquals(2L, count("org_emails"))
         }
 
@@ -162,10 +156,10 @@ class EmailVerificationsTest {
             val user = signup()
             allowResend()
             val old = token()
-            assertFails { orThrow { db.transaction { context(ctx(user)) { service(emails = failingEmails).resend() } } } }
+            assertFails { db.transaction { context(ctx(user)) { service(emails = failingEmails).resend() } } }
             assertEquals(1L, count("org_emails"))
             val verification = service()
-            val statuses = coroutineScope { List(2) { async(Dispatchers.Default) { orThrow { db.transaction { context(ctx(user)) { verification.resend()::class } } } } }.awaitAll() }
+            val statuses = coroutineScope { List(2) { async(Dispatchers.Default) { db.transaction { context(ctx(user)) { verification.resend()::class } } } }.awaitAll() }
             assertEquals(setOf(ResendResult.Queued::class, ResendResult.RateLimited::class), statuses.toSet())
             assertEquals(2L, count("org_emails"))
             assertNotEquals(old, token())
@@ -177,8 +171,8 @@ class EmailVerificationsTest {
             val user = signup()
             val original = token()
             allowResend()
-            assertFails { orThrow { db.transaction { context(ctx(user)) { service(emails = failingEmails).resend() } } } }
-            orThrow { db.transaction { assertEquals(ConfirmResult.CONFIRMED, service().confirm(original, Lang.EN, null)) } }
+            assertFails { db.transaction { context(ctx(user)) { service(emails = failingEmails).resend() } } }
+            db.transaction { assertEquals(ConfirmResult.CONFIRMED, service().confirm(original, Lang.EN, null)) }
         }
 
     @Test
@@ -187,10 +181,10 @@ class EmailVerificationsTest {
             val user = signup()
             val token = token()
             val verification = service()
-            val statuses = coroutineScope { List(2) { async(Dispatchers.Default) { orThrow { db.transaction { verification.confirm(token, Lang.EN, "192.0.2.1") } } } }.awaitAll() }
+            val statuses = coroutineScope { List(2) { async(Dispatchers.Default) { db.transaction { verification.confirm(token, Lang.EN, "192.0.2.1") } } }.awaitAll() }
             assertEquals(setOf(ConfirmResult.CONFIRMED, ConfirmResult.ALREADY_CONFIRMED), statuses.toSet())
             assertEquals(1L, count("notifications"))
-            orThrow {
+            run {
                 db.transaction {
                     val whenConfirmed = sql("SELECT verified_at FROM user_email_verifications").firstOrNull { it.asInstant("verified_at") }!!
                     assertEquals(ConfirmResult.ALREADY_CONFIRMED, verification.confirm(token, Lang.RU, null))
@@ -215,18 +209,18 @@ class EmailVerificationsTest {
         runTest {
             signup()
             val token = token()
-            val expiresAt = orThrow { db.sql("SELECT expires_at FROM user_email_verifications").firstOrNull { it.asInstant("expires_at") }!! }
+            val expiresAt = db.sql("SELECT expires_at FROM user_email_verifications").firstOrNull { it.asInstant("expires_at") }!!
             val exactExpiry =
                 object : Clock {
                     override fun now() = expiresAt
                 }
             for (invalid in listOf("unknown", "A".repeat(43), token)) {
-                assertFails { orThrow { db.transaction { service(clock = exactExpiry).confirm(invalid, Lang.EN, null) } } }
+                assertFails { db.transaction { service(clock = exactExpiry).confirm(invalid, Lang.EN, null) } }
             }
-            orThrow { db.sql("UPDATE users SET login = 'changed@example.com'").execute() }
-            assertFails { orThrow { db.transaction { service().confirm(token, Lang.EN, null) } } }
+            db.sql("UPDATE users SET login = 'changed@example.com'").execute()
+            assertFails { db.transaction { service().confirm(token, Lang.EN, null) } }
             assertEquals(0L, count("notifications"))
-            assertNull(orThrow { db.sql("SELECT verified_at FROM user_email_verifications").firstOrNull { it.asInstantOrNull("verified_at")?.toString() ?: "pending" } }.takeUnless { it == "pending" })
+            assertNull(db.sql("SELECT verified_at FROM user_email_verifications").firstOrNull { it.asInstantOrNull("verified_at")?.toString() ?: "pending" }.takeUnless { it == "pending" })
         }
 
     @Test
@@ -236,27 +230,23 @@ class EmailVerificationsTest {
             val token = token()
             val badAudit =
                 object : AuditLog {
-                    context(tr: Transaction, raise: Raise<AppError>)
-                    override suspend fun log(event: AuditEvent) {
-                        raise(CommonDomainError("AUDIT_FAILED", "Audit failed"))
-                    }
+                    context(tr: Transaction)
+                    override suspend fun log(event: AuditEvent): Unit = throw CommonDomainError("AUDIT_FAILED", "Audit failed")
                 }
             val badNotifications =
                 object : Notifications by DbNotifications() {
                     override fun new(content: NotificationContent, recipients: List<EmployeeId>): Notification =
                         object : Notification by DbNotifications().new(content, recipients) {
-                            context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
-                            override suspend fun save() {
-                                raise(CommonDomainError("NOTIFICATION_FAILED", "Notification failed"))
-                            }
+                            context(ctx: RequestContext, tr: Transaction)
+                            override suspend fun save(): Unit = throw CommonDomainError("NOTIFICATION_FAILED", "Notification failed")
                         }
                 }
             for (verification in listOf(service(audit = badAudit), service(notifications = badNotifications))) {
-                assertFails { orThrow { db.transaction { verification.confirm(token, Lang.EN, null) } } }
+                assertFails { db.transaction { verification.confirm(token, Lang.EN, null) } }
                 assertEquals(0L, count("notifications"))
-                assertEquals(1L, orThrow { db.sql("SELECT count(*) AS n FROM user_email_verifications WHERE verified_at IS NULL").firstOrNull { it.asLong("n") } })
+                assertEquals(1L, db.sql("SELECT count(*) AS n FROM user_email_verifications WHERE verified_at IS NULL").firstOrNull { it.asLong("n") })
             }
-            orThrow { db.transaction { service().confirm(token, Lang.EN, null) } }
+            db.transaction { service().confirm(token, Lang.EN, null) }
             assertEquals(1L, count("notifications"))
         }
 
@@ -267,7 +257,7 @@ class EmailVerificationsTest {
             val firstToken = token()
             val second = signup(login = "other@example.com")
             val verification = service()
-            orThrow {
+            run {
                 db.transaction {
                     sql("DELETE FROM user_email_verifications WHERE user_id = :userId").bind("userId", second.id).execute()
                     assertFalse(verification.pending(second.id))
@@ -277,7 +267,7 @@ class EmailVerificationsTest {
                     context(ctx(first)) { assertEquals(1, DbNotifications().of().size) }
                 }
             }
-            assertFails { orThrow { db.transaction { context(ctx(second)) { verification.resend() } } } }
+            assertFails { db.transaction { context(ctx(second)) { verification.resend() } } }
             assertEquals(2L, count("org_emails"))
         }
 
@@ -287,7 +277,7 @@ class EmailVerificationsTest {
             val user = signup()
             val other = signup(login = "other@example.com")
             val verification = service()
-            orThrow {
+            run {
                 db.transaction {
                     sql("DELETE FROM user_email_verifications WHERE user_id = :userId").bind("userId", other.id).execute()
                     verification.confirmOwnership(other.id, null)
@@ -297,6 +287,6 @@ class EmailVerificationsTest {
                 }
             }
             assertEquals(1L, count("notifications"))
-            assertEquals(1L, orThrow { db.sql("SELECT count(*) AS n FROM audit_logs WHERE action_type = 'auth_verify_email' AND ip_address = '192.0.2.7'").firstOrNull { it.asLong("n") } })
+            assertEquals(1L, db.sql("SELECT count(*) AS n FROM audit_logs WHERE action_type = 'auth_verify_email' AND ip_address = '192.0.2.7'").firstOrNull { it.asLong("n") })
         }
 }

@@ -1,6 +1,5 @@
 package org.athletica.crm.read.messaging
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import org.athletica.crm.api.schemas.clients.ClientContactSchema
 import org.athletica.crm.api.schemas.messaging.ChannelProviderSchema
@@ -12,7 +11,6 @@ import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.toChannelIntegrationId
 import org.athletica.crm.core.entityids.toClientContactId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.messaging.ChannelConfig
 import org.athletica.crm.core.messaging.toChannelConfig
 import org.athletica.crm.storage.Transaction
@@ -30,7 +28,7 @@ import org.athletica.crm.storage.asUuidOrNull
  * не повторяется, иначе разошлось бы с доменом.
  */
 class DbClientChannelsView : ClientChannelsView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(clientId: ClientId): ClientChannelsResponse {
         val rows =
             tr

@@ -1,6 +1,5 @@
 package org.athletica.crm.domain
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
@@ -10,7 +9,6 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.employees.Employee
 import org.athletica.crm.domain.employees.EmployeeAccess
@@ -46,27 +44,27 @@ data class EmployeeStub(
 
     override fun hasPermission(p: UserPermission): Boolean = permissionSettings.hasPermission(p)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun save() {
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: arrow.core.raise.Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun invite(email: EmailAddress, password: String) {
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun block() {
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun unblock() {
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun terminateSession(sessionId: AuthSessionId) {
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun withNew(
         newName: NonBlankName,
         newPermissions: EmployeePermissionSelection,
@@ -87,7 +85,7 @@ data class EmployeeStub(
 class EmployeesStub(employees: List<EmployeeStub>, private val clock: Clock) : Employees {
     val employees: MutableList<EmployeeStub> = employees.toMutableList()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(
         id: EmployeeId,
         name: NonBlankName,
@@ -109,12 +107,12 @@ class EmployeesStub(employees: List<EmployeeStub>, private val clock: Clock) : E
             availableBranches = availableBranches,
         ).also { employees.add(it) }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byId(id: EmployeeId): Employee = employees.first { it.id == id }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byIds(ids: List<EmployeeId>): List<Employee> = employees.filter { it.id in ids }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun activeIdsWithAccessTo(branchId: BranchId): List<EmployeeId> = employees.filter { it.isActive && it.hasAccessTo(branchId) }.map { it.id }
 }

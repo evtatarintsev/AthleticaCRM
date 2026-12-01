@@ -1,7 +1,5 @@
 package org.athletica.crm.read.sessions
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import org.athletica.crm.api.schemas.attendance.DebitFreezeSchema
 import org.athletica.crm.api.schemas.attendance.DebitMembershipSchema
@@ -16,7 +14,6 @@ import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toMembershipId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
@@ -35,14 +32,14 @@ import org.athletica.crm.storage.sql.MembershipCandidateSql
  * занятие попадает в её период.
  */
 class DbSessionDebitPreviewView : SessionDebitPreviewView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun preview(sessionId: SessionId): SessionDebitPreviewResponse {
         tr
             .sql("SELECT 1 FROM sessions WHERE id = :sessionId AND org_id = :orgId")
             .bind("sessionId", sessionId)
             .bind("orgId", ctx.orgId)
             .firstOrNull { 1 }
-            ?: raise(CommonDomainError("SESSION_NOT_FOUND", Messages.SessionNotFound.localize()))
+            ?: throw CommonDomainError("SESSION_NOT_FOUND", Messages.SessionNotFound.localize())
         val participants =
             tr
                 .sql(SQL)

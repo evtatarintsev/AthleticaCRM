@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.clients
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.core.EmployeeRequestContext
@@ -14,7 +12,7 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.customfields.CLIENT_CUSTOM_FIELD_ENTITY_TYPE
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
 import org.athletica.crm.storage.Transaction
@@ -36,8 +34,10 @@ internal data class DbActiveClient(
     override val customFields: List<CustomFieldValue>,
     private val orgId: OrgId,
     private val definitions: CustomFieldDefinitions,
+    /** Названия документов на момент загрузки; по ним [save] пишет только добавленные, удалённые и переименованные документы. */
+    private val loadedDocNames: Map<ClientDocId, ClientDocName>,
 ) : ActiveClient {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun save() {
         val updated =
             tr.sql(
@@ -59,11 +59,23 @@ internal data class DbActiveClient(
                 .execute()
         ensure(updated == 1L) { clientArchived() }
 
-        tr.sql("DELETE FROM client_docs WHERE client_id = :clientId")
-            .bind("clientId", id)
-            .execute()
+        val currentDocIds = docs.map { it.id }.toSet()
+        (loadedDocNames.keys - currentDocIds).forEach { docId ->
+            tr.sql("DELETE FROM client_docs WHERE id = :id AND client_id = :clientId")
+                .bind("id", docId)
+                .bind("clientId", id)
+                .execute()
+        }
 
-        docs.forEach { doc ->
+        docs.filter { it.id in loadedDocNames && loadedDocNames[it.id] != it.name }.forEach { doc ->
+            tr.sql("UPDATE client_docs SET name = :name WHERE id = :id AND client_id = :clientId")
+                .bind("name", doc.name.value)
+                .bind("id", doc.id)
+                .bind("clientId", id)
+                .execute()
+        }
+
+        docs.filterNot { it.id in loadedDocNames }.forEach { doc ->
             tr.sql(
                 """
                 INSERT INTO client_docs (id, client_id, org_id, upload_id, name, created_at)
@@ -74,13 +86,13 @@ internal data class DbActiveClient(
                 .bind("clientId", id)
                 .bind("orgId", orgId)
                 .bind("uploadId", doc.uploadId)
-                .bind("name", doc.name)
+                .bind("name", doc.name.value)
                 .bind("createdAt", doc.createdAt)
                 .execute()
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun archive() {
         val updated =
             tr.sql("UPDATE clients SET state = 'ARCHIVED' WHERE id = :id AND org_id = :orgId AND state = 'ACTIVE'")
@@ -93,10 +105,23 @@ internal data class DbActiveClient(
     context(ctx: EmployeeRequestContext)
     override fun attachDoc(doc: ClientDoc) = copy(docs = docs + doc)
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun deleteDoc(docId: ClientDocId) = copy(docs = docs.filterNot { it.id == docId })
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
+    override fun renameDoc(docId: ClientDocId, name: ClientDocName) =
+        copy(
+            docs =
+                docs.map {
+                    if (it.id == docId) {
+                        it.copy(name = name)
+                    } else {
+                        it
+                    }
+                },
+        )
+
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun withNew(
         newName: NonBlankName,
         newAvatarId: UploadId?,
@@ -129,7 +154,7 @@ internal data class DbArchivedClient(
     override val leadSourceId: LeadSourceId?,
     override val customFields: List<CustomFieldValue>,
 ) : ArchivedClient {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun restore() {
         val updated =
             tr.sql("UPDATE clients SET state = 'ACTIVE' WHERE id = :id AND org_id = :orgId AND state = 'ARCHIVED'")
@@ -140,7 +165,7 @@ internal data class DbArchivedClient(
     }
 }
 
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 internal suspend fun ActiveClient.lockForWrite() {
     val active =
         tr.sql("SELECT 1 FROM clients WHERE id = :id AND org_id = :orgId AND state = 'ACTIVE' FOR UPDATE")

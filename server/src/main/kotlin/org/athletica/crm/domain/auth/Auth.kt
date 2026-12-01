@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.NonBlankName
@@ -8,13 +7,12 @@ import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.branch.Branch
 import org.athletica.crm.storage.Transaction
 
 interface Auth {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun login(
         username: String,
         password: String,
@@ -23,21 +21,21 @@ interface Auth {
         clientIp: String?,
     ): AuthenticatedUser
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun signup(request: SignUp, lang: Lang, clientIp: String?): AuthenticatedUser
 
     /** Завершает сессию, в которой выполнен запрос. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun logout()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun updateMe(name: NonBlankName, avatarId: UploadId?)
 
     /** Меняет пароль [oldPassword] на [newPassword] и завершает все другие сессии пользователя. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun changePassword(oldPassword: String, newPassword: String)
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun availableBranches(
         username: String,
         password: String,
@@ -45,10 +43,10 @@ interface Auth {
         clientIp: String?,
     ): List<Branch>
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun userById(id: UserId, branchId: BranchId): AuthenticatedUser
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun switchBranch(branchId: BranchId): AuthenticatedUser
 }
 

@@ -1,7 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -18,9 +16,7 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.schemas.clients.ClientListRequest
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
-import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.employeeContext
@@ -33,16 +29,13 @@ import org.athletica.crm.testJwtConfig
 import org.athletica.crm.testName
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 
 /** Совместимость форматов сортировки и проверки границы API клиентов. */
 class ClientListRoutesTest {
     private fun query(body: String): ClientListQuery =
-        assertIs<Either.Right<ClientListQuery>>(
-            context(employeeContext(orgId = OrgId.new())) {
-                either<AppError, ClientListQuery> { Json.decodeFromString<ClientListRequest>(body).toQuery(LocalDate(2026, 11, 20)) }
-            },
-        ).value
+        context(employeeContext(orgId = OrgId.new())) {
+            Json.decodeFromString<ClientListRequest>(body).toQuery(LocalDate(2026, 11, 20))
+        }
 
     @Test
     fun `новая сортировка имеет приоритет, старые поля и пустой массив совместимы`() {
@@ -69,24 +62,22 @@ class ClientListRoutesTest {
             TestPostgres.truncate()
             val di = testDi()
             val owner =
-                assertIs<Either.Right<AuthenticatedUser>>(
-                    either {
-                        di.database.transaction {
-                            di.auth.signup(
-                                SignUp(
-                                    companyName = testName("Acme"),
-                                    userName = testName("John"),
-                                    login = "owner@example.com",
-                                    password = "password123",
-                                    timezone = "UTC",
-                                    currency = Currency.RUB,
-                                ),
-                                lang = Lang.RU,
-                                clientIp = null,
-                            )
-                        }
-                    },
-                ).value
+                run {
+                    di.database.transaction {
+                        di.auth.signup(
+                            SignUp(
+                                companyName = testName("Acme"),
+                                userName = testName("John"),
+                                login = "owner@example.com",
+                                password = "password123",
+                                timezone = "UTC",
+                                currency = Currency.RUB,
+                            ),
+                            lang = Lang.RU,
+                            clientIp = null,
+                        )
+                    }
+                }
             val token = testJwtConfig.sessionAccessToken(owner)
             testApplication {
                 application { context(di) { configureServer() } }

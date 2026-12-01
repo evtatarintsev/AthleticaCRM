@@ -1,28 +1,16 @@
 package org.athletica.crm.domain.telegramgateway
 
-import arrow.core.raise.context.Raise
-import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
 
 /**
- * Отправка одноразовых кодов через Telegram Gateway организации `ctx.orgId`.
+ * Отправка одноразовых кодов через аккаунт Telegram Gateway платформы.
  * Обращается к внешнему сервису, поэтому вызывается вне транзакции. Реализация — в `infra.telegram.gateway`.
  */
 interface TelegramGateway {
     /**
-     * Проверяет у Telegram токен [token] без списания и возвращает его без пробелов по краям.
-     * `TELEGRAM_GATEWAY_TOKEN_INVALID` — токен отклонён, `TELEGRAM_GATEWAY_UNAVAILABLE` — Gateway не ответил.
+     * Отправляет код [code] со сроком [ttl] на [phone]. Сначала проверяет, можно ли доставить код,
+     * и платит за пару «проверка + отправка» один раз.
      */
-    context(ctx: RequestContext, raise: Raise<AppError>)
-    suspend fun verifiedToken(token: String): String
-
-    /**
-     * Отправляет код [code] со сроком [ttl] на [phone] с токеном организации. Сначала проверяет,
-     * можно ли доставить код, и платит за пару «проверка + отправка» один раз.
-     * `Raise` — только сбой БД; исходы Gateway — [GatewayCodeResult].
-     */
-    context(ctx: RequestContext, raise: Raise<AppError>)
     suspend fun send(phone: PhoneDigits, code: GatewayCode, ttl: GatewayCodeTtl): GatewayCodeResult
 }
 
@@ -34,9 +22,6 @@ sealed interface GatewayCodeResult {
     /** На номер доставить нельзя; с баланса ничего не списано. */
     data object Undeliverable : GatewayCodeResult
 
-    /** У организации нет интеграции или она выключена; к Telegram не обращались. */
-    data object NotConfigured : GatewayCodeResult
-
-    /** Gateway ответил ошибкой или не ответил; [reason] — строка ошибки Gateway или `UNAVAILABLE`. */
+    /** Gateway ответил ошибкой, не ответил или не настроен; [reason] — строка ошибки Gateway, `UNAVAILABLE` или `NOT_CONFIGURED`. */
     data class Failed(val reason: String) : GatewayCodeResult
 }

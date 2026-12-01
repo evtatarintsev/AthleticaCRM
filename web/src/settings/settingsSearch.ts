@@ -19,7 +19,6 @@ export const SettingsPanelSchema = z.enum([
   "attendance-control",
   "client-card",
   "schedule-widgets",
-  "telegram-gateway",
   "client-app",
 ]);
 

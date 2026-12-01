@@ -1,9 +1,8 @@
 import pg from "pg";
 
 /**
- * Прямой доступ к Postgres стенда — только там, где интерфейс и API бессильны: кабинет нельзя
- * включить без настоящего Telegram Gateway или SMS-канала, а код входа не достать из Telegram или
- * SMS. Подключение — из переменных `PG*` раннера (оверлей стенда).
+ * Прямой доступ к Postgres стенда — только там, где интерфейс и API бессильны: код входа не достать
+ * из Telegram. Подключение — из переменных `PG*` раннера (оверлей стенда).
  */
 async function withDb<T>(block: (client: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client();
@@ -15,7 +14,7 @@ async function withDb<T>(block: (client: pg.Client) => Promise<T>): Promise<T> {
   }
 }
 
-/** Включает кабинет организации [companyName] в обход проверки способа доставки кодов. */
+/** Включает кабинет организации [companyName] без настроек в интерфейсе. */
 export async function enableCabinet(companyName: string): Promise<void> {
   await withDb((client) =>
     client.query("UPDATE organizations SET client_app_enabled = true WHERE name = $1", [
@@ -25,14 +24,14 @@ export async function enableCabinet(companyName: string): Promise<void> {
 }
 
 /**
- * Заменяет хэш последнего кода номера [phoneDigits] на хэш известного кода [code]: SHA-256 от
- * идентификатора строки и кода, как на сервере.
+ * Заменяет хэш последнего кода в Telegram номера [phoneDigits] на хэш известного кода [code]: SHA-256 от
+ * идентификатора строки и кода, как на сервере. Строки звонков без кода не трогает.
  */
 export async function setKnownCode(phoneDigits: string, code: string): Promise<void> {
   const updated = await withDb((client) =>
     client.query(
       `UPDATE client_app_codes SET code_hash = encode(sha256(convert_to(id::text || $2, 'UTF8')), 'hex')
-       WHERE id = (SELECT id FROM client_app_codes WHERE phone_digits = $1 ORDER BY created_at DESC LIMIT 1)`,
+       WHERE id = (SELECT id FROM client_app_codes WHERE phone_digits = $1 AND code_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1)`,
       [phoneDigits, code],
     ),
   );

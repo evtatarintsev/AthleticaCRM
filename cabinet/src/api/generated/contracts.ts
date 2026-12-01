@@ -3,6 +3,9 @@
 
 import { z } from "zod";
 
+export const AttendancePresenceSchema = z.enum(["PRESENT", "ABSENT"]);
+export type AttendancePresence = z.output<typeof AttendancePresenceSchema>;
+
 export const ClientIdSchema = z.uuid().brand<"ClientId">();
 export type ClientId = z.output<typeof ClientIdSchema>;
 
@@ -98,7 +101,7 @@ export type ClientAppInvitationsResponse = z.output<typeof ClientAppInvitationsR
 export const ClientAppLoginRequestSchema = z
   .object({
     phone: z.string(),
-    code: z.string(),
+    code: z.string().nullable().optional(),
     acceptedTermsVersion: z.string().nullable().optional(),
   })
   .readonly();
@@ -193,10 +196,35 @@ export const ClientAppProfilesResponseSchema = z
   .readonly();
 export type ClientAppProfilesResponse = z.output<typeof ClientAppProfilesResponseSchema>;
 
+export const ClientAppRefreshRequestSchema = z
+  .object({
+    refreshToken: z.string(),
+  })
+  .readonly();
+export type ClientAppRefreshRequest = z.output<typeof ClientAppRefreshRequestSchema>;
+
+export const ClientAppRequestCallRequestSchema = z
+  .object({
+    phone: z.string(),
+  })
+  .readonly();
+export type ClientAppRequestCallRequest = z.output<typeof ClientAppRequestCallRequestSchema>;
+
+export const ClientAppRequestCallResponseSchema = z
+  .object({
+    started: z.boolean(),
+    retryAfterSeconds: z.int(),
+    callPhone: z.string().nullable(),
+    callPhoneHtml: z.string().nullable(),
+    expiresInSeconds: z.int(),
+    termsVersion: z.string(),
+  })
+  .readonly();
+export type ClientAppRequestCallResponse = z.output<typeof ClientAppRequestCallResponseSchema>;
+
 export const ClientAppRequestCodeRequestSchema = z
   .object({
     phone: z.string(),
-    viaSms: z.boolean().optional(),
   })
   .readonly();
 export type ClientAppRequestCodeRequest = z.output<typeof ClientAppRequestCodeRequestSchema>;
@@ -277,6 +305,43 @@ export const ClientAppTerminateSessionRequestSchema = z
   .readonly();
 export type ClientAppTerminateSessionRequest = z.output<typeof ClientAppTerminateSessionRequestSchema>;
 
+export const ClientAppTokensResponseSchema = z
+  .object({
+    accessToken: z.string(),
+    refreshToken: z.string(),
+  })
+  .readonly();
+export type ClientAppTokensResponse = z.output<typeof ClientAppTokensResponseSchema>;
+
+export const ClientAppVisitSchemaSchema = z
+  .object({
+    sessionId: SessionIdSchema,
+    date: LocalDateSchema,
+    startTime: LocalTimeSchema,
+    groupName: z.string().nullable(),
+    presence: AttendancePresenceSchema,
+  })
+  .readonly();
+export type ClientAppVisitSchema = z.output<typeof ClientAppVisitSchemaSchema>;
+
+export const ClientAppVisitsRequestSchema = z
+  .object({
+    orgId: OrgIdSchema,
+    clientId: ClientIdSchema,
+    monthOf: LocalDateSchema.nullable().optional(),
+  })
+  .readonly();
+export type ClientAppVisitsRequest = z.output<typeof ClientAppVisitsRequestSchema>;
+
+export const ClientAppVisitsResponseSchema = z
+  .object({
+    monthStart: LocalDateSchema,
+    visits: z.array(ClientAppVisitSchemaSchema).readonly(),
+    presentCount: z.int32(),
+  })
+  .readonly();
+export type ClientAppVisitsResponse = z.output<typeof ClientAppVisitsResponseSchema>;
+
 export const FieldErrorSchema = z
   .object({
     name: z.string(),
@@ -331,12 +396,33 @@ export const endpoints = {
     out: "empty",
     response: z.undefined(),
   },
+  "client-app/auth/mobile/login": {
+    method: "POST",
+    in: "body",
+    request: ClientAppLoginRequestSchema,
+    out: "json",
+    response: ClientAppTokensResponseSchema,
+  },
+  "client-app/auth/mobile/refresh": {
+    method: "POST",
+    in: "body",
+    request: ClientAppRefreshRequestSchema,
+    out: "json",
+    response: ClientAppTokensResponseSchema,
+  },
   "client-app/auth/refresh": {
     method: "POST",
     in: "none",
     request: z.undefined(),
     out: "empty",
     response: z.undefined(),
+  },
+  "client-app/auth/request-call": {
+    method: "POST",
+    in: "body",
+    request: ClientAppRequestCallRequestSchema,
+    out: "json",
+    response: ClientAppRequestCallResponseSchema,
   },
   "client-app/auth/request-code": {
     method: "POST",
@@ -414,5 +500,12 @@ export const endpoints = {
     request: ClientAppTerminateSessionRequestSchema,
     out: "empty",
     response: z.undefined(),
+  },
+  "client-app/visits": {
+    method: "GET",
+    in: "query",
+    request: ClientAppVisitsRequestSchema,
+    out: "json",
+    response: ClientAppVisitsResponseSchema,
   },
 } as const;

@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.notifications
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -12,7 +10,6 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
@@ -20,7 +17,6 @@ import org.athletica.crm.storage.asLong
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.fail
 
 /** Тесты доменной сущности уведомлений [DbNotifications] / [DbNotification]. */
 class NotificationsTest {
@@ -56,35 +52,33 @@ class NotificationsTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db
+                .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId)
+                .bind("name", "Org 1")
+                .execute()
+            listOf(emp1 to "Сотрудник 1", emp2 to "Сотрудник 2", stranger to "Посторонний").forEach { (id, name) ->
                 TestPostgres.db
-                    .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId)
-                    .bind("name", "Org 1")
+                    .sql("INSERT INTO employees (id, org_id, name, is_owner) VALUES (:id, :orgId, :name, false)")
+                    .bind("id", id)
+                    .bind("orgId", orgId)
+                    .bind("name", name)
                     .execute()
-                listOf(emp1 to "Сотрудник 1", emp2 to "Сотрудник 2", stranger to "Посторонний").forEach { (id, name) ->
-                    TestPostgres.db
-                        .sql("INSERT INTO employees (id, org_id, name, is_owner) VALUES (:id, :orgId, :name, false)")
-                        .bind("id", id)
-                        .bind("orgId", orgId)
-                        .bind("name", name)
-                        .execute()
-                }
             }
         }
     }
 
     private suspend fun countNotifications(): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) FROM notifications")
                 .firstOrNull { row -> row.asLong(0) } ?: 0
         }
 
     private suspend fun countRecipients(): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) FROM notification_recipients")
                 .firstOrNull { row -> row.asLong(0) } ?: 0
@@ -93,13 +87,13 @@ class NotificationsTest {
     @Test
     fun `save создаёт уведомление и записи получателей`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(emp1)) {
                         notifications.new(content, listOf(emp1, emp2)).save()
                     }
                 }
-            }.getOrElse { fail("Expected success: $it") }
+            }
 
             assertEquals(1, countNotifications())
             assertEquals(2, countRecipients())
@@ -108,22 +102,22 @@ class NotificationsTest {
     @Test
     fun `of возвращает уведомление получателю и скрывает от постороннего`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(emp1)) {
                         notifications.new(content, listOf(emp1)).save()
                     }
                 }
-            }.getOrElse { fail("Expected success: $it") }
+            }
 
             val (mine, myUnread) =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx(emp1)) {
                             notifications.of(null) to notifications.unreadCount()
                         }
                     }
-                }.getOrElse { fail("Expected success: $it") }
+                }
 
             assertEquals(1, mine.size)
             assertEquals("Изменено расписание группы «Йога»", mine.first().title(Lang.RU))
@@ -133,13 +127,13 @@ class NotificationsTest {
             assertEquals(1, myUnread)
 
             val (foreign, foreignUnread) =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx(stranger)) {
                             notifications.of(null) to notifications.unreadCount()
                         }
                     }
-                }.getOrElse { fail("Expected success: $it") }
+                }
 
             assertEquals(emptyList(), foreign)
             assertEquals(0, foreignUnread)
@@ -149,7 +143,7 @@ class NotificationsTest {
     fun `markAsRead помечает уведомление получателя и игнорирует чужой контекст`() =
         runTest {
             val id =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx(emp1)) {
                             val notification = notifications.new(content, listOf(emp1))
@@ -157,38 +151,38 @@ class NotificationsTest {
                             notification.id
                         }
                     }
-                }.getOrElse { fail("Expected success: $it") }
+                }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(stranger)) {
                         notifications.markAsRead(listOf(id))
                     }
                 }
-            }.getOrElse { fail("Expected success: $it") }
+            }
 
             val stillUnread =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx(emp1)) { notifications.unreadCount() }
                     }
-                }.getOrElse { fail("Expected success: $it") }
+                }
             assertEquals(1, stillUnread)
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(emp1)) { notifications.markAsRead(listOf(id)) }
                 }
-            }.getOrElse { fail("Expected success: $it") }
+            }
 
             val (unread, read) =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx(emp1)) {
                             notifications.of(false) to notifications.of(true)
                         }
                     }
-                }.getOrElse { fail("Expected success: $it") }
+                }
             assertEquals(emptyList(), unread)
             assertEquals(1, read.size)
         }
@@ -196,40 +190,40 @@ class NotificationsTest {
     @Test
     fun `markAllAsRead помечает все уведомления сотрудника`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(emp1)) {
                         notifications.new(content, listOf(emp1)).save()
                         notifications.new(content.copy(groupName = "Пилатес"), listOf(emp1)).save()
                     }
                 }
-            }.getOrElse { fail("Expected success: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(emp1)) { notifications.markAllAsRead() }
                 }
-            }.getOrElse { fail("Expected success: $it") }
+            }
 
             val unread =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx(emp1)) { notifications.unreadCount() }
                     }
-                }.getOrElse { fail("Expected success: $it") }
+                }
             assertEquals(0, unread)
         }
 
     @Test
     fun `save с пустым списком получателей ничего не сохраняет`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(emp1)) {
                         notifications.new(content, emptyList()).save()
                     }
                 }
-            }.getOrElse { fail("Expected success: $it") }
+            }
 
             assertEquals(0, countNotifications())
             assertEquals(0, countRecipients())

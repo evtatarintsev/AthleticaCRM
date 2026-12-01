@@ -1,10 +1,8 @@
 package org.athletica.crm.read.clientappadmin
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.api.schemas.clientappadmin.ClientAppInvitePreviewResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLong
 
@@ -14,13 +12,13 @@ interface ClientAppInvitePreviewView {
      * Среди активных клиентов организации ([groupIds] `null`) или участников групп [groupIds]: сколько готовы
      * (есть номер, который ещё не приглашали) и сколько без телефона.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun preview(groupIds: List<GroupId>?): ClientAppInvitePreviewResponse
 }
 
 /** Подготовка массового приглашения одним SQL по клиентам, контактам и доступам. */
 class DbClientAppInvitePreviewView : ClientAppInvitePreviewView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun preview(groupIds: List<GroupId>?): ClientAppInvitePreviewResponse =
         tr.sql(
             """

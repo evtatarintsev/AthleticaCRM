@@ -6,7 +6,6 @@ import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,12 +30,12 @@ class TelegramPollStateTest {
     }
 
     private suspend fun acquire(owner: String, botId: String = "1"): Long? =
-        orThrow {
+        run {
             TestPostgres.db.transaction { state.acquire(integrationId, owner, botId) }
         }
 
     private suspend fun expireLease() {
-        orThrow {
+        run {
             TestPostgres.db.sql("UPDATE telegram_poll_state SET lease_until = now() - interval '1 second' WHERE integration_id = :id")
                 .bind("id", integrationId).execute()
         }
@@ -53,7 +52,7 @@ class TelegramPollStateTest {
 
     @Test
     fun `истёкшую аренду захватывает другой владелец с сохранённым offset`() =
-        orThrow {
+        run {
             runTest {
                 acquire("a")
                 TestPostgres.db.transaction { state.advance(integrationId, "a", 42) }
@@ -65,7 +64,7 @@ class TelegramPollStateTest {
 
     @Test
     fun `после перехвата аренды прежний владелец её не держит и offset не сдвигает`() =
-        orThrow {
+        run {
             runTest {
                 acquire("a")
                 expireLease()
@@ -81,7 +80,7 @@ class TelegramPollStateTest {
 
     @Test
     fun `смена бота сбрасывает offset`() =
-        orThrow {
+        run {
             runTest {
                 acquire("a", botId = "1")
                 TestPostgres.db.transaction { state.advance(integrationId, "a", 42) }

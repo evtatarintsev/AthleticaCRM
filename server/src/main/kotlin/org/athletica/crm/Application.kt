@@ -1,6 +1,5 @@
 package org.athletica.crm
 
-import arrow.core.raise.either
 import com.github.ajalt.clikt.command.main
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -40,10 +39,10 @@ import org.athletica.crm.api.schemas.ErrorResponse
 import org.athletica.crm.assistant.assistantRoutes
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.OrgId
+import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.errors.EmployeeBlocked
 import org.athletica.crm.core.errors.SessionRevoked
-import org.athletica.crm.core.errors.UnhandledAppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.routes.CLIENT_JWT
 import org.athletica.crm.routes.attendanceRoutes
 import org.athletica.crm.routes.auditRoutes
@@ -79,6 +78,7 @@ import org.athletica.crm.routes.orgRoutes
 import org.athletica.crm.routes.paymentRoutes
 import org.athletica.crm.routes.profileRoutes
 import org.athletica.crm.routes.publicScheduleRoutes
+import org.athletica.crm.routes.reportsRoutes
 import org.athletica.crm.routes.routeWithContext
 import org.athletica.crm.routes.scheduleRoutes
 import org.athletica.crm.routes.scheduleWidgetsRoutes
@@ -87,7 +87,6 @@ import org.athletica.crm.routes.sportCatalogRoutes
 import org.athletica.crm.routes.switchBranchRoute
 import org.athletica.crm.routes.tariffsRoutes
 import org.athletica.crm.routes.tasks.taskRoutes
-import org.athletica.crm.routes.telegramGatewayRoutes
 import org.athletica.crm.routes.uploadRoutes
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.storage.asUuid
@@ -163,23 +162,18 @@ fun Application.configureServer() {
     install(CallLogging)
 
     install(StatusPages) {
-        exception<UnhandledAppError> { call, cause ->
-            if (cause.error == EmployeeBlocked || cause.error == SessionRevoked) {
-                call.respond(HttpStatusCode.Unauthorized, "Token expired or invalid")
-            } else {
-                logger.error("Unhandled exception", cause)
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ErrorResponse(code = "INTERNAL_ERROR", message = "Something went wrong"),
-                )
-            }
-        }
         exception<Throwable> { call, cause ->
-            logger.error("Unhandled exception", cause)
-            call.respond(
-                HttpStatusCode.InternalServerError,
-                ErrorResponse(code = "INTERNAL_ERROR", message = "Something went wrong"),
-            )
+            when (cause) {
+                is EmployeeBlocked, is SessionRevoked -> call.respond(HttpStatusCode.Unauthorized, "Token expired or invalid")
+                is DomainError -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = cause.code, message = cause.message))
+                else -> {
+                    logger.error("Unhandled exception", cause)
+                    call.respond(
+                        HttpStatusCode.InternalServerError,
+                        ErrorResponse(code = "INTERNAL_ERROR", message = "Something went wrong"),
+                    )
+                }
+            }
         }
         status(HttpStatusCode.NotFound) { call, _ ->
             call.respond(
@@ -211,7 +205,11 @@ fun Application.configureServer() {
             verifier(di.clientAppJwtConfig.verifier)
             validate { credential ->
                 clientAppPrincipal(credential.payload) { sessionId, accountId ->
-                    either { di.database.transaction { di.clientAppSessions.isActive(sessionId, accountId) } }.getOrNull() == true
+                    try {
+                        di.database.transaction { di.clientAppSessions.isActive(sessionId, accountId) }
+                    } catch (_: AppError) {
+                        false
+                    }
                 }
             }
             challenge { _, _ ->
@@ -255,9 +253,9 @@ fun Application.configureServer() {
                             di.orgCalendar,
                         )
                         financeRoutes(di.clientPayments, di.saleActions, di.cashOperations, di.cashAccounts, di.cashArticles, di.sales, di.clients, di.orgCalendar, di.views)
+                        reportsRoutes(di.orgCalendar, di.views)
                         clientNotesRoutes(di.clientNotes)
                         channelsRoutes(di.channelIntegrations, di.channelConfigVerifier, di.views)
-                        telegramGatewayRoutes(di.telegramGatewayIntegrations, di.telegramGateway)
                         clientAppAdminRoutes(di.clientAppAdmin, di.clientAppSettings, di.clientAppAccesses, di.views)
                         messagingRoutes(
                             di.channelIntegrations,
@@ -317,7 +315,14 @@ fun runMigrations(
     user: String,
     password: String,
 ) {
-    val connection = DriverManager.getConnection(url, user, password)
+    val target = url.substringBefore('?')
+    logger.info("Подключение к базе данных $target (пользователь $user)...")
+    DriverManager.setLoginTimeout(DB_LOGIN_TIMEOUT_SECONDS)
+    val connection =
+        runCatching { DriverManager.getConnection(url, user, password) }
+            .onFailure { logger.error("Не удалось подключиться к базе данных $target: ${it.message}") }
+            .getOrThrow()
+    logger.info("Подключение к базе данных установлено, применяются миграции")
     val database =
         DatabaseFactory
             .getInstance()
@@ -325,7 +330,11 @@ fun runMigrations(
 
     Liquibase("db/changelog/db.changelog-master.yaml", ClassLoaderResourceAccessor(), database)
         .use { it.update("") }
+    logger.info("Миграции базы данных применены")
 }
+
+/** Сколько секунд ждать подключения к базе данных на старте, прежде чем упасть с ошибкой. */
+private const val DB_LOGIN_TIMEOUT_SECONDS = 5
 
 fun runMigrations(dbConfig: DatabaseConfig) = runMigrations(dbConfig.url, dbConfig.user, dbConfig.password)
 
@@ -339,18 +348,14 @@ private suspend fun syncSchedulesDaily(di: Di) {
         try {
             val orgIds =
                 di.database.transaction {
-                    orThrow {
-                        sql("SELECT DISTINCT org_id FROM groups")
-                            .list { row -> row.asUuid("org_id") }
-                    }
+                    sql("SELECT DISTINCT org_id FROM groups")
+                        .list { row -> row.asUuid("org_id") }
                 }
             orgIds.forEach { orgUuid ->
                 try {
-                    orThrow {
-                        di.database.transaction {
-                            context(SystemContexts.forOrg(OrgId(orgUuid))) {
-                                di.scheduleSync.sync()
-                            }
+                    di.database.transaction {
+                        context(SystemContexts.forOrg(OrgId(orgUuid))) {
+                            di.scheduleSync.sync()
                         }
                     }
                 } catch (e: Exception) {

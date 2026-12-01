@@ -9,7 +9,6 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
@@ -38,7 +37,7 @@ class PostgresAuditLogTest {
 
     @Before
     fun setUp() {
-        orThrow {
+        run {
             TestPostgres.truncate()
             runBlocking {
                 TestPostgres.db
@@ -57,7 +56,7 @@ class PostgresAuditLogTest {
     }
 
     private suspend fun countRows(): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) FROM audit_logs WHERE org_id = :orgId")
                 .bind("orgId", orgId)
@@ -69,7 +68,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `log сохраняет одно событие в БД`() =
-        orThrow {
+        run {
             runTest {
                 val entityId = Uuid.generateV7()
                 TestPostgres.db.transaction {
@@ -92,7 +91,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `log сохраняет все поля события корректно`() =
-        orThrow {
+        run {
             runTest {
                 val entityId = Uuid.generateV7()
                 TestPostgres.db.transaction {
@@ -146,7 +145,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `log сохраняет событие без опциональных полей`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     auditLog.log(
@@ -189,7 +188,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `log сохраняет несколько событий`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     repeat(5) { i ->
@@ -213,7 +212,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `log сохраняет все типы действий`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     for (actionType in AuditActionType.entries) {
@@ -244,7 +243,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `log balance_adjust сохраняет данные операции`() =
-        orThrow {
+        run {
             runTest {
                 val clientId = Uuid.generateV7()
                 TestPostgres.db.transaction {
@@ -276,7 +275,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list возвращает пустой список когда событий нет`() =
-        orThrow {
+        run {
             runTest {
                 val result =
                     TestPostgres.db.transaction {
@@ -290,7 +289,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list возвращает событие с корректными полями`() =
-        orThrow {
+        run {
             runTest {
                 val entityId = Uuid.generateV7()
                 TestPostgres.db.transaction {
@@ -331,7 +330,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list разрешает название субъекта только в своей организации`() =
-        orThrow {
+        run {
             runTest {
                 val entityId = Uuid.generateV7()
                 TestPostgres.db
@@ -398,7 +397,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list называет дополнительное поле его меткой, а удалённое — недоступным`() =
-        orThrow {
+        run {
             runTest {
                 val fieldId = Uuid.generateV7()
                 TestPostgres.db
@@ -439,7 +438,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `users возвращает уникальных авторов только текущей организации`() =
-        orThrow {
+        run {
             runTest {
                 val otherOrgId = OrgId.new()
                 TestPostgres.db
@@ -466,7 +465,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list фильтрует по actionType`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     auditLog.log(AuditEvent(orgId = orgId, userId = userId, username = "u", actionType = AuditActionType.CREATE))
@@ -488,7 +487,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list фильтрует по userId`() =
-        orThrow {
+        run {
             runTest {
                 val otherUserId = UserId.new()
                 TestPostgres.db
@@ -517,7 +516,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list фильтрует по entityType`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     auditLog.log(AuditEvent(orgId = orgId, userId = userId, username = "u", actionType = AuditActionType.CREATE, entityType = "client"))
@@ -539,7 +538,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list соблюдает limit и offset`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     repeat(5) {
@@ -568,7 +567,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list возвращает события в порядке убывания created_at`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     repeat(3) {
@@ -591,7 +590,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list возвращает только события своей организации`() =
-        orThrow {
+        run {
             runTest {
                 val otherOrgId = OrgId.new()
                 TestPostgres.db
@@ -619,7 +618,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list фильтрует по from`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db
                     .sql(
@@ -645,7 +644,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `list фильтрует по to`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db
                     .sql(
@@ -673,7 +672,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `count возвращает 0 когда событий нет`() =
-        orThrow {
+        run {
             runTest {
                 val result =
                     TestPostgres.db.transaction {
@@ -687,7 +686,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `count считает все события организации`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     repeat(7) {
@@ -708,7 +707,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `count фильтрует по actionType`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     repeat(3) { auditLog.log(AuditEvent(orgId = orgId, userId = userId, username = "u", actionType = AuditActionType.CREATE)) }
@@ -728,7 +727,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `count фильтрует по userId`() =
-        orThrow {
+        run {
             runTest {
                 val otherUserId = UserId.new()
                 TestPostgres.db
@@ -756,7 +755,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `count фильтрует по entityType`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     repeat(4) { auditLog.log(AuditEvent(orgId = orgId, userId = userId, username = "u", actionType = AuditActionType.CREATE, entityType = "client")) }
@@ -776,7 +775,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `count считает только события своей организации`() =
-        orThrow {
+        run {
             runTest {
                 val otherOrgId = OrgId.new()
                 TestPostgres.db
@@ -803,7 +802,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `count и list согласованы при фильтрации`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     repeat(4) { auditLog.log(AuditEvent(orgId = orgId, userId = userId, username = "u", actionType = AuditActionType.UPDATE)) }
@@ -826,7 +825,7 @@ class PostgresAuditLogTest {
 
     @Test
     fun `события из разных организаций не смешиваются`() =
-        orThrow {
+        run {
             runTest {
                 val otherOrgId = OrgId.new()
                 TestPostgres.db

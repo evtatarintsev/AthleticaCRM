@@ -31,7 +31,7 @@ fun RouteWithContext.uploadRoutes() {
         call.response.cacheControl(CacheControl.MaxAge(maxAgeSeconds = cacheTTL.inWholeSeconds.toInt()))
         val upload =
             db.transaction { uploadById(request.id) }
-                ?: raise(CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()))
+                ?: throw CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize())
         UploadResponse(
             id = upload.id,
             url = minioService.presignedGetUrl(upload.objectKey, ttlSeconds = cacheTTL.inWholeSeconds.toInt()),
@@ -55,7 +55,7 @@ fun RouteWithContext.uploadRoutes() {
             part.dispose()
         }
 
-        val bytes = fileBytes ?: raise(CommonDomainError("NO_FILE", Messages.FileNotInRequest.localize()))
+        val bytes = fileBytes ?: throw CommonDomainError("NO_FILE", Messages.FileNotInRequest.localize())
         uploadFile(bytes, originalName, contentType)
     }.contract(ApiContract(HttpMethod.Post, ApiRequest.Multipart, jsonResponse<UploadResponse>()))
 }

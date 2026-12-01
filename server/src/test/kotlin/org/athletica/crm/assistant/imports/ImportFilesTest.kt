@@ -1,7 +1,5 @@
 package org.athletica.crm.assistant.imports
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -14,7 +12,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.uuid.Uuid
 
@@ -44,7 +42,7 @@ fun xlsx(vararg sheets: Pair<String, List<List<Any?>>>): ByteArray {
 
 /** Тип по содержимому, набор вложений и детерминированное чтение таблиц. */
 class ImportFilesTest {
-    private fun code(result: Either<AppError, Any?>): String = assertIs<Either.Left<AppError>>(result).value.code
+    private inline fun code(block: () -> Unit): String = assertFailsWith<AppError> { block() }.code
 
     @Test
     fun detectsByContent() {
@@ -60,11 +58,11 @@ class ImportFilesTest {
 
     @Test
     fun checksAttachmentSet() {
-        either { ImportFiles.checkSet(listOf(AttachmentKind.XLSX)) }.getOrNull()!!
-        either { ImportFiles.checkSet(List(10) { AttachmentKind.IMAGE }) }.getOrNull()!!
-        assertEquals("ASSISTANT_IMPORT_ATTACHMENT_SET", code(either { ImportFiles.checkSet(listOf(AttachmentKind.CSV, AttachmentKind.IMAGE)) }))
-        assertEquals("ASSISTANT_IMPORT_ATTACHMENT_SET", code(either { ImportFiles.checkSet(listOf(AttachmentKind.CSV, AttachmentKind.XLSX)) }))
-        assertEquals("ASSISTANT_IMPORT_TOO_MANY_PHOTOS", code(either { ImportFiles.checkSet(List(11) { AttachmentKind.IMAGE }) }))
+        ImportFiles.checkSet(listOf(AttachmentKind.XLSX))
+        ImportFiles.checkSet(List(10) { AttachmentKind.IMAGE })
+        assertEquals("ASSISTANT_IMPORT_ATTACHMENT_SET", code { ImportFiles.checkSet(listOf(AttachmentKind.CSV, AttachmentKind.IMAGE)) })
+        assertEquals("ASSISTANT_IMPORT_ATTACHMENT_SET", code { ImportFiles.checkSet(listOf(AttachmentKind.CSV, AttachmentKind.XLSX)) })
+        assertEquals("ASSISTANT_IMPORT_TOO_MANY_PHOTOS", code { ImportFiles.checkSet(List(11) { AttachmentKind.IMAGE }) })
     }
 
     /** Телефон числом, ячейка-дата, строки над заголовком и второй лист. */
@@ -76,7 +74,7 @@ class ImportFilesTest {
                 "Пустой" to listOf(),
                 "Тренеры" to listOf(listOf("Имя"), listOf("Петров")),
             )
-        val source = either { ImportFiles.table(Attachment("a.xlsx", bytes, AttachmentKind.XLSX, "x")) }.getOrNull()!!
+        val source = ImportFiles.table(Attachment("a.xlsx", bytes, AttachmentKind.XLSX, "x"))
         assertEquals(listOf("Клиенты", "Тренеры"), source.sheets.map { it.name })
         val rows = source.sheets.first().rows
         assertEquals(listOf(1, 3, 4), rows.map { it.n })
@@ -86,16 +84,16 @@ class ImportFilesTest {
     @Test
     fun rejectsTooManyCsvRows() {
         val csv = (listOf("ФИО;Телефон") + List(1500) { "Клиент $it;8909130${it.toString().padStart(4, '0')}" }).joinToString("\n")
-        assertEquals("ASSISTANT_IMPORT_TOO_MANY_ROWS", code(either { ImportFiles.table(Attachment("a.csv", csv.toByteArray(), AttachmentKind.CSV, "text/csv")) }))
+        assertEquals("ASSISTANT_IMPORT_TOO_MANY_ROWS", code { ImportFiles.table(Attachment("a.csv", csv.toByteArray(), AttachmentKind.CSV, "text/csv")) })
         val ok = (listOf("Список", "ФИО;Телефон") + List(1000) { "Клиент $it;1" }).joinToString("\n")
-        assertEquals("Список", either { ImportFiles.table(Attachment("a.csv", ok.toByteArray(), AttachmentKind.CSV, "text/csv")) }.getOrNull()!!.sheets.single().rows.first().cells.single().value)
+        assertEquals("Список", ImportFiles.table(Attachment("a.csv", ok.toByteArray(), AttachmentKind.CSV, "text/csv")).sheets.single().rows.first().cells.single().value)
     }
 
     /** Лист xlsx длиннее предела отклоняется при потоковом чтении. */
     @Test
     fun rejectsTooManyXlsxRows() {
         val book = xlsx("Лист1" to listOf(listOf<Any?>("ФИО")) + List(1500) { listOf<Any?>("Клиент $it") })
-        assertEquals("ASSISTANT_IMPORT_TOO_MANY_ROWS", code(either { ImportFiles.table(Attachment("a.xlsx", book, AttachmentKind.XLSX, "x")) }))
+        assertEquals("ASSISTANT_IMPORT_TOO_MANY_ROWS", code { ImportFiles.table(Attachment("a.xlsx", book, AttachmentKind.XLSX, "x")) })
     }
 
     /** Повреждённая книга с подписью xlsx — понятная ошибка, а не сбой сервера. */
@@ -118,7 +116,7 @@ class ImportFilesTest {
             zip("xl/workbook.xml" to "<workbook/>"),
             good.copyOf(good.size / 2),
         ).forEach { bytes ->
-            assertEquals("ASSISTANT_IMPORT_FILE_INVALID", code(either { ImportFiles.table(Attachment("a.xlsx", bytes, AttachmentKind.XLSX, "x")) }))
+            assertEquals("ASSISTANT_IMPORT_FILE_INVALID", code { ImportFiles.table(Attachment("a.xlsx", bytes, AttachmentKind.XLSX, "x")) })
         }
     }
 

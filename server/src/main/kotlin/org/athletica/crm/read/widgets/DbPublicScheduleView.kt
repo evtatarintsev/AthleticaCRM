@@ -1,14 +1,11 @@
 package org.athletica.crm.read.widgets
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.schemas.schedule.ScheduleCoachSchema
 import org.athletica.crm.api.schemas.widgets.PublicScheduleResponse
 import org.athletica.crm.api.schemas.widgets.PublicScheduleSessionSchema
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.read.SessionSql
@@ -26,7 +23,7 @@ import kotlin.uuid.Uuid
  * филиала за период. Выключенные поля отсекаются `CASE` в SQL и не покидают базу.
  */
 class DbPublicScheduleView : PublicScheduleView {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun schedule(query: PublicScheduleQuery): PublicScheduleResponse {
         val widget =
             tr
@@ -44,7 +41,7 @@ class DbPublicScheduleView : PublicScheduleView {
                 .bind("key", query.key)
                 .bind("now", query.now)
                 .firstOrNull { row -> row.toWidget() }
-                ?: raise(CommonDomainError("WIDGET_UNAVAILABLE", Messages.WidgetUnavailable.localize(query.lang)))
+                ?: throw CommonDomainError("WIDGET_UNAVAILABLE", Messages.WidgetUnavailable.localize(query.lang))
 
         val from = maxOf(query.from ?: widget.periodStart, widget.periodStart)
         val to = minOf(query.to ?: widget.periodEnd, widget.periodEnd)

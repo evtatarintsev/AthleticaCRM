@@ -16,6 +16,7 @@ import {
   MegaphoneIcon,
   MessagesSquareIcon,
   PanelRightOpenIcon,
+  SearchIcon,
   SettingsIcon,
   SparklesIcon,
   StethoscopeIcon,
@@ -29,9 +30,10 @@ import {
   WalletIcon,
   type LucideIcon,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import type { ApiClient } from "@/api/client";
 import type { UserPermission } from "@/api/generated/contracts";
+import { Input } from "@/components/ui/input";
 import { ChangePasswordSheet } from "@/account/ChangePasswordSheet";
 import { ProfileSheet } from "@/account/ProfileSheet";
 import { SwitchBranchSheet } from "@/account/SwitchBranchSheet";
@@ -66,6 +68,8 @@ type SettingTarget =
 interface SettingItem {
   readonly title: PlainMessageKey;
   readonly subtitle: PlainMessageKey;
+  /** Ключевые слова для поиска: не показываются, но находят пункт по словам, которых нет в заголовке. */
+  readonly keywords: PlainMessageKey;
   readonly icon: LucideIcon;
   readonly target: SettingTarget;
   /** Право, без которого пункт скрыт, а его панель не открывается. */
@@ -95,18 +99,21 @@ const SETTINGS: readonly SettingSection[] = [
       {
         title: "settings.itemEditProfile",
         subtitle: "settings.itemEditProfileSubtitle",
+        keywords: "settings.itemEditProfileKeywords",
         icon: UserIcon,
         target: panel("edit-profile"),
       },
       {
         title: "settings.itemSwitchBranch",
         subtitle: "settings.itemSwitchBranchSubtitle",
+        keywords: "settings.itemSwitchBranchKeywords",
         icon: StoreIcon,
         target: panel("switch-branch"),
       },
       {
         title: "settings.itemChangePassword",
         subtitle: "settings.itemChangePasswordSubtitle",
+        keywords: "settings.itemChangePasswordKeywords",
         icon: KeyRoundIcon,
         target: panel("change-password"),
       },
@@ -118,36 +125,42 @@ const SETTINGS: readonly SettingSection[] = [
       {
         title: "settings.itemBasicSettings",
         subtitle: "settings.itemBasicSettingsSubtitle",
+        keywords: "settings.itemBasicSettingsKeywords",
         icon: SettingsIcon,
         target: panel("basic"),
       },
       {
         title: "settings.itemOrgBalance",
         subtitle: "settings.itemOrgBalanceSubtitle",
+        keywords: "settings.itemOrgBalanceKeywords",
         icon: WalletIcon,
         target: panel("org-balance"),
       },
       {
         title: "settings.itemBranches",
         subtitle: "settings.itemBranchesSubtitle",
+        keywords: "settings.itemBranchesKeywords",
         icon: Building2Icon,
         target: panel("branches"),
       },
       {
         title: "settings.itemDisciplines",
         subtitle: "settings.itemDisciplinesSubtitle",
+        keywords: "settings.itemDisciplinesKeywords",
         icon: TrophyIcon,
         target: panel("disciplines"),
       },
       {
         title: "settings.itemHalls",
         subtitle: "settings.itemHallsSubtitle",
+        keywords: "settings.itemHallsKeywords",
         icon: DoorOpenIcon,
         target: panel("halls"),
       },
       {
         title: "settings.itemRanks",
         subtitle: "settings.itemRanksSubtitle",
+        keywords: "settings.itemRanksKeywords",
         icon: BookOpenIcon,
         target: none,
       },
@@ -159,12 +172,14 @@ const SETTINGS: readonly SettingSection[] = [
       {
         title: "settings.itemActivityLog",
         subtitle: "settings.itemActivityLogSubtitle",
+        keywords: "settings.itemActivityLogKeywords",
         icon: HistoryIcon,
         target: app("/settings/activity-log"),
       },
       {
         title: "settings.itemRoles",
         subtitle: "settings.itemRolesSubtitle",
+        keywords: "settings.itemRolesKeywords",
         icon: ShieldCheckIcon,
         target: panel("roles"),
       },
@@ -176,36 +191,42 @@ const SETTINGS: readonly SettingSection[] = [
       {
         title: "clientOverview.settingsTitle",
         subtitle: "clientOverview.sectionsHint",
+        keywords: "settings.itemClientCardKeywords",
         icon: TableIcon,
         target: panel("client-card"),
       },
       {
         title: "settings.itemClientDisplay",
         subtitle: "settings.itemClientDisplaySubtitle",
+        keywords: "settings.itemClientDisplayKeywords",
         icon: TableIcon,
         target: none,
       },
       {
         title: "settings.itemClientSources",
         subtitle: "settings.itemClientSourcesSubtitle",
+        keywords: "settings.itemClientSourcesKeywords",
         icon: MegaphoneIcon,
         target: panel("client-sources"),
       },
       {
         title: "settings.itemClientAdditionalAttributes",
         subtitle: "settings.itemClientAdditionalAttributesSubtitle",
+        keywords: "settings.itemClientAdditionalAttributesKeywords",
         icon: ListPlusIcon,
         target: panel("client-additional-attributes"),
       },
       {
         title: "settings.itemMedicalCertificates",
         subtitle: "settings.itemMedicalCertificatesSubtitle",
+        keywords: "settings.itemMedicalCertificatesKeywords",
         icon: StethoscopeIcon,
         target: panel("medical-certificates"),
       },
       {
         title: "settings.itemClientImport",
         subtitle: "settings.itemClientImportSubtitle",
+        keywords: "settings.itemClientImportKeywords",
         icon: FileUpIcon,
         target: panel("client-import"),
       },
@@ -217,18 +238,21 @@ const SETTINGS: readonly SettingSection[] = [
       {
         title: "settings.itemAttendance",
         subtitle: "settings.itemAttendanceSubtitle",
+        keywords: "settings.itemAttendanceKeywords",
         icon: ClipboardCheckIcon,
         target: none,
       },
       {
         title: "settings.itemAttendanceControl",
         subtitle: "settings.itemAttendanceControlSubtitle",
+        keywords: "settings.itemAttendanceControlKeywords",
         icon: AlarmClockIcon,
         target: panel("attendance-control"),
       },
       {
         title: "settings.itemSubscriptionTemplates",
         subtitle: "settings.itemSubscriptionTemplatesSubtitle",
+        keywords: "settings.itemSubscriptionTemplatesKeywords",
         icon: TicketIcon,
         target: panel("tariffs"),
       },
@@ -240,6 +264,7 @@ const SETTINGS: readonly SettingSection[] = [
       {
         title: "settings.itemCashboxes",
         subtitle: "settings.itemCashboxesSubtitle",
+        keywords: "settings.itemCashboxesKeywords",
         icon: LandmarkIcon,
         target: none,
       },
@@ -251,18 +276,21 @@ const SETTINGS: readonly SettingSection[] = [
       {
         title: "assistant.title",
         subtitle: "assistant.settingsSubtitle",
+        keywords: "settings.itemAssistantKeywords",
         icon: SparklesIcon,
         target: panel("assistant"),
       },
       {
         title: "settings.itemChannels",
         subtitle: "settings.itemChannelsSubtitle",
+        keywords: "settings.itemChannelsKeywords",
         icon: MessagesSquareIcon,
         target: app("/settings/channels"),
       },
       {
         title: "settings.itemClientApp",
         subtitle: "settings.itemClientAppSubtitle",
+        keywords: "settings.itemClientAppKeywords",
         icon: SmartphoneIcon,
         target: panel("client-app"),
         permission: "CAN_MANAGE_CLIENT_APP",
@@ -270,6 +298,7 @@ const SETTINGS: readonly SettingSection[] = [
       {
         title: "settings.itemScheduleWidgets",
         subtitle: "settings.itemScheduleWidgetsSubtitle",
+        keywords: "settings.itemScheduleWidgetsKeywords",
         icon: CalendarDaysIcon,
         target: panel("schedule-widgets"),
         permission: "CAN_MANAGE_WIDGETS",
@@ -308,11 +337,25 @@ const SHEETS: Readonly<Record<SettingsPanel, ComponentType<SettingsSheetProps>>>
   "client-app": ClientAppSheet,
 };
 
+/** Текст [text] для сравнения при поиске: без регистра, «ё» как «е». */
+function normalized(text: string): string {
+  return text.toLocaleLowerCase().replaceAll("ё", "е");
+}
+
+/** Подходит ли [text] запросу [query]: каждое слово запроса — подстрока текста. */
+function matchesQuery(text: string, query: string): boolean {
+  const haystack = normalized(text);
+  return normalized(query)
+    .split(/\s+/)
+    .every((word) => haystack.includes(word));
+}
+
 /**
  * Настройки: разделы и пункты как в KMP-клиенте. Пункты с готовым экраном — ссылки
  * роутера, заготовки без экрана показаны неактивной строкой. Пункты разделов «Пользователь»,
  * «Основное», «Клиенты» и роли открывают панель справа, не уходя со страницы; открытая панель
- * [panel] хранится в адресе, её смена сообщается через [onPanelChange].
+ * [panel] хранится в адресе, её смена сообщается через [onPanelChange]. Поле поиска над
+ * разделами оставляет пункты, чьи заголовок, подзаголовок или ключевые слова подходят запросу.
  */
 export function SettingsPage({
   api,
@@ -325,8 +368,15 @@ export function SettingsPage({
 }) {
   const { t } = useI18n();
   const session = useSession(api);
+  const [query, setQuery] = useState("");
   const allowed = (item: SettingItem) =>
     item.permission === undefined || hasPermission(session, item.permission);
+  const found = (item: SettingItem) =>
+    matchesQuery(`${t(item.title)} ${t(item.subtitle)} ${t(item.keywords)}`, query.trim());
+  const sections = SETTINGS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => allowed(item) && found(item)),
+  })).filter((section) => section.items.length > 0);
   const forbiddenPanels = new Set(
     SETTINGS.flatMap((section) => section.items)
       .filter((item) => !allowed(item))
@@ -335,11 +385,37 @@ export function SettingsPage({
   return (
     <section className="max-w-3xl space-y-8">
       <h1 className="text-2xl font-semibold tracking-tight">{t("settings.title")}</h1>
-      {SETTINGS.map((section) => (
+      <div className="relative">
+        <SearchIcon
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <Input
+          type="search"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setQuery("");
+            }
+          }}
+          placeholder={t("settings.search")}
+          aria-label={t("settings.search")}
+          className="pl-9"
+        />
+      </div>
+      {sections.length === 0 && (
+        <p className="py-12 text-center text-muted-foreground">
+          {t("settings.searchNoResults", { query: query.trim() })}
+        </p>
+      )}
+      {sections.map((section) => (
         <section key={section.label} className="space-y-2">
           <h2 className="px-1 text-sm font-medium text-muted-foreground">{t(section.label)}</h2>
           <ul className="divide-y rounded-lg border bg-card">
-            {section.items.filter(allowed).map((item) => (
+            {section.items.map((item) => (
               <li key={item.title}>
                 <SettingRow item={item} />
               </li>

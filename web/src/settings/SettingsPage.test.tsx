@@ -80,3 +80,76 @@ describe("страница настроек", () => {
     }
   }, 15000);
 });
+
+describe("поиск в настройках", () => {
+  /** Заголовки видимых разделов настроек. */
+  const sectionHeadings = () =>
+    screen.queryAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+
+  /** Открывает настройки и вводит [query] в поле поиска. */
+  const search = async (query: string) => {
+    const user = userEvent.setup();
+    const result = openApp("/settings", appServer({}).fetch);
+    const field = await screen.findByRole("searchbox", { name: ru["settings.search"] });
+    await user.type(field, query);
+    return { user, field, ...result };
+  };
+
+  it("оставляет только подходящие пункты и разделы с ними", async () => {
+    await search("пароль");
+
+    expect(sectionHeadings()).toEqual([ru["settings.sectionUser"]]);
+    expect(
+      screen.getByRole("link", { name: new RegExp(ru["settings.itemChangePassword"]) }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: new RegExp(ru["settings.itemEditProfile"]) }),
+    ).toBeNull();
+  });
+
+  it("находит пункт по ключевому слову", async () => {
+    await search("валюта");
+
+    expect(
+      screen.getByRole("link", { name: new RegExp(ru["settings.itemBasicSettings"]) }),
+    ).toBeVisible();
+  });
+
+  it("не различает регистр, «ё» и «е»", async () => {
+    await search("СЧЕТ");
+
+    expect(
+      screen.getByRole("link", { name: new RegExp(ru["settings.itemOrgBalance"]) }),
+    ).toBeVisible();
+  });
+
+  it("сообщает, что ничего не найдено", async () => {
+    await search("абракадабра");
+
+    expect(sectionHeadings()).toEqual([]);
+    expect(screen.getByText("Ничего не найдено по запросу «абракадабра»")).toBeVisible();
+  });
+
+  it("Esc очищает запрос", async () => {
+    const { user, field } = await search("пароль");
+
+    await user.keyboard("{Escape}");
+
+    expect(field).toHaveValue("");
+    expect(sectionHeadings()).toContain(ru["settings.sectionBasic"]);
+  });
+
+  it("запрос остаётся после открытия и закрытия панели", async () => {
+    const { user, field } = await search("залы");
+
+    await user.click(screen.getByRole("link", { name: new RegExp(ru["settings.itemHalls"]) }));
+    expect(await screen.findByRole("dialog", { name: ru["halls.title"] })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: ru["halls.title"] })).toBeNull();
+    });
+
+    expect(field).toHaveValue("залы");
+    expect(sectionHeadings()).toEqual([ru["settings.sectionBasic"]]);
+  });
+});

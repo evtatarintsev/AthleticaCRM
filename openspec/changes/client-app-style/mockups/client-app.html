@@ -29,8 +29,8 @@ body{margin:0;background:#E9E5DE;font-family:Manrope,system-ui,sans-serif;color:
 .row{display:flex;align-items:center;gap:14px;padding:16px 18px;font-size:15px;font-weight:700;border-bottom:1px solid #F0ECE6;cursor:pointer}.row:last-child{border:0}
 .ri{width:38px;height:38px;border-radius:999px;background:#DBF1F7;color:#0B5568;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
 .ar{width:38px;height:38px;border-radius:999px;background:#fff;box-shadow:0 4px 12px rgba(15,23,42,.06);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px}
-.dy{height:70px;border-radius:999px;background:#fff;box-shadow:0 4px 12px rgba(15,23,42,.06);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
-.dy.sel{background:linear-gradient(150deg,#1590B0,#0B5568);color:#fff;box-shadow:0 8px 18px rgba(11,85,104,.28)}
+
+
 .pb{height:36px;padding:0 14px;border-radius:999px;border:1.5px solid #D5D9DE;background:#fff;font:700 13px Manrope,sans-serif;cursor:pointer;color:#0F172A}
 .cl{width:38px;height:38px;box-sizing:border-box;justify-self:center;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#8A929C;font-weight:500}
 .cl.was{background:linear-gradient(150deg,#1590B0,#0B5568);color:#fff;font-weight:700}
@@ -51,7 +51,7 @@ body{margin:0;background:#E9E5DE;font-family:Manrope,system-ui,sans-serif;color:
 <p>Изменение <code>client-app-style</code>, утверждено 2026-12-01. Пять разделов: Главная · Расписание · Абонемент и оплата · Чат · Ещё. Меню — только значки; точка на кошельке — долг, на чате — новое сообщение. Посещения — календарь месяца, открывается с главной и из «Ещё».</p>
 
 <h2>Прототип</h2>
-<p>Нажимайте значки меню, карточки на главной («Посещения в ноябре» — календарь), дни и стрелки в расписании, «Не придём», «Оплатить».</p>
+<p>Нажимайте значки меню, карточки на главной («Посещения в ноябре» — календарь), дни и стрелки в расписании, «Не придём».</p>
 <div class="stage"><div class="fr big"><div class="ph" id="live"></div></div></div>
 
 <h2>Все экраны</h2>
@@ -59,7 +59,7 @@ body{margin:0;background:#E9E5DE;font-family:Manrope,system-ui,sans-serif;color:
 <div class="grid" id="all"></div>
 </div>
 <script>
-const BASE_STATE={tab:"home",page:null,wk:0,sel:4,warn:{},paid:false,read:false,mon:10};
+const BASE_STATE={tab:"home",page:null,wk:0,warn:{},read:false,mon:10,others:true};
 let S=structuredClone(BASE_STATE);
 const TABS=[["home","ti-home","Главная"],["sched","ti-calendar","Расписание"],["sub","ti-wallet","Абонемент и оплата"],["chat","ti-message","Чат"],["more","ti-dots","Ещё"]];
 const WD=["пн","вт","ср","чт","пт","сб","вс"],WDF=["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
@@ -88,9 +88,9 @@ ${w?'<span style="align-self:flex-start;padding:4px 10px;border-radius:999px;bac
 <div style="height:10px;border-radius:999px;background:#EDF0F2;display:flex"><div style="width:38%;border-radius:999px;background:linear-gradient(90deg,#1590B0,#0E7490)"></div></div>
 <span class="mu" style="font-size:14px;font-weight:500">Осталось 3 занятия из 8 · до 30 ноября</span></div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-<div class="cd lnk" data-go="sub" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px"><span class="mu" style="font-size:13px;font-weight:600">Баланс</span><span style="font-size:24px;line-height:32px;font-weight:800;color:${S.paid?"#0F172A":"#B42318"}">${S.paid?"0 ₽":"−1 200 ₽"}</span><span style="font-size:14px;font-weight:700;color:#0E7490">${S.paid?"Подробнее":"Оплатить"}</span></div>
+<div class="cd lnk" data-go="sub" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px"><span class="mu" style="font-size:13px;font-weight:600">Баланс</span><span style="font-size:24px;line-height:32px;font-weight:800;color:#B42318">−1 200 ₽</span><span style="font-size:14px;font-weight:700;color:#0E7490">Подробнее</span></div>
 <div class="cd lnk" data-page="hist" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px"><span class="mu" style="font-size:13px;font-weight:600">Посещения в ноябре</span><span style="font-size:24px;line-height:32px;font-weight:800">6 из 7</span><span style="font-size:14px;font-weight:700;color:#0E7490">История</span></div></div>
-<div class="cd lnk" data-go="chat" style="padding:14px 16px;display:flex;gap:12px;align-items:center"><span class="ri" style="width:42px;height:42px;font-size:16px;font-weight:800">Д</span><span style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1"><span style="font-size:15px;font-weight:700">${S.read?"Сообщение от клуба":"Новое сообщение от клуба"}</span><span class="mu" style="font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">В субботу тренировка переносится на 11:00</span></span>${S.read?"":'<span style="width:10px;height:10px;border-radius:999px;background:#0E7490;flex:none"></span>'}</div>`}
+`}
 function hist(){const m=S.mon,v=VIS[m],off=(new Date(2026,m,1).getDay()+6)%7,n=new Date(2026,m+1,0).getDate(),tot=v.was.length+v.miss.length;
  let cells=WD.map(w=>`<span style="text-align:center;font-size:12px;font-weight:700;color:#5B6472">${w}</span>`).join("")+"<span></span>".repeat(off);
  for(let d=1;d<=n;d++){let c="";if(v.was.includes(d))c="was";else if(v.miss.includes(d))c="miss";else if(v.tod===d)c="tod";else if(v.plan.includes(d))c="plan";cells+=`<span class="cl ${c}">${d}</span>`;}
@@ -109,9 +109,8 @@ function hist(){const m=S.mon,v=VIS[m],off=(new Date(2026,m,1).getDay()+6)%7,n=n
 <span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:999px;border:2px dashed #8CC7D6;box-sizing:border-box"></span>впереди</span></div></div>`}
 function sched(){const a=day(S.wk,0),b=day(S.wk,6),L=lessons(S.wk);
  const rng=a.getMonth()===b.getMonth()?`${a.getDate()} – ${b.getDate()} ${MON[b.getMonth()]}`:`${a.getDate()} ${MON[a.getMonth()]} – ${b.getDate()} ${MON[b.getMonth()]}`;
- let pills="",list="";
- for(let i=0;i<7;i++){const d=day(S.wk,i),l=L[i],sel=S.sel===i;
-  pills+=`<div class="dy ${sel?"sel":""}" data-day="${i}"><span style="font-size:12px;font-weight:600;opacity:.85">${WD[i]}</span><span style="font-size:18px;font-weight:800">${d.getDate()}</span>${l?`<span style="width:5px;height:5px;border-radius:999px;background:${sel?"#fff":"#0E7490"}"></span>`:ul}</div>`;
+ let list="";
+ for(let i=0;i<7;i++){const d=day(S.wk,i),l=L[i];
   if(!l)continue;const k=K(d),past=d<TODAY,tod=+d===+TODAY;let tag;
   if(l.cancel)tag=`<span class="tag" style="background:#FDE2DF;color:#9B2C1F">Отменено</span>`;
   else if(past)tag=l.miss?`<span class="tag" style="background:#FDE2DF;color:#9B2C1F">Проведено · пропуск</span>`:`<span class="tag" style="background:#EEF0F2;color:#3B4450">Проведено · был</span>`;
@@ -123,58 +122,60 @@ function sched(){const a=day(S.wk,0),b=day(S.wk,6),L=lessons(S.wk);
   <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:700">${l.n}</span><span class="mu" style="font-size:13px;font-weight:500">${l.p}</span><div style="margin-top:6px;display:flex;gap:8px;align-items:center">${tag}</div></div></div>`;}
  return`<div style="display:flex;justify-content:space-between;align-items:center;padding:0 6px"><h1 class="h1">Расписание</h1><span class="cd" style="display:flex;align-items:center;gap:8px;height:42px;padding:0 12px 0 5px;border-radius:999px;font-size:14px;font-weight:700"><span class="ri" style="width:32px;height:32px;font-size:12px;font-weight:800">ИП</span>Иван<i class="ti ti-chevron-down mu"></i></span></div>
  <div style="display:flex;justify-content:space-between;align-items:center;padding:0 6px"><span class="ar" data-wk="-1"><i class="ti ti-chevron-left"></i></span><span style="font-size:15px;font-weight:800">${rng}</span><span class="ar" data-wk="1"><i class="ti ti-chevron-right"></i></span></div>
- <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">${pills}</div>${list||'<span class="mu" style="padding:20px;text-align:center">На этой неделе занятий нет</span>'}`}
+ ${list||'<span class="mu" style="padding:20px;text-align:center">На этой неделе занятий нет</span>'}`}
 function sub(){return`<h1 class="h1" style="padding:0 6px">Абонемент и оплата</h1>
 <div class="cd" style="padding:20px;display:flex;flex-direction:column;gap:8px">
-<div style="display:flex;justify-content:space-between;align-items:center"><span class="mu" style="font-size:14px;font-weight:600">Баланс</span>${S.paid?'<span class="tag" style="background:#DCFAE6;color:#085D3A">Долга нет</span>':'<span class="tag" style="background:#FDE2DF;color:#9B2C1F">Долг</span>'}</div>
-<span style="font-size:34px;line-height:40px;font-weight:800;color:${S.paid?"#0F172A":"#B42318"}">${S.paid?"0 ₽":"−1 200 ₽"}</span>
-${S.paid?'<span class="mu" style="font-size:14px">Оплата получена, чек отправлен на почту.</span>':`<span class="mu" style="font-size:14px;font-weight:500">Неоплаченных занятий: 2. Вопросы — администратору в чат.</span>
-<button data-pay style="margin-top:6px;height:52px;border-radius:999px;border:0;background:#0E7490;color:#fff;font:700 16px Manrope,sans-serif;cursor:pointer">Оплатить 1 200 ₽</button>
-<span class="mu" style="font-size:12px;text-align:center">СБП или банковская карта · чек придёт на почту</span>`}</div>
+<div style="display:flex;justify-content:space-between;align-items:center"><span class="mu" style="font-size:14px;font-weight:600">Баланс</span><span class="tag" style="background:#FDE2DF;color:#9B2C1F">Долг</span></div>
+<span style="font-size:34px;line-height:40px;font-weight:800;color:#B42318">−1 200 ₽</span>
+<span class="mu" style="font-size:14px;font-weight:500">Неоплаченных занятий: 2. Вопросы — администратору в чат.</span></div>
 <div class="cd" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px">
 <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:700">Абонемент «8 занятий»</span><span class="tag" style="background:#FEF0C7;color:#7A4B00">Заканчивается</span></div>
 <div style="height:10px;border-radius:999px;background:#EDF0F2;display:flex"><div style="width:38%;border-radius:999px;background:linear-gradient(90deg,#1590B0,#0E7490)"></div></div>
-<span class="mu" style="font-size:14px;font-weight:500">Осталось 3 занятия из 8 · до 30 ноября</span>
-<span style="height:46px;border-radius:999px;border:1.5px solid #D5D9DE;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700">Продлить абонемент</span></div>
+<span class="mu" style="font-size:14px;font-weight:500">Осталось 3 занятия из 8 · до 30 ноября</span></div>
 <span style="padding:6px 8px 0;font-size:13px;font-weight:800;color:#5B6472">История</span>
-<div class="cd">${S.paid?'<div class="row" style="justify-content:space-between;cursor:default"><span style="display:flex;flex-direction:column"><span>Оплата через СБП</span><span class="mu" style="font-size:13px;font-weight:500">Сегодня · оплата</span></span><span style="color:#067647">+1 200 ₽</span></div>':""}
-<div class="row" style="justify-content:space-between;cursor:default"><span style="display:flex;flex-direction:column"><span>Абонемент «8 занятий»</span><span class="mu" style="font-size:13px;font-weight:500">1 ноября · списание</span></span><span>−3 500 ₽</span></div>
+<div class="cd"><div class="row" style="justify-content:space-between;cursor:default"><span style="display:flex;flex-direction:column"><span>Абонемент «8 занятий»</span><span class="mu" style="font-size:13px;font-weight:500">1 ноября · списание</span></span><span>−3 500 ₽</span></div>
 <div class="row" style="justify-content:space-between;cursor:default"><span style="display:flex;flex-direction:column"><span>Пополнение через СБП</span><span class="mu" style="font-size:13px;font-weight:500">1 ноября · оплата</span></span><span style="color:#067647">+2 300 ₽</span></div></div>`}
 function chat(){return`<div class="cd" style="padding:10px 14px;display:flex;gap:12px;align-items:center"><span class="ri" style="width:42px;height:42px;font-size:16px;font-weight:800">Д</span><span style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:700">Спортшкола «Динамо»</span><span class="mu" style="font-size:13px;font-weight:500">Отвечает администратор, обычно за час</span></span></div>
 <span class="mu" style="text-align:center;font-size:12px;font-weight:700">Вчера</span>
 <div class="bub" style="background:#fff;box-shadow:0 4px 12px rgba(15,23,42,.06)"><span style="font-size:12px;font-weight:800;color:#0E7490">Ольга, администратор</span>Добрый день! В субботу тренировка переносится на 11:00 — стадион занят до обеда.<span class="mu" style="font-size:11px;align-self:flex-end">16:20</span></div>
-<div class="bub" style="background:#0E7490;color:#fff;align-self:flex-end">Спасибо! А можно продлить абонемент заранее?<span style="font-size:11px;align-self:flex-end;opacity:.8">16:42</span></div>
-<div class="bub" style="background:#fff;box-shadow:0 4px 12px rgba(15,23,42,.06)">Да, прямо в приложении. Новые занятия добавятся, когда закончится текущий абонемент.
-<span class="lnk" data-go="sub" style="margin-top:6px;display:flex;gap:10px;align-items:center;padding:10px;border-radius:16px;background:#F1F7F9"><span class="ri" style="width:34px;height:34px;font-size:18px"><i class="ti ti-wallet"></i></span><span style="display:flex;flex-direction:column"><b style="font-size:14px">Абонемент «8 занятий»</b><span style="font-size:13px;color:#0E7490;font-weight:700">Продлить · 3 500 ₽</span></span></span><span class="mu" style="font-size:11px;align-self:flex-end">16:51</span></div>
+<div class="bub" style="background:#0E7490;color:#fff;align-self:flex-end">Спасибо! Форму брать светлую?<span style="font-size:11px;align-self:flex-end;opacity:.8">16:42</span></div>
+<div class="bub" style="background:#fff;box-shadow:0 4px 12px rgba(15,23,42,.06)">Да, светлую: играем с командой в тёмной.<span class="mu" style="font-size:11px;align-self:flex-end">16:51</span></div>
 <div style="position:absolute;left:16px;right:16px;bottom:104px;display:flex;gap:8px;align-items:center"><span class="ar" style="width:46px;height:46px;flex:none"><i class="ti ti-paperclip"></i></span><span class="cd" style="flex:1;height:46px;border-radius:999px;display:flex;align-items:center;padding:0 16px;color:#8A929C;font-size:15px">Сообщение</span><span style="width:46px;height:46px;border-radius:999px;background:#0E7490;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none"><i class="ti ti-send"></i></span></div>`}
 function more(){const r=(ic,t,x="",a="")=>`<div class="row" ${a}><span class="ri"><i class="ti ${ic}"></i></span><span style="flex:1">${t}</span><span class="mu" style="font-size:13px;font-weight:600">${x}</span><i class="ti ti-chevron-right mu"></i></div>`;
  return`<h1 class="h1" style="padding:0 6px">Ещё</h1>
 <div class="cd">${r("ti-calendar-check","История посещений","",'data-page="hist"')}</div>
-<div class="cd">${r("ti-users","Дети и организации","3 профиля")}${r("ti-bell","Уведомления")}${r("ti-device-mobile","Устройства и вход","+7 999 ***-**-67")}</div>
+<div class="cd">${r("ti-users","Дети и организации","3 профиля")}${r("ti-bell","Уведомления")}${r("ti-device-mobile","Устройства и вход","+7 999 ***-**-67",'data-page="dev"')}</div>
 <div style="border:1.5px dashed #D5D9DE;border-radius:28px;padding:16px 18px;display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:700">Место для новых разделов</span><span class="mu" style="font-size:13px;font-weight:500">Магазин, соревнования, документы — добавятся сюда, нижнее меню не меняется.</span></div>
 <div class="cd">${r("ti-shield-lock","Политика обработки данных")}<div class="row"><span class="ri" style="background:#FDE2DF;color:#9B2C1F"><i class="ti ti-logout"></i></span><span style="flex:1;color:#B42318">Выйти</span></div></div>`}
-const V={home,sched,sub,chat,more,hist};
-function barHtml(){return TABS.map(([k,ic,t])=>{let col="";if(k==="sub"&&!S.paid)col="#E5484D";if(k==="chat"&&!S.read)col="#0E7490";
+function dev(){const it=(ic,t,x,end="")=>`<div style="display:flex;align-items:center;gap:12px;padding:12px 0"><span class="ri" style="background:#F1F2F4;color:#5B6472"><i class="ti ${ic}"></i></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1"><span style="font-size:15px;font-weight:700">${t}</span><span class="mu" style="font-size:13px;font-weight:500">${x}</span></span>${end}</div>`;
+ const x=`<span class="lnk" aria-label="Завершить сеанс" style="width:36px;height:36px;flex:none;border-radius:999px;display:flex;align-items:center;justify-content:center;color:#5B6472;font-size:18px"><i class="ti ti-x"></i></span>`;
+ const others=S.others?[["ti-device-laptop","Chrome 155 · Linux","185.64.230.169 · 2 минуты назад"],["ti-device-desktop","Неизвестное устройство","89.42.142.107 · 6 часов назад"],["ti-device-mobile","Safari 19 · iOS","89.42.142.107 · вчера"]]:[];
+ return`<div style="display:flex;align-items:center;gap:12px"><span class="lnk" data-back style="width:44px;height:44px;flex:none;border-radius:999px;background:#fff;box-shadow:0 4px 14px rgba(15,23,42,.08);display:flex;align-items:center;justify-content:center;font-size:20px"><i class="ti ti-chevron-left"></i></span><h1 style="margin:0;font-size:22px;line-height:28px;font-weight:800;letter-spacing:-.02em">Устройства и вход</h1></div>
+<div class="cd" style="padding:8px 18px 16px"><span class="mu" style="display:block;padding-top:10px;font-size:13px;font-weight:700">Это устройство</span>${it("ti-device-laptop","Chrome 158 · macOS","89.42.142.107")}
+${others.length?`<div class="lnk" data-others style="display:flex;align-items:center;gap:10px;margin-top:4px;padding:12px 14px;border-radius:999px;background:#FDE2DF;color:#B42318;font-size:14px;font-weight:700"><i class="ti ti-hand-stop" style="font-size:18px"></i>Завершить все другие сеансы</div><span class="mu" style="display:block;padding:8px 6px 0;font-size:13px;font-weight:500">Выйдут все устройства, кроме этого.</span>`:`<span class="mu" style="display:block;padding:4px 0 0;font-size:13px;font-weight:500">Других активных сеансов нет.</span>`}</div>
+${others.length?`<div class="cd" style="padding:8px 18px"><span class="mu" style="display:block;padding-top:10px;font-size:13px;font-weight:700">Активные сеансы</span>${others.map(([ic,t,d],i)=>`<div style="${i?"border-top:1px solid #F0ECE6":""}">${it(ic,t,d,x)}</div>`).join("")}</div>`:""}
+<span class="mu" style="padding:0 6px;font-size:13px;font-weight:500">Вход по номеру +7 999 ***-**-67. Удалить аккаунт</span>`}
+const V={home,sched,sub,chat,more,hist,dev};
+function barHtml(){return TABS.map(([k,ic,t])=>{let col="";if(k==="sub")col="#E5484D";if(k==="chat"&&!S.read)col="#0E7490";
  return`<div class="ic ${S.tab===k?"on":""}" data-tab="${k}" role="button" aria-label="${t}"><i class="ti ${ic}"></i>${col?`<span class="dot" style="background:${col}"></span>`:""}</div>`}).join("")}
 function screenHtml(){return`<div class="scr">${V[S.page||S.tab]()}</div><nav class="bar" aria-label="Основное меню">${barHtml()}</nav>`}
 
 const live=document.getElementById("live");
 function render(keep){const old=live.querySelector(".scr"),top=old?old.scrollTop:0;live.innerHTML=screenHtml();if(keep)live.querySelector(".scr").scrollTop=top;}
-function go(t){S.tab=t;S.page=null;if(t==="chat")S.read=true;if(t==="sched"){S.wk=0;S.sel=4;}}
+function go(t){S.tab=t;S.page=null;if(t==="chat")S.read=true;if(t==="sched"){S.wk=0;}}
 live.addEventListener("click",e=>{
  const tb=e.target.closest("[data-tab]");if(tb){go(tb.dataset.tab);return render();}
- const pg=e.target.closest("[data-page]");if(pg){S.page=pg.dataset.page;S.mon=10;return render();}
+ const pg=e.target.closest("[data-page]");if(pg){S.page=pg.dataset.page;S.mon=10;S.others=true;return render();}
  if(e.target.closest("[data-back]")){S.page=null;return render();}
  const mo=e.target.closest("[data-mon]");if(mo){S.mon=Math.min(11,Math.max(9,S.mon+Number(mo.dataset.mon)));return render(true);}
  const wn=e.target.closest("[data-warn]");if(wn){S.warn[wn.dataset.warn]=!S.warn[wn.dataset.warn];return render(true);}
- if(e.target.closest("[data-pay]")){S.paid=true;return render(true);}
+ if(e.target.closest("[data-others]")){S.others=false;return render(true);}
  const g=e.target.closest("[data-go]");if(g){go(g.dataset.go);return render();}
- const w=e.target.closest("[data-wk]");if(w){S.wk+=Number(w.dataset.wk);S.sel=S.wk===0?4:0;return render();}
- const d=e.target.closest("[data-day]");if(d){S.sel=Number(d.dataset.day);render(true);const sc=live.querySelector(".scr"),h=sc.querySelector(`[data-h="${S.sel}"]`);if(h)sc.scrollTo({top:h.offsetTop-60,behavior:"smooth"});}
+ const w=e.target.closest("[data-wk]");if(w){S.wk+=Number(w.dataset.wk);return render();}
 });
 render();
 
-const SHOTS=[["Главная",{tab:"home"}],["Расписание",{tab:"sched"}],["Абонемент и оплата",{tab:"sub"}],["Чат",{tab:"chat",read:true}],["Ещё",{tab:"more"}],["Посещения (из главной и «Ещё»)",{tab:"home",page:"hist"}]];
+const SHOTS=[["Главная",{tab:"home"}],["Расписание",{tab:"sched"}],["Абонемент и оплата",{tab:"sub"}],["Чат",{tab:"chat",read:true}],["Ещё",{tab:"more"}],["Посещения (из главной и «Ещё»)",{tab:"home",page:"hist"}],["Устройства и вход (из «Ещё»)",{tab:"more",page:"dev"}]];
 const saved=S;
 document.getElementById("all").innerHTML=SHOTS.map(([cap,st])=>{S=Object.assign(structuredClone(BASE_STATE),st);return`<div><div class="fr small"><div class="ph">${screenHtml()}</div></div><div class="cap">${cap}</div></div>`}).join("");
 S=saved;

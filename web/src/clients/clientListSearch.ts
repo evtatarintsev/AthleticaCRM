@@ -1,9 +1,13 @@
 import { z } from "zod";
 import type { ClientListRequest, DateRange, LocalDate } from "@/api/generated/contracts";
+import type { PlainMessageKey } from "@/i18n/context";
 import { addDays } from "@/lib/localDate";
 
 /** Колонка сортировки списка клиентов. */
-export type ClientSortColumn = "name" | "balance";
+export type ClientSortColumn = "name" | "balance" | "medicalCertificate";
+
+/** Фильтр по медицинской справке. */
+export type ClientCertificateFilter = "none" | "missing" | "expiring" | "expired" | "pending";
 
 /** Быстрый фильтр по дню рождения. */
 export type ClientBirthdayFilter =
@@ -27,6 +31,8 @@ export interface ClientListFilters {
   readonly noGroup: boolean;
   /** Фильтр по дню рождения. */
   readonly birthday: ClientBirthdayFilter;
+  /** Фильтр по медицинской справке; сервер не применяет его при выключенной настройке. */
+  readonly certificate: ClientCertificateFilter;
   /** Режим архива: показывать архивных клиентов вместо активных. */
   readonly archived: boolean;
   /** Колонка сортировки. */
@@ -49,8 +55,12 @@ export const ClientListSearchSchema = z.object({
     .enum(["today", "tomorrow", "week", "todayTomorrow", "weekAhead"])
     .optional()
     .catch(undefined),
+  certificate: z.enum(["missing", "expiring", "expired", "pending"]).optional().catch(undefined),
   archived: z.boolean().optional().catch(undefined),
-  sort: z.enum(["name", "balance", "nextBirthday"]).optional().catch(undefined),
+  sort: z
+    .enum(["name", "balance", "medicalCertificate", "nextBirthday"])
+    .optional()
+    .catch(undefined),
   dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
 
@@ -65,6 +75,7 @@ export function clientListFilters(search: ClientListSearch): ClientListFilters {
     debt: search.debt ?? false,
     noGroup: search.noGroup ?? false,
     birthday: search.birthday ?? "none",
+    certificate: search.certificate ?? "none",
     archived: search.archived ?? false,
     sort: search.sort ?? "name",
     dir: search.dir ?? "asc",
@@ -87,19 +98,21 @@ export function searchOf(input: ClientListFilters): ClientListSearch {
     ...(filters.debt ? { debt: true } : {}),
     ...(filters.noGroup ? { noGroup: true } : {}),
     ...(filters.birthday === "none" ? {} : { birthday: filters.birthday }),
+    ...(filters.certificate === "none" ? {} : { certificate: filters.certificate }),
     ...(filters.archived ? { archived: true } : {}),
     ...(filters.sort === "name" ? {} : { sort: filters.sort }),
     ...(filters.dir === "asc" ? {} : { dir: filters.dir }),
   };
 }
 
-/** Количество активных фильтров (пол, долг, без группы, день рождения) для бейджа кнопки. */
+/** Количество активных фильтров (пол, долг, без группы, день рождения, справка) для бейджа кнопки. */
 export function activeFilterCount(filters: ClientListFilters): number {
   return [
     filters.gender !== "all",
     filters.debt,
     filters.noGroup,
     filters.birthday !== "none",
+    filters.certificate !== "none",
   ].filter(Boolean).length;
 }
 
@@ -113,13 +126,14 @@ export function viewOf(filters: ClientListFilters): ClientViewId | null {
     debt: filters.debt,
     noGroup: filters.noGroup,
     birthday: filters.birthday,
+    certificate: filters.certificate,
     archived: filters.archived,
   };
   const views: Readonly<Record<ClientViewId, Omit<ClientListFilters, "q" | "sort" | "dir">>> = {
-    all: { gender: "all", debt: false, noGroup: false, birthday: "none", archived: false },
-    debt: { gender: "all", debt: true, noGroup: false, birthday: "none", archived: false },
-    "no-group": { gender: "all", debt: false, noGroup: true, birthday: "none", archived: false },
-    archived: { gender: "all", debt: false, noGroup: false, birthday: "none", archived: true },
+    all: { ...NO_FILTERS },
+    debt: { ...NO_FILTERS, debt: true },
+    "no-group": { ...NO_FILTERS, noGroup: true },
+    archived: { ...NO_FILTERS, archived: true },
   };
   return CLIENT_VIEW_IDS.find((id) => isSameFilters(views[id], filtersOnly)) ?? null;
 }
@@ -150,6 +164,16 @@ export function clearedFilters(filters: ClientListFilters): ClientListFilters {
   return { ...clientListFilters({}), sort: filters.sort, dir: filters.dir };
 }
 
+/** Фильтры вида «Все»: ничего не отфильтровано. */
+const NO_FILTERS: Omit<ClientListFilters, "q" | "sort" | "dir"> = {
+  gender: "all",
+  debt: false,
+  noGroup: false,
+  birthday: "none",
+  certificate: "none",
+  archived: false,
+};
+
 /** Системные виды списка клиентов в устойчивом порядке. */
 export const CLIENT_VIEW_IDS: readonly ClientViewId[] = ["all", "debt", "no-group", "archived"];
 
@@ -163,6 +187,7 @@ function isSameFilters(
     a.debt === b.debt &&
     a.noGroup === b.noGroup &&
     a.birthday === b.birthday &&
+    a.certificate === b.certificate &&
     a.archived === b.archived
   );
 }
@@ -213,12 +238,46 @@ export function clientListRequest(
           ] as const,
         }
       : {
-          sortField: filters.sort === "name" ? ("NAME" as const) : ("BALANCE" as const),
+          sortField: SORT_FIELDS[filters.sort],
           sortDirection: filters.dir === "asc" ? ("Asc" as const) : ("Desc" as const),
         }),
     ...(filters.gender === "all" ? {} : { gender: filters.gender === "male" ? "MALE" : "FEMALE" }),
     ...(filters.debt ? { hasDebt: true } : {}),
     ...(filters.noGroup ? { noGroup: true } : {}),
     ...(range === undefined ? {} : { birthday: range }),
+    ...(filters.certificate === "none"
+      ? {}
+      : { medicalCertificate: CERTIFICATE_FILTERS[filters.certificate] }),
   };
+}
+
+/** Поле серверной сортировки для колонки [ClientSortColumn]. */
+const SORT_FIELDS = {
+  name: "NAME",
+  balance: "BALANCE",
+  medicalCertificate: "MEDICAL_CERTIFICATE",
+} as const satisfies Record<ClientSortColumn, string>;
+
+/** Серверный фильтр справки для фильтра адреса. */
+const CERTIFICATE_FILTERS = {
+  missing: "MISSING",
+  expiring: "EXPIRING",
+  expired: "EXPIRED",
+  pending: "PENDING",
+} as const satisfies Record<Exclude<ClientCertificateFilter, "none">, string>;
+
+/** Ключ подписи варианта [value] фильтра «Справка». */
+export function certificateFilterLabelKey(
+  value: Exclude<ClientCertificateFilter, "none">,
+): PlainMessageKey {
+  switch (value) {
+    case "missing":
+      return "clients.filter.medicalCertificateMissing";
+    case "expiring":
+      return "clients.filter.medicalCertificateExpiring";
+    case "expired":
+      return "clients.filter.medicalCertificateExpired";
+    case "pending":
+      return "clients.filter.medicalCertificatePending";
+  }
 }

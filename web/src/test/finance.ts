@@ -47,6 +47,7 @@ export const financeClient = ClientDetailResponseSchema.parse({
   groups: [],
   balance: { minorUnits: -450000, currency: "RUB" },
   docs: [],
+  medicalCertificate: null,
   leadSourceId: null,
   customFields: [],
   contacts: [],

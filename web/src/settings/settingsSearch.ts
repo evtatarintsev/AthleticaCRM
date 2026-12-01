@@ -4,7 +4,7 @@ import { z } from "zod";
 export const SettingsPanelSchema = z.enum([
   "edit-profile",
   "switch-branch",
-  "change-password",
+  "security",
   "basic",
   "assistant",
   "org-balance",
@@ -18,6 +18,7 @@ export const SettingsPanelSchema = z.enum([
   "tariffs",
   "attendance-control",
   "client-card",
+  "medical-certificates",
   "schedule-widgets",
   "client-app",
 ]);

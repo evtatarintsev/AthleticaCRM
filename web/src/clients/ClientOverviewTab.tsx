@@ -4,15 +4,17 @@ import {
   CakeIcon,
   ListChecksIcon,
   PencilIcon,
+  StethoscopeIcon,
   TicketIcon,
   TriangleAlertIcon,
   WalletIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ApiClient } from "@/api/client";
 import type {
   BranchId,
   ClientDetailResponse,
+  MedicalCertificateStateSchema,
   MembershipId,
   TaskId,
 } from "@/api/generated/contracts";
@@ -25,6 +27,10 @@ import { ClientContactList } from "./card/ClientContactList";
 import type { ClientAlert } from "./card/clientCardAlerts";
 import { ClientAppSection } from "./ClientAppSection";
 import { ClientGroupsSection } from "./ClientGroupsSection";
+import {
+  MedicalCertificateSection,
+  type MedicalCertificatePanel,
+} from "./MedicalCertificateSection";
 import { ClientMessagesSection } from "./ClientActivitySections";
 
 export function ClientOverviewTab({
@@ -69,6 +75,7 @@ export function ClientOverviewTab({
   readonly onGroupOpen: (open: boolean) => void;
 }) {
   const { t, format } = useI18n();
+  const [certificatePanel, setCertificatePanel] = useState<MedicalCertificatePanel | null>(null);
   const latest = useQuery({
     ...apiQuery(api, branchId, "clients/notes/list", { clientId: client.id }),
     enabled: notes,
@@ -166,6 +173,28 @@ export function ClientOverviewTab({
                     </Button>
                   </>
                 )}
+                {alert.type === "medicalCertificate" && (
+                  <>
+                    <span>
+                      <CertificateAlertText state={alert.state} pending={alert.pending} />
+                    </span>
+                    {client.state === "ACTIVE" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setCertificatePanel(alert.pending ? "confirm" : "set");
+                        }}
+                      >
+                        {t(
+                          alert.pending
+                            ? "medicalCertificate.confirm"
+                            : "medicalCertificate.setTerm",
+                        )}
+                      </Button>
+                    )}
+                  </>
+                )}
                 {alert.type === "overdueTasks" && (
                   <>
                     <span>
@@ -207,6 +236,17 @@ export function ClientOverviewTab({
             onOpenChange={onGroupOpen}
           />
           <Contacts client={client} />
+          {client.medicalCertificate !== null && (
+            <MedicalCertificateSection
+              api={api}
+              clientId={client.id}
+              certificate={client.medicalCertificate}
+              editable={client.state === "ACTIVE"}
+              panel={certificatePanel}
+              onPanelChange={setCertificatePanel}
+              onChanged={onChanged}
+            />
+          )}
           {client.state === "ACTIVE" && (
             <ClientAppSection api={api} branchId={branchId} clientId={client.id} />
           )}
@@ -268,7 +308,7 @@ function AlertIcon({ type }: { readonly type: ClientAlert["type"] }) {
         "inline-flex size-7.5 shrink-0 items-center justify-center rounded-lg [&_svg]:size-4",
         (type === "debt" || type === "overdueTasks") &&
           "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
-        type === "noActiveSubscription" &&
+        (type === "noActiveSubscription" || type === "medicalCertificate") &&
           "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
         type === "birthday" && "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
       )}
@@ -276,9 +316,32 @@ function AlertIcon({ type }: { readonly type: ClientAlert["type"] }) {
       {type === "debt" && <WalletIcon />}
       {type === "noActiveSubscription" && <TicketIcon />}
       {type === "overdueTasks" && <ListChecksIcon />}
+      {type === "medicalCertificate" && <StethoscopeIcon />}
       {type === "birthday" && <CakeIcon />}
     </span>
   );
+}
+
+/** Текст строки «Требует внимания» о справке: проверка важнее срока. */
+function CertificateAlertText({
+  state,
+  pending,
+}: {
+  readonly state: MedicalCertificateStateSchema;
+  readonly pending: boolean;
+}) {
+  const { t, format } = useI18n();
+  if (pending) {
+    return t("clientCard.alert.certificatePending");
+  }
+  switch (state.type) {
+    case "missing":
+      return t("clientCard.alert.certificateMissing");
+    case "valid":
+      return t("clientCard.alert.certificateExpiring", { date: format.numericDate(state.until) });
+    case "expired":
+      return t("clientCard.alert.certificateExpired", { date: format.numericDate(state.until) });
+  }
 }
 
 /** Карточка «Контакты» клиента [client] со ссылкой на редактирование анкеты. */

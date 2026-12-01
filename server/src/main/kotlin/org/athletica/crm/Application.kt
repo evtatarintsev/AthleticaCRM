@@ -231,7 +231,7 @@ fun Application.configureServer() {
                 context(di.clientAppJwtConfig, di.clientAppConfig) {
                     clientAppAuthRoutes(di.database, di.views, di.clientAppSignIn, di.clientAppAccountDeletion, di.verificationCodeDelivery, di.backgroundScope)
                 }
-                clientAppRoutes(di.database, di.views, di.clientAppConnections, di.clientAppAccesses, di.clientAppAbsenceNotices)
+                clientAppRoutes(di.database, di.views, di.clientAppConnections, di.clientAppAccesses, di.clientAppAbsenceNotices, di.medicalCertificateActions, di.minio)
                 authenticate("auth-jwt") {
                     routeWithContext(di) {
                         assistantRoutes(di.assistant)
@@ -251,6 +251,8 @@ fun Application.configureServer() {
                             di.customFieldDefinitions,
                             di.clientContacts,
                             di.orgCalendar,
+                            di.medicalCertificateActions,
+                            di.minio,
                         )
                         financeRoutes(di.clientPayments, di.saleActions, di.cashOperations, di.cashAccounts, di.cashArticles, di.sales, di.clients, di.orgCalendar, di.views)
                         reportsRoutes(di.orgCalendar, di.views)
@@ -272,7 +274,7 @@ fun Application.configureServer() {
                         groupsRoutes(di.groups, di.employees, di.groupSchedule, di.notifications, di.views)
                         sessionsRoutes(di.sessions, di.employees, di.views)
                         attendanceRoutes(di.attendanceLabels, di.sessionJournals, di.sessions, di.views)
-                        orgRoutes(di.organizations, di.attendanceControls, di.clientCardSections)
+                        orgRoutes(di.organizations, di.attendanceControls, di.clientCardSections, di.medicalCertificateSettings, di.medicalCertificateActions)
                         branchesRoutes(di.branches)
                         hallsRoutes(di.halls)
                         scheduleWidgetsRoutes(di.scheduleWidgets, di.views)

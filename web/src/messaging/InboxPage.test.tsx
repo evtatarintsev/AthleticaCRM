@@ -49,6 +49,8 @@ const petr = {
   state: "ACTIVE",
   memberships: [],
   unpaidSessions: 0,
+  medicalCertificate: null,
+  medicalCertificatePending: false,
 };
 
 const inbound = (id: string, body: string, createdAt: string) => ({

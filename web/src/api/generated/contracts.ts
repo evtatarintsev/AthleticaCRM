@@ -1154,6 +1154,53 @@ export type ClientGroup = z.output<typeof ClientGroupSchema>;
 export const ClientStateSchema = z.enum(["ACTIVE", "ARCHIVED"]);
 export type ClientState = z.output<typeof ClientStateSchema>;
 
+export const MedicalCertificateStateSchemaExpiredSchema = z
+  .object({
+    type: z.literal("expired"),
+    until: LocalDateSchema,
+  })
+  .readonly();
+export type MedicalCertificateStateSchemaExpired = z.output<typeof MedicalCertificateStateSchemaExpiredSchema>;
+
+export const MedicalCertificateStateSchemaMissingSchema = z
+  .object({
+    type: z.literal("missing"),
+  })
+  .readonly();
+export type MedicalCertificateStateSchemaMissing = z.output<typeof MedicalCertificateStateSchemaMissingSchema>;
+
+export const MedicalCertificateStateSchemaValidSchema = z
+  .object({
+    type: z.literal("valid"),
+    until: LocalDateSchema,
+    expiringSoon: z.boolean(),
+  })
+  .readonly();
+export type MedicalCertificateStateSchemaValid = z.output<typeof MedicalCertificateStateSchemaValidSchema>;
+
+export const MedicalCertificateStateSchemaSchema = z.discriminatedUnion("type", [MedicalCertificateStateSchemaExpiredSchema, MedicalCertificateStateSchemaMissingSchema, MedicalCertificateStateSchemaValidSchema]);
+export type MedicalCertificateStateSchema = z.output<typeof MedicalCertificateStateSchemaSchema>;
+
+export const UploadResponseSchema = z
+  .object({
+    id: UploadIdSchema,
+    url: z.string(),
+    originalName: z.string(),
+    contentType: z.string(),
+    sizeBytes: z.int(),
+  })
+  .readonly();
+export type UploadResponse = z.output<typeof UploadResponseSchema>;
+
+export const MedicalCertificateSchemaSchema = z
+  .object({
+    state: MedicalCertificateStateSchemaSchema,
+    document: UploadResponseSchema.nullable(),
+    pendingDocument: UploadResponseSchema.nullable(),
+  })
+  .readonly();
+export type MedicalCertificateSchema = z.output<typeof MedicalCertificateSchemaSchema>;
+
 export const LeadSourceIdSchema = z.uuid().brand<"LeadSourceId">();
 export type LeadSourceId = z.output<typeof LeadSourceIdSchema>;
 
@@ -1172,6 +1219,7 @@ export const ClientDetailResponseSchema = z
     customFields: z.array(CustomFieldValueSchema).readonly(),
     contacts: z.array(ClientContactSchemaSchema).readonly(),
     state: ClientStateSchema,
+    medicalCertificate: MedicalCertificateSchemaSchema.nullable(),
   })
   .readonly();
 export type ClientDetailResponse = z.output<typeof ClientDetailResponseSchema>;
@@ -1425,11 +1473,13 @@ export const ClientListItemSchema = z
     state: ClientStateSchema,
     memberships: z.array(ClientListMembershipSchema).readonly(),
     unpaidSessions: z.int32(),
+    medicalCertificate: MedicalCertificateStateSchemaSchema.nullable(),
+    medicalCertificatePending: z.boolean(),
   })
   .readonly();
 export type ClientListItem = z.output<typeof ClientListItemSchema>;
 
-export const ClientSortFieldSchema = z.enum(["NAME", "BALANCE", "BIRTHDAY", "NEXT_BIRTHDAY"]);
+export const ClientSortFieldSchema = z.enum(["NAME", "BALANCE", "BIRTHDAY", "NEXT_BIRTHDAY", "MEDICAL_CERTIFICATE"]);
 export type ClientSortField = z.output<typeof ClientSortFieldSchema>;
 
 export const SortDirectionSchemaSchema = z.enum(["Asc", "Desc"]);
@@ -1442,6 +1492,9 @@ export const ClientSortSchema = z
   })
   .readonly();
 export type ClientSort = z.output<typeof ClientSortSchema>;
+
+export const MedicalCertificateFilterSchema = z.enum(["MISSING", "EXPIRING", "EXPIRED", "PENDING"]);
+export type MedicalCertificateFilter = z.output<typeof MedicalCertificateFilterSchema>;
 
 export const DateRangeSchema = z
   .object({
@@ -1465,6 +1518,7 @@ export const ClientListRequestSchema = z
     groupId: GroupIdSchema.nullable().optional(),
     birthday: DateRangeSchema.nullable().optional(),
     sort: z.array(ClientSortSchema).readonly().nullable().optional(),
+    medicalCertificate: MedicalCertificateFilterSchema.nullable().optional(),
   })
   .readonly();
 export type ClientListRequest = z.output<typeof ClientListRequestSchema>;
@@ -1597,6 +1651,14 @@ export const ConfirmEmailResponseSchema = z
   })
   .readonly();
 export type ConfirmEmailResponse = z.output<typeof ConfirmEmailResponseSchema>;
+
+export const ConfirmMedicalCertificateRequestSchema = z
+  .object({
+    clientId: ClientIdSchema,
+    validUntil: LocalDateSchema,
+  })
+  .readonly();
+export type ConfirmMedicalCertificateRequest = z.output<typeof ConfirmMedicalCertificateRequestSchema>;
 
 export const ConversationRequestSchema = z
   .object({
@@ -2974,6 +3036,20 @@ export const MarkRemainingAbsentRequestSchema = z
   .readonly();
 export type MarkRemainingAbsentRequest = z.output<typeof MarkRemainingAbsentRequestSchema>;
 
+export const MedicalCertificateClientRequestSchema = z
+  .object({
+    clientId: ClientIdSchema,
+  })
+  .readonly();
+export type MedicalCertificateClientRequest = z.output<typeof MedicalCertificateClientRequestSchema>;
+
+export const MedicalCertificateSettingsResponseSchema = z
+  .object({
+    enabled: z.boolean(),
+  })
+  .readonly();
+export type MedicalCertificateSettingsResponse = z.output<typeof MedicalCertificateSettingsResponseSchema>;
+
 export const MembershipEventSchemaActivatedSchema = z
   .object({
     type: z.literal("activated"),
@@ -3928,6 +4004,15 @@ export const SetGroupScheduleRequestSchema = z
   .readonly();
 export type SetGroupScheduleRequest = z.output<typeof SetGroupScheduleRequestSchema>;
 
+export const SetMedicalCertificateRequestSchema = z
+  .object({
+    clientId: ClientIdSchema,
+    validUntil: LocalDateSchema,
+    uploadId: UploadIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type SetMedicalCertificateRequest = z.output<typeof SetMedicalCertificateRequestSchema>;
+
 export const SetSessionEmployeesRequestSchema = z
   .object({
     sessionId: SessionIdSchema,
@@ -4021,17 +4106,6 @@ export const TaskDetailRequestSchema = z
   })
   .readonly();
 export type TaskDetailRequest = z.output<typeof TaskDetailRequestSchema>;
-
-export const UploadResponseSchema = z
-  .object({
-    id: UploadIdSchema,
-    url: z.string(),
-    originalName: z.string(),
-    contentType: z.string(),
-    sizeBytes: z.int(),
-  })
-  .readonly();
-export type UploadResponse = z.output<typeof UploadResponseSchema>;
 
 export const TaskStatusSchema = z.enum(["PENDING", "IN_PROGRESS", "PAUSED", "COMPLETED"]);
 export type TaskStatus = z.output<typeof TaskStatusSchema>;
@@ -4330,6 +4404,13 @@ export const UpdateMeRequestSchema = z
   })
   .readonly();
 export type UpdateMeRequest = z.output<typeof UpdateMeRequestSchema>;
+
+export const UpdateMedicalCertificateSettingsRequestSchema = z
+  .object({
+    enabled: z.boolean(),
+  })
+  .readonly();
+export type UpdateMedicalCertificateSettingsRequest = z.output<typeof UpdateMedicalCertificateSettingsRequestSchema>;
 
 export const UpdateOrgSettingsRequestSchema = z
   .object({
@@ -4869,6 +4950,34 @@ export const endpoints = {
     request: ClientListRequestSchema,
     out: "json",
     response: ClientListResponseSchema,
+  },
+  "clients/medical-certificate/clear": {
+    method: "POST",
+    in: "body",
+    request: MedicalCertificateClientRequestSchema,
+    out: "empty",
+    response: z.undefined(),
+  },
+  "clients/medical-certificate/confirm": {
+    method: "POST",
+    in: "body",
+    request: ConfirmMedicalCertificateRequestSchema,
+    out: "empty",
+    response: z.undefined(),
+  },
+  "clients/medical-certificate/reject": {
+    method: "POST",
+    in: "body",
+    request: MedicalCertificateClientRequestSchema,
+    out: "empty",
+    response: z.undefined(),
+  },
+  "clients/medical-certificate/set": {
+    method: "POST",
+    in: "body",
+    request: SetMedicalCertificateRequestSchema,
+    out: "empty",
+    response: z.undefined(),
   },
   "clients/notes/add": {
     method: "POST",
@@ -5520,6 +5629,20 @@ export const endpoints = {
     request: UpdateClientCardSectionsRequestSchema,
     out: "json",
     response: ClientCardSectionsResponseSchema,
+  },
+  "org/medical-certificates": {
+    method: "GET",
+    in: "none",
+    request: z.undefined(),
+    out: "json",
+    response: MedicalCertificateSettingsResponseSchema,
+  },
+  "org/medical-certificates/update": {
+    method: "POST",
+    in: "body",
+    request: UpdateMedicalCertificateSettingsRequestSchema,
+    out: "json",
+    response: MedicalCertificateSettingsResponseSchema,
   },
   "org/settings": {
     method: "GET",

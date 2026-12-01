@@ -375,7 +375,44 @@ function StandardColumnCell({
       return <GroupChips client={client} />;
     case "memberships":
       return <MembershipLabels client={client} />;
+    case "medicalCertificate":
+      return <CertificateCell client={client} />;
   }
+}
+
+/**
+ * Справка клиента [client]: «до <даты>» текстом, жёлтой меткой при «скоро закончится»,
+ * «просрочена с <даты>» красной меткой, прочерк без справки и пометка «на проверке».
+ */
+function CertificateCell({ client }: { readonly client: ClientListItem }) {
+  const { t, format } = useI18n();
+  const state = client.medicalCertificate;
+  return (
+    <div className="flex flex-col items-start gap-1 text-sm">
+      {state === null || state.type === "missing" ? (
+        <span className="text-muted-foreground">—</span>
+      ) : state.type === "expired" ? (
+        <span className="rounded-md bg-red-100 px-2 py-0.5 font-medium whitespace-nowrap text-red-800 dark:bg-red-950 dark:text-red-300">
+          {t("clients.medicalCertificate.expiredSince", { date: format.numericDate(state.until) })}
+        </span>
+      ) : (
+        <span
+          className={cn(
+            "whitespace-nowrap",
+            state.expiringSoon &&
+              "rounded-md bg-amber-100 px-2 py-0.5 font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+          )}
+        >
+          {t("clients.medicalCertificate.until", { date: format.numericDate(state.until) })}
+        </span>
+      )}
+      {client.medicalCertificatePending && (
+        <span className="text-xs text-sky-800 dark:text-sky-300">
+          {t("clients.medicalCertificate.pending")}
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** Пол и полный возраст клиента [client] на сегодня под именем: «Ж · 9 лет»; без даты рождения — пол. */

@@ -46,6 +46,8 @@ const client = (n: number, name: string) =>
     state: "ACTIVE",
     memberships: [],
     unpaidSessions: 0,
+    medicalCertificate: null,
+    medicalCertificatePending: false,
   });
 
 const anna = client(1, "Анна Белова");
@@ -120,6 +122,8 @@ const rosterClient = (
     },
     hasNextMembership: false,
     unpaidSessions: 0,
+    medicalCertificate: null,
+    medicalCertificatePending: false,
     canRepay: false,
     balance: { minorUnits: 0, currency: "RUB" },
     attention: null,

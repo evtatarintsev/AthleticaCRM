@@ -19,6 +19,7 @@ import { FormAlert } from "@/forms/FormAlert";
 import { useI18n, type PlainMessageKey } from "@/i18n/context";
 import { cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/query/apiErrorMessage";
+import { apiQuery } from "@/query/queries";
 import { useSession } from "@/query/session";
 import { PageHeader } from "@/ui/PageHeader";
 import { SelectionBar } from "@/ui/SelectionBar";
@@ -27,6 +28,7 @@ import { ClientColumnsDialog } from "./ClientColumnsDialog";
 import { ClientExportDialog } from "./ClientExportDialog";
 import {
   activeFilterCount,
+  certificateFilterLabelKey,
   CLIENT_VIEW_IDS,
   clearedFilters,
   clientListEmptyState,
@@ -70,10 +72,20 @@ export function ClientsPage({
   const pages = useClientPages(api, branchId, filters);
   const customFields = useQuery(clientCustomFieldsQuery(api, branchId));
   const displaySettings = useQuery(displaySettingsQuery(api));
+  const certificates = useQuery(apiQuery(api, branchId, "org/medical-certificates"));
+  const medicalCertificates = certificates.data?.enabled === true;
   const columns = useMemo(
     () =>
-      resolveClientColumns(displaySettings.data?.clients.columns ?? [], customFields.data ?? []),
-    [displaySettings.data, customFields.data],
+      resolveClientColumns(
+        displaySettings.data?.clients.columns ?? [],
+        customFields.data ?? [],
+      ).filter(
+        (column) =>
+          medicalCertificates ||
+          column.kind !== "standard" ||
+          column.field !== "medicalCertificate",
+      ),
+    [displaySettings.data, customFields.data, medicalCertificates],
   );
   const clients = useMemo(
     () => (pages.data?.pages ?? []).flatMap((page) => page.clients),
@@ -131,6 +143,7 @@ export function ClientsPage({
         debt: false,
         noGroup: false,
         birthday: "none" as const,
+        certificate: "none" as const,
         archived: false,
       };
       const presets: Readonly<Record<ClientViewId, typeof cleared>> = {
@@ -253,7 +266,8 @@ export function ClientsPage({
         {(filters.gender !== "all" ||
           filters.debt ||
           filters.noGroup ||
-          filters.birthday !== "none") && (
+          filters.birthday !== "none" ||
+          (medicalCertificates && filters.certificate !== "none")) && (
           <div className="flex flex-wrap items-center gap-2">
             {filters.gender !== "all" && (
               <FilterChip
@@ -298,6 +312,16 @@ export function ClientsPage({
                 )}
                 onRemove={() => {
                   setFilters({ ...filters, birthday: "none" });
+                }}
+              />
+            )}
+            {medicalCertificates && filters.certificate !== "none" && (
+              <FilterChip
+                label={t("clients.filter.chipMedicalCertificate", {
+                  value: t(certificateFilterLabelKey(filters.certificate)),
+                })}
+                onRemove={() => {
+                  setFilters({ ...filters, certificate: "none" });
                 }}
               />
             )}
@@ -383,6 +407,7 @@ export function ClientsPage({
       />
 
       <ClientsFiltersSheet
+        medicalCertificates={medicalCertificates}
         open={filtersOpen}
         filters={filters}
         onOpenChange={setFiltersOpen}
@@ -392,6 +417,7 @@ export function ClientsPage({
         api={api}
         open={columnsOpen}
         columns={columns}
+        medicalCertificates={medicalCertificates}
         customFields={customFields.data ?? []}
         onOpenChange={setColumnsOpen}
       />

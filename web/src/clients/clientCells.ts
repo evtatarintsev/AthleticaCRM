@@ -46,9 +46,10 @@ export function selectedClientIds(
 }
 
 /** Колонка сортировки для стандартной колонки [field], либо `null` — колонка не сортируется. */
-export function sortableField(field: ClientColumnKey): "balance" | null {
+export function sortableField(field: ClientColumnKey): "balance" | "medicalCertificate" | null {
   switch (field) {
     case "balance":
+    case "medicalCertificate":
       return field;
     case "memberships":
     case "groups":

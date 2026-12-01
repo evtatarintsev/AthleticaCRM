@@ -3,6 +3,7 @@ package org.athletica.crm.domain.tasks
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
+import org.athletica.crm.core.SystemRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.storage.Transaction
@@ -36,4 +37,11 @@ interface Tasks {
         dueDate: Instant?,
         dueDateEnd: Instant?,
     ): Task
+
+    /**
+     * Завершает задачу [id] от имени системы, без проверки прав сотрудника: так система закрывает
+     * задачи, которые сама создала. Уже завершённая или удалённая задача не меняется.
+     */
+    context(ctx: SystemRequestContext, tr: Transaction)
+    suspend fun completeBySystem(id: TaskId)
 }

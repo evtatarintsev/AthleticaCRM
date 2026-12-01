@@ -35,6 +35,8 @@ const client = (n: number, name: string) =>
     state: "ACTIVE",
     memberships: [],
     unpaidSessions: 0,
+    medicalCertificate: null,
+    medicalCertificatePending: false,
   });
 
 const ivan = client(1, "Иван Смирнов");

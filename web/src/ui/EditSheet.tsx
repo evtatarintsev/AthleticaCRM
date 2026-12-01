@@ -194,6 +194,8 @@ interface EditSheetFormProps {
   readonly children: ReactNode;
   /** Вложенные панели, открываемые из формы; рендерятся вне элемента `<form>`. */
   readonly nested?: ReactNode;
+  /** Дополнительное действие слева в нижней строке, «Отмена» и «Сохранить» остаются справа. */
+  readonly secondaryAction?: ReactNode;
 }
 
 /** Форма панели [EditSheet]: прокручиваемые поля и закреплённые внизу «Сохранить» / «Отмена». */
@@ -205,6 +207,7 @@ export function EditSheetForm({
   submitLabel,
   children,
   nested,
+  secondaryAction,
 }: EditSheetFormProps) {
   const { t } = useI18n();
   const { requestClose, reportGuard } = useEditSheet();
@@ -228,13 +231,21 @@ export function EditSheetForm({
         className="flex min-h-0 flex-1 flex-col"
       >
         <EditSheetBody>{children}</EditSheetBody>
-        <SheetFooter className="flex-row justify-end border-t">
-          <Button type="button" variant="outline" disabled={submitting} onClick={requestClose}>
-            {t("action.cancel")}
-          </Button>
-          <Button type="submit" disabled={submitting || submitDisabled} aria-busy={submitting}>
-            {submitLabel ?? t("action.save")}
-          </Button>
+        <SheetFooter
+          className={cn(
+            "flex-row flex-wrap border-t",
+            secondaryAction === undefined ? "justify-end" : "justify-between",
+          )}
+        >
+          {secondaryAction}
+          <div className="ml-auto flex gap-2">
+            <Button type="button" variant="outline" disabled={submitting} onClick={requestClose}>
+              {t("action.cancel")}
+            </Button>
+            <Button type="submit" disabled={submitting || submitDisabled} aria-busy={submitting}>
+              {submitLabel ?? t("action.save")}
+            </Button>
+          </div>
         </SheetFooter>
       </form>
       {nested}

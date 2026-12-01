@@ -11,33 +11,15 @@ import { apiErrorMessage } from "@/query/apiErrorMessage";
 import { apiQuery } from "@/query/queries";
 import { useSession } from "@/query/session";
 import { ConfirmDialog } from "@/ui/ConfirmDialog";
-import { EditSheet, EditSheetBody } from "@/ui/EditSheet";
 import { SessionRow } from "./SessionRow";
-
-/** Панель активных сеансов текущего пользователя, открытая при [open]. */
-export function SessionsSheet({
-  api,
-  open,
-  onOpenChange,
-}: {
-  api: ApiClient;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <EditSheet open={open} onOpenChange={onOpenChange} title={t("sessions.title")}>
-      <SessionsList api={api} />
-    </EditSheet>
-  );
-}
 
 /**
  * Сеансы пользователя: текущий в разделе «Это устройство» с действием «Завершить все другие
  * сеансы» (с подтверждением), остальные — ниже, каждый с кнопкой завершения без подтверждения.
- * Ошибка сервера показывается над списком, список при этом не меняется.
+ * Ошибка сервера показывается над списком, список при этом не меняется. Рендерится внутри
+ * тела панели; кнопки не отправляют форму, в которой стоит список.
  */
-function SessionsList({ api }: { api: ApiClient }) {
+export function SessionsList({ api }: { api: ApiClient }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const branchId = useSession(api).currentBranch.id;
@@ -61,23 +43,19 @@ function SessionsList({ api }: { api: ApiClient }) {
 
   if (sessions.isPending) {
     return (
-      <EditSheetBody>
+      <>
         <Skeleton className="h-14 w-full" />
         <Skeleton className="h-14 w-full" />
-      </EditSheetBody>
+      </>
     );
   }
   if (sessions.isError) {
-    return (
-      <EditSheetBody>
-        <FormAlert message={t("directory.loadError")} />
-      </EditSheetBody>
-    );
+    return <FormAlert message={t("directory.loadError")} />;
   }
   const current = sessions.data.items.filter((session) => session.current);
   const others = sessions.data.items.filter((session) => !session.current);
   return (
-    <EditSheetBody>
+    <>
       {failure !== null && <FormAlert message={failure} />}
       <section className="rounded-lg border bg-card p-4">
         <h3 className="font-semibold">{t("sessions.thisDevice")}</h3>
@@ -129,6 +107,6 @@ function SessionsList({ api }: { api: ApiClient }) {
         confirmLabel={t("sessions.terminateOthersConfirm")}
         onConfirm={terminateOthers}
       />
-    </EditSheetBody>
+    </>
   );
 }

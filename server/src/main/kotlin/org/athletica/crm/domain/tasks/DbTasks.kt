@@ -3,6 +3,7 @@ package org.athletica.crm.domain.tasks
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
+import org.athletica.crm.core.SystemRequestContext
 import org.athletica.crm.core.actingEmployeeId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.toClientId
@@ -108,6 +109,21 @@ class DbTasks(
             persistedAttachments = emptyList(),
             clock = clock,
         )
+    }
+
+    context(ctx: SystemRequestContext, tr: Transaction)
+    override suspend fun completeBySystem(id: TaskId) {
+        val now = clock.now()
+        tr.sql(
+            """
+            UPDATE tasks SET status = 'COMPLETED', completed_at = :now, updated_at = :now
+            WHERE id = :id AND org_id = :orgId AND status <> 'COMPLETED'
+            """.trimIndent(),
+        )
+            .bind("id", id)
+            .bind("orgId", ctx.orgId)
+            .bind("now", now)
+            .execute()
     }
 
     /** Загружает вложения для списка задач одним запросом. */

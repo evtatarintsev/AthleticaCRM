@@ -1,5 +1,5 @@
 import { useForm } from "@tanstack/react-form";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -8,9 +8,10 @@ import { FormAlert } from "@/forms/FormAlert";
 import { PasswordField } from "@/forms/fields";
 import { useI18n, type I18n } from "@/i18n/context";
 import { apiErrorMessage } from "@/query/apiErrorMessage";
-import { sessionQuery } from "@/query/queries";
+import { apiQuery, sessionQuery } from "@/query/queries";
+import { useSession } from "@/query/session";
 import { EditSheet, EditSheetForm } from "@/ui/EditSheet";
-import { useEditSheet } from "@/ui/editSheetContext";
+import { SessionsList } from "./SessionsList";
 
 /** Значения формы смены пароля. */
 interface ChangePasswordFormValues {
@@ -33,8 +34,8 @@ function changePasswordSchema(t: I18n["t"]) {
     });
 }
 
-/** Панель смены пароля текущего пользователя, открытая при [open]. */
-export function ChangePasswordSheet({
+/** Панель «Безопасность» текущего пользователя, открытая при [open]: смена пароля и активные сеансы. */
+export function SecuritySheet({
   api,
   open,
   onOpenChange,
@@ -45,20 +46,22 @@ export function ChangePasswordSheet({
 }) {
   const { t } = useI18n();
   return (
-    <EditSheet open={open} onOpenChange={onOpenChange} title={t("password.title")}>
-      <ChangePasswordForm api={api} />
+    <EditSheet open={open} onOpenChange={onOpenChange} title={t("security.title")}>
+      <SecurityForm api={api} />
     </EditSheet>
   );
 }
 
 /**
- * Форма смены пароля. Поля размечены `current-password` / `new-password`, а скрытое поле
- * логина подсказывает менеджеру паролей, для какой учётной записи сохранить пароль.
- * После смены пароля панель закрывается.
+ * Форма смены пароля и под ней список сеансов. Поля размечены `current-password` /
+ * `new-password`, а скрытое поле логина подсказывает менеджеру паролей, для какой учётной записи
+ * сохранить пароль. После смены пароля панель остаётся открытой: поля очищаются, а список сеансов
+ * перечитывается — сервер уже завершил остальные сеансы.
  */
-function ChangePasswordForm({ api }: { api: ApiClient }) {
+function SecurityForm({ api }: { api: ApiClient }) {
   const { t } = useI18n();
-  const { close } = useEditSheet();
+  const queryClient = useQueryClient();
+  const branchId = useSession(api).currentBranch.id;
   const { data: me } = useSuspenseQuery(sessionQuery(api));
   const schema = useMemo(() => changePasswordSchema(t), [t]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -71,7 +74,7 @@ function ChangePasswordForm({ api }: { api: ApiClient }) {
   const form = useForm({
     defaultValues,
     validators: { onSubmit: schema },
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
       const parsed = schema.safeParse(value);
       if (!parsed.success) {
         return;
@@ -85,8 +88,11 @@ function ChangePasswordForm({ api }: { api: ApiClient }) {
         setFailure(apiErrorMessage(t, result.error));
         return;
       }
+      formApi.reset();
       toast.success(t("password.changed"));
-      close();
+      await queryClient.invalidateQueries({
+        queryKey: apiQuery(api, branchId, "auth/sessions").queryKey,
+      });
     },
   });
 
@@ -98,6 +104,7 @@ function ChangePasswordForm({ api }: { api: ApiClient }) {
         <EditSheetForm
           dirty={dirty}
           submitting={submitting}
+          submitLabel={t("profile.changePassword")}
           onSubmit={() => {
             void form.handleSubmit();
           }}
@@ -141,6 +148,7 @@ function ChangePasswordForm({ api }: { api: ApiClient }) {
               />
             )}
           </form.Field>
+          <SessionsList api={api} />
         </EditSheetForm>
       )}
     </form.Subscribe>

@@ -52,13 +52,13 @@ async function signInByCall(page: Page, digits: string): Promise<void> {
 
 /**
  * Приглашает из карточки нового клиента организации [owner], входит в кабинет на [page] по его номеру
- * способом [signIn] и подключает приглашение. Возвращает имя клиента.
+ * способом [signIn] и подключает приглашение. Возвращает идентификатор и имя клиента.
  */
 async function connectedClient(
   page: Page,
   owner: Owner,
   signIn: (page: Page, digits: string) => Promise<void> = signInByTelegram,
-): Promise<string> {
+): Promise<{ clientId: string; clientName: string }> {
   const digits = `79${String(randomInt(0, 1_000_000_000)).padStart(9, "0")}`;
   const clientId = uuidv7();
   const clientName = `Иван ${clientId.slice(-6)}`;
@@ -79,23 +79,23 @@ async function connectedClient(
   await page.getByRole("button", { name: c["signIn.termsAccept"] }).click();
   await expect(page.getByText(owner.companyName)).toBeVisible();
   await page.getByRole("button", { name: c["invitations.connect"] }).click();
-  return clientName;
+  return { clientId, clientName };
 }
 
 test("клиент входит в кабинет по приглашению из карточки", async ({ page, owner }) => {
-  const clientName = await connectedClient(page, owner);
+  const { clientName } = await connectedClient(page, owner);
 
   await expect(page.getByText(`Это кабинет клиента ${clientName}`)).toBeVisible();
 });
 
 test("клиент входит в кабинет звонком", async ({ page, owner }) => {
-  const clientName = await connectedClient(page, owner, signInByCall);
+  const { clientName } = await connectedClient(page, owner, signInByCall);
 
   await expect(page.getByText(`Это кабинет клиента ${clientName}`)).toBeVisible();
 });
 
 test("клиент удаляет аккаунт кабинета и возвращается ко входу", async ({ page, owner }) => {
-  const clientName = await connectedClient(page, owner);
+  const { clientName } = await connectedClient(page, owner);
   await expect(page.getByText(`Это кабинет клиента ${clientName}`)).toBeVisible();
 
   await page.getByRole("button", { name: c["account.open"] }).click();
@@ -106,4 +106,31 @@ test("клиент удаляет аккаунт кабинета и возвр�
   await expect(page.getByRole("heading", { name: c["signIn.phoneTitle"] })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: c["signIn.phoneTitle"] })).toBeVisible();
+});
+
+test("клиент загрузил справку в кабинете, менеджер подтвердил её в карточке", async ({
+  page,
+  owner,
+}) => {
+  await call(owner.api, "org/medical-certificates/update", { enabled: true });
+  const { clientId, clientName } = await connectedClient(page, owner);
+  await expect(page.getByText(`Это кабинет клиента ${clientName}`)).toBeVisible();
+
+  await page.getByLabel(c["certificate.upload"]).setInputFiles({
+    name: "spravka.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]),
+  });
+  await expect(page.getByText(c["certificate.pending"])).toBeVisible();
+
+  await page.goto(`/clients/${clientId}`);
+  await expect(page.getByText(t["clientCard.alert.certificatePending"])).toBeVisible();
+  await page.getByRole("button", { name: t["medicalCertificate.confirm"] }).last().click();
+  const dialog = page.getByRole("dialog", { name: t["medicalCertificate.confirmTitle"] });
+  await dialog.getByLabel(t["medicalCertificate.validUntilField"]).fill("2030-01-15");
+  await dialog.getByRole("button", { name: t["action.save"] }).click();
+
+  await expect(page.getByText("Действительна до 15.01.2030")).toBeVisible();
+  await expect(page.getByRole("link", { name: "spravka.jpg" })).toBeVisible();
+  await expect(page.getByText(t["clientCard.alert.certificatePending"])).toBeHidden();
 });

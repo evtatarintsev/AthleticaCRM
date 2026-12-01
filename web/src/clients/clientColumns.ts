@@ -2,7 +2,7 @@ import type { ContactType, CustomFieldDefinition } from "@/api/generated/contrac
 import type { PlainMessageKey } from "@/i18n/context";
 
 /** Стандартная колонка таблицы клиентов (каталог `ClientListColumn`). */
-export type ClientColumnKey = "groups" | "memberships" | "balance";
+export type ClientColumnKey = "groups" | "memberships" | "balance" | "medicalCertificate";
 
 /**
  * Колонка таблицы клиентов, восстановленная из ключей настроек отображения.
@@ -14,7 +14,12 @@ export type ClientColumn =
   | { readonly kind: "custom"; readonly fieldKey: string; readonly label: string };
 
 /** Стандартные колонки в устойчивом порядке. */
-export const CLIENT_COLUMN_KEYS: readonly ClientColumnKey[] = ["groups", "memberships", "balance"];
+export const CLIENT_COLUMN_KEYS: readonly ClientColumnKey[] = [
+  "groups",
+  "memberships",
+  "balance",
+  "medicalCertificate",
+];
 
 /** Типы контактов в устойчивом порядке. */
 export const CONTACT_TYPES: readonly ContactType[] = [
@@ -42,6 +47,8 @@ export function standardColumnLabelKey(field: ClientColumnKey): PlainMessageKey 
       return "clients.column.balance";
     case "groups":
       return "clients.column.groups";
+    case "medicalCertificate":
+      return "clients.column.medicalCertificate";
   }
 }
 
@@ -96,16 +103,18 @@ export function clientColumnKey(column: ClientColumn): string {
 
 /**
  * Колонки, которые не включены в [enabled]: стандартные, контактные и дополнительные
- * в устойчивом порядке. Показываются в диалоге настроек колонок.
+ * в устойчивом порядке. Показываются в диалоге настроек колонок. Колонка справки — только
+ * при включённой настройке [medicalCertificates].
  */
 export function availableClientColumns(
   enabled: readonly ClientColumn[],
   customFields: readonly CustomFieldDefinition[],
+  medicalCertificates: boolean,
 ): readonly ClientColumn[] {
   const selected = new Set(enabled.map(clientColumnKey));
-  const standard = CLIENT_COLUMN_KEYS.filter((field) => !selected.has(field)).map(
-    (field): ClientColumn => ({ kind: "standard", field }),
-  );
+  const standard = CLIENT_COLUMN_KEYS.filter(
+    (field) => !selected.has(field) && (medicalCertificates || field !== "medicalCertificate"),
+  ).map((field): ClientColumn => ({ kind: "standard", field }));
   const contact = CONTACT_TYPES.map((type): ClientColumn => ({ kind: "contact", type })).filter(
     (column) => !selected.has(clientColumnKey(column)),
   );

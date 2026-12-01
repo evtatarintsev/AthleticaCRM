@@ -40,6 +40,8 @@ const client = (avatarId: string | null) =>
     state: "ACTIVE",
     memberships: [],
     unpaidSessions: 0,
+    medicalCertificate: null,
+    medicalCertificatePending: false,
   });
 
 function server(avatarId: string | null) {

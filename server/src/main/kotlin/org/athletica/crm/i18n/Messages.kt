@@ -1119,4 +1119,46 @@ object Messages {
         override val ru = "Предупредить уже нельзя: занятие началось, отменено или проведено"
         override val en = "It is too late to notify: the session has started, was cancelled or completed"
     }
+
+    /** Действие со справкой при выключенной настройке «Медицинские справки». */
+    object MedicalCertificatesDisabled : LocalizationKey {
+        override val ru = "Контроль медицинских справок выключен в настройках организации"
+        override val en = "Medical certificate tracking is turned off in the organization settings"
+    }
+
+    /** Нельзя выключить настройку, пока есть открытые задачи на подтверждение справок. */
+    object MedicalCertificatesHasOpenTasks : LocalizationTemplate1<Int> {
+        override val ru = { count: Int -> "Нельзя выключить: открытых задач на подтверждение справок — $count. Завершите их." }
+        override val en = { count: Int -> "Cannot turn off: $count open medical certificate review tasks. Complete them first." }
+    }
+
+    /** Подтверждать или отклонять нечего: справки на проверке нет. */
+    object NoPendingMedicalCertificate : LocalizationKey {
+        override val ru = "Нет справки на проверке"
+        override val en = "There is no certificate awaiting review"
+    }
+
+    /** Название документа справки в «Документах» клиента. */
+    object MedicalCertificateDocName : LocalizationKey {
+        override val ru = "Медицинская справка"
+        override val en = "Medical certificate"
+    }
+
+    /** Заголовок задачи на подтверждение справки, загруженной клиентом. */
+    object MedicalCertificateTaskTitle : LocalizationKey {
+        override val ru = "Подтвердите медицинскую справку"
+        override val en = "Confirm the medical certificate"
+    }
+
+    /** Описание задачи на подтверждение справки. */
+    object MedicalCertificateTaskDescription : LocalizationKey {
+        override val ru = "Клиент загрузил новую медицинскую справку в кабинете. Откройте карточку клиента, проверьте справку и подтвердите её с датой окончания или отклоните."
+        override val en = "The client uploaded a new medical certificate in the cabinet. Open the client card, check it and confirm it with an expiry date or reject it."
+    }
+
+    /** Файл справки не фото и не PDF или больше допустимого размера. */
+    object InvalidMedicalCertificateFile : LocalizationKey {
+        override val ru = "Загрузите фото (JPEG, PNG, HEIC) или PDF до 10 МБ"
+        override val en = "Upload a photo (JPEG, PNG, HEIC) or a PDF up to 10 MB"
+    }
 }

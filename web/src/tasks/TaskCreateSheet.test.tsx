@@ -36,6 +36,8 @@ const petrov = ClientListItemSchema.parse({
   state: "ACTIVE",
   memberships: [],
   unpaidSessions: 0,
+  medicalCertificate: null,
+  medicalCertificatePending: false,
 });
 
 /** Сервер, принимающий создание задачи; [failure] — текст ошибки создания. */

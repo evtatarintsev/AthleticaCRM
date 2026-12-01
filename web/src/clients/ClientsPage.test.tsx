@@ -26,6 +26,8 @@ const alice = ClientListItemSchema.parse({
   state: "ACTIVE",
   memberships: [],
   unpaidSessions: 0,
+  medicalCertificate: null,
+  medicalCertificatePending: false,
 });
 
 const bob = ClientListItemSchema.parse({
@@ -41,6 +43,8 @@ const bob = ClientListItemSchema.parse({
   state: "ACTIVE",
   memberships: [],
   unpaidSessions: 0,
+  medicalCertificate: null,
+  medicalCertificatePending: false,
 });
 
 const emptyDisplaySettings = DisplaySettingsSchema.parse({
@@ -313,6 +317,8 @@ describe("список клиентов", () => {
       ...bob,
       balance: { minorUnits: -120_000, currency: "RUB" },
       unpaidSessions: 2,
+      medicalCertificate: null,
+      medicalCertificatePending: false,
     });
     openApp("/clients", clientsServer([alice, debtor], defaultDisplaySettings).fetch);
 

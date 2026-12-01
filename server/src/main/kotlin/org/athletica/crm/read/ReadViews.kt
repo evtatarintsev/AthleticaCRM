@@ -15,6 +15,7 @@ import org.athletica.crm.read.channels.DbChannelListView
 import org.athletica.crm.read.clientapp.ClientAppBalanceView
 import org.athletica.crm.read.clientapp.ClientAppHomeView
 import org.athletica.crm.read.clientapp.ClientAppInvitationsView
+import org.athletica.crm.read.clientapp.ClientAppMedicalCertificateView
 import org.athletica.crm.read.clientapp.ClientAppMembershipsView
 import org.athletica.crm.read.clientapp.ClientAppProfilesView
 import org.athletica.crm.read.clientapp.ClientAppScheduleView
@@ -23,6 +24,7 @@ import org.athletica.crm.read.clientapp.ClientAppVisitsView
 import org.athletica.crm.read.clientapp.DbClientAppBalanceView
 import org.athletica.crm.read.clientapp.DbClientAppHomeView
 import org.athletica.crm.read.clientapp.DbClientAppInvitationsView
+import org.athletica.crm.read.clientapp.DbClientAppMedicalCertificateView
 import org.athletica.crm.read.clientapp.DbClientAppMembershipsView
 import org.athletica.crm.read.clientapp.DbClientAppProfilesView
 import org.athletica.crm.read.clientapp.DbClientAppScheduleView
@@ -31,7 +33,9 @@ import org.athletica.crm.read.clientapp.DbClientAppVisitsView
 import org.athletica.crm.read.clientappadmin.ClientAppInvitePreviewView
 import org.athletica.crm.read.clientappadmin.DbClientAppInvitePreviewView
 import org.athletica.crm.read.clients.ClientListView
+import org.athletica.crm.read.clients.ClientMedicalCertificateView
 import org.athletica.crm.read.clients.DbClientListView
+import org.athletica.crm.read.clients.DbClientMedicalCertificateView
 import org.athletica.crm.read.employees.DbEmployeeDetailView
 import org.athletica.crm.read.employees.DbEmployeeListView
 import org.athletica.crm.read.employees.EmployeeDetailView
@@ -122,6 +126,10 @@ data class ReadViews(
     val clientAppSessions: ClientAppSessionsView = DbClientAppSessionsView(),
     /** Подготовка массового приглашения в кабинет клиента. */
     val clientAppInvitePreview: ClientAppInvitePreviewView = DbClientAppInvitePreviewView(),
+    /** Медицинская справка по профилю кабинета клиента. */
+    val clientAppMedicalCertificate: ClientAppMedicalCertificateView = DbClientAppMedicalCertificateView(),
+    /** Медицинская справка клиента в карточке CRM. */
+    val clientMedicalCertificate: ClientMedicalCertificateView = DbClientMedicalCertificateView(),
     /** Список клиентов с фильтрами, сортировкой и пагинацией. */
     val clientList: ClientListView = DbClientListView(),
     /** Журнал операций по личному счёту клиента. */

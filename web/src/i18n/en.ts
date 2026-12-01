@@ -330,11 +330,12 @@ export const en: Messages<typeof ru> = {
   "profile.saved": "Profile saved",
   "profile.changePassword": "Change password",
 
-  "password.title": "Change password",
   "password.current": "Current password",
   "password.new": "New password",
   "password.confirm": "Confirm password",
   "password.changed": "Password changed",
+
+  "security.title": "Security",
 
   "sessions.title": "Active sessions",
   "sessions.thisDevice": "This device",
@@ -523,8 +524,8 @@ export const en: Messages<typeof ru> = {
   "settings.itemBranchesSubtitle": "Organisational subdivisions",
   "settings.itemCashboxes": "Cash registers & revenue items",
   "settings.itemCashboxesSubtitle": "Payment accounts, income and expense categories",
-  "settings.itemChangePassword": "Change password",
-  "settings.itemChangePasswordSubtitle": "Change your current account password",
+  "settings.itemSecurity": "Security",
+  "settings.itemSecuritySubtitle": "Password and active sessions",
   "settings.itemChannels": "Communication channels",
   "settings.itemChannelsSubtitle": "Integrations for messaging clients",
   "clientApp.title": "Client cabinet",

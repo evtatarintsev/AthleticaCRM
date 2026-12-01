@@ -442,7 +442,7 @@ describe("аккаунт", () => {
       "client-app/balance": () => json(BALANCE),
       "client-app/memberships": () => json({ memberships: [] }),
       "client-app/schedule": () => json(week([])),
-      "client-app/sessions": () => json({ sessions: sessions() }),
+      "client-app/sessions": () => json({ sessions: sessions(), phone: "79031234567" }),
       ...routes,
     });
   }
@@ -451,7 +451,10 @@ describe("аккаунт", () => {
   function session(id: string, name: string | null, current: boolean) {
     return {
       id,
-      name,
+      browser: name,
+      os: null,
+      platform: "OTHER",
+      ip: null,
       createdAt: "2026-11-01T10:00:00Z",
       lastSeenAt: "2026-11-20T10:00:00Z",
       current,
@@ -818,6 +821,8 @@ function month(visits: readonly { presence: string }[]) {
     monthStart: "2030-01-01",
     visits,
     presentCount: visits.filter((it) => it.presence === "PRESENT").length,
+    planned: [],
+    today: "2030-01-15",
   };
 }
 

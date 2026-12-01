@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import type { CabinetApi } from "../api/cabinetApi";
 import type { ApiResult } from "../api/client";
 import { errorText } from "../api/errorText";
-import type { ClientAppSessionsResponse } from "../api/generated/contracts";
+import type { ClientAppSessionSchema, ClientAppSessionsResponse } from "../api/generated/contracts";
 import { useI18n } from "../i18n/context";
 import { Failure } from "../ui/Failure";
 import { useLoaded } from "../ui/useLoaded";
@@ -59,7 +59,7 @@ export function Account({
         {state.value.sessions.map((it) => (
           <li key={it.id} className="session">
             <div>
-              <strong>{it.name ?? t("account.unknownDevice")}</strong>
+              <strong>{deviceName(it) ?? t("account.unknownDevice")}</strong>
               <span className="muted">
                 {it.current
                   ? t("account.currentSession")
@@ -72,7 +72,7 @@ export function Account({
                 className="secondary"
                 disabled={busy}
                 aria-label={t("account.terminateNamed", {
-                  name: it.name ?? t("account.unknownDevice"),
+                  name: deviceName(it) ?? t("account.unknownDevice"),
                 })}
                 onClick={() =>
                   void run(
@@ -136,4 +136,10 @@ export function Account({
       </button>
     </section>
   );
+}
+
+/** Браузер и система сеанса [session] одной строкой; `null` — не распознаны. */
+function deviceName(session: ClientAppSessionSchema): string | null {
+  const name = [session.browser, session.os].filter((it) => it !== null).join(", ");
+  return name === "" ? null : name;
 }

@@ -51,7 +51,7 @@ class ClientAppCallSignInTest {
 
     private suspend fun requestCall(rawPhone: String = phone, at: Instant = t0): CallRequest = signIn.requestCall(rawPhone, "203.0.113.7", Lang.RU, at)
 
-    private suspend fun login(at: Instant, accepted: String? = "v1", rawPhone: String = phone): SignedIn = signIn.login(rawPhone, null, accepted, "Safari, iOS", Lang.RU, at)
+    private suspend fun login(at: Instant, accepted: String? = "v1", rawPhone: String = phone): SignedIn = signIn.login(rawPhone, null, accepted, "Safari", null, Lang.RU, at)
 
     private inline fun codeOf(block: () -> Unit): String = assertFailsWith<AppError> { block() }.code
 

@@ -38,7 +38,7 @@ class ClientAppSignInTest {
     private suspend fun issued(rawPhone: String = phone, sign: ClientAppSignIn = signIn()): CodeIssue.Issued = assertIs<CodeIssue.Issued>(sign.requestCode(rawPhone, Lang.RU, Clock.System.now()))
 
     /** Входит с кодом [code] и принятой версией [accepted]. */
-    private suspend fun login(code: String, accepted: String?, sign: ClientAppSignIn = signIn()): SignedIn = sign.login(phone, code, accepted, "Safari, iOS", Lang.RU, Clock.System.now())
+    private suspend fun login(code: String, accepted: String?, sign: ClientAppSignIn = signIn()): SignedIn = sign.login(phone, code, accepted, "Safari", null, Lang.RU, Clock.System.now())
 
     /** Попытки, потраченные на последний код. */
     private suspend fun attempts(): Int = checkNotNull(TestPostgres.db.sql("SELECT attempts FROM client_app_codes ORDER BY created_at DESC LIMIT 1").firstOrNull { it.asInt("attempts") })
@@ -133,7 +133,7 @@ class ClientAppSignInTest {
 
             val active = TestPostgres.db.transaction { DbClientAppSessions().isActive(signedIn.session.id, signedIn.accountId) }
             assertEquals(false, active)
-            val refreshed = assertFailsWith<AppError> { signIn().refresh(signedIn.accountId, signedIn.session.id, signedIn.session.refreshJti, Clock.System.now()) }
+            val refreshed = assertFailsWith<AppError> { signIn().refresh(signedIn.accountId, signedIn.session.id, signedIn.session.refreshJti, null, Clock.System.now()) }
             refreshed
         }
 }

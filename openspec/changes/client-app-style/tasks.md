@@ -1,19 +1,19 @@
 ## 1. Сервер: посещения
 
-- [ ] 1.1 `ClientAppVisitsResponse.planned: List<LocalDate>` в `shared`; проекция посещений отдаёт даты занятий клиента в месяце не раньше `today` из запроса, без отметки и не отменённые, в том же SQL; DB-тесты: сегодняшнее занятие с отметкой — только в `visits`, отменённое — нигде, прошедший месяц — `planned` пуст
-- [ ] 1.2 Маршрут передаёт `today` в организации в запрос проекции
+- [x] 1.1 `ClientAppVisitsResponse.planned: List<LocalDate>` в `shared`; проекция посещений отдаёт даты занятий клиента в месяце не раньше `today` из запроса, без отметки и не отменённые, в том же SQL; DB-тесты: сегодняшнее занятие с отметкой — только в `visits`, отменённое — нигде, прошедший месяц — `planned` пуст
+- [x] 1.2 Маршрут передаёт `today` в организации в запрос проекции
 
 ## 2. Сервер: сеансы
 
-- [ ] 2.1 Миграция `client_app_sessions`: `user_agent TEXT NULL`, `ip TEXT NULL`, удалить `name`; вход пишет `User-Agent` и `clientIp()`, `refresh` обновляет `ip`
-- [ ] 2.2 `ClientAppSessionSchema`: `browser`, `os`, `platform`, `ip` вместо `name`; `DbClientAppSessionsView` разбирает `user_agent` через `userAgentInfo`; DB-тест на строку Safari iOS
-- [ ] 2.3 `POST /client-app/sessions/terminate-others` — завершить все сеансы аккаунта, кроме текущего; тест: текущий сеанс жив, другой аккаунт не затронут
+- [x] 2.1 Миграция `client_app_sessions`: `user_agent TEXT NULL`, `ip TEXT NULL`, удалить `name`; вход пишет `User-Agent` и `clientIp()`, `refresh` обновляет `ip`
+- [x] 2.2 `ClientAppSessionSchema`: `browser`, `os`, `platform`, `ip` вместо `name`; `DbClientAppSessionsView` разбирает `user_agent` через `userAgentInfo`; DB-тест на строку Safari iOS
+- [x] 2.3 `POST /client-app/sessions/terminate-others` — завершить все сеансы аккаунта, кроме текущего; тест: текущий сеанс жив, другой аккаунт не затронут
 
 ## 3. Сервер: политика
 
-- [ ] 3.1 `server/src/main/resources/client-app/privacy-policy.md` с заглушкой; чтение один раз при старте в `ClientAppConfig`, без файла — ошибка старта
-- [ ] 3.2 `GET /client-app/privacy-policy` без авторизации → `ClientAppDocumentResponse(markdown)`; тест маршрута без сеанса
-- [ ] 3.3 `npm run contracts` в `cabinet/`, закоммитить `cabinet/src/api/generated/`
+- [x] 3.1 `server/src/main/resources/client-app/privacy-policy.md` с заглушкой; чтение один раз при старте в `ClientAppConfig`, без файла — ошибка старта
+- [x] 3.2 `GET /client-app/privacy-policy` без авторизации → `ClientAppDocumentResponse(markdown)`; тест маршрута без сеанса
+- [x] 3.3 `npm run contracts` в `cabinet/`, закоммитить `cabinet/src/api/generated/`
 
 ## 4. Кабинет: основа стиля
 

@@ -93,8 +93,8 @@ class ClientAppSignIn(
     }
 
     /**
-     * Входит по номеру [rawPhone] и коду [rawCode] в момент [now] и открывает сеанс с названием
-     * [sessionName]; без кода — по последней проверке звонком ([callLogin]). Аккаунт без принятой текущей
+     * Входит по номеру [rawPhone] и коду [rawCode] в момент [now] и открывает сеанс браузера [userAgent]
+     * с адреса [ip]; без кода — по последней проверке звонком ([callLogin]). Аккаунт без принятой текущей
      * версии условий входит, только если [acceptedTermsVersion] — текущая версия; иначе верный код или
      * подтверждённый звонок возвращает `CLIENT_APP_TERMS_REQUIRED` без погашения и траты попытки.
      */
@@ -102,13 +102,14 @@ class ClientAppSignIn(
         rawPhone: String,
         rawCode: String?,
         acceptedTermsVersion: String?,
-        sessionName: String?,
+        userAgent: String?,
+        ip: String?,
         lang: Lang,
         now: Instant,
     ): SignedIn {
         val phone = phone(rawPhone, lang)
         if (rawCode == null) {
-            return callLogin(phone, acceptedTermsVersion, sessionName, lang, now)
+            return callLogin(phone, acceptedTermsVersion, userAgent, ip, lang, now)
         }
         val code = VerificationCode.from(rawCode)
         val outcome =
@@ -120,7 +121,7 @@ class ClientAppSignIn(
                     CodeCheck.EXPIRED -> LoginOutcome.ExpiredCode
                     CodeCheck.ACCEPTED ->
                         if (canSignIn) {
-                            signedIn(phone, account, sessionName, now)
+                            signedIn(phone, account, userAgent, ip, now)
                         } else {
                             LoginOutcome.TermsRequired
                         }
@@ -130,15 +131,22 @@ class ClientAppSignIn(
     }
 
     /**
-     * Меняет токен обновления [presentedJti] сеанса [sessionId] аккаунта [accountId] в момент [now].
+     * Меняет токен обновления [presentedJti] сеанса [sessionId] аккаунта [accountId] с адреса [ip] в момент [now].
      * Завершённый сеанс или повторно предъявленный токен — [SessionRevoked] (HTTP 401); во втором случае сеанс завершается.
      */
     suspend fun refresh(
         accountId: ClientAppAccountId,
         sessionId: ClientAppSessionId,
         presentedJti: Uuid,
+        ip: String?,
         now: Instant,
-    ): IssuedClientAppSession = db.transaction { sessions.rotate(sessionId, accountId, presentedJti, now) } ?: throw SessionRevoked()
+    ): IssuedClientAppSession = db.transaction { sessions.rotate(sessionId, accountId, presentedJti, ip, now) } ?: throw SessionRevoked()
+
+    /** Завершает все сеансы аккаунта запроса [ctx], кроме сеанса запроса. */
+    context(ctx: ClientAccountContext)
+    suspend fun terminateOthers() {
+        db.transaction { sessions.deleteOthers(ctx.accountId, ctx.sessionId) }
+    }
 
     /** Завершает сеанс запроса [ctx]. */
     context(ctx: ClientAccountContext)
@@ -168,7 +176,8 @@ class ClientAppSignIn(
     private suspend fun callLogin(
         phone: PhoneDigits,
         acceptedTermsVersion: String?,
-        sessionName: String?,
+        userAgent: String?,
+        ip: String?,
         lang: Lang,
         now: Instant,
     ): SignedIn {
@@ -192,7 +201,7 @@ class ClientAppSignIn(
                 }
                 codes.callUsed(locked.id, now)
                 payer?.let { billing.charge(locked.id, it, CodeChannel.CALL) }
-                signedIn(phone, account, sessionName, now)
+                signedIn(phone, account, userAgent, ip, now)
             }
         return outcome.signedIn(lang)
     }
@@ -227,14 +236,15 @@ class ClientAppSignIn(
     private suspend fun signedIn(
         phone: PhoneDigits,
         account: ClientAppAccount?,
-        sessionName: String?,
+        userAgent: String?,
+        ip: String?,
         now: Instant,
     ): LoginOutcome {
         val accountId = account?.id ?: accounts.new(phone, termsVersion, now)
         if (account != null && account.termsVersion != termsVersion) {
             accounts.acceptTerms(accountId, termsVersion, now)
         }
-        return LoginOutcome.Success(SignedIn(accountId, sessions.new(accountId, sessionName, now, now - sessionTtl)))
+        return LoginOutcome.Success(SignedIn(accountId, sessions.new(accountId, userAgent, ip, now, now - sessionTtl)))
     }
 
     /** Вход по исходу [this] или ошибка на языке [lang]. */

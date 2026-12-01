@@ -13,13 +13,13 @@ import org.athletica.crm.core.entityids.toSessionId
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLocalDate
 import org.athletica.crm.storage.asLocalTime
-import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asStringOrNull
 import org.athletica.crm.storage.asUuid
 
 /**
  * [ClientAppVisitsView]: «сегодня» организации с проверкой подключённого доступа, затем строки журнала
- * клиента по проведённым занятиям месяца. Метки и заметки сотрудников в выборку не попадают.
+ * клиента по проведённым занятиям месяца и даты занятий впереди (с «сегодня», без отметки, не отменённых)
+ * одним SQL. Метки и заметки сотрудников в выборку не попадают.
  */
 class DbClientAppVisitsView : ClientAppVisitsView {
     context(ctx: ClientProfileContext, tr: Transaction)
@@ -34,22 +34,32 @@ class DbClientAppVisitsView : ClientAppVisitsView {
                 ?: throw ClientProfileContexts.clientNotFound(ctx.lang)
         val day = query.monthOf ?: today
         val monthStart = LocalDate(day.year, day.month, 1)
-        val visits =
+        val rows =
             tr.sql(VISITS_SQL)
                 .bind("orgId", ctx.orgId)
                 .bind("clientId", ctx.clientId)
                 .bind("from", monthStart)
                 .bind("to", monthStart.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1)))
-                .list {
-                    ClientAppVisitSchema(
-                        sessionId = it.asUuid("id").toSessionId(),
-                        date = it.asLocalDate("date"),
-                        startTime = it.asLocalTime("start_time"),
-                        groupName = it.asStringOrNull("group_name"),
-                        presence = AttendancePresence.valueOf(it.asString("presence").uppercase()),
-                    )
+                .bind("today", today)
+                .list { row ->
+                    row.asStringOrNull("presence")?.let {
+                        ClientAppVisitSchema(
+                            sessionId = row.asUuid("id").toSessionId(),
+                            date = row.asLocalDate("date"),
+                            startTime = row.asLocalTime("start_time"),
+                            groupName = row.asStringOrNull("group_name"),
+                            presence = AttendancePresence.valueOf(it.uppercase()),
+                        )
+                    } ?: row.asLocalDate("date")
                 }
-        return ClientAppVisitsResponse(monthStart, visits, visits.count { it.presence == AttendancePresence.PRESENT })
+        val visits = rows.filterIsInstance<ClientAppVisitSchema>()
+        return ClientAppVisitsResponse(
+            monthStart = monthStart,
+            visits = visits,
+            presentCount = visits.count { it.presence == AttendancePresence.PRESENT },
+            planned = rows.filterIsInstance<LocalDate>().distinct(),
+            today = today,
+        )
     }
 
     private companion object {
@@ -68,7 +78,14 @@ class DbClientAppVisitsView : ClientAppVisitsView {
             LEFT JOIN groups g ON g.id = s.group_id
             WHERE s.org_id = :orgId AND a.client_id = :clientId AND s.status = 'completed'
               AND s.date BETWEEN :from AND :to AND a.presence IS NOT NULL
-            ORDER BY s.date, s.start_time, s.id
+            UNION ALL
+            SELECT s.id, s.date, s.start_time, NULL, NULL
+            FROM sessions s
+            WHERE s.org_id = :orgId AND s.status <> 'cancelled' AND s.date BETWEEN GREATEST(:from, :today) AND :to
+              AND ${ClientProfileContexts.IN_SESSION}
+              AND NOT EXISTS (SELECT 1 FROM session_attendance pa
+                              WHERE pa.session_id = s.id AND pa.client_id = :clientId AND pa.presence IS NOT NULL)
+            ORDER BY 2, 3, 1
             """.trimIndent()
     }
 }

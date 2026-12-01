@@ -38,6 +38,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 
 /** Сквозные тесты кабинета: cookie, разделение с контуром CRM, ротация refresh, выход и доступ к профилю. */
 class ClientAppAuthRoutesTest {
@@ -106,7 +108,7 @@ class ClientAppAuthRoutesTest {
         )
 
     @Test
-    fun `вход ставит HttpOnly cookie кабинета и сеанс с названием браузера и системы`() =
+    fun `вход ставит HttpOnly cookie кабинета и сеанс с User-Agent`() =
         runTest {
             testApplication {
                 application { context(di) { configureServer() } }
@@ -126,8 +128,20 @@ class ClientAppAuthRoutesTest {
                 assertEquals("/api/client-app", access.path)
                 assertEquals("/api/client-app/auth/refresh", refresh.path)
                 assertEquals(null, access.domain)
-                val name = TestPostgres.db.sql("SELECT name FROM client_app_sessions").firstOrNull { it.get("name", String::class.java) }
-                assertEquals("Safari, iOS", name)
+                val userAgent = TestPostgres.db.sql("SELECT user_agent FROM client_app_sessions").firstOrNull { it.get("user_agent", String::class.java) }
+                assertEquals(SAFARI_IOS, userAgent)
+            }
+        }
+
+    @Test
+    fun `политика обработки данных отдаётся без сеанса`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+                val response = client.get("/api/client-app/privacy-policy")
+
+                assertEquals(HttpStatusCode.OK, response.status)
+                assertTrue(response.bodyAsText().contains("# Политика обработки персональных данных"), response.bodyAsText())
             }
         }
 
@@ -259,7 +273,7 @@ class ClientAppAuthRoutesTest {
 
                 val sessions = bearerGet("sessions", tokens.access)
                 assertEquals(HttpStatusCode.OK, sessions.status)
-                assertTrue(sessions.bodyAsText().contains(""""name":"Android""""), sessions.bodyAsText())
+                assertTrue(sessions.bodyAsText().contains(""""os":"Android""""), sessions.bodyAsText())
                 val next = mobileRefresh(tokens.refresh).bodyTokens()
                 assertEquals(HttpStatusCode.OK, bearerGet("sessions", next.access).status)
             }
@@ -396,7 +410,7 @@ class ClientAppAuthRoutesTest {
                 assertEquals(HttpStatusCode.OK, list.status)
                 val body = list.bodyAsText()
                 assertTrue(body.contains(sessionId(old.access)), body)
-                assertTrue(body.contains(""""id":"${sessionId(current.access)}","name":"Safari, iOS""""), body)
+                assertTrue(body.contains(""""id":"${sessionId(current.access)}","browser":"Safari 18","os":"iOS","platform":"IOS""""), body)
 
                 val cookies = "${ClientAppJwtConfig.COOKIE_ACCESS_TOKEN}=${current.access}"
                 assertEquals(HttpStatusCode.OK, post("sessions/terminate", """{"sessionId":"${sessionId(old.access)}"}""", cookies).status)
@@ -406,6 +420,25 @@ class ClientAppAuthRoutesTest {
                 val after = get("sessions", current.access)
                 assertEquals(HttpStatusCode.OK, after.status)
                 assertFalse(after.bodyAsText().contains(sessionId(old.access)))
+            }
+        }
+
+    @Test
+    fun `завершение других сеансов оставляет текущий и не трогает другой аккаунт`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+                val old = login()
+                val current = loginAgain()
+                val stranger = ClientAppFixture.account("+7 903 000-00-00")
+                val strangerSession = di.database.transaction { di.clientAppSessions.new(stranger, null, null, Clock.System.now(), Clock.System.now() - 30.days) }
+
+                val cookies = "${ClientAppJwtConfig.COOKIE_ACCESS_TOKEN}=${current.access}"
+                assertEquals(HttpStatusCode.OK, post("sessions/terminate-others", cookies = cookies).status)
+
+                assertEquals(HttpStatusCode.Unauthorized, get("sessions", old.access).status)
+                assertEquals(HttpStatusCode.OK, get("sessions", current.access).status)
+                assertTrue(di.database.transaction { di.clientAppSessions.isActive(strangerSession.id, stranger) })
             }
         }
 

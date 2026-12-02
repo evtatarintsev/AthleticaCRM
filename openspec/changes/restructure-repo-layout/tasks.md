@@ -6,7 +6,7 @@
 
 ## 2. Удаление `mobile/`
 
-- [ ] 2.1 Удалить `mobile/`, задачу `deploy-android` из `mise.toml` и раздел «Mobile App» вместе с блоком проверок `mobile/` из `CLAUDE.md`; проверка: `git grep -n 'mobile/'` за пределами `openspec/` находит только маршруты API `/client-app/auth/mobile/...`
+- [ ] 2.1 Удалить `mobile/`, задачу `deploy-android` из `mise.toml` и раздел «Mobile App» вместе с блоком проверок `mobile/` из `CLAUDE.md`; проверка: `git grep -nE '(^|[^/])mobile/'` за пределами `openspec/` ничего не находит
 
 ## 3. Сервер — самостоятельный Gradle-проект
 
@@ -26,11 +26,11 @@
 
 ## 5. Окружения `dev/` и `deploy/`
 
-- [ ] 5.1 Перенести `docker-compose.dev.yaml` в `dev/docker-compose.yaml` (с явным `name:` — прежнее имя проекта) и `nginx/dev.conf`, `nginx/gen-dev-cert.sh` в `dev/nginx/`; поправить том лендинга на `../crm/web/landing`, пути в `gen-dev-cert.sh`, `.gitignore` (`dev/nginx/certs/`) и задачу `compose` (`dir = "dev"`); проверка: `mise run compose` поднимает окружение со старыми томами, а `https://athletica.crm` отдаёт лендинг
+- [ ] 5.1 Перенести `docker-compose.dev.yaml` в `dev/docker-compose.yaml` (без `name:`) и `nginx/dev.conf`, `nginx/gen-dev-cert.sh` в `dev/nginx/`; поправить том лендинга на `../crm/web/landing`, пути в `gen-dev-cert.sh`, `.gitignore` (`dev/nginx/certs/`) и задачу `compose` (`dir = "dev"`); проверка: с переменными из `mise.local.toml` и без корневого `.env` `mise run compose` поднимает окружение, `mise run server` подключается к базе, а `https://athletica.crm` отдаёт лендинг
 - [ ] 5.2 Перенести в `deploy/` файлы `docker-compose.prod.yaml`, `nginx/prod.conf.template`, `.env.prod.example`, `DEPLOY.md`, `deploy_to_stand.sh` и `scripts/*.sh` (в `deploy/scripts/`); поправить `.gitignore` (`deploy/.env.prod`); проверка: `docker compose -f deploy/docker-compose.prod.yaml config` проходит без ошибок
 - [ ] 5.3 Поправить `deploy/scripts/setup-server.sh` (запуск из `deploy/`) и `deploy/deploy_to_stand.sh` (запуск из `deploy/`, сборка `../server`, `../crm/web`, `../cabinet/web`); проверка: `bash -n` для обоих скриптов и `deploy/scripts/test-renew-certificates.sh` проходят
 - [ ] 5.4 В `.github/workflows/docker.yml` поменять контексты сборки (`server`, `crm/web`, `cabinet/web`), а в шаге копирования поставить источник `deploy/...` и `strip_components: 1`; проверка: `actionlint` (или просмотр `act -n`) не находит ошибок, а состав и пути файлов на сервере совпадают с таблицей в `DEPLOY.md`
-- [ ] 5.5 Обновить пути в `DEPLOY.md`, `README.md` (dev-окружение, сертификат, разовый `git clean -fdX` для старых каталогов) и `CLAUDE.md` (Environment Variables, e2e); проверка: команды из README для dev-окружения выполняются как записано
+- [ ] 5.5 Обновить пути в `DEPLOY.md`, `README.md` (dev-окружение, переменные в `mise.local.toml` со списком нужных ключей, сертификат, разовые `git clean -fdX` для старых каталогов и удаление томов старого compose-проекта) и `CLAUDE.md` (Environment Variables, e2e); проверка: команды из README для dev-окружения выполняются как записано
 
 ## 6. CI и e2e
 

@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { request as playwrightRequest, type Page } from "@playwright/test";
-import { uuidv7 } from "../../web/src/lib/uuid";
+import { uuidv7 } from "../../crm/web/src/lib/uuid";
 import { call } from "../support/api";
 import { enableCabinet, setKnownCode } from "../support/db";
 import { expect, test, type Owner } from "../support/fixtures";

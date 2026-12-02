@@ -4,32 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Mandatory Checks
 
-Before reporting any task as done, always run:
+Before reporting any task as done, always run inside `server/` (Gradle-проект сервера; в корне Gradle нет):
 ```bash
 ./gradlew build
 ./gradlew ktlintFormat
 ```
 Never propose changes that fail to compile or violate the linter.
 
-When touching `web/` (React-фронтенд), additionally run inside `web/`:
+When touching `crm/web/` (React-фронтенд), additionally run inside `crm/web/`:
 ```bash
 npm run format
 npm run check   # typecheck + eslint + prettier --check + vitest
 ```
 
-When touching `cabinet/` (веб-кабинет клиента, см. `cabinet/README.md`), additionally run inside `cabinet/`:
+When touching `cabinet/web/` (веб-кабинет клиента, см. `cabinet/web/README.md`), additionally run inside `cabinet/web/`:
 ```bash
 npm run format
 npm run check   # typecheck + eslint + type-coverage + prettier --check + vitest
 ```
-Правила те же, что у `web/` (раздел «Web Client» ниже).
-
-When touching `mobile/` (мобильное приложение, раздел «Mobile App» ниже), additionally run
-(нужен Android SDK: `sdk.dir` в `local.properties` или `ANDROID_HOME`):
-```bash
-./gradlew -Pathletica.mobile=true ktlintFormat
-./gradlew -Pathletica.mobile=true :mobile:check :mobile:androidApp:assembleDebug   # ktlint + тесты экранов + APK
-```
+Правила те же, что у `crm/web/` (раздел «Web Client» ниже).
 
 When touching `typespec/` (спека API и эмиттеры, см. `typespec/README.md`), additionally run:
 ```bash
@@ -40,7 +33,7 @@ mise run generate        # спека компилируется, код ген�
 Схемы запросов и ответов описываются в спеке `typespec/main.tsp`, а не в Kotlin: модели сервера
 (`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и контракты клиентов генерируются из неё.
 После изменения схем или маршрутов поправить спеку, перегенерировать и закоммитить `server/.../api/generated/`,
-`web/src/api/generated/` и `cabinet/src/api/generated/` (CI job `contracts` fails otherwise):
+`crm/web/src/api/generated/` и `cabinet/web/src/api/generated/` (CI job `contracts` fails otherwise):
 ```bash
 mise run generate   # модели сервера + zod-контракты web и cabinet
 ```
@@ -48,15 +41,15 @@ mise run generate   # модели сервера + zod-контракты web �
 ### Environment Variables
 
 When adding or changing environment variables in `application.conf`:
-1. Add the variable to `docker-compose.prod.yaml` (under the server service's `environment:` block) so it is passed from the host into the container.
-2. Add the variable (with a placeholder or example value) to `.env.prod.example` — this file documents all variables required for a production deployment.
+1. Add the variable to `deploy/docker-compose.prod.yaml` (under the server service's `environment:` block) so it is passed from the host into the container.
+2. Add the variable (with a placeholder or example value) to `deploy/.env.prod.example` — this file documents all variables required for a production deployment.
 
 Both files must be updated in the same commit as the `application.conf` change.
 
 ### End-to-end тесты
 
 Смоук-набор на полном стенде (`e2e/`, см. `e2e/README.md`) в CI не запускается, поэтому прогон — обязанность автора изменения:
-- изменён `docker-compose.prod.yaml`, `nginx/prod.conf.template`, Dockerfile, аутентификация, почта или загрузка файлов — прогнать `mise run e2e`;
+- изменён `deploy/docker-compose.prod.yaml`, `deploy/nginx/prod.conf.template`, Dockerfile, аутентификация, почта или загрузка файлов — прогнать `mise run e2e`;
 - появился новый ключевой путь пользователя — добавить сценарий в `e2e/tests/`.
 
 When touching `e2e/`, additionally run inside `e2e/`:
@@ -68,8 +61,9 @@ npm run check   # typecheck + eslint + prettier --check
 ## Quick Start Commands
 
 ### Build and Test
+Gradle-команды выполняются в `server/` (`cd server`); `mise run …` — из корня.
 ```bash
-# Build the entire project
+# Build the server
 ./gradlew build
 
 # Run all tests
@@ -90,7 +84,7 @@ npm run check   # typecheck + eslint + prettier --check
 # Run tests in parallel (faster)
 ./gradlew test --parallel --max-workers=4
 
-# E2E: собрать образы, поднять стенд, прогнать Playwright, удалить стенд
+# E2E (из корня): собрать образы, поднять стенд, прогнать Playwright, удалить стенд
 mise run e2e
 ```
 
@@ -102,19 +96,20 @@ mise run e2e
 ### Running the Server and CLI
 Tooling (Java 25, Node 24) and tasks live in `mise.toml`; `mise tasks` lists them.
 ```bash
-mise run server              # = bin/athletica serve
-mise run admin org find ЦР   # = bin/athletica admin org find ЦР
+mise run server              # = server/bin/athletica serve
+mise run admin org find ЦР   # = server/bin/athletica admin org find ЦР
 ```
-`bin/athletica` quietly rebuilds `athletica.jar` and runs it (see `docs/cli.md`).
+`server/bin/athletica` quietly rebuilds `athletica.jar` and runs it (see `docs/cli.md`).
 
 ## Project Structure
 
 ### Modules
-- **server**: Ktor backend (REST API, database access, business logic)
-- **mobile**: приложение клиента на Compose Multiplatform — общие экраны, сеть и Android-хранилище сеанса; `mobile/androidApp` — оболочка Android-приложения. Подключаются только с `-Pathletica.mobile=true`
-- **web**: веб-фронтенд — TypeScript + React + Vite, отдаётся с `/`. Не Gradle-модуль, см. `web/README.md`
+- **server**: Ktor backend (REST API, database access, business logic) — общий для CRM и кабинета; самостоятельный Gradle-проект
+- **crm/web**: веб-фронтенд CRM (с лендингом) — TypeScript + React + Vite, отдаётся с `/`, см. `crm/web/README.md`
+- **cabinet/web**: веб-кабинет клиента, см. `cabinet/web/README.md`
 - **typespec**: спека HTTP API на TypeSpec (`main.tsp`) и собственные эмиттеры (`emitters/`), по которым генерируется код сервера и клиентов; переход на spec-first в процессе, см. `typespec/README.md`
 - **e2e**: смоук-тесты Playwright на полном стенде (прод-compose + оверлей), см. `e2e/README.md`
+- **dev**: локальное окружение (compose, dev-nginx, сертификаты); **deploy**: всё, что уходит на сервер, в раскладке `/opt/athletica-crm`, см. `deploy/DEPLOY.md`
 
 ### Key Directories in `server/src/main/kotlin/org/athletica/crm/`
 
@@ -238,7 +233,7 @@ suspend fun rename(id: GroupId, name: NonBlankName): Group {
   (`Exception`); вызов инструмента в `AssistantService` (`DomainError` → JSON для модели); сериализаторы умных
   конструкторов (`DomainError` → `SerializationException`); `ValueParsers` и разбор строк импорта (ошибка строки);
   `VerificationCodeDelivery` (`CodeDeliveryError.Undeliverable` → следующий канал); вебхук ЮKassa
-  (`PaymentAlreadyProcessed` → 200); mobile `Loader` и экраны (`ApiError`). Обёртки библиотек на границе
+  (`PaymentAlreadyProcessed` → 200). Обёртки библиотек на границе
   ловят исключения библиотеки. Широкий `catch` в бизнес-логике запрещён.
 - Транзакция `Database.transaction` откатывается на любом исключении.
 
@@ -609,7 +604,7 @@ if (updatedRows == 0L) {
 ### Dependency Injection
 Inject via constructor only. Field injection and `lateinit var` are forbidden except when no other initialization is possible. Prefer `val`; use `by lazy` when the dependency requires a resource that starts after class construction.
 
-## Web Client (`web/`, TypeScript)
+## Web Client (`crm/web/`, TypeScript)
 
 Строгость держат инструменты (`tsc`, ESLint `strictTypeChecked`, `type-coverage --strict` 100%);
 `npm run check` падает на любом нарушении, так же падают Docker-сборка и CI.
@@ -617,11 +612,11 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
 - Запрещены `any`, `as` (кроме `as const`), non-null `!`, `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`.
   `eslint-disable` в коде не действует (`noInlineConfig`) и сам считается ошибкой.
 - Исключения — только в конфигурации (`eslint.config.js`, `package.json`) с комментарием о причине,
-  и с записью в `web/README.md` («Исключения из строгих правил»).
+  и с записью в `crm/web/README.md` («Исключения из строгих правил»).
 - Данные извне (ответы API, `JSON.parse`, `localStorage`, search-параметры) декодируются zod-схемой,
   а не приводятся к типу. Ответы API декодирует `api/client.ts` сгенерированными схемами.
 - Схемы API не пишутся руками: zod-эмиттер генерирует их из спеки `typespec/main.tsp`
-  (`npm run contracts`) в `web/src/api/generated/contracts.ts`. Файл не редактируется: после изменения
+  (`npm run contracts`) в `crm/web/src/api/generated/contracts.ts`. Файл не редактируется: после изменения
   схем или маршрутов на сервере — поправить спеку, перегенерировать и закоммитить.
 - Варианты объединений разбираются исчерпывающим `switch` без `default`
   (`switch-exhaustiveness-check`); `ApiError` — только так.
@@ -630,34 +625,7 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
 - Все видимые строки — из словарей `src/i18n/ru.ts` / `en.ts`; KDoc и комментарии — на русском,
   как в Kotlin-коде.
 
-Типовые приёмы с примерами — в `web/README.md`.
-
-## Mobile App (`mobile/`, Kotlin Multiplatform)
-
-> **Сейчас не собирается:** модуль `shared`, из которого mobile брал схемы, `Money` и ID, удалён.
-> Mobile нужны свои модели из спеки (namespace `Cabinet`) и копия нужных core-типов — отдельная задача.
-
-- Модули `:mobile` и `:mobile:androidApp` и репозиторий `google()` включаются
-  свойством `athletica.mobile=true` (в `~/.gradle/gradle.properties` или `-P`). Без него `./gradlew build`
-  и Docker собираются без Android SDK; в CI мобильная сборка не идёт — проверки из «Mandatory Checks» прогоняет автор изменения.
-- AGP 9 не допускает KMP и `com.android.application` в одном модуле: экраны и платформенный код — в
-  `:mobile` (`com.android.kotlin.multiplatform.library`), Activity и манифест — в `:mobile:androidApp`.
-- Схемы запросов и ответов, `Money`, ID берутся из `shared` напрямую — контракты не генерируются.
-- Сеть — `api/ClientApi.kt`: Bearer-токены из `/client-app/auth/mobile/login`, один `mobile/refresh` на 401,
-  методы возвращают `T` и бросают `ApiError` (`Business`, `Unavailable`), экраны ловят `ApiError`. Сеанс и выбранный профиль — единственное, что хранится
-  на устройстве (`SessionStore`; на Android — зашифрованный DataStore вне резервных копий).
-- Экраны читают данные через `rememberLoader` (view-модель со `StateFlow`); строки — только из
-  `composeResources/values*/strings.xml` (`ru` по умолчанию, `en`).
-- Тесты экранов — `jvmTest` на `runComposeUiTest` и фейковом сервере `FakeServer` (`MockEngine`);
-  код, которому нужен Android (Keystore), — `androidDeviceTest`
-  (`./gradlew -Pathletica.mobile=true :mobile:connectedAndroidDeviceTest` на эмуляторе или устройстве).
-- iOS: таргеты `iosArm64`/`iosSimulatorArm64` в `shared` и `:mobile` (собираются только на macOS с Xcode),
-  платформенный код — `iosMain` (`MainViewController`, сеанс в Keychain `IosSessionStore`, ссылки в
-  `SFSafariViewController`). `mobile/iosApp` — SwiftUI-оболочка; фреймворк собирает фаза Xcode
-  `embedAndSignAppleFrameworkForXcode`, адреса API и документов — настройки сборки `ATHLETICA_*`.
-  Тесты, которым нужен Keychain, — XCTest в `mobile/iosApp/iosAppTests` (тестам Kotlin/Native симулятор
-  Keychain не даёт): `xcodebuild -project mobile/iosApp/iosApp.xcodeproj -scheme iosApp -destination 'platform=iOS Simulator,name=<iPhone>' test`.
-  Имена тестов в `commonTest` — без запятых и точек: Kotlin/Native их не принимает.
+Типовые приёмы с примерами — в `crm/web/README.md`.
 
 ## Known Constraints & Gotchas
 

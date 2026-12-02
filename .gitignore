@@ -20,10 +20,10 @@ node_modules/
 .envrc
 mise.local.toml
 .env
-.env.prod
+deploy/.env.prod
 .claude/
 .sdkmanrc
-nginx/certs/
+dev/nginx/certs/
 e2e/playwright-report/
 e2e/test-results/
 e2e/stand/.letsencrypt/

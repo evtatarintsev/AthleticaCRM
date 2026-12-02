@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Раскладка /etc/letsencrypt, которую ждёт боевой nginx/prod.conf.template, для домена стенда e2e.test:
+# Раскладка /etc/letsencrypt, которую ждёт боевой deploy/nginx/prod.conf.template, для домена стенда e2e.test:
 # самоподписанный сертификат, настройки TLS и группа DH ffdhe2048 (RFC 7919).
 set -eu
 

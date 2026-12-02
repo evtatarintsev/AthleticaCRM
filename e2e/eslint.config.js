@@ -3,7 +3,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 /**
- * Строгий анализ e2e-сценариев: те же правила для TypeScript, что в `web/eslint.config.js`,
+ * Строгий анализ e2e-сценариев: те же правила для TypeScript, что в `crm/web/eslint.config.js`,
  * без плагинов React. Директивы `eslint-disable` в исходниках не действуют.
  */
 export default tseslint.config(

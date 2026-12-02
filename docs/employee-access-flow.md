@@ -88,6 +88,6 @@
 | Use case — список | `server/.../usecases/employees/EmployeeList.kt` |
 | Роуты | `server/.../routes/EmployeesRoutes.kt` |
 | Схемы | `typespec/main.tsp` → `server/.../api/generated/models/` |
-| Экран списка | `web/src/employees/EmployeesPage.tsx` |
-| Экран создания | `web/src/employees/EmployeeCreatePage.tsx` |
-| Диалог доступа | `web/src/employees/SendAccessDialog.tsx` |
+| Экран списка | `crm/web/src/employees/EmployeesPage.tsx` |
+| Экран создания | `crm/web/src/employees/EmployeeCreatePage.tsx` |
+| Диалог доступа | `crm/web/src/employees/SendAccessDialog.tsx` |

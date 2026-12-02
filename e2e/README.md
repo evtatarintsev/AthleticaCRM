@@ -1,7 +1,7 @@
 # E2E-тесты
 
 Смоук-набор Playwright на полном стенде. Проверяет те же образы и тот же
-`nginx/prod.conf.template`, что уходят в прод. Устройство и мотивация описаны в openspec-изменении `e2e-tests`.
+`deploy/nginx/prod.conf.template`, что уходят в прод. Устройство и мотивация описаны в openspec-изменении `e2e-tests`.
 
 ## Запуск
 
@@ -22,13 +22,13 @@ mise run e2e -- --keep tests/clients.spec.ts -g "посещения"   # арг�
 Стенд, оставленный через `--keep`, удаляется командой:
 
 ```bash
-docker compose -p athletica-e2e -f docker-compose.prod.yaml -f e2e/stand/docker-compose.e2e.yaml \
+docker compose -p athletica-e2e -f deploy/docker-compose.prod.yaml -f e2e/stand/docker-compose.e2e.yaml \
   --env-file e2e/stand/e2e.env --profile test down -v
 ```
 
 ## Устройство стенда
 
-Стенд — это `docker-compose.prod.yaml` с наложенным `stand/docker-compose.e2e.yaml`. Оверлей меняет только следующее:
+Стенд — это `deploy/docker-compose.prod.yaml` с наложенным `stand/docker-compose.e2e.yaml`. Оверлей меняет только следующее:
 
 | Что                  | Как                                                                                                                                                                                      |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -49,8 +49,8 @@ docker compose -p athletica-e2e -f docker-compose.prod.yaml -f e2e/stand/docker-
 ## Как писать сценарии
 
 - **Организация на тест.** Фикстура `owner` (`support/fixtures.ts`) регистрирует новую организацию. Сессия владельца действует в `page`, а `owner.api` служит для подготовки данных. Базу никто не чистит, тесты идут параллельно.
-- **Подготовка через API.** Её делает `support/data.ts`, а то, ради чего сценарий написан, проходит через интерфейс. Ответы API декодируются сгенерированными схемами `web/src/api/generated/contracts.ts` (`support/api.ts`): расхождение контракта со стендом роняет тест.
-- **Селекторы.** Только `getByRole` и `getByLabel` с текстами из `web/src/i18n/ru.ts` (`support/i18n.ts`). Если у элемента нет доступной роли или подписи, сначала чинится доступность в `web/`. `data-testid` — крайний случай, и причина записывается здесь. Сейчас таких нет.
+- **Подготовка через API.** Её делает `support/data.ts`, а то, ради чего сценарий написан, проходит через интерфейс. Ответы API декодируются сгенерированными схемами `crm/web/src/api/generated/contracts.ts` (`support/api.ts`): расхождение контракта со стендом роняет тест.
+- **Селекторы.** Только `getByRole` и `getByLabel` с текстами из `crm/web/src/i18n/ru.ts` (`support/i18n.ts`). Если у элемента нет доступной роли или подписи, сначала чинится доступность в `crm/web/`. `data-testid` — крайний случай, и причина записывается здесь. Сейчас таких нет.
 - **Ожидания.** Только web-first assertions, никаких `waitForTimeout`. Ретраев нет (`retries: 0`): нестабильный тест чинят или удаляют.
 - **Письма.** `mailFor(request, адрес, регулярка)` (`support/mailbox.ts`) ждёт письмо опросом: рассылка уходит раз в несколько секунд.
 - **Время.** Часы стенда не подменяются. Сценарии про «сегодня», продления и истечение остаются DB-тестам сервера. Если сценарию нужно прошедшее занятие, берётся вчерашняя дата (`yesterdayInOrg`).
@@ -68,7 +68,7 @@ docker compose -p athletica-e2e -f docker-compose.prod.yaml -f e2e/stand/docker-
   номера на хэш известного кода (SHA-256 от `id` строки и кода, как на сервере).
 
 Всё остальное — приглашение, вход, условия, подключение — сценарий проходит через интерфейс.
-Тексты кабинета для селекторов — `c` из `support/i18n.ts` (словарь `cabinet/src/i18n/ru.ts`).
+Тексты кабинета для селекторов — `c` из `support/i18n.ts` (словарь `cabinet/web/src/i18n/ru.ts`).
 Больше ничего в базу напрямую не пишется.
 
 ## Отладка с UI-режимом Playwright
@@ -85,5 +85,5 @@ docker compose -p athletica-e2e -f docker-compose.prod.yaml -f e2e/stand/docker-
 ## Проверки кода
 
 ```bash
-cd e2e && npm run format && npm run check   # tsc + eslint (правила web/) + prettier
+cd e2e && npm run format && npm run check   # tsc + eslint (правила crm/web/) + prettier
 ```

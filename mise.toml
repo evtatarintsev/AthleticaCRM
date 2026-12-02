@@ -5,19 +5,20 @@ java = "temurin-25"
 node = "24"
 
 [env]
-_.path = ["{{config_root}}/bin"]
+_.path = ["{{config_root}}/server/bin"]
 
 [tasks.build]
 description = "Сборка и проверки сервера, веб-клиента и кабинета клиента"
-run = ["./gradlew build", "cd web && npm ci && npm run check", "cd cabinet && npm ci && npm run check"]
+run = ["cd server && ./gradlew build", "cd crm/web && npm ci && npm run check", "cd cabinet/web && npm ci && npm run check"]
 
 [tasks.test]
 description = "Тесты сервера"
+dir = "server"
 run = "./gradlew test"
 
 [tasks.format]
 description = "Форматирование Kotlin и TypeScript"
-run = ["./gradlew ktlintFormat", "cd web && npm run format", "cd cabinet && npm run format", "cd e2e && npm run format"]
+run = ["cd server && ./gradlew ktlintFormat", "cd crm/web && npm run format", "cd cabinet/web && npm run format", "cd e2e && npm run format"]
 
 [tasks.contracts]
 description = "Перегенерировать контракты API веб-клиента и кабинета из спеки typespec/"
@@ -29,7 +30,7 @@ dir = "typespec"
 run = ["npm ci", "npm run generate:server"]
 
 [tasks."generate:clients"]
-description = "Сгенерировать zod-контракты из спеки typespec/: web/ и cabinet/src/api/generated/contracts.ts"
+description = "Сгенерировать zod-контракты из спеки typespec/: crm/web/ и cabinet/web/src/api/generated/contracts.ts"
 dir = "typespec"
 run = ["npm ci", "npm run generate:clients"]
 
@@ -56,25 +57,22 @@ quiet = true
 
 [tasks.web]
 description = "Dev-сервер фронтенда"
-dir = "web"
+dir = "crm/web"
 run = "npm run dev"
 
 [tasks.cabinet]
 description = "Dev-сервер кабинета клиента"
-dir = "cabinet"
+dir = "cabinet/web"
 run = "npm run dev"
 
 [tasks.compose]
-description = "Поднять dev-окружение (docker-compose.dev.yaml) в фоне; после правки compose-файла пересоздаёт контейнеры"
-run = "docker compose -f docker-compose.dev.yaml up -d"
+description = "Поднять dev-окружение (dev/docker-compose.yaml) в фоне; после правки compose-файла пересоздаёт контейнеры"
+dir = "dev"
+run = "docker compose up -d"
 
 [tasks.all]
 description = "Сервер, фронтенд и кабинет клиента разом (параллельно, Ctrl+C останавливает всё)"
 depends = ["server", "web", "cabinet"]
-
-[tasks.deploy-android]
-description = "Собрать Android-приложение, поставить на телефон по USB и запустить: mise run deploy-android [-- https://сервер/api/]"
-run = "mobile/androidApp/deploy.sh"
 
 [tasks.e2e]
 description = "E2E-тесты на полном стенде: mise run e2e [-- --keep] [-- аргументы playwright]"

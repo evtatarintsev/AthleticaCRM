@@ -1,14 +1,14 @@
 name: Web Contracts
 
-# Контракты API веб-клиента (web/src/api/generated) и кабинета клиента (cabinet/src/api/generated)
+# Контракты API веб-клиента (crm/web/src/api/generated) и кабинета клиента (cabinet/web/src/api/generated)
 # и модели сервера (server/src/main/kotlin/org/athletica/crm/api/generated) генерируются из спеки
 # typespec/main.tsp. Job перегенерирует их и падает, если результат отличается от закоммиченного.
 on:
   pull_request:
     paths:
       - "typespec/**"
-      - "web/src/api/generated/**"
-      - "cabinet/src/api/generated/**"
+      - "crm/web/src/api/generated/**"
+      - "cabinet/web/src/api/generated/**"
       - "server/src/main/kotlin/org/athletica/crm/api/generated/**"
       - ".github/workflows/contracts.yml"
 
@@ -29,7 +29,7 @@ jobs:
 
       - name: Контракты актуальны
         run: |
-          for dir in web/src/api/generated cabinet/src/api/generated server/src/main/kotlin/org/athletica/crm/api/generated; do
+          for dir in crm/web/src/api/generated cabinet/web/src/api/generated server/src/main/kotlin/org/athletica/crm/api/generated; do
             if ! git diff --exit-code -- "$dir"; then
               echo "::error::Контракты устарели: выполните 'mise run generate' и закоммитьте $dir"
               exit 1

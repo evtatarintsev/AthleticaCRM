@@ -429,7 +429,7 @@ model OrgInfo {
   timezone: string;
 }
 
-enum UserPermission { CAN_MANAGE_ORG_BALANCE, CAN_VIEW_CLIENT_BALANCE, CAN_ACCEPT_PAYMENTS, CAN_MANAGE_FINANCE, CAN_VIEW_FINANCE, CAN_VIEW_ALL_TASKS, CAN_MANAGE_TASKS, CAN_USE_ASSISTANT, CAN_MANAGE_WIDGETS, CAN_MANAGE_TELEGRAM_GATEWAY, CAN_MANAGE_CLIENT_APP }
+enum UserPermission { CAN_MANAGE_ORG_BALANCE, CAN_VIEW_CLIENT_BALANCE, CAN_ACCEPT_PAYMENTS, CAN_MANAGE_FINANCE, CAN_VIEW_FINANCE, CAN_VIEW_REPORTS, CAN_VIEW_ALL_TASKS, CAN_MANAGE_TASKS, CAN_USE_ASSISTANT, CAN_MANAGE_WIDGETS, CAN_MANAGE_CLIENT_APP }
 
 model AuthMeResponse {
   id: UserId;
@@ -775,7 +775,7 @@ model ClientAppInviteResponse {
 
 model ClientAppLoginRequest {
   phone: string;
-  code: string;
+  code?: string | null;
   acceptedTermsVersion?: string | null;
 }
 
@@ -843,9 +843,25 @@ model ClientAppProfilesResponse {
   newInvitations: int32;
 }
 
+model ClientAppRefreshRequest {
+  refreshToken: string;
+}
+
+model ClientAppRequestCallRequest {
+  phone: string;
+}
+
+model ClientAppRequestCallResponse {
+  started: boolean;
+  retryAfterSeconds: int64;
+  callPhone: string | null;
+  callPhoneHtml: string | null;
+  expiresInSeconds: int64;
+  termsVersion: string;
+}
+
 model ClientAppRequestCodeRequest {
   phone: string;
-  viaSms?: boolean;
 }
 
 model ClientAppRequestCodeResponse {
@@ -887,7 +903,10 @@ model ClientAppScheduleResponse {
 
 model ClientAppSessionSchema {
   id: ClientAppSessionId;
-  name: string | null;
+  browser: string | null;
+  os: string | null;
+  platform: DevicePlatform;
+  ip: string | null;
   createdAt: Instant;
   lastSeenAt: Instant;
   current: boolean;
@@ -895,15 +914,21 @@ model ClientAppSessionSchema {
 
 model ClientAppSessionsResponse {
   sessions: ClientAppSessionSchema[];
+  phone: string;
 }
 
 model ClientAppSettingsResponse {
   enabled: boolean;
-  codeTransportAvailable: boolean;
+  loginSuspended: boolean;
 }
 
 model ClientAppTerminateSessionRequest {
   sessionId: ClientAppSessionId;
+}
+
+model ClientAppTokensResponse {
+  accessToken: string;
+  refreshToken: string;
 }
 
 model ClientAppVisitSchema {
@@ -924,6 +949,8 @@ model ClientAppVisitsResponse {
   monthStart: LocalDate;
   visits: ClientAppVisitSchema[];
   presentCount: int32;
+  planned: LocalDate[];
+  today: LocalDate;
 }
 
 model ScheduleGroupSchema {
@@ -1016,6 +1043,50 @@ enum ClientState { ACTIVE, ARCHIVED }
 
 @format("uuid") scalar LeadSourceId extends string;
 
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union MedicalCertificateStateSchema {
+  expired: MedicalCertificateStateSchemaExpired,
+  missing: MedicalCertificateStateSchemaMissing,
+  valid: MedicalCertificateStateSchemaValid,
+}
+
+model MedicalCertificateStateSchemaExpired {
+  type: "expired";
+  until: LocalDate;
+}
+
+model MedicalCertificateStateSchemaMissing {
+  type: "missing";
+}
+
+model MedicalCertificateStateSchemaValid {
+  type: "valid";
+  until: LocalDate;
+  expiringSoon: boolean;
+}
+
+model UploadResponse {
+  id: UploadId;
+  url: string;
+  originalName: string;
+  contentType: string;
+  sizeBytes: int64;
+}
+
+model MedicalCertificateSchema {
+  state: MedicalCertificateStateSchema;
+  document: UploadResponse | null;
+  pendingDocument: UploadResponse | null;
+}
+
+model ClientAppMedicalCertificateResponse {
+  certificate: MedicalCertificateSchema | null;
+}
+
+model ClientAppDocumentResponse {
+  markdown: string;
+}
+
 model ClientDetailResponse {
   id: ClientId;
   name: string;
@@ -1030,6 +1101,7 @@ model ClientDetailResponse {
   customFields: CustomFieldValue[];
   contacts: ClientContactSchema[];
   state: ClientState;
+  medicalCertificate: MedicalCertificateSchema | null;
 }
 
 model ClientExportRequest {
@@ -1215,9 +1287,11 @@ model ClientListItem {
   state: ClientState;
   memberships: ClientListMembership[];
   unpaidSessions: int32;
+  medicalCertificate: MedicalCertificateStateSchema | null;
+  medicalCertificatePending: boolean;
 }
 
-enum ClientSortField { NAME, BALANCE, BIRTHDAY, NEXT_BIRTHDAY }
+enum ClientSortField { NAME, BALANCE, BIRTHDAY, NEXT_BIRTHDAY, MEDICAL_CERTIFICATE }
 
 enum SortDirectionSchema { Asc, Desc }
 
@@ -1225,6 +1299,8 @@ model ClientSort {
   field: ClientSortField;
   direction?: SortDirectionSchema;
 }
+
+enum MedicalCertificateFilter { MISSING, EXPIRING, EXPIRED, PENDING }
 
 model DateRange {
   from: LocalDate;
@@ -1244,6 +1320,7 @@ model ClientListRequest {
   groupId?: GroupId | null;
   birthday?: DateRange | null;
   sort?: ClientSort[] | null;
+  medicalCertificate?: MedicalCertificateFilter | null;
 }
 
 model ClientListResponse {
@@ -1998,6 +2075,11 @@ model FieldError {
   error: string;
 }
 
+model ConfirmMedicalCertificateRequest {
+  clientId: ClientId;
+  validUntil: LocalDate;
+}
+
 model ErrorResponse {
   code: string;
   message: string;
@@ -2326,6 +2408,14 @@ model MarkNotificationsReadRequest {
   ids: Uuid[];
 }
 
+model MedicalCertificateClientRequest {
+  clientId: ClientId;
+}
+
+model MedicalCertificateSettingsResponse {
+  enabled: boolean;
+}
+
 model MarkRemainingAbsentRequest {
   sessionId: SessionId;
   labelId: AttendanceLabelId;
@@ -2552,7 +2642,7 @@ model NotificationsResponse {
   unreadCount: int32;
 }
 
-enum OrgBalanceOperationType { replenishment, bonus, system_fee, admin_credit, admin_debit }
+enum OrgBalanceOperationType { replenishment, bonus, system_fee, admin_credit, admin_debit, login_verification }
 
 model OrgBalanceJournalEntry {
   id: Uuid;
@@ -2651,6 +2741,12 @@ model PublicScheduleResponse {
   sessions: PublicScheduleSessionSchema[];
 }
 
+model RenameClientDocRequest {
+  clientId: ClientId;
+  docId: ClientDocId;
+  name: string;
+}
+
 model RemoveClientFromGroupRequest {
   clientIds: ClientId[];
   groupId: GroupId;
@@ -2659,6 +2755,78 @@ model RemoveClientFromGroupRequest {
 model RepayDebtRequest {
   membershipId: MembershipId;
   sessionIds: SessionId[];
+}
+
+enum ExportFormat {
+  CSV: "csv",
+  XLSX: "xlsx",
+}
+
+enum ReportBetter {
+  UP: "up",
+  DOWN: "down",
+}
+
+enum ReportCompareMode {
+  DAYS_BEFORE: "days-before",
+  MONTH_BEFORE: "month-before",
+}
+
+enum ReportPeriodKind {
+  MONTH: "month",
+  LAST_MONTH: "last-month",
+  LAST_30_DAYS: "30d",
+  QUARTER: "quarter",
+  CUSTOM: "custom",
+}
+
+model ReportFilter {
+  period?: ReportPeriodKind;
+  from?: LocalDate | null;
+  to?: LocalDate | null;
+  compare?: ReportCompareMode;
+  branchId?: BranchId | null;
+}
+
+model ReportValueAmount {
+  type: "amount";
+  amount: Money;
+}
+
+model ReportValueCount {
+  type: "count";
+  count: int64;
+}
+
+model ReportValuePercent {
+  type: "percent";
+  share: float64;
+}
+
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union ReportValue {
+  amount: ReportValueAmount,
+  count: ReportValueCount,
+  percent: ReportValuePercent,
+}
+
+model ReportsTableExportRequest {
+  filter?: ReportFilter;
+  format?: ExportFormat;
+}
+
+model ReportsTableRow {
+  reportId: string;
+  label: string;
+  value: ReportValue;
+  base: ReportValue | null;
+  better: ReportBetter;
+}
+
+model ReportsTableResponse {
+  period: DateRange;
+  basePeriod: DateRange;
+  rows: ReportsTableRow[];
 }
 
 model RescheduleSessionRequest {
@@ -2784,10 +2952,6 @@ model SaveCustomFieldsRequest {
   fields: CustomFieldDefinitionInput[];
 }
 
-model SaveTelegramGatewayTokenRequest {
-  token: string;
-}
-
 model ScheduleDisciplineSchema {
   id: DisciplineId;
   name: string;
@@ -2877,10 +3041,6 @@ model SendMessageRequest {
   contactId?: ClientContactId | null;
 }
 
-model SendTelegramGatewayTestCodeRequest {
-  phone: string;
-}
-
 model SessionDebitPreviewRequest {
   sessionId: SessionId;
 }
@@ -2966,13 +3126,15 @@ model SetGroupScheduleRequest {
   slots?: ScheduleSlotInput[];
 }
 
+model SetMedicalCertificateRequest {
+  clientId: ClientId;
+  validUntil: LocalDate;
+  uploadId?: UploadId | null;
+}
+
 model SetSessionEmployeesRequest {
   sessionId: SessionId;
   employeeIds: EmployeeId[];
-}
-
-model SetTelegramGatewayEnabledRequest {
-  enabled: boolean;
 }
 
 model SignUpRequest {
@@ -3031,14 +3193,6 @@ model TaskDetailRequest {
   taskId: TaskId;
 }
 
-model UploadResponse {
-  id: UploadId;
-  url: string;
-  originalName: string;
-  contentType: string;
-  sizeBytes: int64;
-}
-
 enum TaskStatus { PENDING, IN_PROGRESS, PAUSED, COMPLETED }
 
 model TaskDetailResponse {
@@ -3085,28 +3239,6 @@ model TaskListRequest {
 model TaskListResponse {
   tasks: TaskListItemSchema[];
   total: int32;
-}
-
-model TelegramGatewayBalanceSchema {
-  amount: Money;
-  at: Instant;
-}
-
-enum TelegramGatewayCodeOutcome { SENT, UNDELIVERABLE, NOT_CONFIGURED, FAILED }
-
-model TelegramGatewayIntegrationSchema {
-  tokenMask: string;
-  enabled: boolean;
-  balance: TelegramGatewayBalanceSchema | null;
-}
-
-model TelegramGatewaySettingsResponse {
-  integration: TelegramGatewayIntegrationSchema | null;
-}
-
-model TelegramGatewayTestCodeResponse {
-  outcome: TelegramGatewayCodeOutcome;
-  reason: string | null;
 }
 
 model TerminateEmployeeSessionRequest {
@@ -3258,6 +3390,10 @@ model UpdateLeadSourceRequest {
   id: LeadSourceId;
   name: NonBlankName;
   description?: string;
+}
+
+model UpdateMedicalCertificateSettingsRequest {
+  enabled: boolean;
 }
 
 model UpdateMeRequest {
@@ -3435,9 +3571,14 @@ namespace Crm {
     @route("/clients/detail") @get detail(@query id: ClientId): ClientDetailResponse | BadRequest;
     @route("/clients/docs/attach") @post docsAttach(@bodyRoot body: AttachClientDocRequest): void | BadRequest;
     @route("/clients/docs/delete") @post docsDelete(@bodyRoot body: DeleteClientDocRequest): void | BadRequest;
+    @route("/clients/docs/rename") @post docsRename(@bodyRoot body: RenameClientDocRequest): void | BadRequest;
     @route("/clients/edit") @post edit(@bodyRoot body: EditClientRequest): ClientDetailResponse | BadRequest;
     @route("/clients/export") @post export(@bodyRoot body: ClientExportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest;
     @route("/clients/list") @post list(@bodyRoot body: ClientListRequest): ClientListResponse | BadRequest;
+    @route("/clients/medical-certificate/clear") @post medicalCertificateClear(@bodyRoot body: MedicalCertificateClientRequest): void | BadRequest;
+    @route("/clients/medical-certificate/confirm") @post medicalCertificateConfirm(@bodyRoot body: ConfirmMedicalCertificateRequest): void | BadRequest;
+    @route("/clients/medical-certificate/reject") @post medicalCertificateReject(@bodyRoot body: MedicalCertificateClientRequest): void | BadRequest;
+    @route("/clients/medical-certificate/set") @post medicalCertificateSet(@bodyRoot body: SetMedicalCertificateRequest): void | BadRequest;
     @route("/clients/remove-from-group") @post removeFromGroup(@bodyRoot body: RemoveClientFromGroupRequest): void | BadRequest;
     @route("/clients/restore") @post restore(@bodyRoot body: RestoreClientRequest): void | BadRequest;
     @route("/clients/unpaid-sessions") @post unpaidSessions(@bodyRoot body: ClientUnpaidSessionsRequest): UnpaidSessionsResponse | BadRequest;
@@ -3556,6 +3697,8 @@ namespace Crm {
     @route("/org/attendance-control/update") @post attendanceControlUpdate(@bodyRoot body: UpdateAttendanceControlSettingsRequest): AttendanceControlSettingsResponse | BadRequest;
     @route("/org/client-card") @get clientCard(): ClientCardSectionsResponse | BadRequest;
     @route("/org/client-card/update") @post clientCardUpdate(@bodyRoot body: UpdateClientCardSectionsRequest): ClientCardSectionsResponse | BadRequest;
+    @route("/org/medical-certificates") @get medicalCertificates(): MedicalCertificateSettingsResponse | BadRequest;
+    @route("/org/medical-certificates/update") @post medicalCertificatesUpdate(@bodyRoot body: UpdateMedicalCertificateSettingsRequest): MedicalCertificateSettingsResponse | BadRequest;
     @route("/org/settings") @get settings(): OrgSettingsResponse | BadRequest;
     @route("/org/settings/update") @post settingsUpdate(@bodyRoot body: UpdateOrgSettingsRequest): OrgSettingsResponse | BadRequest;
   }
@@ -3577,6 +3720,11 @@ namespace Crm {
 
   interface PublicSchedule {
     @route("/public/schedule-widget") @get scheduleWidget(@query key: string, @query from?: LocalDate | null, @query to?: LocalDate | null): PublicScheduleResponse | BadRequest;
+  }
+
+  interface Reports {
+    @route("/reports/table") @post table(@bodyRoot body: ReportFilter): ReportsTableResponse | BadRequest;
+    @route("/reports/table/export") @post tableExport(@bodyRoot body: ReportsTableExportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest;
   }
 
   interface Roles {
@@ -3637,13 +3785,6 @@ namespace Crm {
     @route("/tasks/update") @post update(@bodyRoot body: UpdateTaskRequest): TaskDetailResponse | BadRequest;
   }
 
-  interface TelegramGateway {
-    @route("/telegram-gateway/save-token") @post saveToken(@bodyRoot body: SaveTelegramGatewayTokenRequest): TelegramGatewaySettingsResponse | BadRequest;
-    @route("/telegram-gateway/set-enabled") @post setEnabled(@bodyRoot body: SetTelegramGatewayEnabledRequest): TelegramGatewaySettingsResponse | BadRequest;
-    @route("/telegram-gateway/settings") @get settings(): TelegramGatewaySettingsResponse | BadRequest;
-    @route("/telegram-gateway/test-code") @post testCode(@bodyRoot body: SendTelegramGatewayTestCodeRequest): TelegramGatewayTestCodeResponse | BadRequest;
-  }
-
   interface Uploads {
     @route("/upload") @post upload(@header contentType: "multipart/form-data", @multipartBody body: Record<HttpPart<File>>): UploadResponse | BadRequest;
     @route("/upload/info") @get info(@query id: UploadId): UploadResponse | BadRequest;
@@ -3658,8 +3799,11 @@ namespace Cabinet {
     @route("/client-app/connect") @post connect(@bodyRoot body: ClientAppInvitationRequest): void | BadRequest;
     @route("/client-app/home") @get home(@query orgId: OrgId, @query clientId: ClientId): ClientAppHomeResponse | BadRequest;
     @route("/client-app/invitations") @get invitations(): ClientAppInvitationsResponse | BadRequest;
+    @route("/client-app/medical-certificate") @get medicalCertificate(@query orgId: OrgId, @query clientId: ClientId): ClientAppMedicalCertificateResponse | BadRequest;
+    @route("/client-app/medical-certificate/upload") @post medicalCertificateUpload(@header contentType: "multipart/form-data", @multipartBody body: Record<HttpPart<File | string>>): void | BadRequest;
     @route("/client-app/memberships") @get memberships(@query orgId: OrgId, @query clientId: ClientId): ClientAppMembershipsResponse | BadRequest;
     @route("/client-app/not-me") @post notMe(@bodyRoot body: ClientAppInvitationRequest): void | BadRequest;
+    @route("/client-app/privacy-policy") @get privacyPolicy(): ClientAppDocumentResponse | BadRequest;
     @route("/client-app/profiles") @get profiles(): ClientAppProfilesResponse | BadRequest;
     @route("/client-app/schedule") @get schedule(@query orgId: OrgId, @query clientId: ClientId, @query weekOf?: LocalDate | null): ClientAppScheduleResponse | BadRequest;
     @route("/client-app/visits") @get visits(@query orgId: OrgId, @query clientId: ClientId, @query monthOf?: LocalDate | null): ClientAppVisitsResponse | BadRequest;
@@ -3669,9 +3813,13 @@ namespace Cabinet {
     @route("/client-app/account/delete") @post accountDelete(): void | BadRequest;
     @route("/client-app/auth/login") @post login(@bodyRoot body: ClientAppLoginRequest): void | BadRequest;
     @route("/client-app/auth/logout") @post logout(): void | BadRequest;
+    @route("/client-app/auth/mobile/login") @post mobileLogin(@bodyRoot body: ClientAppLoginRequest): ClientAppTokensResponse | BadRequest;
+    @route("/client-app/auth/mobile/refresh") @post mobileRefresh(@bodyRoot body: ClientAppRefreshRequest): ClientAppTokensResponse | BadRequest;
     @route("/client-app/auth/refresh") @post refresh(): void | BadRequest;
+    @route("/client-app/auth/request-call") @post requestCall(@bodyRoot body: ClientAppRequestCallRequest): ClientAppRequestCallResponse | BadRequest;
     @route("/client-app/auth/request-code") @post requestCode(@bodyRoot body: ClientAppRequestCodeRequest): ClientAppRequestCodeResponse | BadRequest;
     @route("/client-app/sessions") @get sessions(): ClientAppSessionsResponse | BadRequest;
     @route("/client-app/sessions/terminate") @post sessionsTerminate(@bodyRoot body: ClientAppTerminateSessionRequest): void | BadRequest;
+    @route("/client-app/sessions/terminate-others") @post sessionsTerminateOthers(): void | BadRequest;
   }
 }

@@ -46,7 +46,7 @@ cd typespec/emitters/ktor && npm run build && UPDATE=1 node --test dist/test/*.t
 
 ## Известные ограничения
 
-- Спека снята с сервера раньше части роутов: нет `reports/*`, `clients/medical-certificate/*`,
-  `org/medical-certificates*`, `client-app/auth/mobile/*`, `client-app/auth/request-call`.
+- Пока сервер не генерируется из спеки, она поддерживается вручную: после изменения схем в `shared`
+  или маршрутов сверить её с `web/` и `cabinet/src/api/generated/contracts.ts`.
 - Дефолты полей (`= emptyList()`) в спеке не выражены: такие поля генерируются как `T? = null`.
 - Эмиттера TypeScript (zod-схемы и манифест `endpoints` для `web/` и `cabinet/`) пока нет.

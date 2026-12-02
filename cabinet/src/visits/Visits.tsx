@@ -8,7 +8,10 @@ import {
 } from "../api/generated/contracts";
 import { useI18n } from "../i18n/context";
 import { Failure } from "../ui/Failure";
+import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
+import { ScreenHead } from "../ui/ScreenHead";
 import { useLoaded } from "../ui/useLoaded";
+import { monthCells, type DayState } from "./calendar";
 
 /** Первое число месяца, сдвинутого от [date] на [months]; считается в UTC, чтобы пояс браузера не сдвигал день. */
 function shiftMonth(date: LocalDate, months: number): LocalDate {
@@ -17,9 +20,15 @@ function shiftMonth(date: LocalDate, months: number): LocalDate {
   return LocalDateSchema.parse(shifted.toISOString().slice(0, 10));
 }
 
+/** Сводка «N из M» месяца [month]: N — отметки «был», M — все отметки месяца. */
+function Summary({ month }: { month: ClientAppVisitsResponse }) {
+  const { t } = useI18n();
+  return t("visits.summary", { present: month.presentCount, total: month.visits.length });
+}
+
 /**
- * Блок посещений текущего месяца профиля [profile] на главной, загруженных через [api]: число посещений
- * и ссылка на историю. [onOpen] — открыть историю посещений.
+ * Карточка посещений текущего месяца профиля [profile] на главной, загруженных через [api]:
+ * «N из M» и ссылка на календарь. [onOpen] — открыть календарь посещений.
  */
 export function VisitsBlock({
   api,
@@ -42,22 +51,39 @@ export function VisitsBlock({
       return <Failure message={state.message} onRetry={reload} />;
     case "ready":
       return (
-        <section className="card">
-          <h2>{t("visits.month")}</h2>
-          <p>
-            <strong>{t("visits.count", { count: state.value.presentCount })}</strong>
-          </p>
-          <button type="button" className="link" onClick={onOpen}>
-            {t("visits.open")}
-          </button>
-        </section>
+        <button type="button" className="card" onClick={onOpen}>
+          <span className="muted">{t("visits.monthTitle")}</span>
+          <span className="stat">
+            <Summary month={state.value} />
+          </span>
+          <span className="more-link">{t("visits.open")}</span>
+        </button>
       );
   }
 }
 
+/** Подпись состояния дня [state] для экранного диктора; у обычного дня её нет. */
+function useDayLabel() {
+  const { t } = useI18n();
+  return (state: DayState) => {
+    switch (state) {
+      case "was":
+        return t("visits.present");
+      case "miss":
+        return t("visits.absent");
+      case "today":
+        return t("visits.today");
+      case "plan":
+        return t("visits.planned");
+      case "none":
+        return null;
+    }
+  };
+}
+
 /**
- * История посещений профиля [profile] по месяцам через [api]: проведённые занятия с отметкой
- * «был» / «не был». [onBack] — назад на главную.
+ * Календарь посещений профиля [profile] через [api]: месяц со стрелками, сводка «N из M» и дни —
+ * был, не был, сегодня, занятие впереди. [onBack] — вернуться туда, откуда открыт.
  */
 export function Visits({
   api,
@@ -69,6 +95,7 @@ export function Visits({
   onBack: () => void;
 }) {
   const { t, locale } = useI18n();
+  const dayLabel = useDayLabel();
   const { orgId, clientId } = profile;
   const [monthOf, setMonthOf] = useState<LocalDate | null>(null);
   const { state, reload } = useLoaded<ClientAppVisitsResponse>(
@@ -77,11 +104,22 @@ export function Visits({
       [api, orgId, clientId, monthOf],
     ),
   );
+  const head = <ScreenHead title={t("visits.title")} onBack={onBack} />;
   switch (state.kind) {
     case "loading":
-      return <p className="muted">{t("app.loading")}</p>;
+      return (
+        <>
+          {head}
+          <p className="muted">{t("app.loading")}</p>
+        </>
+      );
     case "failed":
-      return <Failure message={state.message} onRetry={reload} />;
+      return (
+        <>
+          {head}
+          <Failure message={state.message} onRetry={reload} />
+        </>
+      );
     case "ready":
       break;
   }
@@ -91,65 +129,75 @@ export function Visits({
     year: "numeric",
     timeZone: "UTC",
   });
-  const day = new Intl.DateTimeFormat(locale, {
-    weekday: "short",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  });
+  const weekdays = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
   return (
-    <section className="card">
-      <h1>{t("visits.title")}</h1>
-      <div className="week">
-        <button
-          type="button"
-          className="secondary"
-          aria-label={t("visits.previous")}
-          onClick={() => {
-            setMonthOf((it) => shiftMonth(it ?? month.monthStart, -1));
-          }}
-        >
-          ←
-        </button>
-        <span>{title.format(new Date(month.monthStart))}</span>
-        <button
-          type="button"
-          className="secondary"
-          aria-label={t("visits.following")}
-          onClick={() => {
-            setMonthOf((it) => shiftMonth(it ?? month.monthStart, 1));
-          }}
-        >
-          →
-        </button>
-      </div>
-      {month.visits.length === 0 ? (
-        <p className="muted">{t("visits.empty")}</p>
-      ) : (
-        <>
-          <p>{t("visits.count", { count: month.presentCount })}</p>
-          <ul className="sessions">
-            {month.visits.map((it) => (
-              <li key={it.sessionId} className="session">
-                <div>
-                  <strong>
-                    {day.format(new Date(it.date))}, {it.startTime.slice(0, 5)}
-                  </strong>
-                  {it.groupName !== null && <span className="muted">{it.groupName}</span>}
-                </div>
-                {it.presence === "PRESENT" ? (
-                  <span>{t("visits.present")}</span>
-                ) : (
-                  <span className="ending">{t("visits.absent")}</span>
-                )}
+    <>
+      {head}
+      <section className="card">
+        <div className="week">
+          <button
+            type="button"
+            className="round"
+            aria-label={t("visits.previous")}
+            onClick={() => {
+              setMonthOf((it) => shiftMonth(it ?? month.monthStart, -1));
+            }}
+          >
+            <ChevronLeftIcon />
+          </button>
+          <span>{title.format(new Date(month.monthStart))}</span>
+          <button
+            type="button"
+            className="round"
+            aria-label={t("visits.following")}
+            onClick={() => {
+              setMonthOf((it) => shiftMonth(it ?? month.monthStart, 1));
+            }}
+          >
+            <ChevronRightIcon />
+          </button>
+        </div>
+        {month.visits.length === 0 ? (
+          <p className="muted">{t("visits.empty")}</p>
+        ) : (
+          <p className="stat">
+            <Summary month={month} />
+          </p>
+        )}
+        <ul className="calendar">
+          {[5, 6, 7, 8, 9, 10, 11].map((day) => (
+            <li key={`weekday-${String(day)}`} className="weekday" aria-hidden="true">
+              {weekdays.format(new Date(Date.UTC(2024, 1, day)))}
+            </li>
+          ))}
+          {monthCells(month).map((cell, index) => {
+            if (cell === null) {
+              return <li key={`blank-${String(index)}`} aria-hidden="true" />;
+            }
+            const label = dayLabel(cell.state);
+            return (
+              <li key={cell.day} className={cell.state}>
+                {cell.day}
+                {label !== null && <span className="visually-hidden">, {label}</span>}
               </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <button type="button" className="link" onClick={onBack}>
-        {t("visits.back")}
-      </button>
-    </section>
+            );
+          })}
+        </ul>
+        <div className="legend" aria-hidden="true">
+          <span>
+            <i className="was" />
+            {t("visits.present")}
+          </span>
+          <span>
+            <i className="miss" />
+            {t("visits.absent")}
+          </span>
+          <span>
+            <i className="plan" />
+            {t("visits.planned")}
+          </span>
+        </div>
+      </section>
+    </>
   );
 }

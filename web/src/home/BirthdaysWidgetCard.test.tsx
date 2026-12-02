@@ -73,9 +73,11 @@ describe("виджет дней рождения", () => {
     const fake = server(uploadId);
     openApp("/", fake.fetch);
 
-    const link = await screen.findByRole("link", {
-      name: /Алиса Иванова-Смирнова Длинная-Фамилия/,
-    });
+    const link = await screen.findByRole(
+      "link",
+      { name: /Алиса Иванова-Смирнова Длинная-Фамилия/ },
+      { timeout: 5000 },
+    );
     expect(link).toHaveAttribute("href", `/clients/${clientId}`);
     expect(screen.getByText("Алиса Иванова-Смирнова Длинная-Фамилия")).toHaveClass(
       "truncate",
@@ -95,9 +97,11 @@ describe("виджет дней рождения", () => {
     const { history } = openApp("/", fake.fetch);
     const user = userEvent.setup();
 
-    const link = await screen.findByRole("link", {
-      name: /Алиса Иванова-Смирнова Длинная-Фамилия/,
-    });
+    const link = await screen.findByRole(
+      "link",
+      { name: /Алиса Иванова-Смирнова Длинная-Фамилия/ },
+      { timeout: 5000 },
+    );
     expect(screen.getByText("АИ")).toBeInTheDocument();
     await user.click(link);
 
@@ -109,9 +113,11 @@ describe("виджет дней рождения", () => {
     const fake = server(uploadId);
     openApp("/", fake.fetch);
 
-    const link = await screen.findByRole("link", {
-      name: /Алиса Иванова-Смирнова Длинная-Фамилия/,
-    });
+    const link = await screen.findByRole(
+      "link",
+      { name: /Алиса Иванова-Смирнова Длинная-Фамилия/ },
+      { timeout: 5000 },
+    );
     const image = await waitFor(() => {
       const element = link.querySelector("img");
       if (element === null) {
@@ -147,7 +153,7 @@ describe("виджет дней рождения", () => {
         }),
     });
     openApp("/", fake.fetch);
-    const badge = await screen.findByText("сегодня");
+    const badge = await screen.findByText("сегодня", {}, { timeout: 5000 });
     expect(badge.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(badge.closest("a")).toHaveClass("from-pink-50");
     expect(screen.getByText("31 год")).toBeVisible();

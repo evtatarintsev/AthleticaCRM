@@ -62,12 +62,6 @@ function renderApp(fetch: ApiClientOptions["fetch"]) {
   );
 }
 
-/** Обработчик главной: имя клиента из [names] по `clientId` запроса. */
-function home(names: Readonly<Record<string, string>>): Handler {
-  return (_body, query) =>
-    json({ clientName: names[query.get("clientId") ?? ""] ?? "?", orgName: "Динамо" });
-}
-
 /** Баланс клиента: 500 ₽ после начисления, два неоплаченных занятия. */
 const BALANCE = {
   balance: { minorUnits: 50_000, currency: "RUB" },
@@ -179,7 +173,7 @@ describe("вход", () => {
         signedIn = true;
         return ok();
       },
-      "client-app/home": home({ [IVAN]: "Иван Петров" }),
+      "client-app/privacy-policy": () => json({ markdown: "# Политика\n\nТекст политики." }),
       "client-app/balance": () => json(BALANCE),
       "client-app/memberships": () => json({ memberships: [] }),
       "client-app/schedule": () => json(week([])),
@@ -189,15 +183,22 @@ describe("вход", () => {
     fireEvent.change(await screen.findByLabelText("Номер телефона"), {
       target: { value: "+7 903 123-45-67" },
     });
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Получить код в Telegram" }));
     fireEvent.change(await screen.findByLabelText("Код из сообщения"), {
       target: { value: "123456" },
     });
     expect(screen.getByText("Повторить можно через 1:00")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Войти" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "политику обработки персональных данных" }),
+    );
+    expect(await screen.findByText("Текст политики.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
     fireEvent.click(await screen.findByRole("button", { name: "Принимаю условия и вхожу" }));
 
     expect(await screen.findByText("Это кабинет клиента Иван Петров")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Основное меню" })).toBeInTheDocument();
     expect(calls.filter((it) => it.path === "client-app/auth/login").map((it) => it.body)).toEqual([
       { phone: "+7 903 123-45-67", code: "123456", acceptedTermsVersion: null },
       { phone: "+7 903 123-45-67", code: "123456", acceptedTermsVersion: "v1" },
@@ -220,7 +221,6 @@ describe("вход", () => {
           ? ok()
           : json({ code: "CLIENT_APP_CALL_PENDING", message: "Ждём звонка", fields: null }, 400);
       },
-      "client-app/home": home({ [IVAN]: "Иван Петров" }),
       "client-app/balance": () => json(BALANCE),
       "client-app/memberships": () => json({ memberships: [] }),
       "client-app/schedule": () => json(week([])),
@@ -350,7 +350,6 @@ describe("приглашения", () => {
         connected = true;
         return ok();
       },
-      "client-app/home": home({ [IVAN]: "Иван Петров" }),
       "client-app/balance": () => json(BALANCE),
       "client-app/memberships": () => json({ memberships: [] }),
       "client-app/schedule": () => json(week([])),
@@ -398,7 +397,6 @@ describe("профили", () => {
     const routes = {
       "client-app/profiles": () =>
         json({ profiles: [profile(IVAN, "Иван"), profile(MARIA, "Мария")], newInvitations: 1 }),
-      "client-app/home": home({ [IVAN]: "Иван", [MARIA]: "Мария" }),
       "client-app/balance": () => json(BALANCE),
       "client-app/memberships": () => json({ memberships: [] }),
       "client-app/schedule": () => json(week([])),
@@ -427,47 +425,134 @@ describe("профили", () => {
   });
 });
 
-describe("аккаунт", () => {
+/** Сервер с одним профилем Ивана: пустые неделя и абонементы, баланс [balance], маршруты [routes]. */
+function withIvan(routes: Readonly<Record<string, Handler>> = {}, balance: unknown = BALANCE) {
+  return server({
+    "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
+    "client-app/balance": () => json(balance),
+    "client-app/memberships": () => json({ memberships: [] }),
+    "client-app/schedule": () => json(week([])),
+    ...routes,
+  });
+}
+
+/** Открывает раздел меню [name]. */
+async function openSection(name: string) {
+  fireEvent.click(
+    await within(await screen.findByRole("navigation", { name: "Основное меню" })).findByRole(
+      "button",
+      { name },
+    ),
+  );
+}
+
+describe("меню", () => {
+  it("пять разделов значками; активный отмечен, «Чат» — заглушка без запросов", async () => {
+    const { fetch, calls } = withIvan();
+    renderApp(fetch);
+    const menu = await screen.findByRole("navigation", { name: "Основное меню" });
+    expect(
+      within(menu)
+        .getAllByRole("button")
+        .map((it) => it.getAttribute("aria-label")),
+    ).toEqual(["Главная", "Расписание", "Абонемент и оплата", "Чат", "Ещё"]);
+    expect(within(menu).getByRole("button", { name: "Главная" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await screen.findByText("Это кабинет клиента Иван");
+    await waitFor(() => {
+      expect(screen.queryByText("Загрузка…")).not.toBeInTheDocument();
+    });
+    const before = calls.length;
+
+    await openSection("Чат");
+    expect(within(menu).getByRole("button", { name: "Чат" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("textbox", { name: "Сообщение" })).toBeDisabled();
+    expect(screen.getByText("Переписка с клубом скоро появится")).toBeInTheDocument();
+    expect(calls).toHaveLength(before);
+  });
+
+  it("долг — красная точка на кошельке в любом разделе, в названии пункта тоже", async () => {
+    const { fetch } = withIvan(
+      {},
+      {
+        balance: { minorUnits: -120_000, currency: "RUB" },
+        unpaidSessions: 2,
+        entries: [],
+      },
+    );
+    renderApp(fetch);
+    expect(await screen.findByText("-1 200,00 ₽")).toHaveClass("debt");
+    await openSection("Чат");
+    expect(
+      screen.getByRole("button", { name: "Абонемент и оплата, есть долг" }),
+    ).toBeInTheDocument();
+  });
+
+  it("без долга точки нет", async () => {
+    const { fetch } = withIvan();
+    renderApp(fetch);
+    expect(await screen.findByText("500,00 ₽")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Абонемент и оплата" })).toBeInTheDocument();
+  });
+});
+
+describe("устройства и вход", () => {
   const CURRENT = "0190a000-0000-7000-8000-000000000010";
   const OLD = "0190a000-0000-7000-8000-000000000011";
+  const LAPTOP = "0190a000-0000-7000-8000-000000000012";
 
   /** Сервер с профилем Ивана и сеансами [sessions] плюс дополнительные маршруты [routes]. */
   function withSessions(
     sessions: () => readonly unknown[],
     routes: Readonly<Record<string, Handler>> = {},
   ) {
-    return server({
-      "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
-      "client-app/home": home({ [IVAN]: "Иван" }),
-      "client-app/balance": () => json(BALANCE),
-      "client-app/memberships": () => json({ memberships: [] }),
-      "client-app/schedule": () => json(week([])),
-      "client-app/sessions": () => json({ sessions: sessions(), phone: "79031234567" }),
+    return withIvan({
+      "client-app/sessions": () => json({ sessions: sessions(), phone: "+7 903 ***-**-67" }),
       ...routes,
     });
   }
 
-  /** Сеанс [id] с названием [name]; [current] — этот браузер. */
-  function session(id: string, name: string | null, current: boolean) {
+  /** Сеанс [id] браузера [browser] на [os] с IP [ip]; [current] — этот браузер. */
+  function session(
+    id: string,
+    browser: string | null,
+    os: string | null,
+    current: boolean,
+    ip: string | null = null,
+  ) {
     return {
       id,
-      browser: name,
-      os: null,
+      browser,
+      os,
       platform: "OTHER",
-      ip: null,
+      ip,
       createdAt: "2026-11-01T10:00:00Z",
       lastSeenAt: "2026-11-20T10:00:00Z",
       current,
     };
   }
 
-  it("список сеансов: текущий отмечен, другой можно завершить", async () => {
+  /** Открывает «Устройства и вход» через «Ещё». */
+  async function openDevices() {
+    await openSection("Ещё");
+    fireEvent.click(await screen.findByRole("button", { name: "Устройства и вход" }));
+  }
+
+  it("это устройство отдельно, другой сеанс завершается крестиком без подтверждения", async () => {
     let terminated = false;
     const { fetch, calls } = withSessions(
       () =>
         terminated
-          ? [session(CURRENT, "Safari, iOS", true)]
-          : [session(CURRENT, "Safari, iOS", true), session(OLD, "Chrome, Android", false)],
+          ? [session(CURRENT, "Safari", "iOS", true, "89.42.142.107")]
+          : [
+              session(CURRENT, "Safari", "iOS", true, "89.42.142.107"),
+              session(OLD, "Chrome", "Android", false, "185.64.230.169"),
+            ],
       {
         "client-app/sessions/terminate": () => {
           terminated = true;
@@ -477,41 +562,79 @@ describe("аккаунт", () => {
     );
     renderApp(fetch);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Аккаунт и сеансы" }));
-    expect(await screen.findByText("Этот браузер")).toBeInTheDocument();
-    expect(screen.getByText("Safari, iOS")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Завершить сеанс Safari, iOS" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Завершить сеанс Chrome, Android" }));
+    await openDevices();
+    expect(await screen.findByText("Это устройство")).toBeInTheDocument();
+    expect(screen.getByText("Safari · iOS")).toBeInTheDocument();
+    expect(screen.getByText("89.42.142.107")).toBeInTheDocument();
+    expect(screen.getByText(/^185\.64\.230\.169 · /)).toBeInTheDocument();
+    expect(screen.getByText("Вход по номеру +7 903 ***-**-67")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Завершить сеанс Safari · iOS" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Завершить сеанс Chrome · Android" }));
 
-    await vi.waitFor(() => {
-      expect(screen.queryByText("Chrome, Android")).toBeNull();
-    });
+    expect(await screen.findByText("Других активных сеансов нет.")).toBeInTheDocument();
     expect(calls.find((it) => it.path === "client-app/sessions/terminate")?.body).toEqual({
       sessionId: OLD,
     });
   });
 
-  it("выход возвращает к вводу номера", async () => {
-    const { fetch, calls } = withSessions(() => [session(CURRENT, null, true)], {
+  it("«Завершить все другие сеансы» — после подтверждения, текущий остаётся", async () => {
+    let terminated = false;
+    const { fetch, calls } = withSessions(
+      () =>
+        terminated
+          ? [session(CURRENT, "Safari", "iOS", true)]
+          : [
+              session(CURRENT, "Safari", "iOS", true),
+              session(OLD, "Chrome", "Android", false),
+              session(LAPTOP, null, null, false),
+            ],
+      {
+        "client-app/sessions/terminate-others": () => {
+          terminated = true;
+          return ok();
+        },
+      },
+    );
+    renderApp(fetch);
+
+    await openDevices();
+    expect(await screen.findByText("Неизвестное устройство")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Завершить все другие сеансы" }));
+    expect(screen.getByText("Выйти на всех других устройствах?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+    expect(calls.some((it) => it.path === "client-app/sessions/terminate-others")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Завершить все другие сеансы" }));
+    fireEvent.click(screen.getByRole("button", { name: "Завершить" }));
+
+    expect(await screen.findByText("Других активных сеансов нет.")).toBeInTheDocument();
+    expect(screen.getByText("Safari · iOS")).toBeInTheDocument();
+    expect(calls.filter((it) => it.path === "client-app/sessions/terminate-others")).toHaveLength(
+      1,
+    );
+  });
+
+  it("«Выйти» в «Ещё» возвращает к вводу номера", async () => {
+    const { fetch, calls } = withSessions(() => [session(CURRENT, null, null, true)], {
       "client-app/auth/logout": () => ok(),
     });
     renderApp(fetch);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Аккаунт и сеансы" }));
-    expect(await screen.findByText("Неизвестное устройство")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+    await openSection("Ещё");
+    fireEvent.click(await screen.findByRole("button", { name: "Выйти" }));
 
     expect(await screen.findByLabelText("Номер телефона")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
     expect(calls.some((it) => it.path === "client-app/auth/logout")).toBe(true);
   });
 
   it("удаление аккаунта — только после подтверждения, затем вход по номеру", async () => {
-    const { fetch, calls } = withSessions(() => [session(CURRENT, "Safari, iOS", true)], {
+    const { fetch, calls } = withSessions(() => [session(CURRENT, "Safari", "iOS", true)], {
       "client-app/account/delete": () => ok(),
     });
     renderApp(fetch);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Аккаунт и сеансы" }));
+    await openDevices();
     fireEvent.click(await screen.findByRole("button", { name: "Удалить аккаунт" }));
     expect(screen.getByText(/Вы выйдете на всех устройствах/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
@@ -523,38 +646,60 @@ describe("аккаунт", () => {
     expect(await screen.findByLabelText("Номер телефона")).toBeInTheDocument();
     expect(calls.filter((it) => it.path === "client-app/account/delete")).toHaveLength(1);
   });
+
+  it("«Дети и организации» и «Уведомления» пока не нажимаются", async () => {
+    renderApp(withIvan().fetch);
+    await openSection("Ещё");
+    expect(await screen.findByText("Дети и организации")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Дети и организации/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Уведомления/ })).toBeNull();
+  });
+});
+
+describe("политика обработки данных", () => {
+  it("из «Ещё»: текст с сервера, HTML показывается как текст, «Назад» — в «Ещё»", async () => {
+    renderApp(
+      withIvan({
+        "client-app/privacy-policy": () =>
+          json({ markdown: "# Политика\n\nТекст <b>не жирный</b> и **жирный**." }),
+      }).fetch,
+    );
+    await openSection("Ещё");
+    fireEvent.click(await screen.findByRole("button", { name: "Политика обработки данных" }));
+    expect(await screen.findByRole("heading", { name: "Политика" })).toBeInTheDocument();
+    expect(screen.getByText(/Текст <b>не жирный<\/b> и/)).toBeInTheDocument();
+    expect(screen.getByText("жирный", { selector: "strong" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    expect(await screen.findByRole("heading", { name: "Ещё" })).toBeInTheDocument();
+  });
 });
 
 describe("баланс", () => {
-  it("блок на главной и история с типом операции", async () => {
-    const { fetch, calls } = server({
-      "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
-      "client-app/home": home({ [IVAN]: "Иван" }),
-      "client-app/balance": () => json(BALANCE),
-      "client-app/memberships": () => json({ memberships: [] }),
-      "client-app/schedule": () => json(week([])),
-    });
+  it("карточка на главной ведёт в «Абонемент и оплата»: неоплаченные занятия и история", async () => {
+    const { fetch, calls } = withIvan();
     renderApp(fetch);
     expect(await screen.findByText("500,00 ₽")).toBeInTheDocument();
-    expect(screen.getByText("Неоплаченных занятий: 2")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "История баланса" }));
-    expect(await screen.findByText("Начисление")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Баланс/ }));
+    expect(await screen.findByRole("heading", { name: "Абонемент и оплата" })).toBeInTheDocument();
+    expect(screen.getByText(/Неоплаченных занятий: 2/)).toBeInTheDocument();
+    expect(screen.getByText("Начисление")).toBeInTheDocument();
     expect(screen.getByText("+500,00 ₽")).toBeInTheDocument();
     expect(screen.getByText("20 ноября 2026 г.")).toBeInTheDocument();
-    expect(calls.filter((it) => it.path === "client-app/balance")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
-    expect(await screen.findByText("Это кабинет клиента Иван")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Оплатить|Продлить/ })).toBeNull();
+    await waitFor(() => {
+      expect(calls.filter((it) => it.path === "client-app/balance")).toHaveLength(2);
+    });
   });
 
-  it("без движений и долга блока на главной нет", async () => {
-    const { fetch } = server({
-      "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
-      "client-app/home": home({ [IVAN]: "Иван" }),
-      "client-app/balance": () =>
-        json({ balance: { minorUnits: 0, currency: "RUB" }, unpaidSessions: 0, entries: [] }),
-      "client-app/memberships": () => json({ memberships: [] }),
-      "client-app/schedule": () => json(week([])),
-    });
+  it("без движений и долга карточки на главной нет", async () => {
+    const { fetch } = withIvan(
+      {},
+      {
+        balance: { minorUnits: 0, currency: "RUB" },
+        unpaidSessions: 0,
+        entries: [],
+      },
+    );
     renderApp(fetch);
     expect(await screen.findByText("Это кабинет клиента Иван")).toBeInTheDocument();
     await waitFor(() => {
@@ -586,18 +731,12 @@ function membership(id: string, name: string, state: string, extra: Record<strin
 
 /** Сервер с одним профилем Ивана и абонементами [memberships]. */
 function withMemberships(memberships: unknown[]) {
-  return server({
-    "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
-    "client-app/home": home({ [IVAN]: "Иван" }),
-    "client-app/balance": () => json(BALANCE),
-    "client-app/memberships": () => json({ memberships }),
-    "client-app/schedule": () => json(week([])),
-  });
+  return withIvan({ "client-app/memberships": () => json({ memberships }) });
 }
 
 describe("абонементы", () => {
-  it("на главной активный абонемент, на экране — заморозка, списания и история", async () => {
-    const { fetch, calls } = withMemberships([
+  it("на главной активный абонемент, в разделе — заморозка, списания и прошлые", async () => {
+    const { fetch } = withMemberships([
       membership("0197a3c2-0000-7000-8000-000000000011", "8 занятий", "ACTIVE", {
         sessionsRemaining: 3,
         startDate: "2026-11-01",
@@ -618,28 +757,25 @@ describe("абонементы", () => {
     ]);
     renderApp(fetch);
     expect(await screen.findByText("Осталось 3 из 8, до 30 ноября")).toBeInTheDocument();
-    expect(screen.getByText("Заканчивается")).toBeInTheDocument();
+    expect(screen.getByText("Заканчивается")).toHaveClass("warning");
     expect(screen.queryByText("Старый")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Все абонементы" }));
+    await openSection("Абонемент и оплата");
     expect(await screen.findByText("Заморозка с 10 ноября по 20 ноября")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Списания: 1"));
     expect(screen.getByText("5 ноября")).toBeInTheDocument();
     expect(screen.getByText("Дети 7–9")).toBeInTheDocument();
-    expect(screen.getByText("История")).toBeInTheDocument();
+    expect(screen.getByText("Прошлые абонементы")).toBeInTheDocument();
     expect(screen.getByText("Закрыт 31 октября")).toBeInTheDocument();
-    expect(calls.filter((it) => it.path === "client-app/memberships")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
-    expect(await screen.findByText("Это кабинет клиента Иван")).toBeInTheDocument();
   });
 
-  it("без абонементов блока на главной нет", async () => {
+  it("без абонементов карточки на главной нет", async () => {
     const { fetch } = withMemberships([]);
     renderApp(fetch);
     expect(await screen.findByText("500,00 ₽")).toBeInTheDocument();
-    expect(screen.queryByText("Все абонементы")).not.toBeInTheDocument();
+    expect(screen.queryByText("Действующих абонементов нет")).not.toBeInTheDocument();
   });
 
-  it("только история — на главной «действующих нет», закончившийся активный в истории", async () => {
+  it("только прошлые — «действующих нет», закончившийся активный среди прошлых", async () => {
     const { fetch } = withMemberships([
       membership("0197a3c2-0000-7000-8000-000000000015", "Срок вышел", "ACTIVE", {
         sessionsRemaining: 2,
@@ -652,8 +788,8 @@ describe("абонементы", () => {
     renderApp(fetch);
     expect(await screen.findByText("Действующих абонементов нет")).toBeInTheDocument();
     expect(screen.queryByText("Срок вышел")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Все абонементы" }));
-    expect(await screen.findByText("История")).toBeInTheDocument();
+    await openSection("Абонемент и оплата");
+    expect(await screen.findByText("Прошлые абонементы")).toBeInTheDocument();
     expect(screen.getByText("Срок вышел")).toBeInTheDocument();
     expect(screen.getByText("Закончился")).toBeInTheDocument();
     expect(screen.getByText("Осталось 2 из 8")).toBeInTheDocument();
@@ -723,11 +859,7 @@ describe("расписание", () => {
         ),
       );
     };
-    return server({
-      "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
-      "client-app/home": home({ [IVAN]: "Иван" }),
-      "client-app/balance": () => json(BALANCE),
-      "client-app/memberships": () => json({ memberships: [] }),
+    return withIvan({
       "client-app/schedule": schedule,
       "client-app/absence-notices/create": () => {
         notified = true;
@@ -740,15 +872,17 @@ describe("расписание", () => {
     });
   }
 
-  it("на главной ближайшее занятие; в расписании перенос, отмена и «Не придём» с отменой", async () => {
+  it("на главной ближайшее занятие; в расписании дни, перенос, отмена и «Не придём»", async () => {
     const { fetch, calls } = withSchedule();
     renderApp(fetch);
     expect(await screen.findByText("Ближайшее занятие")).toBeInTheDocument();
-    expect(screen.getByText("понедельник, 7 января, 18:00")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Расписание" }));
-    expect(await screen.findByText("Перенесено с 10:00")).toBeInTheDocument();
-    expect(screen.getByText("11:00–12:00")).toBeInTheDocument();
-    expect(screen.getByText("Отменено")).toBeInTheDocument();
+    expect(screen.getByText("Сегодня, 7 января, 18:00")).toBeInTheDocument();
+    await openSection("Расписание");
+    expect(await screen.findByText("Перенесено с 10:00")).toHaveClass("warning");
+    expect(screen.getByRole("heading", { name: "Сегодня, 7 января" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Вторник, 8 января" })).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { name: "11:00" })).toHaveTextContent("12:00");
+    expect(screen.getByText("Отменено")).toHaveClass("danger");
     expect(screen.getAllByRole("button", { name: "Не придём" })).toHaveLength(2);
 
     fireEvent.click(
@@ -756,7 +890,7 @@ describe("расписание", () => {
         name: "Не придём",
       }),
     );
-    expect(await screen.findByText("Вы предупредили, что не придёте")).toBeInTheDocument();
+    expect(await screen.findByText("Вы предупредили клуб")).toBeInTheDocument();
     expect(calls.find((it) => it.path === "client-app/absence-notices/create")?.body).toEqual({
       orgId: ORG,
       clientId: IVAN,
@@ -765,15 +899,31 @@ describe("расписание", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Отменить предупреждение" }));
     await waitFor(() => {
-      expect(screen.queryByText("Вы предупредили, что не придёте")).not.toBeInTheDocument();
+      expect(screen.queryByText("Вы предупредили клуб")).not.toBeInTheDocument();
     });
     expect(calls.some((it) => it.path === "client-app/absence-notices/cancel")).toBe(true);
+  });
+
+  it("карточка ближайшего занятия открывает расписание на неделе занятия", async () => {
+    const { fetch, calls } = withSchedule();
+    renderApp(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: /Ближайшее занятие/ }));
+    expect(await screen.findByRole("heading", { name: "Расписание" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Расписание" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      calls.some(
+        (it) => it.path === "client-app/schedule" && it.query.get("weekOf") === "2030-01-07",
+      ),
+    ).toBe(true);
   });
 
   it("переход на следующую неделю запрашивает её по дате", async () => {
     const { fetch, calls } = withSchedule();
     renderApp(fetch);
-    fireEvent.click(await screen.findByRole("button", { name: "Расписание" }));
+    await openSection("Расписание");
     fireEvent.click(await screen.findByRole("button", { name: "Следующая неделя" }));
     await waitFor(() => {
       expect(
@@ -787,7 +937,7 @@ describe("расписание", () => {
   it("два быстрых перехода вперёд сдвигают на две недели, не дожидаясь ответа", async () => {
     const { fetch, calls } = withSchedule();
     renderApp(fetch);
-    fireEvent.click(await screen.findByRole("button", { name: "Расписание" }));
+    await openSection("Расписание");
     const following = await screen.findByRole("button", { name: "Следующая неделя" });
     fireEvent.click(following);
     fireEvent.click(following);
@@ -801,27 +951,18 @@ describe("расписание", () => {
   });
 
   it("без ближайшего занятия на главной — карточка «Ближайших занятий нет»", async () => {
-    renderApp(
-      server({
-        "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
-        "client-app/home": home({ [IVAN]: "Иван" }),
-        "client-app/balance": () => json(BALANCE),
-        "client-app/memberships": () => json({ memberships: [] }),
-        "client-app/schedule": () => json(week([])),
-      }).fetch,
-    );
+    renderApp(withIvan().fetch);
     expect(await screen.findByText("Ближайших занятий нет")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Расписание" })).toBeInTheDocument();
   });
 });
 
 /** Посещения января 2030 [visits]; число посещений — по отметкам «был». */
-function month(visits: readonly { presence: string }[]) {
+function month(visits: readonly { presence: string }[], planned: readonly string[] = []) {
   return {
     monthStart: "2030-01-01",
     visits,
     presentCount: visits.filter((it) => it.presence === "PRESENT").length,
-    planned: [],
+    planned,
     today: "2030-01-15",
   };
 }
@@ -832,40 +973,43 @@ function visit(id: string, date: string, presence: string) {
 }
 
 describe("посещения", () => {
-  /** Сервер с профилем Ивана: в январе одно посещение и один пропуск. */
+  /** Сервер с профилем Ивана: в январе одно посещение, один пропуск и занятие впереди. */
   function withVisits() {
-    return server({
-      "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
-      "client-app/home": home({ [IVAN]: "Иван" }),
-      "client-app/balance": () => json(BALANCE),
-      "client-app/memberships": () => json({ memberships: [] }),
-      "client-app/schedule": () => json(week([])),
+    return withIvan({
       "client-app/visits": (_body, query) =>
         json(
           query.get("monthOf") === null
-            ? month([
-                visit("0197a3c2-0000-7000-8000-000000000041", "2030-01-03", "PRESENT"),
-                visit("0197a3c2-0000-7000-8000-000000000042", "2030-01-10", "ABSENT"),
-              ])
+            ? month(
+                [
+                  visit("0197a3c2-0000-7000-8000-000000000041", "2030-01-03", "PRESENT"),
+                  visit("0197a3c2-0000-7000-8000-000000000042", "2030-01-10", "ABSENT"),
+                ],
+                ["2030-01-17"],
+              )
             : { ...month([]), monthStart: "2029-12-01" },
         ),
     });
   }
 
-  it("на главной число посещений месяца; в истории «Был» и «Не был»", async () => {
+  it("на главной «N из M»; календарь — был, не был, сегодня и впереди", async () => {
     renderApp(withVisits().fetch);
-    expect(await screen.findByText("Посещения в этом месяце")).toBeInTheDocument();
-    expect(screen.getByText("1 посещение")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "История посещений" }));
+    expect(await screen.findByText("Посещения за месяц")).toBeInTheDocument();
+    expect(screen.getByText("1 из 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Посещения за месяц/ }));
     expect(await screen.findByText("январь 2030 г.")).toBeInTheDocument();
-    expect(screen.getByText("Был")).toBeInTheDocument();
-    expect(screen.getByText("Не был")).toBeInTheDocument();
+    expect(screen.getByText("3").closest("li")).toHaveClass("was");
+    expect(screen.getByText("10").closest("li")).toHaveClass("miss");
+    expect(screen.getByText("15").closest("li")).toHaveClass("today");
+    expect(screen.getByText("17").closest("li")).toHaveClass("plan");
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    expect(await screen.findByText("Это кабинет клиента Иван")).toBeInTheDocument();
   });
 
-  it("предыдущий месяц запрашивается по дате; пустой месяц — «проведённых занятий нет»", async () => {
+  it("из «Ещё»; предыдущий месяц по дате, пустой — «проведённых занятий нет»", async () => {
     const { fetch, calls } = withVisits();
     renderApp(fetch);
-    fireEvent.click(await screen.findByRole("button", { name: "История посещений" }));
+    await openSection("Ещё");
+    fireEvent.click(await screen.findByRole("button", { name: "Посещения" }));
     fireEvent.click(await screen.findByRole("button", { name: "Предыдущий месяц" }));
     expect(await screen.findByText("В этом месяце проведённых занятий нет")).toBeInTheDocument();
     expect(
@@ -889,7 +1033,6 @@ describe("медицинская справка", () => {
     };
     return server({
       "client-app/profiles": () => json({ profiles: [profile(IVAN, "Иван")], newInvitations: 0 }),
-      "client-app/home": home({ [IVAN]: "Иван" }),
       "client-app/balance": () =>
         json({ balance: { minorUnits: 0, currency: "RUB" }, unpaidSessions: 0, entries: [] }),
       "client-app/memberships": () => json({ memberships: [] }),

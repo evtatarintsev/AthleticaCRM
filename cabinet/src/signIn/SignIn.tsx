@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState, type SyntheticEvent } from "react"
 import type { CabinetApi } from "../api/cabinetApi";
 import { errorText } from "../api/errorText";
 import { useI18n } from "../i18n/context";
+import { Policy } from "../policy/Policy";
 
 /** Как часто экран звонка спрашивает сервер о входе. */
 const POLL_MS = 2_500;
@@ -25,7 +26,7 @@ type Step =
  * Вход в кабинет по номеру через [api]: подтверждением звонком (основной способ) или кодом в Telegram.
  * Экран звонка показывает номер ссылкой `tel:` и спрашивает сервер о входе раз в [POLL_MS], пока звонка нет.
  * Условия показываются, только если сервер ответил `CLIENT_APP_TERMS_REQUIRED`: тогда вход повторяется
- * с принятой версией. [onSignedIn] — сеанс открыт.
+ * с принятой версией; по ссылке с шага условий открывается политика обработки данных. [onSignedIn] — сеанс открыт.
  */
 export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () => void }) {
   const { t } = useI18n();
@@ -35,6 +36,7 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  const [policy, setPolicy] = useState(false);
 
   /** Запрашивает код в Telegram на номер [target]. */
   async function requestCode(target: string) {
@@ -167,13 +169,17 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
     case "phone":
       return (
         <form
-          className="card"
+          className="screen"
           onSubmit={(event) => {
             submit(event, () => requestCall(phone));
           }}
         >
-          <h1>{t("signIn.phoneTitle")}</h1>
-          <p className="muted">{t("signIn.phoneHint")}</p>
+          <p className="brand">
+            <span aria-hidden="true" />
+            {t("app.brand")}
+          </p>
+          <h1 className="title">{t("signIn.phoneTitle")}</h1>
+          <p className="lead">{t("signIn.phoneHint")}</p>
           <label>
             {t("signIn.phoneLabel")}
             <input
@@ -203,13 +209,13 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
     case "code":
       return (
         <form
-          className="card"
+          className="screen"
           onSubmit={(event) => {
             submit(event, () => login(step, null, false));
           }}
         >
-          <h1>{t("signIn.codeTitle")}</h1>
-          <p className="muted">{t("signIn.codeSent", { phone: step.phone })}</p>
+          <h1 className="title">{t("signIn.codeTitle")}</h1>
+          <p className="lead">{t("signIn.codeSent", { phone: step.phone })}</p>
           <label>
             {t("signIn.codeLabel")}
             <input
@@ -240,9 +246,9 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
       );
     case "call":
       return (
-        <div className="card">
-          <h1>{t("signIn.callTitle")}</h1>
-          <p className="muted">{t("signIn.callHint", { phone: step.phone })}</p>
+        <div className="screen">
+          <h1 className="title">{t("signIn.callTitle")}</h1>
+          <p className="lead">{t("signIn.callHint", { phone: step.phone })}</p>
           <p>
             <a className="call-phone" href={`tel:+${step.callPhone ?? ""}`}>
               {formatPhone(step.callPhone ?? "")}
@@ -262,15 +268,36 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
         </div>
       );
     case "terms":
+      if (policy) {
+        return (
+          <Policy
+            api={api}
+            onBack={() => {
+              setPolicy(false);
+            }}
+          />
+        );
+      }
       return (
         <form
-          className="card"
+          className="screen"
           onSubmit={(event) => {
             submit(event, () => login(step, step.termsVersion, false));
           }}
         >
-          <h1>{t("signIn.termsTitle")}</h1>
-          <p>{t("signIn.termsText")}</p>
+          <h1 className="title">{t("signIn.termsTitle")}</h1>
+          <p className="lead">
+            {t("signIn.termsText")}{" "}
+            <button
+              type="button"
+              className="inline-link"
+              onClick={() => {
+                setPolicy(true);
+              }}
+            >
+              {t("signIn.termsPolicy")}
+            </button>
+          </p>
           {error !== null && <p role="alert">{error}</p>}
           <button type="submit" disabled={busy}>
             {t("signIn.termsAccept")}

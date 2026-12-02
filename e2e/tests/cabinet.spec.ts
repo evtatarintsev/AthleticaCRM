@@ -94,14 +94,36 @@ test("клиент входит в кабинет звонком", async ({ page
   await expect(page.getByText(`Это кабинет клиента ${clientName}`)).toBeVisible();
 });
 
+test("клиент входит в кабинет и проходит разделы меню", async ({ page, owner }) => {
+  const { clientName } = await connectedClient(page, owner);
+  await expect(page.getByText(`Это кабинет клиента ${clientName}`)).toBeVisible();
+  const menu = page.getByRole("navigation", { name: c["menu.label"] });
+
+  await menu.getByRole("button", { name: c["menu.schedule"] }).click();
+  await expect(page.getByRole("heading", { name: c["schedule.title"] })).toBeVisible();
+  await menu.getByRole("button", { name: c["menu.payments"] }).click();
+  await expect(page.getByRole("heading", { name: c["payments.title"] })).toBeVisible();
+  await menu.getByRole("button", { name: c["menu.chat"] }).click();
+  await expect(page.getByText(c["chat.soon"])).toBeVisible();
+  await menu.getByRole("button", { name: c["menu.more"] }).click();
+  await page.getByRole("button", { name: c["more.policy"] }).click();
+  await expect(page.getByRole("heading", { name: c["policy.title"] })).toBeVisible();
+  await page.getByRole("button", { name: c["app.back"] }).click();
+  await page.getByRole("button", { name: c["more.visits"], exact: true }).click();
+  await expect(page.getByRole("heading", { name: c["visits.title"] })).toBeVisible();
+  await menu.getByRole("button", { name: c["menu.home"] }).click();
+  await expect(page.getByText(`Это кабинет клиента ${clientName}`)).toBeVisible();
+});
+
 test("клиент удаляет аккаунт кабинета и возвращается ко входу", async ({ page, owner }) => {
   const { clientName } = await connectedClient(page, owner);
   await expect(page.getByText(`Это кабинет клиента ${clientName}`)).toBeVisible();
 
-  await page.getByRole("button", { name: c["account.open"] }).click();
-  await expect(page.getByText(c["account.currentSession"])).toBeVisible();
-  await page.getByRole("button", { name: c["account.delete"] }).click();
-  await page.getByRole("button", { name: c["account.deleteConfirm"] }).click();
+  await page.getByRole("button", { name: c["menu.more"] }).click();
+  await page.getByRole("button", { name: c["more.devices"] }).click();
+  await expect(page.getByText(c["devices.current"])).toBeVisible();
+  await page.getByRole("button", { name: c["devices.delete"] }).click();
+  await page.getByRole("button", { name: c["devices.deleteConfirm"] }).click();
 
   await expect(page.getByRole("heading", { name: c["signIn.phoneTitle"] })).toBeVisible();
   await page.reload();

@@ -29,6 +29,7 @@ internal suspend fun dueJournalSessions(
                 LEFT JOIN attendance_control_settings acs ON acs.org_id = s.org_id
                 WHERE s.status = 'scheduled'
                   AND s.date >= :fromDate
+                  AND s.date <= ${JournalWindowSql.LATEST_LOCAL_DATE}
                   AND ${JournalWindowSql.ENABLED}
                   AND NOT EXISTS (SELECT 1 FROM session_overdue_tasks t WHERE t.session_id = s.id)
             )

@@ -33,7 +33,7 @@ import org.athletica.crm.storage.asUuidOrNull
 
 /**
  * Реализация [ClientListView] поверх PostgreSQL. Собирает страницу клиентов одним
- * запросом, соединяя баланс (CTE с последней записью журнала), группы, контакты и
+ * запросом, соединяя баланс по главной книге, группы, контакты и
  * абонементы (агрегированные в JSONB) и число неоплаченных занятий в группах филиала,
  * и отдельным запросом считает общее число совпадений. Признаки абонемента на
  * [ClientListQuery.today] выводит общий [ActiveStatus.of], порядок частей задаёт SQL.
@@ -52,7 +52,7 @@ class DbClientListView : ClientListView {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun countMatching(query: ClientListQuery): Int =
         tr
-            .sql("$BAL_CTE\nSELECT COUNT(*) AS total\n$FROM_WHERE\n${query.medicalCertificateCondition()}")
+            .sql("${query.balanceCte()}SELECT COUNT(*) AS total\n${query.fromWhere()}\n${query.medicalCertificateCondition()}")
             .bindFilters(query)
             .firstOrNull { row -> row.asLong("total").toInt() }
             ?: 0
@@ -80,10 +80,9 @@ class DbClientListView : ClientListView {
 
         val sql =
             """
-            $BAL_CTE
-            SELECT
+            ${query.balanceCte()}SELECT
                 c.id, c.name, c.avatar_id, c.birthday, c.gender, c.custom_fields, c.state,
-                COALESCE(b.balance_after, 0) AS balance,
+                ${if (query.needsAllBalances) "COALESCE(b.balance_after, 0)" else CLIENT_BALANCE_SQL} AS balance,
                 (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) ORDER BY g.name), '[]'::jsonb)
                    FROM enrollments e JOIN groups g ON g.id = e.group_id
                   WHERE e.client_id = c.id AND e.left_at IS NULL) AS groups,
@@ -93,7 +92,7 @@ class DbClientListView : ClientListView {
                 COALESCE(mcs.enabled, false) AS mc_enabled, mc.valid_until AS mc_valid_until,
                 mc.pending_upload_id IS NOT NULL AS mc_pending,
                 ${if (query.withMemberships) MEMBERSHIPS_SQL else "'[]'::jsonb AS memberships, 0 AS unpaid_sessions"}
-            $FROM_WHERE
+            ${query.fromWhere()}
             ${query.medicalCertificateCondition()}
             ORDER BY $order
             ${if (query.limit != null) "LIMIT :limit OFFSET :offset" else ""}
@@ -126,6 +125,22 @@ class DbClientListView : ClientListView {
      */
     private fun ClientListQuery.medicalCertificateCondition(): String = medicalCertificate?.let { "AND (NOT COALESCE(mcs.enabled, false) OR ${MedicalCertificateRule.sql(it)})" } ?: ""
 
+    /**
+     * Нужны ли балансы всех клиентов организации: фильтр по долгу и сортировка по балансу
+     * смотрят на всех, а для одной страницы баланс считается только по её клиентам.
+     */
+    private val ClientListQuery.needsAllBalances: Boolean
+        get() = hasDebt || sort.any { it.column == ClientSortColumn.BALANCE }
+
+    /** CTE балансов всех клиентов, если они нужны запросу (см. [needsAllBalances]). */
+    private fun ClientListQuery.balanceCte(): String = if (needsAllBalances) "$BAL_CTE\n" else ""
+
+    /** Общий для страницы и счётчика блок FROM/WHERE с фильтрами. */
+    private fun ClientListQuery.fromWhere(): String =
+        FROM_WHERE
+            .replace(BAL_JOIN_PLACEHOLDER, if (needsAllBalances) "LEFT JOIN bal b ON b.client_id = c.id" else "")
+            .replace(DEBT_PLACEHOLDER, if (hasDebt) "AND COALESCE(b.balance_after, 0) < 0" else "")
+
     /** Привязывает общие для обоих запросов параметры фильтрации. */
     context(ctx: EmployeeRequestContext)
     private fun QueryBuilder.bindFilters(query: ClientListQuery): QueryBuilder {
@@ -140,7 +155,6 @@ class DbClientListView : ClientListView {
             .bind("today", query.today)
             .bind("state", if (query.archived) "ARCHIVED" else "ACTIVE")
             .bind("gender", query.gender?.name)
-            .bind("hasDebt", query.hasDebt)
             .bind("noGroup", query.noGroup)
             .bind("groupId", query.groupId)
             .bind("search", query.search)
@@ -268,17 +282,31 @@ class DbClientListView : ClientListView {
             )
             """.trimIndent()
 
-        /** Общий для страницы и счётчика блок FROM/WHERE с фильтрами. */
+        /** Баланс одного клиента `c` по главной книге — для страницы без отбора и сортировки по балансу. */
+        val CLIENT_BALANCE_SQL =
+            """
+            (SELECT -COALESCE(SUM(p.amount), 0)
+               FROM ledger_accounts a JOIN ledger_postings p ON p.account_id = a.id
+              WHERE a.org_id = c.org_id AND a.client_id = c.id AND a.kind IN ('advance', 'receivable'))
+            """.trimIndent()
+
+        /** Место присоединения CTE балансов в [FROM_WHERE]. */
+        const val BAL_JOIN_PLACEHOLDER = "/*bal-join*/"
+
+        /** Место условия «есть долг» в [FROM_WHERE]. */
+        const val DEBT_PLACEHOLDER = "/*has-debt*/"
+
+        /** Блок FROM/WHERE с фильтрами; присоединение балансов и условие долга подставляет [fromWhere]. */
         val FROM_WHERE =
             """
             FROM clients c
-            LEFT JOIN bal b ON b.client_id = c.id
+            $BAL_JOIN_PLACEHOLDER
             LEFT JOIN client_medical_certificates mc ON mc.client_id = c.id AND mc.org_id = c.org_id
             LEFT JOIN medical_certificate_settings mcs ON mcs.org_id = c.org_id
             WHERE c.org_id = :orgId
               AND c.state = :state::client_state
               AND (:gender::gender IS NULL OR c.gender = :gender::gender)
-              AND (NOT :hasDebt OR COALESCE(b.balance_after, 0) < 0)
+              $DEBT_PLACEHOLDER
               AND (NOT :noGroup OR NOT EXISTS (
                     SELECT 1 FROM enrollments e2 WHERE e2.client_id = c.id AND e2.left_at IS NULL))
               AND (:groupId::uuid IS NULL OR EXISTS (

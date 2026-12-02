@@ -2,14 +2,23 @@ package org.athletica.crm.usecases.clients.import
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toKotlinLocalDate
-import org.athletica.crm.api.schemas.clients.import.ClientImportCommitRequest
-import org.athletica.crm.api.schemas.clients.import.ClientImportCommitResponse
-import org.athletica.crm.api.schemas.clients.import.ClientImportCommitResponse.CreatedLeadSource
-import org.athletica.crm.api.schemas.clients.import.ClientImportCommitResponse.RowResult
-import org.athletica.crm.api.schemas.clients.import.ClientImportCommitResponse.Status
-import org.athletica.crm.api.schemas.clients.import.ColumnMapping
-import org.athletica.crm.api.schemas.clients.import.ImportTarget
-import org.athletica.crm.api.schemas.clients.import.LeadSourceAction
+import org.athletica.crm.api.generated.models.ClientImportCommitRequest
+import org.athletica.crm.api.generated.models.ClientImportCommitResponse
+import org.athletica.crm.api.generated.models.ClientImportCommitResponseCreatedLeadSource
+import org.athletica.crm.api.generated.models.ClientImportCommitResponseRowResult
+import org.athletica.crm.api.generated.models.ClientImportCommitResponseStatus
+import org.athletica.crm.api.generated.models.ColumnMapping
+import org.athletica.crm.api.generated.models.ImportTargetBalance
+import org.athletica.crm.api.generated.models.ImportTargetBirthday
+import org.athletica.crm.api.generated.models.ImportTargetCustomField
+import org.athletica.crm.api.generated.models.ImportTargetGender
+import org.athletica.crm.api.generated.models.ImportTargetLeadSource
+import org.athletica.crm.api.generated.models.ImportTargetName
+import org.athletica.crm.api.generated.models.ImportTargetSkip
+import org.athletica.crm.api.generated.models.LeadSourceAction
+import org.athletica.crm.api.generated.models.LeadSourceActionCreateNew
+import org.athletica.crm.api.generated.models.LeadSourceActionSkip
+import org.athletica.crm.api.generated.models.LeadSourceActionUseExisting
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.customfields.CustomFieldDefinition
@@ -42,7 +51,7 @@ private const val MAX_CSV_SIZE_BYTES = 10L * 1024 * 1024
  * согласно [ClientImportCommitRequest.columnMapping] и сопутствующим маппингам.
  *
  * Импорт идёт в одной транзакции. Строки с ошибками не блокируют импорт остальных —
- * каждая строка обрабатывается изолированно, ошибочные попадают в [RowResult.errors].
+ * каждая строка обрабатывается изолированно, ошибочные попадают в [ClientImportCommitResponseRowResult.errors].
  */
 context(db: Database, minio: MinioService, ctx: EmployeeRequestContext)
 suspend fun importClientsCommit(
@@ -61,7 +70,7 @@ suspend fun importClientsCommit(
     }
 
     validateMapping(request.columnMapping)
-    if (request.columnMapping.any { it.target is ImportTarget.Balance }) {
+    if (request.columnMapping.any { it.target is ImportTargetBalance }) {
         requireFinancePermission(CAN_MANAGE_FINANCE)
     }
 
@@ -114,10 +123,10 @@ suspend fun importClientsCommit(
 
         ClientImportCommitResponse(
             totalRows = parsed.rows.size,
-            imported = rows.count { it.status == Status.OK },
-            skipped = rows.count { it.status == Status.ERROR },
+            imported = rows.count { it.status == ClientImportCommitResponseStatus.OK },
+            skipped = rows.count { it.status == ClientImportCommitResponseStatus.ERROR },
             rows = rows,
-            createdLeadSources = createdLeadSources.map { CreatedLeadSource(it.id, it.name) },
+            createdLeadSources = createdLeadSources.map { ClientImportCommitResponseCreatedLeadSource(it.id, it.name) },
         )
     }
 }
@@ -140,15 +149,15 @@ private fun validateMapping(mapping: List<ColumnMapping>) {
         mapping
             .groupingBy { it.target::class.qualifiedName ?: "?" }
             .eachCount()
-    if (mapping.none { it.target is ImportTarget.Name }) {
+    if (mapping.none { it.target is ImportTargetName }) {
         throw CommonDomainError("MAPPING_NAME_MISSING", "Не выбрана колонка с ФИО")
     }
     listOf(
-        ImportTarget.Name::class.qualifiedName!! to "MAPPING_NAME_DUPLICATED",
-        ImportTarget.Birthday::class.qualifiedName!! to "MAPPING_BIRTHDAY_DUPLICATED",
-        ImportTarget.Gender::class.qualifiedName!! to "MAPPING_GENDER_DUPLICATED",
-        ImportTarget.LeadSource::class.qualifiedName!! to "MAPPING_LEAD_SOURCE_DUPLICATED",
-        ImportTarget.Balance::class.qualifiedName!! to "MAPPING_BALANCE_DUPLICATED",
+        ImportTargetName::class.qualifiedName!! to "MAPPING_NAME_DUPLICATED",
+        ImportTargetBirthday::class.qualifiedName!! to "MAPPING_BIRTHDAY_DUPLICATED",
+        ImportTargetGender::class.qualifiedName!! to "MAPPING_GENDER_DUPLICATED",
+        ImportTargetLeadSource::class.qualifiedName!! to "MAPPING_LEAD_SOURCE_DUPLICATED",
+        ImportTargetBalance::class.qualifiedName!! to "MAPPING_BALANCE_DUPLICATED",
     ).forEach { (className, code) ->
         if ((builtInCounts[className] ?: 0) > 1) {
             throw CommonDomainError(code, "В маппинге несколько колонок ссылаются на одно поле")
@@ -172,13 +181,13 @@ private fun buildPlan(
     val customs = mutableMapOf<Int, String>()
     mapping.forEach { cm ->
         when (val target = cm.target) {
-            ImportTarget.Skip -> {}
-            ImportTarget.Name -> nameIdx = indexOf(cm.sourceColumn)
-            ImportTarget.Birthday -> birthdayIdx = indexOf(cm.sourceColumn)
-            ImportTarget.Gender -> genderIdx = indexOf(cm.sourceColumn)
-            ImportTarget.LeadSource -> leadSourceIdx = indexOf(cm.sourceColumn)
-            ImportTarget.Balance -> balanceIdx = indexOf(cm.sourceColumn)
-            is ImportTarget.CustomField -> customs[indexOf(cm.sourceColumn)] = target.key.value
+            ImportTargetSkip -> {}
+            ImportTargetName -> nameIdx = indexOf(cm.sourceColumn)
+            ImportTargetBirthday -> birthdayIdx = indexOf(cm.sourceColumn)
+            ImportTargetGender -> genderIdx = indexOf(cm.sourceColumn)
+            ImportTargetLeadSource -> leadSourceIdx = indexOf(cm.sourceColumn)
+            ImportTargetBalance -> balanceIdx = indexOf(cm.sourceColumn)
+            is ImportTargetCustomField -> customs[indexOf(cm.sourceColumn)] = target.key.value
         }
     }
 
@@ -200,7 +209,7 @@ private suspend fun createMissingLeadSources(
 ): List<LeadSource> {
     val toCreate =
         leadSourceMapping.values
-            .filterIsInstance<LeadSourceAction.CreateNew>()
+            .filterIsInstance<LeadSourceActionCreateNew>()
             .map { it.name }
             .filter { it.value !in existingByName }
             .distinct()
@@ -219,9 +228,9 @@ private fun resolveLeadSourceIds(
     val byName = existingByName + created.associateBy { it.name }
     return leadSourceMapping.mapNotNull { (csvValue, action) ->
         when (action) {
-            is LeadSourceAction.UseExisting -> csvValue to action.id
-            is LeadSourceAction.CreateNew -> byName[action.name.value]?.let { csvValue to it.id }
-            LeadSourceAction.Skip -> null
+            is LeadSourceActionUseExisting -> csvValue to action.id
+            is LeadSourceActionCreateNew -> byName[action.name.value]?.let { csvValue to it.id }
+            LeadSourceActionSkip -> null
         }
     }.toMap()
 }
@@ -237,7 +246,7 @@ private suspend fun processRow(
     clients: Clients,
     balances: ClientPayments,
     balanceNote: String,
-): RowResult {
+): ClientImportCommitResponseRowResult {
     val errors = mutableListOf<String>()
 
     val name =
@@ -296,11 +305,11 @@ private suspend fun processRow(
     val customFields = collectCustomFields(row, plan, customDefs, errors)
 
     if (errors.isNotEmpty() || name == null) {
-        return RowResult(rowNumber = rowNumber, status = Status.ERROR, errors = errors)
+        return ClientImportCommitResponseRowResult(rowNumber = rowNumber, status = ClientImportCommitResponseStatus.ERROR, errors = errors)
     }
 
     if (request.dryRun) {
-        return RowResult(rowNumber = rowNumber, status = Status.OK)
+        return ClientImportCommitResponseRowResult(rowNumber = rowNumber, status = ClientImportCommitResponseStatus.OK)
     }
 
     return try {
@@ -317,11 +326,11 @@ private suspend fun processRow(
         if (balance != null && !balance.isZero) {
             balances.adjust(client, balance, balanceNote)
         }
-        RowResult(rowNumber = rowNumber, status = Status.OK)
+        ClientImportCommitResponseRowResult(rowNumber = rowNumber, status = ClientImportCommitResponseStatus.OK)
     } catch (err: DomainError) {
-        RowResult(
+        ClientImportCommitResponseRowResult(
             rowNumber = rowNumber,
-            status = Status.ERROR,
+            status = ClientImportCommitResponseStatus.ERROR,
             errors = listOf(err.message),
         )
     }

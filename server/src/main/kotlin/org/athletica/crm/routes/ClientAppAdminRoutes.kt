@@ -1,15 +1,15 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppBulkInviteRequest
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppBulkInviteResponse
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppClientAccessResponse
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppClientRequest
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppInvitePreviewResponse
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppInviteResponse
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppPhoneAccessSchema
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppPhoneRequest
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppSettingsResponse
-import org.athletica.crm.api.schemas.clientappadmin.SetClientAppEnabledRequest
+import org.athletica.crm.api.generated.models.ClientAppBulkInviteRequest
+import org.athletica.crm.api.generated.models.ClientAppBulkInviteResponse
+import org.athletica.crm.api.generated.models.ClientAppClientAccessResponse
+import org.athletica.crm.api.generated.models.ClientAppClientRequest
+import org.athletica.crm.api.generated.models.ClientAppInvitePreviewResponse
+import org.athletica.crm.api.generated.models.ClientAppInviteResponse
+import org.athletica.crm.api.generated.models.ClientAppPhoneAccessSchema
+import org.athletica.crm.api.generated.models.ClientAppPhoneRequest
+import org.athletica.crm.api.generated.models.ClientAppSettingsResponse
+import org.athletica.crm.api.generated.models.SetClientAppEnabledRequest
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.requireManageClientApp

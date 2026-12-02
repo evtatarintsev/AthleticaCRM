@@ -1,7 +1,7 @@
 package org.athletica.crm.read.finance
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.finance.SaleDetailResponse
+import org.athletica.crm.api.generated.models.SaleDetailResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SaleId
 import org.athletica.crm.storage.Transaction

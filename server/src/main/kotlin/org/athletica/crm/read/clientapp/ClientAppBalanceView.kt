@@ -1,6 +1,6 @@
 package org.athletica.crm.read.clientapp
 
-import org.athletica.crm.api.schemas.clientapp.ClientAppBalanceResponse
+import org.athletica.crm.api.generated.models.ClientAppBalanceResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.storage.Transaction
 

@@ -3,7 +3,7 @@ package org.athletica.crm.read.employees
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.employees.EmployeeAccessStatus
+import org.athletica.crm.api.generated.models.EmployeeAccessStatus
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
@@ -92,7 +92,7 @@ class DbEmployeeListViewTest {
             val response = list()
 
             assertTrue(response.employees.isEmpty())
-            assertEquals(0u, response.total)
+            assertEquals(0, response.total)
         }
 
     @Test
@@ -104,7 +104,7 @@ class DbEmployeeListViewTest {
             val response = list()
 
             assertEquals(listOf("Свой"), response.employees.map { it.name })
-            assertEquals(1u, response.total)
+            assertEquals(1, response.total)
         }
 
     @Test

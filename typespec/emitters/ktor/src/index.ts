@@ -22,6 +22,7 @@ import {
   type Scalar,
   type Type,
   type Union,
+  type Value,
 } from "@typespec/compiler";
 import { getAllHttpServices, type HttpOperation } from "@typespec/http";
 
@@ -186,6 +187,44 @@ export async function $onEmit(context: EmitContext<KtorEmitterOptions>) {
     }
   }
 
+  // Kotlin expression for a spec value (a field default) of the given type
+  function kotlinValue(value: Value, type: Type, target: DiagnosticTarget): string {
+    const t = nonNull(type);
+    switch (value.valueKind) {
+      case "NullValue":
+        return "null";
+      case "BooleanValue":
+        return String(value.value);
+      case "StringValue":
+        return JSON.stringify(value.value).replaceAll("$", "\\$");
+      case "NumericValue": {
+        const n = value.value.toString();
+        const kt = kotlinType(t, target);
+        const literal = kt === "Long" ? `${n}L` : kt === "Float" ? `${n}f` : kt === "Double" && !n.includes(".") ? `${n}.0` : n;
+        // a bound scalar (value class with an invariant) is built by its smart constructor
+        return t.kind === "Scalar" && boundTo(t) ? `${kt}.from(${n})` : literal;
+      }
+      case "EnumValue":
+        return `${kotlinType(t, target)}.${id(value.value.name)}`;
+      case "ArrayValue": {
+        const element = t.kind === "Model" && isArrayModelType(t) ? t.indexer.value : t;
+        const items = value.values.map((v) => kotlinValue(v, element, target));
+        return items.length ? `listOf(${items.join(", ")})` : "emptyList()";
+      }
+      case "ObjectValue":
+        if (t.kind === "Model" && isRecordModelType(t)) {
+          if (value.properties.size) unsupported("non-empty record default", target);
+          return "emptyMap()";
+        }
+        // shortcut: object defaults only as `#{}`, i.e. the model with all its own defaults
+        if (value.properties.size) unsupported("non-empty object default, use #{}", target);
+        return `${kotlinType(t, target)}()`;
+      default:
+        unsupported(`default value of kind ${value.valueKind}`, target);
+        return "null";
+    }
+  }
+
   // ---- models/<Name>.kt ----
 
   function props(model: Model): ModelProperty[] {
@@ -204,8 +243,11 @@ export async function $onEmit(context: EmitContext<KtorEmitterOptions>) {
       .filter((p) => !parents.some((u) => u.discriminator === p.name))
       .map((p) => {
         let type = kotlinType(p.type, p);
-        if (p.optional && !type.endsWith("?")) type += "?";
-        return `${kdoc(p, "    ")}    @SerialName("${p.name}")\n    val ${id(p.name)}: ${type}${p.optional ? " = null" : ""},\n`;
+        // `x?: T = v` is a field with a default: non-null in Kotlin; `x?: T` without one defaults to null
+        const def = p.defaultValue ? kotlinValue(p.defaultValue, p.type, p) : undefined;
+        if (p.optional && !def && !type.endsWith("?")) type += "?";
+        const init = def ? ` = ${def}` : p.optional ? " = null" : "";
+        return `${kdoc(p, "    ")}    @SerialName("${p.name}")\n    val ${id(p.name)}: ${type}${init},\n`;
       });
     // shortcut: a model in several discriminated unions takes the tag of the first one
     const tag = parents.length ? `@SerialName("${parents[0].tag}")\n` : "";

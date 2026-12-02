@@ -2,13 +2,13 @@ package org.athletica.crm.routes
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import org.athletica.crm.api.schemas.AuthMeResponse
-import org.athletica.crm.api.schemas.ChangePasswordRequest
-import org.athletica.crm.api.schemas.OrgInfo
-import org.athletica.crm.api.schemas.UpdateMeRequest
-import org.athletica.crm.api.schemas.auth.ResendEmailConfirmationResponse
-import org.athletica.crm.api.schemas.auth.ResendEmailStatus
-import org.athletica.crm.api.schemas.branches.BranchDetailResponse
+import org.athletica.crm.api.generated.models.AuthMeResponse
+import org.athletica.crm.api.generated.models.BranchDetailResponse
+import org.athletica.crm.api.generated.models.ChangePasswordRequest
+import org.athletica.crm.api.generated.models.OrgInfo
+import org.athletica.crm.api.generated.models.ResendEmailConfirmationResponse
+import org.athletica.crm.api.generated.models.ResendEmailStatus
+import org.athletica.crm.api.generated.models.UpdateMeRequest
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.auth.Auth
@@ -53,7 +53,7 @@ fun RouteWithContext.profileRoutes(
             avatarId = user.avatarId,
             orgInfo = info,
             currentBranch = BranchDetailResponse(user.currentBranchId, user.currentBranchName),
-            permissions = grantedPermissions(),
+            permissions = grantedPermissions().toList(),
             emailVerificationPending = db.transaction { emailVerifications.pending(user.id) },
             demo = demo,
         )

@@ -1,6 +1,6 @@
 package org.athletica.crm.read.auth
 
-import org.athletica.crm.api.schemas.auth.DevicePlatform
+import org.athletica.crm.api.generated.models.DevicePlatform
 
 /** Устройство сеанса, выведенное из User-Agent. */
 data class UserAgentInfo(

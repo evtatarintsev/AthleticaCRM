@@ -15,11 +15,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.finance.CashJournalRequest
-import org.athletica.crm.api.schemas.finance.CashJournalResponse
-import org.athletica.crm.api.schemas.finance.CashPaymentInput
-import org.athletica.crm.api.schemas.finance.PaymentInput
-import org.athletica.crm.api.schemas.memberships.IssueMembershipRequest
+import org.athletica.crm.api.generated.models.CashJournalRequest
+import org.athletica.crm.api.generated.models.CashJournalResponse
+import org.athletica.crm.api.generated.models.CashPaymentInput
+import org.athletica.crm.api.generated.models.IssueMembershipRequest
+import org.athletica.crm.api.generated.models.PaymentInput
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser

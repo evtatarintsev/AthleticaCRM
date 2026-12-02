@@ -4,9 +4,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipFreezeSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipState
-import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipsResponse
+import org.athletica.crm.api.generated.models.ClientAppMembershipFreezeSchema
+import org.athletica.crm.api.generated.models.ClientAppMembershipState
+import org.athletica.crm.api.generated.models.ClientAppMembershipsResponse
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.ClientProfileContext

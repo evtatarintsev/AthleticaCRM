@@ -5,9 +5,12 @@ import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.appJson
-import org.athletica.crm.api.schemas.channels.ChannelListResponse
-import org.athletica.crm.api.schemas.channels.ChannelSettingsSchema
-import org.athletica.crm.api.schemas.channels.ChannelShareSchema
+import org.athletica.crm.api.generated.models.ChannelListResponse
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaSmsAeroSms
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaSmscSms
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaTelegramBot
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaTwilioSms
+import org.athletica.crm.api.generated.models.ChannelShareSchema
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.messaging.ChannelConfig
 import org.athletica.crm.core.messaging.toChannelConfig
@@ -53,7 +56,7 @@ class DbChannelListViewTest {
             val channel = list().channels.single()
 
             assertEquals(null, channel.share)
-            assertEquals(ChannelSettingsSchema.TelegramBot(tokenMask = "••••", botUsername = ""), channel.settings)
+            assertEquals(ChannelSettingsSchemaTelegramBot(tokenMask = "••••", botUsername = ""), channel.settings)
         }
 
     @Test
@@ -86,10 +89,10 @@ class DbChannelListViewTest {
 
             assertEquals(
                 listOf(
-                    ChannelSettingsSchema.TelegramBot(tokenMask = "••••a1B9", botUsername = "club_bot"),
-                    ChannelSettingsSchema.SmscSms(login = "club"),
-                    ChannelSettingsSchema.TwilioSms(accountSid = "AC123", authTokenMask = "••••f3c2", from = "+15550001"),
-                    ChannelSettingsSchema.SmsAeroSms(email = "club@example.com", sign = "Dinamo", apiKeyMask = "••••Xy7Q"),
+                    ChannelSettingsSchemaTelegramBot(tokenMask = "••••a1B9", botUsername = "club_bot"),
+                    ChannelSettingsSchemaSmscSms(login = "club"),
+                    ChannelSettingsSchemaTwilioSms(accountSid = "AC123", authTokenMask = "••••f3c2", from = "+15550001"),
+                    ChannelSettingsSchemaSmsAeroSms(email = "club@example.com", sign = "Dinamo", apiKeyMask = "••••Xy7Q"),
                 ),
                 response.channels.map { it.settings },
             )

@@ -1,8 +1,8 @@
 package org.athletica.crm.read.home
 
 import io.r2dbc.spi.Row
-import org.athletica.crm.api.schemas.home.UnclosedSessionItem
-import org.athletica.crm.api.schemas.home.UnclosedSessionsResponse
+import org.athletica.crm.api.generated.models.UnclosedSessionItem
+import org.athletica.crm.api.generated.models.UnclosedSessionsResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toSessionId
 import org.athletica.crm.storage.Transaction

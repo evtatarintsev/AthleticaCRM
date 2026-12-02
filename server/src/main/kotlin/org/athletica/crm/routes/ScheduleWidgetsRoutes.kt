@@ -1,10 +1,10 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.widgets.CreateScheduleWidgetRequest
-import org.athletica.crm.api.schemas.widgets.EditScheduleWidgetRequest
-import org.athletica.crm.api.schemas.widgets.ScheduleWidgetDetailResponse
-import org.athletica.crm.api.schemas.widgets.ScheduleWidgetIdRequest
-import org.athletica.crm.api.schemas.widgets.ScheduleWidgetListResponse
+import org.athletica.crm.api.generated.models.CreateScheduleWidgetRequest
+import org.athletica.crm.api.generated.models.EditScheduleWidgetRequest
+import org.athletica.crm.api.generated.models.ScheduleWidgetDetailResponse
+import org.athletica.crm.api.generated.models.ScheduleWidgetIdRequest
+import org.athletica.crm.api.generated.models.ScheduleWidgetListResponse
 import org.athletica.crm.domain.widgets.ScheduleWidgets
 import org.athletica.crm.domain.widgets.WidgetSettings
 import org.athletica.crm.read.ReadViews

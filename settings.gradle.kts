@@ -28,7 +28,6 @@ plugins {
 }
 
 include(":server")
-include(":shared")
 if (mobile) {
     include(":mobile", ":mobile:androidApp")
 }

@@ -1,10 +1,10 @@
 package org.athletica.crm.read.messaging
 
 import io.r2dbc.spi.Row
-import org.athletica.crm.api.schemas.clients.ClientContactSchema
-import org.athletica.crm.api.schemas.messaging.ChannelProviderSchema
-import org.athletica.crm.api.schemas.messaging.ClientChannelSchema
-import org.athletica.crm.api.schemas.messaging.ClientChannelsResponse
+import org.athletica.crm.api.generated.models.ChannelProviderSchema
+import org.athletica.crm.api.generated.models.ClientChannelSchema
+import org.athletica.crm.api.generated.models.ClientChannelsResponse
+import org.athletica.crm.api.generated.models.ClientContactSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.contacts.ContactType
 import org.athletica.crm.core.entityids.ChannelIntegrationId

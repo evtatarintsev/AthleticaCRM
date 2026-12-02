@@ -1,9 +1,9 @@
 package org.athletica.crm.read.clients.import
 
-import org.athletica.crm.api.schemas.clients.import.ClientImportParseRequest
-import org.athletica.crm.api.schemas.clients.import.ClientImportParseResponse
-import org.athletica.crm.api.schemas.clients.import.ClientImportParseResponse.Companion.SAMPLE_ROWS_LIMIT
-import org.athletica.crm.api.schemas.clients.import.ClientImportParseResponse.Companion.UNIQUE_VALUES_LIMIT
+import org.athletica.crm.api.ClientImportParseLimits.SAMPLE_ROWS_LIMIT
+import org.athletica.crm.api.ClientImportParseLimits.UNIQUE_VALUES_LIMIT
+import org.athletica.crm.api.generated.models.ClientImportParseRequest
+import org.athletica.crm.api.generated.models.ClientImportParseResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.read.uploads.uploadById

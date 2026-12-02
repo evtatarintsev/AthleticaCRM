@@ -1,9 +1,9 @@
 package org.athletica.crm.read.attendance
 
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.attendance.AttendanceSessionSchema
-import org.athletica.crm.api.schemas.attendance.GroupAttendanceResponse
-import org.athletica.crm.api.schemas.attendance.GroupAttendanceRowSchema
+import org.athletica.crm.api.generated.models.AttendanceSessionSchema
+import org.athletica.crm.api.generated.models.GroupAttendanceResponse
+import org.athletica.crm.api.generated.models.GroupAttendanceRowSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString

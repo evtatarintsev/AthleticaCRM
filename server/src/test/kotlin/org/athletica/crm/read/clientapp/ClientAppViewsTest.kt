@@ -2,8 +2,8 @@ package org.athletica.crm.read.clientapp
 
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.auth.DevicePlatform
-import org.athletica.crm.api.schemas.clientapp.ClientAppHomeResponse
+import org.athletica.crm.api.generated.models.ClientAppHomeResponse
+import org.athletica.crm.api.generated.models.DevicePlatform
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.ClientProfileContext

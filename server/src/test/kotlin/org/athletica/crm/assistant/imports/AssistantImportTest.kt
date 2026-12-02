@@ -10,11 +10,13 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.assistant.AssistantBlock
-import org.athletica.crm.api.schemas.assistant.AssistantDialogResponse
-import org.athletica.crm.api.schemas.assistant.AssistantDraftStatus
-import org.athletica.crm.api.schemas.assistant.AssistantImportRowStatus
-import org.athletica.crm.api.schemas.assistant.AssistantSettingsRequest
+import org.athletica.crm.api.generated.models.AssistantBlockClientDraft
+import org.athletica.crm.api.generated.models.AssistantBlockImportCompleted
+import org.athletica.crm.api.generated.models.AssistantBlockImportDraft
+import org.athletica.crm.api.generated.models.AssistantDialogResponse
+import org.athletica.crm.api.generated.models.AssistantDraftStatus
+import org.athletica.crm.api.generated.models.AssistantImportRowStatus
+import org.athletica.crm.api.generated.models.AssistantSettingsRequest
 import org.athletica.crm.assistant.AssistantService
 import org.athletica.crm.assistant.FakeAssistant
 import org.athletica.crm.assistant.assistantOwner
@@ -108,7 +110,7 @@ class AssistantImportTest {
 
     private fun table(vararg rows: List<Any?>) = xlsx("Клиенты" to listOf(listOf<Any?>("Список клиентов"), listOf("ФИО", "Телефон", "Пол")) + rows.toList())
 
-    private fun AssistantDialogResponse.importDraft() = messages.last().blocks.filterIsInstance<AssistantBlock.ImportDraft>().single()
+    private fun AssistantDialogResponse.importDraft() = messages.last().blocks.filterIsInstance<AssistantBlockImportDraft>().single()
 
     context(ctx: EmployeeRequestContext)
     private suspend fun client(name: String, phone: String) {
@@ -153,12 +155,12 @@ class AssistantImportTest {
                     assertEquals(2, count("SELECT count(*)::int AS count FROM clients"))
                     val calls = fake.prompts.size
                     val repeated = listOf(async { runCatching { di.assistant.confirmImport(card.draftId) } }, async { runCatching { di.assistant.confirmImport(card.draftId) } }).awaitAll()
-                    assertTrue(repeated.all { it == Result.success(AssistantBlock.ImportCompleted(card.draftId, 2)) })
+                    assertTrue(repeated.all { it == Result.success(AssistantBlockImportCompleted(card.draftId, 2)) })
                     assertEquals(calls, fake.prompts.size)
                     assertEquals(1, quota())
                     assertEquals(4, count("SELECT count(*)::int AS count FROM clients"))
                     assertEquals(2, count("SELECT count(*)::int AS count FROM audit_logs WHERE entity_type = 'client' AND action_type = 'create' AND entity_id IN (SELECT id FROM clients WHERE name IN ('Иванова Мария', 'Петров Пётр'))"))
-                    assertEquals(AssistantDraftStatus.EXECUTED, di.assistant.current().messages.last().blocks.filterIsInstance<AssistantBlock.ImportDraft>().single().status)
+                    assertEquals(AssistantDraftStatus.EXECUTED, di.assistant.current().messages.last().blocks.filterIsInstance<AssistantBlockImportDraft>().single().status)
                     assertEquals(listOf("clients.xlsx"), di.assistant.current().messages.first().attachments)
                 }
             }
@@ -182,7 +184,7 @@ class AssistantImportTest {
                     assertTrue(saveResult.output.contains("ASSISTANT_CONFIRMATION_REQUIRED"), saveResult.output)
                     model()
                     val saved = di.assistant.send(dialog.id, "да")
-                    assertEquals(800, saved.messages.last().blocks.filterIsInstance<AssistantBlock.ImportCompleted>().single().created)
+                    assertEquals(800, saved.messages.last().blocks.filterIsInstance<AssistantBlockImportCompleted>().single().created)
                     assertEquals(800, count("SELECT count(*)::int AS count FROM clients"))
                     assertEquals(2, quota())
                 }
@@ -257,13 +259,13 @@ class AssistantImportTest {
                     model()
                     val first = di.assistant.current()
                     val card = di.assistant.send(first.id, "", listOf(upload(table(listOf("Иванов Иван", "89091302211", "м")), "a.xlsx"))).importDraft()
-                    val clientCard = di.assistant.send(first.id, "добавь клиента").messages.last().blocks.filterIsInstance<AssistantBlock.ClientDraft>().single()
-                    assertEquals(AssistantDraftStatus.SUPERSEDED, di.assistant.current().messages.flatMap { it.blocks }.filterIsInstance<AssistantBlock.ImportDraft>().single().status)
+                    val clientCard = di.assistant.send(first.id, "добавь клиента").messages.last().blocks.filterIsInstance<AssistantBlockClientDraft>().single()
+                    assertEquals(AssistantDraftStatus.SUPERSEDED, di.assistant.current().messages.flatMap { it.blocks }.filterIsInstance<AssistantBlockImportDraft>().single().status)
                     assertEquals("ASSISTANT_DRAFT_SUPERSEDED", code { di.assistant.confirmImport(card.draftId) })
                     di.assistant.send(first.id, "в строке 3 фамилия Петров")
                     val blocks = di.assistant.current().messages.flatMap { it.blocks }
-                    assertEquals(AssistantDraftStatus.SUPERSEDED, blocks.filterIsInstance<AssistantBlock.ClientDraft>().single { it.clientId == clientCard.clientId }.status)
-                    assertEquals(AssistantDraftStatus.PENDING, blocks.filterIsInstance<AssistantBlock.ImportDraft>().last().status)
+                    assertEquals(AssistantDraftStatus.SUPERSEDED, blocks.filterIsInstance<AssistantBlockClientDraft>().single { it.clientId == clientCard.clientId }.status)
+                    assertEquals(AssistantDraftStatus.PENDING, blocks.filterIsInstance<AssistantBlockImportDraft>().last().status)
                     val sourceId = di.database.sql("SELECT id::text AS id FROM assistant_import_sources").firstOrNull { it.asString("id") }!!
                     model(source = { sourceId })
                     val second = di.assistant.create()

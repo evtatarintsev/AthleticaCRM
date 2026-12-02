@@ -1,6 +1,6 @@
 package org.athletica.crm.read.auth
 
-import org.athletica.crm.api.schemas.auth.DevicePlatform
+import org.athletica.crm.api.generated.models.DevicePlatform
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

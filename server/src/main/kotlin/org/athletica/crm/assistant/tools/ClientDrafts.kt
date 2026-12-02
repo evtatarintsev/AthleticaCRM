@@ -3,10 +3,11 @@ package org.athletica.crm.assistant.tools
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.assistant.AssistantBlock
-import org.athletica.crm.api.schemas.assistant.AssistantClientPayload
-import org.athletica.crm.api.schemas.assistant.AssistantDraftStatus
-import org.athletica.crm.api.schemas.clients.ClientContactInput
+import org.athletica.crm.api.generated.models.AssistantBlockClientCreated
+import org.athletica.crm.api.generated.models.AssistantBlockClientDraft
+import org.athletica.crm.api.generated.models.AssistantClientPayload
+import org.athletica.crm.api.generated.models.AssistantDraftStatus
+import org.athletica.crm.api.generated.models.ClientContactInput
 import org.athletica.crm.assistant.assistantError
 import org.athletica.crm.assistant.storage.AssistantStorage
 import org.athletica.crm.core.EmployeeRequestContext
@@ -53,7 +54,7 @@ class ClientDrafts(
 ) {
     /** Проверяет данные, не создавая доменных записей. */
     context(ctx: EmployeeRequestContext, tr: Transaction)
-    internal suspend fun prepare(dialog: Uuid, message: Uuid, args: PrepareClientArgs): AssistantBlock.ClientDraft {
+    internal suspend fun prepare(dialog: Uuid, message: Uuid, args: PrepareClientArgs): AssistantBlockClientDraft {
         storage.requireProcessing(dialog, message)
         val name = NonBlankName.from(args.name.orEmpty())
         val gender = args.gender ?: throw assistantError("GENDER_REQUIRED")
@@ -90,7 +91,7 @@ class ClientDrafts(
         storage.supersedePending(dialog)
         tr.sql("INSERT INTO assistant_client_drafts(client_id,dialog_id,org_id,message_id,payload,status) VALUES (:id,:dialog,:org,:message,:payload::jsonb,'pending')")
             .bind("id", id).bind("dialog", dialog).bind("org", ctx.orgId).bind("message", message).bind("payload", Json.encodeToString(payload)).execute()
-        return AssistantBlock.ClientDraft(id, payload, AssistantDraftStatus.PENDING)
+        return AssistantBlockClientDraft(id, payload, AssistantDraftStatus.PENDING)
     }
 
     /** Читает диалог карточки только у её владельца, без раскрытия чужих ID. */
@@ -105,7 +106,7 @@ class ClientDrafts(
      * Прямое подтверждение без [currentMessage] отклоняется, пока в диалоге идёт ход: он может заменить карточку.
      */
     context(ctx: EmployeeRequestContext, tr: Transaction)
-    suspend fun save(dialog: Uuid, client: ClientId, currentMessage: Uuid? = null): AssistantBlock.ClientCreated {
+    suspend fun save(dialog: Uuid, client: ClientId, currentMessage: Uuid? = null): AssistantBlockClientCreated {
         storage.lockDialog(dialog)
         if (currentMessage != null) {
             storage.requireProcessing(dialog, currentMessage)
@@ -116,7 +117,7 @@ class ClientDrafts(
                     Triple(row.asString("status"), row.asString("payload"), row.asUuid("message_id"))
                 } ?: throw assistantError("DIALOG_UNAVAILABLE")
         if (draft.first == "executed") {
-            return AssistantBlock.ClientCreated(client)
+            return AssistantBlockClientCreated(client)
         }
         if (draft.first != "pending") {
             throw assistantError("DRAFT_SUPERSEDED")
@@ -128,7 +129,7 @@ class ClientDrafts(
         contacts.replace(created, checkedContacts.map { ClientContact(ClientContactId.new(), client, it.type, it.value, it.label, it.isPrimary) })
         tr.sql("UPDATE assistant_client_drafts SET status = 'executed' WHERE client_id = :id AND dialog_id = :dialog AND org_id = :org")
             .bind("id", client).bind("dialog", dialog).bind("org", ctx.orgId).execute()
-        return AssistantBlock.ClientCreated(client)
+        return AssistantBlockClientCreated(client)
     }
 
     /** Разбирает календарную дату на границе аргументов модели. */

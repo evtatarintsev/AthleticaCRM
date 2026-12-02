@@ -117,7 +117,7 @@ class AssistantRoutesTest {
             val card =
                 run {
                     context(owner) {
-                        di.assistant.updateSettings(org.athletica.crm.api.schemas.assistant.AssistantSettingsRequest(true, 100))
+                        di.assistant.updateSettings(org.athletica.crm.api.generated.models.AssistantSettingsRequest(true, 100))
                         fake.respond = { prompt ->
                             if (prompt.messages.last().parts.any { it is ai.koog.prompt.message.MessagePart.Tool.Result }) {
                                 FakeAssistant.answer("Проверьте")
@@ -125,7 +125,7 @@ class AssistantRoutesTest {
                                 FakeAssistant.call("prepare_client", """{"name":"Иван","gender":"MALE"}""")
                             }
                         }
-                        di.assistant.send(di.assistant.current().id, "Иван").messages.last().blocks.filterIsInstance<org.athletica.crm.api.schemas.assistant.AssistantBlock.ClientDraft>().single()
+                        di.assistant.send(di.assistant.current().id, "Иван").messages.last().blocks.filterIsInstance<org.athletica.crm.api.generated.models.AssistantBlockClientDraft>().single()
                     }
                 }
             val calls = fake.prompts.size

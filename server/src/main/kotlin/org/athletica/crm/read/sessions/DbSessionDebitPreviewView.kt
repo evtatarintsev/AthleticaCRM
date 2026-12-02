@@ -1,15 +1,15 @@
 package org.athletica.crm.read.sessions
 
 import io.r2dbc.spi.Row
-import org.athletica.crm.api.schemas.attendance.DebitFreezeSchema
-import org.athletica.crm.api.schemas.attendance.DebitMembershipSchema
-import org.athletica.crm.api.schemas.attendance.DebitedParticipantDebitSchema
-import org.athletica.crm.api.schemas.attendance.NoMembershipParticipantDebitSchema
-import org.athletica.crm.api.schemas.attendance.NotDebitedParticipantDebitSchema
-import org.athletica.crm.api.schemas.attendance.ParticipantDebitSchema
-import org.athletica.crm.api.schemas.attendance.ParticipantDebitStateSchema
-import org.athletica.crm.api.schemas.attendance.SessionDebitPreviewResponse
-import org.athletica.crm.api.schemas.attendance.WillDebitParticipantDebitSchema
+import org.athletica.crm.api.generated.models.DebitFreezeSchema
+import org.athletica.crm.api.generated.models.DebitMembershipSchema
+import org.athletica.crm.api.generated.models.ParticipantDebitSchema
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchema
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaDebited
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaNoMembership
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaNotDebited
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaWillDebit
+import org.athletica.crm.api.generated.models.SessionDebitPreviewResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toClientId
@@ -61,20 +61,20 @@ class DbSessionDebitPreviewView : SessionDebitPreviewView {
         val debitedId = asUuidOrNull("debited_id")
         val candidateId = asUuidOrNull("candidate_id")
         return when {
-            debitedId != null -> DebitedParticipantDebitSchema(membership("debited"))
+            debitedId != null -> ParticipantDebitStateSchemaDebited(membership("debited"))
             asString("status") == "completed" ->
                 if (asStringOrNull("presence") == "present") {
-                    NoMembershipParticipantDebitSchema
+                    ParticipantDebitStateSchemaNoMembership
                 } else {
-                    NotDebitedParticipantDebitSchema
+                    ParticipantDebitStateSchemaNotDebited
                 }
             candidateId != null ->
-                WillDebitParticipantDebitSchema(
+                ParticipantDebitStateSchemaWillDebit(
                     membership("candidate"),
                     activates = asString("candidate_state") == "INACTIVE",
                     freeze = asLocalDateOrNull("candidate_freeze_end")?.let { DebitFreezeSchema(it, asString("candidate_freeze_reason")) },
                 )
-            else -> NoMembershipParticipantDebitSchema
+            else -> ParticipantDebitStateSchemaNoMembership
         }
     }
 

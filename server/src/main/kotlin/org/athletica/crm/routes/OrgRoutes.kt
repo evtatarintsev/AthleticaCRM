@@ -1,13 +1,13 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.attendancecontrol.AttendanceControlSettingsResponse
-import org.athletica.crm.api.schemas.attendancecontrol.UpdateAttendanceControlSettingsRequest
-import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateSettingsResponse
-import org.athletica.crm.api.schemas.medicalcertificates.UpdateMedicalCertificateSettingsRequest
-import org.athletica.crm.api.schemas.org.ClientCardSectionsResponse
-import org.athletica.crm.api.schemas.org.OrgSettingsResponse
-import org.athletica.crm.api.schemas.org.UpdateClientCardSectionsRequest
-import org.athletica.crm.api.schemas.org.UpdateOrgSettingsRequest
+import org.athletica.crm.api.generated.models.AttendanceControlSettingsResponse
+import org.athletica.crm.api.generated.models.ClientCardSectionsResponse
+import org.athletica.crm.api.generated.models.MedicalCertificateSettingsResponse
+import org.athletica.crm.api.generated.models.OrgSettingsResponse
+import org.athletica.crm.api.generated.models.UpdateAttendanceControlSettingsRequest
+import org.athletica.crm.api.generated.models.UpdateClientCardSectionsRequest
+import org.athletica.crm.api.generated.models.UpdateMedicalCertificateSettingsRequest
+import org.athletica.crm.api.generated.models.UpdateOrgSettingsRequest
 import org.athletica.crm.domain.attendancecontrol.AttendanceControl
 import org.athletica.crm.domain.attendancecontrol.AttendanceControls
 import org.athletica.crm.domain.attendancecontrol.JournalCloseDelay

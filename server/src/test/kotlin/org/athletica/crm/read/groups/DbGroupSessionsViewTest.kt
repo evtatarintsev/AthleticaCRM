@@ -5,8 +5,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.groups.GroupSessionAttendanceSchema
-import org.athletica.crm.api.schemas.groups.GroupSessionsResponse
+import org.athletica.crm.api.generated.models.GroupSessionAttendanceSchema
+import org.athletica.crm.api.generated.models.GroupSessionsResponse
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId

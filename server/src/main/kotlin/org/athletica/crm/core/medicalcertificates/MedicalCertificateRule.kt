@@ -2,11 +2,11 @@ package org.athletica.crm.core.medicalcertificates
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
-import org.athletica.crm.api.schemas.medicalcertificates.ExpiredMedicalCertificateState
-import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateFilter
-import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateStateSchema
-import org.athletica.crm.api.schemas.medicalcertificates.MissingMedicalCertificateState
-import org.athletica.crm.api.schemas.medicalcertificates.ValidMedicalCertificateState
+import org.athletica.crm.api.generated.models.MedicalCertificateFilter
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchema
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaExpired
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaMissing
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaValid
 
 /**
  * Единственное правило состояния медицинской справки: и состояние в ответах, и SQL-фильтры списка
@@ -19,9 +19,9 @@ object MedicalCertificateRule {
     /** Состояние справки со сроком [validUntil] на дату [today]; `null` срока — справки нет. */
     fun state(validUntil: LocalDate?, today: LocalDate): MedicalCertificateStateSchema =
         when {
-            validUntil == null -> MissingMedicalCertificateState
-            validUntil < today -> ExpiredMedicalCertificateState(validUntil)
-            else -> ValidMedicalCertificateState(validUntil, today.daysUntil(validUntil) < EXPIRING_SOON_DAYS)
+            validUntil == null -> MedicalCertificateStateSchemaMissing
+            validUntil < today -> MedicalCertificateStateSchemaExpired(validUntil)
+            else -> MedicalCertificateStateSchemaValid(validUntil, today.daysUntil(validUntil) < EXPIRING_SOON_DAYS)
         }
 
     /**

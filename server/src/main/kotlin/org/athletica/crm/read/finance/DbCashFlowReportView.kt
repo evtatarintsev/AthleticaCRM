@@ -1,7 +1,7 @@
 package org.athletica.crm.read.finance
 
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.finance.CashFlowReportResponse
+import org.athletica.crm.api.generated.models.CashFlowReportResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.permissions.UserPermission.CAN_VIEW_FINANCE
 import org.athletica.crm.core.permissions.requireFinancePermission

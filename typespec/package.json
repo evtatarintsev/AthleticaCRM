@@ -9,7 +9,7 @@
     "build": "npm run build --workspaces",
     "test": "npm test --workspaces",
     "generate:clients": "npm run build -w typespec-zod-emitter && tsp compile main.tsp --emit typespec-zod-emitter",
-    "generate:server": "npm run build -w typespec-ktor-emitter && tsp compile bindings/kotlin.tsp --emit typespec-ktor-emitter"
+    "generate:server": "npm run build -w typespec-ktor-emitter && rm -rf ../server/src/main/kotlin/org/athletica/crm/api/generated && tsp compile bindings/kotlin.tsp --emit typespec-ktor-emitter"
   },
   "devDependencies": {
     "@typespec/compiler": "^1.18.0",

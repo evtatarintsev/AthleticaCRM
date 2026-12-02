@@ -2,9 +2,9 @@ package org.athletica.crm.read.employees
 
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.employees.EmployeeAccessStatus
-import org.athletica.crm.api.schemas.employees.EmployeeDetailResponse
-import org.athletica.crm.api.schemas.employees.EmployeeRole
+import org.athletica.crm.api.generated.models.EmployeeAccessStatus
+import org.athletica.crm.api.generated.models.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.EmployeeRole
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.toEmployeeId
@@ -51,8 +51,8 @@ class DbEmployeeDetailView : EmployeeDetailView {
             roles = Json.decodeFromString<List<EmployeeRole>>(asString("roles")),
             phoneNo = asStringOrNull("phone_no"),
             email = asStringOrNull("email"),
-            grantedPermissions = Json.decodeFromString<Set<UserPermission>>(asString("granted")),
-            revokedPermissions = Json.decodeFromString<Set<UserPermission>>(asString("revoked")),
+            grantedPermissions = Json.decodeFromString<List<UserPermission>>(asString("granted")),
+            revokedPermissions = Json.decodeFromString<List<UserPermission>>(asString("revoked")),
             allBranchesAccess = allBranchesAccess,
             branchIds =
                 if (allBranchesAccess) {

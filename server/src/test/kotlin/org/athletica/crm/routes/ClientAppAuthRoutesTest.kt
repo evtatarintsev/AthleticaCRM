@@ -17,7 +17,7 @@ import kotlinx.coroutines.test.runTest
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.appJson
-import org.athletica.crm.api.schemas.clientapp.ClientAppTokensResponse
+import org.athletica.crm.api.generated.models.ClientAppTokensResponse
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.clientapp.StubCallCheck
 import org.athletica.crm.configureServer

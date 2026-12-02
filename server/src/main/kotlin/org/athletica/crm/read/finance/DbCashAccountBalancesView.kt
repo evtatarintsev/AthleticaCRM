@@ -1,7 +1,7 @@
 package org.athletica.crm.read.finance
 
-import org.athletica.crm.api.schemas.finance.CashAccountBalancesResponse
-import org.athletica.crm.api.schemas.finance.CashAccountSchema
+import org.athletica.crm.api.generated.models.CashAccountBalancesResponse
+import org.athletica.crm.api.generated.models.CashAccountSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toBranchId
 import org.athletica.crm.core.entityids.toCashAccountId

@@ -24,7 +24,7 @@ npm run check   # typecheck + eslint + type-coverage + prettier --check + vitest
 ```
 Правила те же, что у `web/` (раздел «Web Client» ниже).
 
-When touching `mobile/` or `shared/` (мобильное приложение, раздел «Mobile App» ниже), additionally run
+When touching `mobile/` (мобильное приложение, раздел «Mobile App» ниже), additionally run
 (нужен Android SDK: `sdk.dir` в `local.properties` или `ANDROID_HOME`):
 ```bash
 ./gradlew -Pathletica.mobile=true ktlintFormat
@@ -37,11 +37,12 @@ mise run typespec-test   # golden-тесты эмиттеров
 mise run generate        # спека компилируется, код генерируется
 ```
 
-When changing request/response schemas in `shared` or routes in `server`, update the spec
-`typespec/main.tsp` to match, regenerate the client contracts and commit `web/src/api/generated/`
-and `cabinet/src/api/generated/` (CI job `contracts` fails otherwise):
+Схемы запросов и ответов описываются в спеке `typespec/main.tsp`, а не в Kotlin: модели сервера
+(`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и контракты клиентов генерируются из неё.
+После изменения схем или маршрутов поправить спеку, перегенерировать и закоммитить `server/.../api/generated/`,
+`web/src/api/generated/` и `cabinet/src/api/generated/` (CI job `contracts` fails otherwise):
 ```bash
-cd web && npm run contracts   # = mise run generate:clients
+mise run generate   # модели сервера + zod-контракты web и cabinet
 ```
 
 ### Environment Variables
@@ -68,7 +69,7 @@ npm run check   # typecheck + eslint + prettier --check
 
 ### Build and Test
 ```bash
-# Build the entire project (server + shared modules)
+# Build the entire project
 ./gradlew build
 
 # Run all tests
@@ -110,7 +111,6 @@ mise run admin org find ЦР   # = bin/athletica admin org find ЦР
 
 ### Modules
 - **server**: Ktor backend (REST API, database access, business logic)
-- **shared**: Kotlin Multiplatform code (shared request/response schemas, IDs): JVM-таргет, а в мобильной сборке ещё Android
 - **mobile**: приложение клиента на Compose Multiplatform — общие экраны, сеть и Android-хранилище сеанса; `mobile/androidApp` — оболочка Android-приложения. Подключаются только с `-Pathletica.mobile=true`
 - **web**: веб-фронтенд — TypeScript + React + Vite, отдаётся с `/`. Не Gradle-модуль, см. `web/README.md`
 - **typespec**: спека HTTP API на TypeSpec (`main.tsp`) и собственные эмиттеры (`emitters/`), по которым генерируется код сервера и клиентов; переход на spec-first в процессе, см. `typespec/README.md`
@@ -201,7 +201,7 @@ mise run admin org find ЦР   # = bin/athletica admin org find ЦР
   `ClientAccountContext` (приглашения и список профилей аккаунта), а не `EmployeeRequestContext`; данные
   клиента проверяют подключённый доступ в том же SQL (`ClientProfileContexts.CONNECTED_ACCESS_IDS`);
   см. «Клиентский контур» в `docs/ARCHITECTURE_CORE.md`.
-- Исключение из «сортировки в SQL»: признак, выведенный общим правилом из `shared` (например
+- Исключение из «сортировки в SQL»: признак, выведенный общим правилом из `core` (например
   `ActiveStatus` — «заканчивается», «к закрытию»), считается в Kotlin, а не копируется в SQL;
   сортировать по нему в Kotlin допустимо только в непостраничной проекции с небольшим ответом
   (состав одной группы — `DbGroupRosterView`). «Сегодня» такая проекция получает из `XxxQuery`
@@ -227,7 +227,7 @@ suspend fun rename(id: GroupId, name: NonBlankName): Group {
 }
 ```
 
-- Иерархия (`shared/.../core/errors/AppError.kt`): `AppError` — `open class` поверх `RuntimeException`
+- Иерархия (`core/errors/AppError.kt`): `AppError` — `open class` поверх `RuntimeException`
   с `code` и `message`; `DomainError : AppError` — бизнес-ошибка; `CommonDomainError` — data class на 80% случаев.
 - Ожидаемая ошибка бросается `throw` или через `ensure`/`ensureNotNull` из `core/errors` (Kotlin contracts:
   после вызова работает smart cast). `require`/`check` не подходят — у них нет `code`.
@@ -351,9 +351,10 @@ private val managerContext =
 - **Pooling**: `r2dbc-pool` for connection pooling
 
 ### Multimodule Gradle
-- **shared**: KMP-модуль (сейчас только `jvm()`); request/response schemas, entity IDs, `Money`, `appJson`. Не зависит от server и не содержит серверной логики
-- **server**: JVM-only, depends on shared
-- Use `projects.shared` in dependencies (type-safe project accessors)
+- **server**: JVM-only; entity IDs, `Money` и прочие типы `core` — в нём же
+- Модели запросов и ответов — сгенерированные из спеки классы `org.athletica.crm.api.generated.models`
+  (не редактируются). Логика над ними (`reportChange`, `exportFormat` и т. п.) — функции-расширения в
+  `org.athletica.crm.api`, а не в моделях
 
 ### Error Handling Strategy
 - **Иерархия ошибок** (`core/errors/AppError.kt`): `AppError` — любая ожидаемая ошибка (исключение);
@@ -375,7 +376,7 @@ private val managerContext =
 для удобства и кастомный `KSerializer`, чтобы инвариант проверялся уже на десериализации:
 сериализатор ловит `DomainError` и бросает `SerializationException`.
 
-**Пример** — `CustomFieldKey` (`shared/src/commonMain/kotlin/org/athletica/crm/core/customfields/CustomFieldKey.kt`):
+**Пример** — `CustomFieldKey` (`server/src/main/kotlin/org/athletica/crm/core/customfields/CustomFieldKey.kt`):
 ```kotlin
 @Serializable(with = CustomFieldKey.Serializer::class)
 @JvmInline
@@ -621,7 +622,7 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
   а не приводятся к типу. Ответы API декодирует `api/client.ts` сгенерированными схемами.
 - Схемы API не пишутся руками: zod-эмиттер генерирует их из спеки `typespec/main.tsp`
   (`npm run contracts`) в `web/src/api/generated/contracts.ts`. Файл не редактируется: после изменения
-  схем в `shared` или маршрутов на сервере — поправить спеку, перегенерировать и закоммитить.
+  схем или маршрутов на сервере — поправить спеку, перегенерировать и закоммитить.
 - Варианты объединений разбираются исчерпывающим `switch` без `default`
   (`switch-exhaustiveness-check`); `ApiError` — только так.
 - Ошибки API — значения `ApiResult`, не исключения; в исключение `ApiResult` превращается только
@@ -633,7 +634,10 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
 
 ## Mobile App (`mobile/`, Kotlin Multiplatform)
 
-- Модули `:mobile` и `:mobile:androidApp`, Android-таргет `shared` и репозиторий `google()` включаются
+> **Сейчас не собирается:** модуль `shared`, из которого mobile брал схемы, `Money` и ID, удалён.
+> Mobile нужны свои модели из спеки (namespace `Cabinet`) и копия нужных core-типов — отдельная задача.
+
+- Модули `:mobile` и `:mobile:androidApp` и репозиторий `google()` включаются
   свойством `athletica.mobile=true` (в `~/.gradle/gradle.properties` или `-P`). Без него `./gradlew build`
   и Docker собираются без Android SDK; в CI мобильная сборка не идёт — проверки из «Mandatory Checks» прогоняет автор изменения.
 - AGP 9 не допускает KMP и `com.android.application` в одном модуле: экраны и платформенный код — в

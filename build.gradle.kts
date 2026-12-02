@@ -29,6 +29,8 @@ subprojects {
         version.set("1.6.0")
         filter {
             include("**/src/**")
+            // вывод typespec-эмиттеров: стиль задаёт эмиттер
+            exclude { it.file.path.contains("/api/generated/") }
         }
     }
 

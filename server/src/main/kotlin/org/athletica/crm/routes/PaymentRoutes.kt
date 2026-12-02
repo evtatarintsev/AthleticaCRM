@@ -1,7 +1,7 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.payment.InitiatePaymentRequest
-import org.athletica.crm.api.schemas.payment.PaymentUrlResponse
+import org.athletica.crm.api.generated.models.InitiatePaymentRequest
+import org.athletica.crm.api.generated.models.PaymentUrlResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.audit.AuditLog

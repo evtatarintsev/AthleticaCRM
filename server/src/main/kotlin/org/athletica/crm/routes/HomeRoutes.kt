@@ -2,9 +2,9 @@ package org.athletica.crm.routes
 
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import org.athletica.crm.api.schemas.home.TodaySessionsResponse
-import org.athletica.crm.api.schemas.home.UnclosedSessionsRequest
-import org.athletica.crm.api.schemas.home.UnclosedSessionsResponse
+import org.athletica.crm.api.generated.models.TodaySessionsResponse
+import org.athletica.crm.api.generated.models.UnclosedSessionsRequest
+import org.athletica.crm.api.generated.models.UnclosedSessionsResponse
 import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.home.UnclosedSessionsQuery
 import org.athletica.crm.storage.Database

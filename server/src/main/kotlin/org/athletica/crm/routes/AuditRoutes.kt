@@ -4,11 +4,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.athletica.crm.api.schemas.audit.AuditLogItem
-import org.athletica.crm.api.schemas.audit.AuditLogListRequest
-import org.athletica.crm.api.schemas.audit.AuditLogListResponse
-import org.athletica.crm.api.schemas.audit.AuditLogSubject
-import org.athletica.crm.api.schemas.audit.AuditLogUsersResponse
+import org.athletica.crm.api.generated.models.AuditLogItem
+import org.athletica.crm.api.generated.models.AuditLogListRequest
+import org.athletica.crm.api.generated.models.AuditLogListResponse
+import org.athletica.crm.api.generated.models.AuditLogSubject
+import org.athletica.crm.api.generated.models.AuditLogUsersResponse
 import org.athletica.crm.core.audit.AuditActionType
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.read.ReadViews

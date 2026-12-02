@@ -1,7 +1,7 @@
 package org.athletica.crm.read.finance
 
-import org.athletica.crm.api.schemas.finance.CashArticleSchema
-import org.athletica.crm.api.schemas.finance.CashArticlesResponse
+import org.athletica.crm.api.generated.models.CashArticleSchema
+import org.athletica.crm.api.generated.models.CashArticlesResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toCashArticleId
 import org.athletica.crm.core.finance.CashDirection

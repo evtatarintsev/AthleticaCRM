@@ -5,7 +5,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.appJson
-import org.athletica.crm.api.schemas.clientapp.ClientAppVisitsResponse
+import org.athletica.crm.api.generated.models.ClientAppVisitsResponse
 import org.athletica.crm.clientapp.CabinetAttendanceFixture
 import org.athletica.crm.core.attendance.AttendanceLabelScope
 import org.athletica.crm.core.attendance.AttendancePresence

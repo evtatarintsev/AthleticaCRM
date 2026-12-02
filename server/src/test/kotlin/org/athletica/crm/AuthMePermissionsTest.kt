@@ -14,8 +14,8 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.AuthMeResponse
-import org.athletica.crm.api.schemas.auth.LoginResponse
+import org.athletica.crm.api.generated.models.AuthMeResponse
+import org.athletica.crm.api.generated.models.LoginResponse
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.EmployeeId
@@ -77,7 +77,7 @@ class AuthMePermissionsTest {
         assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
         val session = json.decodeFromString<AuthMeResponse>(response.bodyAsText())
         assertEquals("UTC", session.orgInfo.timezone)
-        return session.permissions
+        return session.permissions.toSet()
     }
 
     @Test

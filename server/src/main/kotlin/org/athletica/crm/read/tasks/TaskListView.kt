@@ -1,6 +1,6 @@
 package org.athletica.crm.read.tasks
 
-import org.athletica.crm.api.schemas.tasks.TaskListResponse
+import org.athletica.crm.api.generated.models.TaskListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.tasks.TaskStatus

@@ -1,7 +1,7 @@
 package org.athletica.crm.read.finance
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.finance.CashJournalResponse
+import org.athletica.crm.api.generated.models.CashJournalResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.CashAccountId
 import org.athletica.crm.core.entityids.CashArticleId

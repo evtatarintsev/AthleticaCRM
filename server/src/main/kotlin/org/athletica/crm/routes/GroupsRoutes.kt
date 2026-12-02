@@ -1,19 +1,19 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.groups.EditGroupRequest
-import org.athletica.crm.api.schemas.groups.GroupCreateRequest
-import org.athletica.crm.api.schemas.groups.GroupDetailRequest
-import org.athletica.crm.api.schemas.groups.GroupDetailResponse
-import org.athletica.crm.api.schemas.groups.GroupListRequest
-import org.athletica.crm.api.schemas.groups.GroupListResponse
-import org.athletica.crm.api.schemas.groups.GroupRosterRequest
-import org.athletica.crm.api.schemas.groups.GroupRosterResponse
-import org.athletica.crm.api.schemas.groups.GroupSelectItem
-import org.athletica.crm.api.schemas.groups.GroupSessionsRequest
-import org.athletica.crm.api.schemas.groups.GroupSessionsResponse
-import org.athletica.crm.api.schemas.groups.SetGroupDisciplinesRequest
-import org.athletica.crm.api.schemas.groups.SetGroupEmployeesRequest
-import org.athletica.crm.api.schemas.groups.SetGroupScheduleRequest
+import org.athletica.crm.api.generated.models.EditGroupRequest
+import org.athletica.crm.api.generated.models.GroupCreateRequest
+import org.athletica.crm.api.generated.models.GroupDetailRequest
+import org.athletica.crm.api.generated.models.GroupDetailResponse
+import org.athletica.crm.api.generated.models.GroupListRequest
+import org.athletica.crm.api.generated.models.GroupListResponse
+import org.athletica.crm.api.generated.models.GroupRosterRequest
+import org.athletica.crm.api.generated.models.GroupRosterResponse
+import org.athletica.crm.api.generated.models.GroupSelectItem
+import org.athletica.crm.api.generated.models.GroupSessionsRequest
+import org.athletica.crm.api.generated.models.GroupSessionsResponse
+import org.athletica.crm.api.generated.models.SetGroupDisciplinesRequest
+import org.athletica.crm.api.generated.models.SetGroupEmployeesRequest
+import org.athletica.crm.api.generated.models.SetGroupScheduleRequest
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.domain.employees.Employees
 import org.athletica.crm.domain.groups.GroupSchedule
@@ -27,7 +27,7 @@ import org.athletica.crm.read.groups.GroupSessionsQuery
 import org.athletica.crm.storage.Database
 import org.athletica.crm.usecases.groups.setGroupSchedule
 import kotlin.time.Clock
-import org.athletica.crm.api.schemas.groups.ScheduleSlot as ScheduleSlotSchema
+import org.athletica.crm.api.generated.models.ScheduleSlot as ScheduleSlotSchema
 
 /**
  * Регистрирует маршруты для работы с группами.

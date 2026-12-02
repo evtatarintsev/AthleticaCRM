@@ -5,12 +5,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.athletica.crm.api.schemas.assistant.AssistantBlock
-import org.athletica.crm.api.schemas.assistant.AssistantDraftStatus
-import org.athletica.crm.api.schemas.assistant.AssistantImportCounts
-import org.athletica.crm.api.schemas.assistant.AssistantImportLimits
-import org.athletica.crm.api.schemas.assistant.AssistantImportRow
-import org.athletica.crm.api.schemas.assistant.AssistantImportRowStatus
+import org.athletica.crm.api.AssistantImportLimits
+import org.athletica.crm.api.generated.models.AssistantBlockImportCompleted
+import org.athletica.crm.api.generated.models.AssistantBlockImportDraft
+import org.athletica.crm.api.generated.models.AssistantDraftStatus
+import org.athletica.crm.api.generated.models.AssistantImportCounts
+import org.athletica.crm.api.generated.models.AssistantImportRow
+import org.athletica.crm.api.generated.models.AssistantImportRowStatus
 import org.athletica.crm.assistant.assistantError
 import org.athletica.crm.assistant.storage.AssistantStorage
 import org.athletica.crm.assistant.tools.validateContacts
@@ -117,7 +118,7 @@ class ImportDrafts(
      * Возвращает карточку и сводку для модели: без значений строк, кроме имён без пола.
      */
     context(ctx: EmployeeRequestContext, tr: Transaction)
-    suspend fun prepare(dialog: Uuid, message: Uuid, args: PrepareImportArgs): Pair<AssistantBlock.ImportDraft, String> {
+    suspend fun prepare(dialog: Uuid, message: Uuid, args: PrepareImportArgs): Pair<AssistantBlockImportDraft, String> {
         storage.requireProcessing(dialog, message)
         val sourceId =
             try {
@@ -155,7 +156,7 @@ class ImportDrafts(
      * квитанцию. Если перед записью готовая строка перестала быть готовой — `IMPORT_DRAFT_STALE` без записи.
      */
     context(ctx: EmployeeRequestContext, tr: Transaction)
-    suspend fun save(dialog: Uuid, draftId: Uuid, currentMessage: Uuid? = null): AssistantBlock.ImportCompleted {
+    suspend fun save(dialog: Uuid, draftId: Uuid, currentMessage: Uuid? = null): AssistantBlockImportCompleted {
         storage.lockDialog(dialog)
         if (currentMessage != null) {
             storage.requireProcessing(dialog, currentMessage)
@@ -166,7 +167,7 @@ class ImportDrafts(
                     listOf(row.asString("status"), row.asString("payload"), row.get("receipt", String::class.java), row.asUuid("message_id").toString())
                 } ?: throw assistantError("DIALOG_UNAVAILABLE")
         if (draft[0] == "executed") {
-            return AssistantBlock.ImportCompleted(draftId, Json.decodeFromString<ImportReceipt>(checkNotNull(draft[2])).created)
+            return AssistantBlockImportCompleted(draftId, Json.decodeFromString<ImportReceipt>(checkNotNull(draft[2])).created)
         }
         if (draft[0] != "pending") {
             throw assistantError("DRAFT_SUPERSEDED")
@@ -190,7 +191,7 @@ class ImportDrafts(
             }
         tr.sql("UPDATE assistant_import_drafts SET status = 'executed', receipt = :receipt::jsonb WHERE id = :id AND dialog_id = :dialog AND org_id = :org")
             .bind("id", draftId).bind("dialog", dialog).bind("org", ctx.orgId).bind("receipt", Json.encodeToString(ImportReceipt(created.size, created))).execute()
-        return AssistantBlock.ImportCompleted(draftId, created.size)
+        return AssistantBlockImportCompleted(draftId, created.size)
     }
 
     /** Один SQL по организации: клиенты с совпадающим нормализованным телефоном или ФИО. */
@@ -225,7 +226,7 @@ class ImportDrafts(
         const val ERROR_ROWS = 30
 
         /** Карточка: счётчики, проблемные строки и превью готовых. */
-        fun block(id: Uuid, stored: StoredImportDraft, status: AssistantDraftStatus): AssistantBlock.ImportDraft {
+        fun block(id: Uuid, stored: StoredImportDraft, status: AssistantDraftStatus): AssistantBlockImportDraft {
             val rows = stored.rows
             val counts =
                 AssistantImportCounts(
@@ -237,7 +238,7 @@ class ImportDrafts(
                     error = rows.count { it.status == AssistantImportRowStatus.ERROR },
                     warnings = rows.count { it.status == AssistantImportRowStatus.READY && it.warnings.isNotEmpty() },
                 )
-            return AssistantBlock.ImportDraft(
+            return AssistantBlockImportDraft(
                 id,
                 status,
                 counts,
@@ -248,7 +249,7 @@ class ImportDrafts(
         }
 
         /** Сводка для модели: счётчики, коды ошибок с номерами строк и имена без пола. */
-        fun summary(block: AssistantBlock.ImportDraft, rows: List<AssistantImportRow>, parsed: ParsedImport): String {
+        fun summary(block: AssistantBlockImportDraft, rows: List<AssistantImportRow>, parsed: ParsedImport): String {
             val errors =
                 rows.filter { it.status == AssistantImportRowStatus.ERROR }.groupBy { "${it.error?.name}${it.errorField?.let { f -> ":$f" }.orEmpty()}" }
                     .mapValues { (_, list) -> JsonArray(list.take(ERROR_ROWS).map { JsonPrimitive(it.row) }) }

@@ -3,7 +3,7 @@ package org.athletica.crm.read.employees
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.employees.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.EmployeeDetailResponse
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
@@ -125,8 +125,8 @@ class DbEmployeeDetailViewTest {
 
                 assertEquals(listOf(roleId), response.roles.map { it.id })
                 assertEquals("Тренер", response.roles.first().name)
-                assertEquals(setOf(UserPermission.CAN_VIEW_ALL_TASKS), response.grantedPermissions)
-                assertEquals(setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE), response.revokedPermissions)
+                assertEquals(listOf(UserPermission.CAN_VIEW_ALL_TASKS), response.grantedPermissions)
+                assertEquals(listOf(UserPermission.CAN_VIEW_CLIENT_BALANCE), response.revokedPermissions)
             }
         }
 

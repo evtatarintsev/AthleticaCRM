@@ -6,7 +6,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.SessionsFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.home.UnclosedSessionsResponse
+import org.athletica.crm.api.generated.models.UnclosedSessionsResponse
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.employeeContext
 import org.junit.Before

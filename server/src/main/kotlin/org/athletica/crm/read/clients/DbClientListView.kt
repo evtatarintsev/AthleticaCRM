@@ -4,14 +4,14 @@ import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.clients.ActiveClientListMembershipState
-import org.athletica.crm.api.schemas.clients.ClientContactSchema
-import org.athletica.crm.api.schemas.clients.ClientGroup
-import org.athletica.crm.api.schemas.clients.ClientListItem
-import org.athletica.crm.api.schemas.clients.ClientListMembership
-import org.athletica.crm.api.schemas.clients.ClientListResponse
-import org.athletica.crm.api.schemas.clients.ClientState
-import org.athletica.crm.api.schemas.clients.InactiveClientListMembershipState
+import org.athletica.crm.api.generated.models.ClientContactSchema
+import org.athletica.crm.api.generated.models.ClientGroup
+import org.athletica.crm.api.generated.models.ClientListItem
+import org.athletica.crm.api.generated.models.ClientListMembership
+import org.athletica.crm.api.generated.models.ClientListMembershipStateActive
+import org.athletica.crm.api.generated.models.ClientListMembershipStateInactive
+import org.athletica.crm.api.generated.models.ClientListResponse
+import org.athletica.crm.api.generated.models.ClientState
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.entityids.MembershipId
@@ -43,9 +43,9 @@ class DbClientListView : ClientListView {
     override suspend fun page(query: ClientListQuery): ClientListResponse {
         val total = countMatching(query)
         if (total == 0) {
-            return ClientListResponse(emptyList(), 0u)
+            return ClientListResponse(emptyList(), 0)
         }
-        return ClientListResponse(fetchItems(query), total.toUInt())
+        return ClientListResponse(fetchItems(query), total)
     }
 
     /** Считает общее число клиентов, удовлетворяющих фильтрам [query] (без пагинации). */
@@ -220,7 +220,7 @@ class DbClientListView : ClientListView {
             val state =
                 if (state == "ACTIVE" && startDate != null && endDate != null) {
                     val status = ActiveStatus.of(startDate, endDate, sessionsRemaining, today)
-                    ActiveClientListMembershipState(
+                    ClientListMembershipStateActive(
                         startDate = startDate,
                         endDate = endDate,
                         termPosition = status.termPosition,
@@ -228,7 +228,7 @@ class DbClientListView : ClientListView {
                         closePending = status.closePending,
                     )
                 } else {
-                    InactiveClientListMembershipState(activationMode, activateOn)
+                    ClientListMembershipStateInactive(activationMode, activateOn)
                 }
             return ClientListMembership(id, name, sessionsTotal, sessionsRemaining, state)
         }

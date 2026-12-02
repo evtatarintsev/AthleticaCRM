@@ -42,7 +42,7 @@ Dev-nginx работает по HTTPS на самоподписанном сер
 `any`, `as` (кроме `as const`), `!` и `@ts-*`-комментарии запрещены линтером, `eslint-disable` в коде
 не действует. Вместо них — приёмы ниже.
 
-**Контракты API.** После изменения схем в `shared` или маршрутов на сервере:
+**Контракты API.** После изменения схем или маршрутов в спеке `typespec/main.tsp`:
 
 ```bash
 npm run contracts   # zod-эмиттер по typespec/main.tsp, результат — src/api/generated/contracts.ts
@@ -136,7 +136,7 @@ const api = { call: vi.fn<ApiClient["call"]>() } satisfies ApiClient;
   `DonutChart`, `ShareBars`): отчёты не импортируют Recharts напрямую, передают числа и готовые
   подписи, цвет — группа отчёта. Раздел грузится отдельным чанком (`lazyRouteComponent`), поэтому
   Recharts не попадает в основной бандл.
-- **Период** считает сервер (`ReportPeriods` в `shared`): отчёт принимает `ReportFilter` и
+- **Период** считает сервер (`ReportPeriods` в `server/.../core/reports`): отчёт принимает `ReportFilter` и
   отдаёт `period` и `basePeriod`; «сегодня» берёт маршрут в часовом поясе организации.
 
 ### Исключения из строгих правил

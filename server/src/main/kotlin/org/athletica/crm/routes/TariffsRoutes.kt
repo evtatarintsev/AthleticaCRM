@@ -1,11 +1,11 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.tariffs.ArchiveTariffPlanRequest
-import org.athletica.crm.api.schemas.tariffs.CreateTariffPlanRequest
-import org.athletica.crm.api.schemas.tariffs.TariffPlanListRequest
-import org.athletica.crm.api.schemas.tariffs.TariffPlanListResponse
-import org.athletica.crm.api.schemas.tariffs.TariffPlanSchema
-import org.athletica.crm.api.schemas.tariffs.UpdateTariffPlanRequest
+import org.athletica.crm.api.generated.models.ArchiveTariffPlanRequest
+import org.athletica.crm.api.generated.models.CreateTariffPlanRequest
+import org.athletica.crm.api.generated.models.TariffPlanListRequest
+import org.athletica.crm.api.generated.models.TariffPlanListResponse
+import org.athletica.crm.api.generated.models.TariffPlanSchema
+import org.athletica.crm.api.generated.models.UpdateTariffPlanRequest
 import org.athletica.crm.domain.tariffs.TariffPlan
 import org.athletica.crm.domain.tariffs.TariffPlans
 import org.athletica.crm.storage.Database

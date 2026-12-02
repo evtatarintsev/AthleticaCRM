@@ -3,7 +3,7 @@ package org.athletica.crm.read.clientapp
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.medicalcertificates.ValidMedicalCertificateState
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaValid
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.Lang
@@ -44,7 +44,7 @@ class ClientAppMedicalCertificateViewTest {
             val own = ClientProfileContext(account, ClientAppSessionId.new(), orgId, clientId, Currency.RUB, Lang.RU)
 
             val row = assertNotNull(read(own))
-            assertEquals(ValidMedicalCertificateState(LocalDate(2026, 12, 10), true), row.state)
+            assertEquals(MedicalCertificateStateSchemaValid(LocalDate(2026, 12, 10), true), row.state)
             assertNull(row.document)
 
             val foreign = own.copy(clientId = stranger)

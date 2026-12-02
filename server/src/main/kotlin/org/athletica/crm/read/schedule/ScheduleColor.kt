@@ -1,6 +1,7 @@
 package org.athletica.crm.read.schedule
 
-import org.athletica.crm.api.schemas.schedule.SessionColorKey
+import org.athletica.crm.api.generated.models.SessionColorKey
+import org.athletica.crm.api.sessionColorPalette
 import org.athletica.crm.core.entityids.DisciplineId
 import org.athletica.crm.core.entityids.GroupId
 
@@ -16,6 +17,6 @@ fun colorKeyFor(
 ): SessionColorKey {
     val source = firstDisciplineId?.value ?: groupId.value
     val leastSignificantBits = source.toLongs { _, lsb -> lsb }
-    val palette = SessionColorKey.palette
+    val palette = sessionColorPalette
     return palette[leastSignificantBits.mod(palette.size)]
 }

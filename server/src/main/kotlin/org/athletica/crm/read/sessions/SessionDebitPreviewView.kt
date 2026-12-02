@@ -1,6 +1,6 @@
 package org.athletica.crm.read.sessions
 
-import org.athletica.crm.api.schemas.attendance.SessionDebitPreviewResponse
+import org.athletica.crm.api.generated.models.SessionDebitPreviewResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.storage.Transaction

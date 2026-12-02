@@ -1,11 +1,11 @@
 package org.athletica.crm.routes
 
 import io.ktor.server.routing.route
-import org.athletica.crm.api.schemas.branches.BranchCreateRequest
-import org.athletica.crm.api.schemas.branches.BranchDetailResponse
-import org.athletica.crm.api.schemas.branches.BranchListResponse
-import org.athletica.crm.api.schemas.branches.BranchUpdateRequest
-import org.athletica.crm.api.schemas.branches.DeleteBranchRequest
+import org.athletica.crm.api.generated.models.BranchCreateRequest
+import org.athletica.crm.api.generated.models.BranchDetailResponse
+import org.athletica.crm.api.generated.models.BranchListResponse
+import org.athletica.crm.api.generated.models.BranchUpdateRequest
+import org.athletica.crm.api.generated.models.DeleteBranchRequest
 import org.athletica.crm.domain.branch.Branches
 import org.athletica.crm.storage.Database
 

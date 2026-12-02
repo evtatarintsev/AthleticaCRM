@@ -1,6 +1,6 @@
 package org.athletica.crm.read.clientappadmin
 
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppInvitePreviewResponse
+import org.athletica.crm.api.generated.models.ClientAppInvitePreviewResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.storage.Transaction

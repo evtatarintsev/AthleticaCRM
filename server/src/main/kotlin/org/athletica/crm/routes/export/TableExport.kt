@@ -7,7 +7,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toJavaLocalDate
 import org.apache.commons.csv.CSVFormat
 import org.apache.commons.csv.CSVPrinter
-import org.athletica.crm.api.schemas.export.ExportFormat
+import org.athletica.crm.api.extension
+import org.athletica.crm.api.generated.models.ExportFormat
 import org.athletica.crm.core.money.Money
 import org.dhatim.fastexcel.Workbook
 import org.dhatim.fastexcel.Worksheet

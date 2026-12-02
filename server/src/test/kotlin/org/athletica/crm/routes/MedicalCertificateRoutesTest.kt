@@ -20,11 +20,11 @@ import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clients.ClientDetailResponse
-import org.athletica.crm.api.schemas.medicalcertificates.ClientAppMedicalCertificateResponse
-import org.athletica.crm.api.schemas.medicalcertificates.MissingMedicalCertificateState
-import org.athletica.crm.api.schemas.medicalcertificates.ValidMedicalCertificateState
-import org.athletica.crm.api.schemas.upload.UploadResponse
+import org.athletica.crm.api.generated.models.ClientAppMedicalCertificateResponse
+import org.athletica.crm.api.generated.models.ClientDetailResponse
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaMissing
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaValid
+import org.athletica.crm.api.generated.models.UploadResponse
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
@@ -107,7 +107,7 @@ class MedicalCertificateRoutesTest {
                 assertNull(detail(token, clientId).medicalCertificate)
 
                 assertEquals(HttpStatusCode.OK, postJson("/org/medical-certificates/update", token, """{"enabled":true}""").status)
-                assertEquals(MissingMedicalCertificateState, assertNotNull(detail(token, clientId).medicalCertificate).state)
+                assertEquals(MedicalCertificateStateSchemaMissing, assertNotNull(detail(token, clientId).medicalCertificate).state)
 
                 val uploaded = upload("/upload", token, jpeg, "a.jpg")
                 assertEquals(HttpStatusCode.OK, uploaded.status, uploaded.bodyAsText())
@@ -123,7 +123,7 @@ class MedicalCertificateRoutesTest {
                 val set = postJson("/clients/medical-certificate/set", token, """{"clientId":"${clientId.value}","validUntil":"$until","uploadId":"${file.id.value}"}""")
                 assertEquals(HttpStatusCode.OK, set.status, set.bodyAsText())
                 val certificate = assertNotNull(detail(token, clientId).medicalCertificate)
-                assertEquals(ValidMedicalCertificateState(LocalDate.parse(until), false), certificate.state)
+                assertEquals(MedicalCertificateStateSchemaValid(LocalDate.parse(until), false), certificate.state)
                 assertEquals(file.id, certificate.document?.id)
             }
         }
@@ -159,7 +159,7 @@ class MedicalCertificateRoutesTest {
                 val read =
                     client.get("/api/client-app/medical-certificate?orgId=${orgId.value}&clientId=${clientId.value}") { header(HttpHeaders.Authorization, "Bearer $token") }
                 val certificate = assertNotNull(json.decodeFromString<ClientAppMedicalCertificateResponse>(read.bodyAsText()).certificate)
-                assertEquals(MissingMedicalCertificateState, certificate.state)
+                assertEquals(MedicalCertificateStateSchemaMissing, certificate.state)
                 assertNotNull(certificate.pendingDocument)
             }
         }

@@ -1,13 +1,15 @@
 package org.athletica.crm.assistant.storage
 
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.assistant.AssistantBlock
-import org.athletica.crm.api.schemas.assistant.AssistantDialogResponse
-import org.athletica.crm.api.schemas.assistant.AssistantDraftStatus
-import org.athletica.crm.api.schemas.assistant.AssistantMessage
-import org.athletica.crm.api.schemas.assistant.AssistantMessageRole
-import org.athletica.crm.api.schemas.assistant.AssistantMessageStatus
-import org.athletica.crm.api.schemas.assistant.AssistantSettingsResponse
+import org.athletica.crm.api.generated.models.AssistantBlock
+import org.athletica.crm.api.generated.models.AssistantBlockClientDraft
+import org.athletica.crm.api.generated.models.AssistantBlockImportDraft
+import org.athletica.crm.api.generated.models.AssistantDialogResponse
+import org.athletica.crm.api.generated.models.AssistantDraftStatus
+import org.athletica.crm.api.generated.models.AssistantMessage
+import org.athletica.crm.api.generated.models.AssistantMessageRole
+import org.athletica.crm.api.generated.models.AssistantMessageStatus
+import org.athletica.crm.api.generated.models.AssistantSettingsResponse
 import org.athletica.crm.assistant.assistantError
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.domain.org.OrgCalendar
@@ -137,8 +139,8 @@ class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clo
                     val blocks =
                         Json.decodeFromString<List<AssistantBlock>>(row.asString("blocks")).map { block ->
                             when (block) {
-                                is AssistantBlock.ClientDraft -> block.copy(status = drafts[block.clientId.value] ?: AssistantDraftStatus.SUPERSEDED)
-                                is AssistantBlock.ImportDraft -> block.copy(status = imports[block.draftId] ?: AssistantDraftStatus.SUPERSEDED)
+                                is AssistantBlockClientDraft -> block.copy(status = drafts[block.clientId.value] ?: AssistantDraftStatus.SUPERSEDED)
+                                is AssistantBlockImportDraft -> block.copy(status = imports[block.draftId] ?: AssistantDraftStatus.SUPERSEDED)
                                 else -> block
                             }
                         }

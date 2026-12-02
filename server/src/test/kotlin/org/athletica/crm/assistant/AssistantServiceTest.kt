@@ -7,9 +7,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.assistant.AssistantBlock
-import org.athletica.crm.api.schemas.assistant.AssistantDraftStatus
-import org.athletica.crm.api.schemas.assistant.AssistantSettingsRequest
+import org.athletica.crm.api.generated.models.AssistantBlockClientCreated
+import org.athletica.crm.api.generated.models.AssistantBlockClientDraft
+import org.athletica.crm.api.generated.models.AssistantDraftStatus
+import org.athletica.crm.api.generated.models.AssistantSettingsRequest
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.errors.AppError
@@ -99,7 +100,7 @@ class AssistantServiceTest {
                     val active = di.database.transaction { di.employees.byId(employee.id) }
                     val staff = owner.copy(employee = active, userId = checkNotNull(active.userId))
                     context(staff) {
-                        var card: AssistantBlock.ClientDraft? = null
+                        var card: AssistantBlockClientDraft? = null
                         fake.respond = { prompt ->
                             assertEquals(0, di.database.pool.metrics.orElseThrow().acquiredSize())
                             if (prompt.messages.last().parts.any { it is MessagePart.Tool.Result }) {
@@ -116,16 +117,16 @@ class AssistantServiceTest {
                         }
                         val dialog = di.assistant.current()
                         val first = di.assistant.send(dialog.id, "добавь клиента Иванов Иван 89091302211")
-                        val old = first.messages.last().blocks.filterIsInstance<AssistantBlock.ClientDraft>().single()
+                        val old = first.messages.last().blocks.filterIsInstance<AssistantBlockClientDraft>().single()
                         assertEquals(0, count("clients"))
                         val corrected = di.assistant.send(dialog.id, "телефон 89091302212")
-                        card = corrected.messages.last().blocks.filterIsInstance<AssistantBlock.ClientDraft>().single()
+                        card = corrected.messages.last().blocks.filterIsInstance<AssistantBlockClientDraft>().single()
                         assertEquals("89091302212", card.payload.contacts.single().value)
                         assertEquals("мама", card.payload.contacts.single().label)
-                        assertEquals(AssistantDraftStatus.SUPERSEDED, corrected.messages.flatMap { it.blocks }.filterIsInstance<AssistantBlock.ClientDraft>().first().status)
+                        assertEquals(AssistantDraftStatus.SUPERSEDED, corrected.messages.flatMap { it.blocks }.filterIsInstance<AssistantBlockClientDraft>().first().status)
                         assertEquals("ASSISTANT_DRAFT_SUPERSEDED", assertFailsWith<AppError> { di.assistant.confirm(old.clientId) }.code)
                         val saved = di.assistant.send(dialog.id, "да")
-                        val receipt = saved.messages.last().blocks.filterIsInstance<AssistantBlock.ClientCreated>().single()
+                        val receipt = saved.messages.last().blocks.filterIsInstance<AssistantBlockClientCreated>().single()
                         assertEquals(card.clientId, receipt.clientId)
                         val modelCalls = fake.prompts.size
                         val repeated = listOf(async { runCatching { di.assistant.confirm(receipt.clientId) } }, async { runCatching { di.assistant.confirm(receipt.clientId) } }).awaitAll()
@@ -140,7 +141,7 @@ class AssistantServiceTest {
                             di.database.sql("SELECT count(*)::int AS count FROM audit_logs WHERE entity_type = 'client' AND action_type = 'create' AND user_id = :user")
                                 .bind("user", staff.userId).firstOrNull { it.asInt("count") }
                         assertEquals(1, audits)
-                        assertEquals(AssistantDraftStatus.EXECUTED, di.assistant.current().messages.flatMap { it.blocks }.filterIsInstance<AssistantBlock.ClientDraft>().last().status)
+                        assertEquals(AssistantDraftStatus.EXECUTED, di.assistant.current().messages.flatMap { it.blocks }.filterIsInstance<AssistantBlockClientDraft>().last().status)
                     }
                 }
             }
@@ -188,7 +189,7 @@ class AssistantServiceTest {
                             FakeAssistant.call("prepare_client", """{"name":"Иванов Иван","gender":"MALE"}""")
                         }
                     }
-                    val card = di.assistant.send(dialog.id, "добавь клиента Иванов Иван").messages.last().blocks.filterIsInstance<AssistantBlock.ClientDraft>().single()
+                    val card = di.assistant.send(dialog.id, "добавь клиента Иванов Иван").messages.last().blocks.filterIsInstance<AssistantBlockClientDraft>().single()
                     val entered = CompletableDeferred<Unit>()
                     val release = CompletableDeferred<Unit>()
                     fake.respond = {
@@ -202,7 +203,7 @@ class AssistantServiceTest {
                     release.complete(Unit)
                     turn.await()
                     assertEquals(0, count("clients"))
-                    assertEquals(AssistantBlock.ClientCreated(card.clientId), di.assistant.confirm(card.clientId))
+                    assertEquals(AssistantBlockClientCreated(card.clientId), di.assistant.confirm(card.clientId))
                 }
             }
         }

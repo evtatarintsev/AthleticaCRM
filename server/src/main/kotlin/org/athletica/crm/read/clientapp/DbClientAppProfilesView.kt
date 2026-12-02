@@ -1,7 +1,7 @@
 package org.athletica.crm.read.clientapp
 
-import org.athletica.crm.api.schemas.clientapp.ClientAppProfileSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppProfilesResponse
+import org.athletica.crm.api.generated.models.ClientAppProfileSchema
+import org.athletica.crm.api.generated.models.ClientAppProfilesResponse
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toOrgId

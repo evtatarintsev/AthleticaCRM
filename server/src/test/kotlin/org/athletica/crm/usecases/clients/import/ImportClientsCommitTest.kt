@@ -3,11 +3,15 @@ package org.athletica.crm.usecases.clients.import
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestMinio
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clients.import.ClientImportCommitRequest
-import org.athletica.crm.api.schemas.clients.import.ClientImportCommitResponse
-import org.athletica.crm.api.schemas.clients.import.ColumnMapping
-import org.athletica.crm.api.schemas.clients.import.ImportTarget
-import org.athletica.crm.api.schemas.clients.import.LeadSourceAction
+import org.athletica.crm.api.generated.models.ClientImportCommitRequest
+import org.athletica.crm.api.generated.models.ClientImportCommitResponse
+import org.athletica.crm.api.generated.models.ColumnMapping
+import org.athletica.crm.api.generated.models.ImportTargetBalance
+import org.athletica.crm.api.generated.models.ImportTargetBirthday
+import org.athletica.crm.api.generated.models.ImportTargetCustomField
+import org.athletica.crm.api.generated.models.ImportTargetLeadSource
+import org.athletica.crm.api.generated.models.ImportTargetName
+import org.athletica.crm.api.generated.models.LeadSourceActionCreateNew
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.customfields.CustomFieldDefinition
@@ -166,7 +170,7 @@ class ImportClientsCommitTest {
                 val request =
                     ClientImportCommitRequest(
                         uploadId = upload,
-                        columnMapping = listOf(ColumnMapping("ФИО", ImportTarget.Name), ColumnMapping("Спорт", ImportTarget.CustomField(key))),
+                        columnMapping = listOf(ColumnMapping("ФИО", ImportTargetName), ColumnMapping("Спорт", ImportTargetCustomField(key))),
                         defaultGender = Gender.MALE,
                         dryRun = true,
                     )
@@ -200,8 +204,8 @@ class ImportClientsCommitTest {
                                 uploadId = uploadId,
                                 columnMapping =
                                     listOf(
-                                        ColumnMapping("ФИО", ImportTarget.Name),
-                                        ColumnMapping("Дата рождения", ImportTarget.Birthday),
+                                        ColumnMapping("ФИО", ImportTargetName),
+                                        ColumnMapping("Дата рождения", ImportTargetBirthday),
                                     ),
                                 defaultGender = Gender.MALE,
                                 dryRun = true,
@@ -244,8 +248,8 @@ class ImportClientsCommitTest {
                                 uploadId = uploadId,
                                 columnMapping =
                                     listOf(
-                                        ColumnMapping("ФИО", ImportTarget.Name),
-                                        ColumnMapping("Баланс", ImportTarget.Balance),
+                                        ColumnMapping("ФИО", ImportTargetName),
+                                        ColumnMapping("Баланс", ImportTargetBalance),
                                     ),
                                 defaultGender = Gender.MALE,
                                 dryRun = false,
@@ -319,7 +323,7 @@ class ImportClientsCommitTest {
                             request =
                                 ClientImportCommitRequest(
                                     uploadId = uploadId,
-                                    columnMapping = listOf(ColumnMapping("ФИО", ImportTarget.Name), ColumnMapping("Баланс", ImportTarget.Balance)),
+                                    columnMapping = listOf(ColumnMapping("ФИО", ImportTargetName), ColumnMapping("Баланс", ImportTargetBalance)),
                                     defaultGender = Gender.MALE,
                                     dryRun = false,
                                 ),
@@ -353,7 +357,7 @@ class ImportClientsCommitTest {
                     request =
                         ClientImportCommitRequest(
                             uploadId = uploadId,
-                            columnMapping = listOf(ColumnMapping("ФИО", ImportTarget.Name)),
+                            columnMapping = listOf(ColumnMapping("ФИО", ImportTargetName)),
                             defaultGender = Gender.MALE,
                             dryRun = false,
                         ),
@@ -384,11 +388,11 @@ class ImportClientsCommitTest {
                                 uploadId = uploadId,
                                 columnMapping =
                                     listOf(
-                                        ColumnMapping("ФИО", ImportTarget.Name),
-                                        ColumnMapping("Источник", ImportTarget.LeadSource),
+                                        ColumnMapping("ФИО", ImportTargetName),
+                                        ColumnMapping("Источник", ImportTargetLeadSource),
                                     ),
                                 defaultGender = Gender.MALE,
-                                leadSourceMapping = mapOf("Инстаграм" to LeadSourceAction.CreateNew(testName("Инстаграм"))),
+                                leadSourceMapping = mapOf("Инстаграм" to LeadSourceActionCreateNew(testName("Инстаграм"))),
                                 dryRun = false,
                             ),
                     )

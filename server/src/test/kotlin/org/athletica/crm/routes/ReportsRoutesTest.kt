@@ -14,11 +14,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.reports.CountReportValue
-import org.athletica.crm.api.schemas.reports.ReportBetter
-import org.athletica.crm.api.schemas.reports.ReportFilter
-import org.athletica.crm.api.schemas.reports.ReportsTableResponse
-import org.athletica.crm.api.schemas.reports.ReportsTableRow
+import org.athletica.crm.api.generated.models.ReportBetter
+import org.athletica.crm.api.generated.models.ReportFilter
+import org.athletica.crm.api.generated.models.ReportValueCount
+import org.athletica.crm.api.generated.models.ReportsTableResponse
+import org.athletica.crm.api.generated.models.ReportsTableRow
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.auth.AuthenticatedUser
@@ -75,7 +75,7 @@ class ReportsRoutesTest {
         override suspend fun rows(
             filter: ReportFilter,
             periods: ReportPeriods,
-        ) = listOf(ReportsTableRow(reportId, reportId, CountReportValue(1), null, ReportBetter.UP))
+        ) = listOf(ReportsTableRow(reportId, reportId, ReportValueCount(1), null, ReportBetter.UP))
     }
 
     private val sources = listOf(source("groups", emptySet()), source("revenue", setOf(UserPermission.CAN_VIEW_FINANCE)))

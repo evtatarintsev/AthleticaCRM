@@ -1,6 +1,6 @@
 package org.athletica.crm.read.messaging
 
-import org.athletica.crm.api.schemas.messaging.ClientChannelsResponse
+import org.athletica.crm.api.generated.models.ClientChannelsResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.storage.Transaction

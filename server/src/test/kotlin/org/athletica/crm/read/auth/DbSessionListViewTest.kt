@@ -3,7 +3,7 @@ package org.athletica.crm.read.auth
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.auth.SessionListResponse
+import org.athletica.crm.api.generated.models.SessionListResponse
 import org.athletica.crm.core.entityids.AuthSessionId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId

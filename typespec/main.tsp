@@ -115,8 +115,8 @@ enum ContactType { PHONE, EMAIL, TELEGRAM, VK, FACEBOOK }
 model ClientContactInput {
   type: ContactType;
   value: string;
-  label: string | null;
-  isPrimary: boolean;
+  label?: string | null = null;
+  isPrimary?: boolean = false;
 }
 
 enum Gender { MALE, FEMALE }
@@ -165,13 +165,13 @@ union CustomFieldValue {
 model AssistantClientPayload {
   name: string;
   gender: Gender;
-  birthday: LocalDate | null;
-  contacts: ClientContactInput[];
-  customFields: CustomFieldValue[];
-  customFieldLabels: Record<string>;
+  birthday?: LocalDate | null = null;
+  contacts?: ClientContactInput[] = #[];
+  customFields?: CustomFieldValue[] = #[];
+  customFieldLabels?: Record<string> = #{};
 }
 
-enum AssistantDraftStatus { pending, executed, superseded }
+enum AssistantDraftStatus { PENDING: "pending", EXECUTED: "executed", SUPERSEDED: "superseded" }
 
 model AssistantBlockClientDraft {
   type: "client_draft";
@@ -196,25 +196,25 @@ model AssistantImportCounts {
   warnings: int32;
 }
 
-enum AssistantImportRowError { name_required, gender_required, invalid_date, invalid_contact, invalid_field, field_required }
+enum AssistantImportRowError { NAME_REQUIRED: "name_required", GENDER_REQUIRED: "gender_required", INVALID_DATE: "invalid_date", INVALID_CONTACT: "invalid_contact", INVALID_FIELD: "invalid_field", FIELD_REQUIRED: "field_required" }
 
-enum AssistantImportRowStatus { ready, exists, duplicate_in_file, possible_duplicate, error }
+enum AssistantImportRowStatus { READY: "ready", EXISTS: "exists", DUPLICATE_IN_FILE: "duplicate_in_file", POSSIBLE_DUPLICATE: "possible_duplicate", ERROR: "error" }
 
-enum AssistantImportWarning { uncertain, contact_dropped, possible_duplicate }
+enum AssistantImportWarning { UNCERTAIN: "uncertain", CONTACT_DROPPED: "contact_dropped", POSSIBLE_DUPLICATE: "possible_duplicate" }
 
 model AssistantImportRow {
   row: int32;
-  sheet: string | null;
-  photo: int32 | null;
+  sheet?: string | null = null;
+  photo?: int32 | null = null;
   line: int32;
   status: AssistantImportRowStatus;
-  name: string | null;
-  client: AssistantClientPayload | null;
-  error: AssistantImportRowError | null;
-  errorField: string | null;
-  warnings: AssistantImportWarning[];
-  uncertainFields: string[];
-  existingClientId: ClientId | null;
+  name?: string | null = null;
+  client?: AssistantClientPayload | null = null;
+  error?: AssistantImportRowError | null = null;
+  errorField?: string | null = null;
+  warnings?: AssistantImportWarning[] = #[];
+  uncertainFields?: string[] = #[];
+  existingClientId?: ClientId | null = null;
 }
 
 model AssistantBlockImportDraft {
@@ -224,7 +224,7 @@ model AssistantBlockImportDraft {
   counts: AssistantImportCounts;
   problems: AssistantImportRow[];
   preview: AssistantImportRow[];
-  customFieldLabels: Record<string>;
+  customFieldLabels?: Record<string> = #{};
 }
 
 @discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
@@ -243,18 +243,18 @@ model AssistantConfirmResponse {
   clientId: ClientId;
 }
 
-enum AssistantMessageRole { user, assistant }
+enum AssistantMessageRole { USER: "user", ASSISTANT: "assistant" }
 
-enum AssistantMessageStatus { processing, completed, failed }
+enum AssistantMessageStatus { PROCESSING: "processing", COMPLETED: "completed", FAILED: "failed" }
 
 model AssistantMessage {
   id: Uuid;
   role: AssistantMessageRole;
   text: string;
   status: AssistantMessageStatus;
-  blocks: AssistantBlock[];
-  errorCode: string | null;
-  attachments: string[];
+  blocks?: AssistantBlock[] = #[];
+  errorCode?: string | null = null;
+  attachments?: string[] = #[];
 }
 
 model AssistantDialogResponse {
@@ -275,7 +275,7 @@ scalar UploadId extends Uuid;
 model AssistantSendRequest {
   dialogId: Uuid;
   text: string;
-  attachments?: UploadId[];
+  attachments?: UploadId[] = #[];
 }
 
 model AssistantSettingsRequest {
@@ -318,7 +318,7 @@ model AttendanceControlSettingsResponse {
 scalar AttendanceLabelId extends Uuid;
 
 model AttendanceLabelListRequest {
-  includeArchived?: boolean;
+  includeArchived?: boolean = false;
 }
 
 enum AttendanceLabelScope { PRESENT, ABSENT, ANY }
@@ -362,7 +362,7 @@ model AuditLogSubject {
   id: Uuid;
   title: string;
   isAvailable: boolean;
-  targetId: Uuid | null;
+  targetId?: Uuid | null = null;
 }
 
 model AuditLogItem {
@@ -382,13 +382,13 @@ model AuditLogItem {
 scalar UserId extends Uuid;
 
 model AuditLogListRequest {
-  page?: int32;
-  pageSize?: int32;
-  actionType?: string | null;
-  userId?: UserId | null;
-  entityType?: string | null;
-  from?: string | null;
-  to?: string | null;
+  page?: int32 = 0;
+  pageSize?: int32 = 50;
+  actionType?: string | null = null;
+  userId?: UserId | null = null;
+  entityType?: string | null = null;
+  from?: string | null = null;
+  to?: string | null = null;
 }
 
 model AuditLogListResponse {
@@ -436,12 +436,12 @@ model AuthMeResponse {
   employeeId: EmployeeId;
   username: string;
   name: string;
-  avatarId: UploadId | null;
+  avatarId?: UploadId | null = null;
   orgInfo: OrgInfo;
   currentBranch: BranchDetailResponse;
-  permissions: UserPermission[];
-  emailVerificationPending: boolean;
-  demo: boolean;
+  permissions?: UserPermission[] = #[];
+  emailVerificationPending?: boolean = false;
+  demo?: boolean = false;
 }
 
 scalar AuthSessionId extends Uuid;
@@ -512,7 +512,7 @@ model CashArticlesResponse {
 model CashFlowReportRequest {
   from: LocalDate;
   to: LocalDate;
-  cashAccountIds?: CashAccountId[];
+  cashAccountIds?: CashAccountId[] = #[];
 }
 
 model CashFlowRow {
@@ -562,22 +562,22 @@ model CashJournalEntry {
   reversed: boolean;
   reversalReason: string | null;
   reversedBy: PerformedBy | null;
-  counterCashAccountId: CashAccountId | null;
-  counterCashAccountName: string | null;
-  canReverse: boolean;
+  counterCashAccountId?: CashAccountId | null = null;
+  counterCashAccountName?: string | null = null;
+  canReverse?: boolean = false;
 }
 
 model CashJournalRequest {
   from: LocalDate;
   to: LocalDate;
-  cashAccountIds?: CashAccountId[];
-  articleIds?: CashArticleId[];
-  kinds?: LedgerKind[];
-  clientId?: ClientId | null;
-  employeeId?: EmployeeId | null;
-  includeReversed?: boolean;
-  limit?: int32;
-  offset?: int32;
+  cashAccountIds?: CashAccountId[] = #[];
+  articleIds?: CashArticleId[] = #[];
+  kinds?: LedgerKind[] = #[];
+  clientId?: ClientId | null = null;
+  employeeId?: EmployeeId | null = null;
+  includeReversed?: boolean = true;
+  limit?: int32 = 50;
+  offset?: int32 = 0;
 }
 
 model CashJournalResponse {
@@ -592,9 +592,9 @@ model CashOperationRequest {
   articleId: CashArticleId;
   amount: Money;
   occurredOn: LocalDate;
-  counterpartyEmployeeId?: EmployeeId | null;
-  counterpartyText?: string | null;
-  comment?: string | null;
+  counterpartyEmployeeId?: EmployeeId | null = null;
+  counterpartyText?: string | null = null;
+  comment?: string | null = null;
 }
 
 model CashPaymentInput {
@@ -689,7 +689,7 @@ model ChannelListResponse {
   channels: ChannelIntegrationSchema[];
 }
 
-enum ChannelProviderSchema { smsc_sms, sms_aero_sms, telegram_bot, twilio_sms }
+enum ChannelProviderSchema { SMSC_SMS: "smsc_sms", SMS_AERO_SMS: "sms_aero_sms", TELEGRAM_BOT: "telegram_bot", TWILIO_SMS: "twilio_sms" }
 
 scalar OrgId extends Uuid;
 
@@ -715,7 +715,7 @@ model ClientAppBalanceResponse {
 }
 
 model ClientAppBulkInviteRequest {
-  groupIds?: GroupId[] | null;
+  groupIds?: GroupId[] | null = null;
 }
 
 model ClientAppBulkInviteResponse {
@@ -775,8 +775,8 @@ model ClientAppInviteResponse {
 
 model ClientAppLoginRequest {
   phone: string;
-  code?: string | null;
-  acceptedTermsVersion?: string | null;
+  code?: string | null = null;
+  acceptedTermsVersion?: string | null = null;
 }
 
 model ClientAppMembershipDebitSchema {
@@ -873,7 +873,7 @@ model ClientAppRequestCodeResponse {
 model ClientAppScheduleRequest {
   orgId: OrgId;
   clientId: ClientId;
-  weekOf?: LocalDate | null;
+  weekOf?: LocalDate | null = null;
 }
 
 enum SessionStatus { SCHEDULED, COMPLETED, CANCELLED }
@@ -942,7 +942,7 @@ model ClientAppVisitSchema {
 model ClientAppVisitsRequest {
   orgId: OrgId;
   clientId: ClientId;
-  monthOf?: LocalDate | null;
+  monthOf?: LocalDate | null = null;
 }
 
 model ClientAppVisitsResponse {
@@ -1010,13 +1010,6 @@ model ClientChannelsResponse {
   channels: ClientChannelSchema[];
 }
 
-model ClientContactInputInput {
-  type: ContactType;
-  value: string;
-  label?: string | null;
-  isPrimary?: boolean;
-}
-
 model ClientDebtSchema {
   saleId: SaleId;
   soldOn: LocalDate;
@@ -1075,8 +1068,8 @@ model UploadResponse {
 
 model MedicalCertificateSchema {
   state: MedicalCertificateStateSchema;
-  document: UploadResponse | null;
-  pendingDocument: UploadResponse | null;
+  document?: UploadResponse | null = null;
+  pendingDocument?: UploadResponse | null = null;
 }
 
 model ClientAppMedicalCertificateResponse {
@@ -1091,17 +1084,17 @@ model ClientDetailResponse {
   id: ClientId;
   name: string;
   createdAt: Instant;
-  avatarId: UploadId | null;
-  birthday: LocalDate | null;
+  avatarId?: UploadId | null = null;
+  birthday?: LocalDate | null = null;
   gender: Gender;
   groups: ClientGroup[];
   balance: Money;
   docs: ClientDoc[];
-  leadSourceId: LeadSourceId | null;
-  customFields: CustomFieldValue[];
-  contacts: ClientContactSchema[];
-  state: ClientState;
-  medicalCertificate: MedicalCertificateSchema | null;
+  leadSourceId?: LeadSourceId | null = null;
+  customFields?: CustomFieldValue[] = #[];
+  contacts?: ClientContactSchema[] = #[];
+  state?: ClientState = ClientState.ACTIVE;
+  medicalCertificate?: MedicalCertificateSchema | null = null;
 }
 
 model ClientExportRequest {
@@ -1178,9 +1171,9 @@ model ClientImportCommitRequest {
   uploadId: UploadId;
   columnMapping: ColumnMapping[];
   defaultGender: Gender;
-  genderMapping?: Record<Gender>;
-  leadSourceMapping?: Record<LeadSourceAction>;
-  dateFormat?: string | null;
+  genderMapping?: Record<Gender> = #{};
+  leadSourceMapping?: Record<LeadSourceAction> = #{};
+  dateFormat?: string | null = null;
   dryRun: boolean;
 }
 
@@ -1194,7 +1187,7 @@ enum ClientImportCommitResponseStatus { OK, ERROR }
 model ClientImportCommitResponseRowResult {
   rowNumber: int32;
   status: ClientImportCommitResponseStatus;
-  errors: string[];
+  errors?: string[] = #[];
 }
 
 model ClientImportCommitResponse {
@@ -1202,7 +1195,7 @@ model ClientImportCommitResponse {
   imported: int32;
   skipped: int32;
   rows: ClientImportCommitResponseRowResult[];
-  createdLeadSources: ClientImportCommitResponseCreatedLeadSource[];
+  createdLeadSources?: ClientImportCommitResponseCreatedLeadSource[] = #[];
 }
 
 model ClientImportParseRequest {
@@ -1277,18 +1270,18 @@ model ClientListMembership {
 model ClientListItem {
   id: ClientId;
   name: string;
-  avatarId: UploadId | null;
-  birthday: LocalDate | null;
+  avatarId?: UploadId | null = null;
+  birthday?: LocalDate | null = null;
   gender: Gender;
   groups: ClientGroup[];
   balance: Money;
-  customFields: CustomFieldValue[];
-  contacts: ClientContactSchema[];
-  state: ClientState;
+  customFields?: CustomFieldValue[] = #[];
+  contacts?: ClientContactSchema[] = #[];
+  state?: ClientState = ClientState.ACTIVE;
   memberships: ClientListMembership[];
   unpaidSessions: int32;
-  medicalCertificate: MedicalCertificateStateSchema | null;
-  medicalCertificatePending: boolean;
+  medicalCertificate?: MedicalCertificateStateSchema | null = null;
+  medicalCertificatePending?: boolean = false;
 }
 
 enum ClientSortField { NAME, BALANCE, BIRTHDAY, NEXT_BIRTHDAY, MEDICAL_CERTIFICATE }
@@ -1297,7 +1290,7 @@ enum SortDirectionSchema { Asc, Desc }
 
 model ClientSort {
   field: ClientSortField;
-  direction?: SortDirectionSchema;
+  direction?: SortDirectionSchema = SortDirectionSchema.Asc;
 }
 
 enum MedicalCertificateFilter { MISSING, EXPIRING, EXPIRED, PENDING }
@@ -1308,19 +1301,19 @@ model DateRange {
 }
 
 model ClientListRequest {
-  name?: string | null;
-  archived?: boolean;
-  limit?: int32;
-  offset?: int32;
-  sortField?: ClientSortField;
-  sortDirection?: SortDirectionSchema;
-  gender?: Gender | null;
-  hasDebt?: boolean;
-  noGroup?: boolean;
-  groupId?: GroupId | null;
-  birthday?: DateRange | null;
-  sort?: ClientSort[] | null;
-  medicalCertificate?: MedicalCertificateFilter | null;
+  name?: string | null = null;
+  archived?: boolean = false;
+  limit?: int32 = 50;
+  offset?: int32 = 0;
+  sortField?: ClientSortField = ClientSortField.NAME;
+  sortDirection?: SortDirectionSchema = SortDirectionSchema.Asc;
+  gender?: Gender | null = null;
+  hasDebt?: boolean = false;
+  noGroup?: boolean = false;
+  groupId?: GroupId | null = null;
+  birthday?: DateRange | null = null;
+  sort?: ClientSort[] | null = null;
+  medicalCertificate?: MedicalCertificateFilter | null = null;
 }
 
 model ClientListResponse {
@@ -1361,26 +1354,13 @@ model SavedViewSchema {
   id: string;
   name: string;
   filterJson: JsonValue;
-  sort: SortStateSchema | null;
+  sort?: SortStateSchema | null = null;
 }
 
 model ClientsDisplaySettings {
-  columns: string[];
-  sort: SortStateSchema | null;
-  savedViews: SavedViewSchema[];
-}
-
-model SavedViewSchemaInput {
-  id: string;
-  name: string;
-  filterJson: JsonValue;
-  sort?: SortStateSchema | null;
-}
-
-model ClientsDisplaySettingsInput {
-  columns?: string[];
-  sort?: SortStateSchema | null;
-  savedViews?: SavedViewSchemaInput[];
+  columns?: string[] = #["groups", "memberships", "balance"];
+  sort?: SortStateSchema | null = null;
+  savedViews?: SavedViewSchema[] = #[];
 }
 
 model CloseMembershipRequest {
@@ -1399,7 +1379,7 @@ model ConfirmEmailRequest {
   token: string;
 }
 
-enum EmailConfirmationStatus { confirmed, already_confirmed }
+enum EmailConfirmationStatus { CONFIRMED: "confirmed", ALREADY_CONFIRMED: "already_confirmed" }
 
 model ConfirmEmailResponse {
   status: EmailConfirmationStatus;
@@ -1495,12 +1475,12 @@ model CreateChannelIntegrationRequest {
 model CreateClientRequest {
   id: ClientId;
   name: NonBlankName;
-  avatarId?: UploadId | null;
-  birthday?: LocalDate | null;
+  avatarId?: UploadId | null = null;
+  birthday?: LocalDate | null = null;
   gender: Gender;
-  leadSourceId?: LeadSourceId | null;
-  customFields?: CustomFieldValue[];
-  contacts?: ClientContactInputInput[];
+  leadSourceId?: LeadSourceId | null = null;
+  customFields?: CustomFieldValue[] = #[];
+  contacts?: ClientContactInput[] = #[];
 }
 
 scalar DisciplineId extends Uuid;
@@ -1513,14 +1493,14 @@ model CreateDisciplineRequest {
 model CreateEmployeeRequest {
   id: EmployeeId;
   name: NonBlankName;
-  phoneNo?: string | null;
-  email?: string | null;
-  avatarId?: UploadId | null;
-  roleIds?: Uuid[];
-  grantedPermissions?: UserPermission[];
-  revokedPermissions?: UserPermission[];
-  allBranchesAccess?: boolean;
-  branchIds?: BranchId[];
+  phoneNo?: string | null = null;
+  email?: string | null = null;
+  avatarId?: UploadId | null = null;
+  roleIds?: Uuid[] = #[];
+  grantedPermissions?: UserPermission[] = #[];
+  revokedPermissions?: UserPermission[] = #[];
+  allBranchesAccess?: boolean = true;
+  branchIds?: BranchId[] = #[];
 }
 
 scalar HallId extends Uuid;
@@ -1533,7 +1513,7 @@ model CreateHallRequest {
 model CreateLeadSourceRequest {
   id: LeadSourceId;
   name: NonBlankName;
-  description?: string;
+  description?: string = "";
 }
 
 model CreateRoleRequest {
@@ -1543,8 +1523,8 @@ model CreateRoleRequest {
 }
 
 model PaymentInput {
-  cash?: CashPaymentInput[];
-  fromAdvance?: Money | null;
+  cash?: CashPaymentInput[] = #[];
+  fromAdvance?: Money | null = null;
 }
 
 model SaleItemInput {
@@ -1558,7 +1538,7 @@ model CreateSaleRequest {
   clientId: ClientId;
   soldOn: LocalDate;
   items: SaleItemInput[];
-  payment?: PaymentInput | null;
+  payment?: PaymentInput | null = null;
 }
 
 scalar ScheduleWidgetId extends Uuid;
@@ -1566,12 +1546,12 @@ scalar ScheduleWidgetId extends Uuid;
 model CreateScheduleWidgetRequest {
   id: ScheduleWidgetId;
   name: NonBlankName;
-  enabled?: boolean;
-  horizon?: WidgetHorizon;
-  showCoaches?: boolean;
-  showHall?: boolean;
-  showDisciplines?: boolean;
-  excludedGroupIds?: GroupId[];
+  enabled?: boolean = true;
+  horizon?: WidgetHorizon = 30;
+  showCoaches?: boolean = false;
+  showHall?: boolean = true;
+  showDisciplines?: boolean = true;
+  excludedGroupIds?: GroupId[] = #[];
 }
 
 model CreateSessionRequest {
@@ -1582,7 +1562,7 @@ model CreateSessionRequest {
   endTime: LocalTime;
   hallId: HallId;
   employeeIds: EmployeeId[];
-  notes?: string | null;
+  notes?: string | null = null;
 }
 
 enum DurationUnit { DAYS, MONTHS }
@@ -1603,84 +1583,84 @@ model CreateTaskRequest {
   clientId: ClientId | null;
   dueDate: Instant | null;
   dueDateEnd: Instant | null;
-  assigneeId?: EmployeeId | null;
+  assigneeId?: EmployeeId | null = null;
 }
 
 model CustomFieldDefinitionBoolean {
   fieldType: "boolean";
   fieldKey: CustomFieldKey;
   label: string;
-  isRequired: boolean;
-  isSearchable: boolean;
-  isSortable: boolean;
+  isRequired?: boolean = false;
+  isSearchable?: boolean = false;
+  isSortable?: boolean = false;
 }
 
 model CustomFieldDefinitionDate {
   fieldType: "date";
   fieldKey: CustomFieldKey;
   label: string;
-  isRequired: boolean;
-  isSearchable: boolean;
-  isSortable: boolean;
+  isRequired?: boolean = false;
+  isSearchable?: boolean = false;
+  isSortable?: boolean = false;
 }
 
 model CustomFieldDefinitionEmail {
   fieldType: "email";
   fieldKey: CustomFieldKey;
   label: string;
-  isRequired: boolean;
-  isSearchable: boolean;
-  isSortable: boolean;
+  isRequired?: boolean = false;
+  isSearchable?: boolean = false;
+  isSortable?: boolean = false;
 }
 
 model CustomFieldDefinitionNumber {
   fieldType: "number";
   fieldKey: CustomFieldKey;
   label: string;
-  isRequired: boolean;
-  isSearchable: boolean;
-  isSortable: boolean;
-  minValue: int64 | null;
-  maxValue: int64 | null;
+  isRequired?: boolean = false;
+  isSearchable?: boolean = false;
+  isSortable?: boolean = false;
+  minValue?: int64 | null = null;
+  maxValue?: int64 | null = null;
 }
 
 model CustomFieldDefinitionPhone {
   fieldType: "phone";
   fieldKey: CustomFieldKey;
   label: string;
-  isRequired: boolean;
-  isSearchable: boolean;
-  isSortable: boolean;
+  isRequired?: boolean = false;
+  isSearchable?: boolean = false;
+  isSortable?: boolean = false;
 }
 
 model CustomFieldDefinitionSelect {
   fieldType: "select";
   fieldKey: CustomFieldKey;
   label: string;
-  isRequired: boolean;
-  isSearchable: boolean;
-  isSortable: boolean;
-  options: string[];
+  isRequired?: boolean = false;
+  isSearchable?: boolean = false;
+  isSortable?: boolean = false;
+  options?: string[] = #[];
 }
 
 model CustomFieldDefinitionText {
   fieldType: "text";
   fieldKey: CustomFieldKey;
   label: string;
-  isRequired: boolean;
-  isSearchable: boolean;
-  isSortable: boolean;
-  minLength: int32 | null;
-  maxLength: int32 | null;
+  isRequired?: boolean = false;
+  isSearchable?: boolean = false;
+  isSortable?: boolean = false;
+  minLength?: int32 | null = null;
+  maxLength?: int32 | null = null;
 }
 
 model CustomFieldDefinitionUrl {
   fieldType: "url";
   fieldKey: CustomFieldKey;
   label: string;
-  isRequired: boolean;
-  isSearchable: boolean;
-  isSortable: boolean;
+  isRequired?: boolean = false;
+  isSearchable?: boolean = false;
+  isSortable?: boolean = false;
 }
 
 @discriminated(#{ envelope: "none", discriminatorPropertyName: "fieldType" })
@@ -1695,95 +1675,6 @@ union CustomFieldDefinition {
   url: CustomFieldDefinitionUrl,
 }
 
-model CustomFieldDefinitionBooleanInput {
-  fieldType: "boolean";
-  fieldKey: CustomFieldKey;
-  label: string;
-  isRequired?: boolean;
-  isSearchable?: boolean;
-  isSortable?: boolean;
-}
-
-model CustomFieldDefinitionDateInput {
-  fieldType: "date";
-  fieldKey: CustomFieldKey;
-  label: string;
-  isRequired?: boolean;
-  isSearchable?: boolean;
-  isSortable?: boolean;
-}
-
-model CustomFieldDefinitionEmailInput {
-  fieldType: "email";
-  fieldKey: CustomFieldKey;
-  label: string;
-  isRequired?: boolean;
-  isSearchable?: boolean;
-  isSortable?: boolean;
-}
-
-model CustomFieldDefinitionNumberInput {
-  fieldType: "number";
-  fieldKey: CustomFieldKey;
-  label: string;
-  isRequired?: boolean;
-  isSearchable?: boolean;
-  isSortable?: boolean;
-  minValue?: int64 | null;
-  maxValue?: int64 | null;
-}
-
-model CustomFieldDefinitionPhoneInput {
-  fieldType: "phone";
-  fieldKey: CustomFieldKey;
-  label: string;
-  isRequired?: boolean;
-  isSearchable?: boolean;
-  isSortable?: boolean;
-}
-
-model CustomFieldDefinitionSelectInput {
-  fieldType: "select";
-  fieldKey: CustomFieldKey;
-  label: string;
-  isRequired?: boolean;
-  isSearchable?: boolean;
-  isSortable?: boolean;
-  options?: string[];
-}
-
-model CustomFieldDefinitionTextInput {
-  fieldType: "text";
-  fieldKey: CustomFieldKey;
-  label: string;
-  isRequired?: boolean;
-  isSearchable?: boolean;
-  isSortable?: boolean;
-  minLength?: int32 | null;
-  maxLength?: int32 | null;
-}
-
-model CustomFieldDefinitionUrlInput {
-  fieldType: "url";
-  fieldKey: CustomFieldKey;
-  label: string;
-  isRequired?: boolean;
-  isSearchable?: boolean;
-  isSortable?: boolean;
-}
-
-@discriminated(#{ envelope: "none", discriminatorPropertyName: "fieldType" })
-union CustomFieldDefinitionInput {
-  boolean: CustomFieldDefinitionBooleanInput,
-  date: CustomFieldDefinitionDateInput,
-  email: CustomFieldDefinitionEmailInput,
-  number: CustomFieldDefinitionNumberInput,
-  phone: CustomFieldDefinitionPhoneInput,
-  select: CustomFieldDefinitionSelectInput,
-  text: CustomFieldDefinitionTextInput,
-  url: CustomFieldDefinitionUrlInput,
-}
-
 model CustomFieldsListRequest {
   entityType: string;
 }
@@ -1793,29 +1684,29 @@ scalar DashboardWidgetId extends Uuid;
 model DashboardWidgetBirthdays {
   type: "birthdays";
   id: DashboardWidgetId;
-  title: string | null;
-  window: BirthdayWindow;
-  limit: int32;
+  title?: string | null = null;
+  window?: BirthdayWindow = BirthdayWindow.TODAY;
+  limit?: int32 = 10;
 }
 
 model DashboardWidgetDebtors {
   type: "debtors";
   id: DashboardWidgetId;
-  title: string | null;
-  limit: int32;
+  title?: string | null = null;
+  limit?: int32 = 10;
 }
 
 model DashboardWidgetSessions {
   type: "sessions";
   id: DashboardWidgetId;
-  title: string | null;
+  title?: string | null = null;
 }
 
 model DashboardWidgetUnclosedSessions {
   type: "unclosedSessions";
   id: DashboardWidgetId;
-  title: string | null;
-  limit: int32;
+  title?: string | null = null;
+  limit?: int32 = 10;
 }
 
 @discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
@@ -1827,49 +1718,8 @@ union DashboardWidget {
 }
 
 model DashboardSettings {
-  widgets: DashboardWidget[];
-  layout: DashboardWidgetId[];
-}
-
-model DashboardWidgetBirthdaysInput {
-  type: "birthdays";
-  id: DashboardWidgetId;
-  title?: string | null;
-  window?: BirthdayWindow;
-  limit?: int32;
-}
-
-model DashboardWidgetDebtorsInput {
-  type: "debtors";
-  id: DashboardWidgetId;
-  title?: string | null;
-  limit?: int32;
-}
-
-model DashboardWidgetSessionsInput {
-  type: "sessions";
-  id: DashboardWidgetId;
-  title?: string | null;
-}
-
-model DashboardWidgetUnclosedSessionsInput {
-  type: "unclosedSessions";
-  id: DashboardWidgetId;
-  title?: string | null;
-  limit?: int32;
-}
-
-@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
-union DashboardWidgetInput {
-  birthdays: DashboardWidgetBirthdaysInput,
-  debtors: DashboardWidgetDebtorsInput,
-  sessions: DashboardWidgetSessionsInput,
-  unclosedSessions: DashboardWidgetUnclosedSessionsInput,
-}
-
-model DashboardSettingsInput {
-  widgets?: DashboardWidgetInput[];
-  layout?: DashboardWidgetId[];
+  widgets?: DashboardWidget[] = #[];
+  layout?: DashboardWidgetId[] = #[];
 }
 
 enum DayOfWeek { MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY }
@@ -1932,55 +1782,29 @@ model DisciplineListResponse {
 }
 
 model EmployeesDisplaySettings {
-  columns: string[];
-  sort: SortStateSchema | null;
-  savedViews: SavedViewSchema[];
+  columns?: string[] = #[];
+  sort?: SortStateSchema | null = null;
+  savedViews?: SavedViewSchema[] = #[];
 }
 
 model GroupsDisplaySettings {
-  columns: string[];
-  sort: SortStateSchema | null;
-  savedViews: SavedViewSchema[];
+  columns?: string[] = #[];
+  sort?: SortStateSchema | null = null;
+  savedViews?: SavedViewSchema[] = #[];
 }
 
 model TasksDisplaySettings {
-  columns: string[];
-  sort: SortStateSchema | null;
-  savedViews: SavedViewSchema[];
+  columns?: string[] = #[];
+  sort?: SortStateSchema | null = null;
+  savedViews?: SavedViewSchema[] = #[];
 }
 
 model DisplaySettings {
-  clients: ClientsDisplaySettings;
-  groups: GroupsDisplaySettings;
-  employees: EmployeesDisplaySettings;
-  tasks: TasksDisplaySettings;
-  dashboard: DashboardSettings;
-}
-
-model EmployeesDisplaySettingsInput {
-  columns?: string[];
-  sort?: SortStateSchema | null;
-  savedViews?: SavedViewSchemaInput[];
-}
-
-model GroupsDisplaySettingsInput {
-  columns?: string[];
-  sort?: SortStateSchema | null;
-  savedViews?: SavedViewSchemaInput[];
-}
-
-model TasksDisplaySettingsInput {
-  columns?: string[];
-  sort?: SortStateSchema | null;
-  savedViews?: SavedViewSchemaInput[];
-}
-
-model DisplaySettingsInput {
-  clients?: ClientsDisplaySettingsInput;
-  groups?: GroupsDisplaySettingsInput;
-  employees?: EmployeesDisplaySettingsInput;
-  tasks?: TasksDisplaySettingsInput;
-  dashboard?: DashboardSettingsInput;
+  clients?: ClientsDisplaySettings = #{};
+  groups?: GroupsDisplaySettings = #{};
+  employees?: EmployeesDisplaySettings = #{};
+  tasks?: TasksDisplaySettings = #{};
+  dashboard?: DashboardSettings = #{};
 }
 
 model EditClientNoteRequest {
@@ -1991,19 +1815,19 @@ model EditClientNoteRequest {
 model EditClientRequest {
   id: ClientId;
   name: NonBlankName;
-  avatarId?: UploadId | null;
-  birthday?: LocalDate | null;
+  avatarId?: UploadId | null = null;
+  birthday?: LocalDate | null = null;
   gender: Gender;
-  leadSourceId?: LeadSourceId | null;
-  customFields?: CustomFieldValue[];
-  contacts?: ClientContactInputInput[];
+  leadSourceId?: LeadSourceId | null = null;
+  customFields?: CustomFieldValue[] = #[];
+  contacts?: ClientContactInput[] = #[];
 }
 
 model EditGroupRequest {
   id: GroupId;
   name: NonBlankName;
-  disciplineIds?: DisciplineId[];
-  employeeIds?: EmployeeId[];
+  disciplineIds?: DisciplineId[] = #[];
+  employeeIds?: EmployeeId[] = #[];
   shownInWidgets: boolean;
 }
 
@@ -2032,33 +1856,33 @@ model EmployeeRole {
 model EmployeeDetailResponse {
   id: EmployeeId;
   name: string;
-  avatarId: UploadId | null;
+  avatarId?: UploadId | null = null;
   isOwner: boolean;
   status: EmployeeAccessStatus;
-  lastSeenAt: Instant | null;
-  online: boolean;
+  lastSeenAt?: Instant | null = null;
+  online?: boolean = false;
   joinedAt: Instant;
   roles: EmployeeRole[];
-  phoneNo: string | null;
-  email: string | null;
-  grantedPermissions: UserPermission[];
-  revokedPermissions: UserPermission[];
-  allBranchesAccess: boolean;
-  branchIds: BranchId[];
+  phoneNo?: string | null = null;
+  email?: string | null = null;
+  grantedPermissions?: UserPermission[] = #[];
+  revokedPermissions?: UserPermission[] = #[];
+  allBranchesAccess?: boolean = true;
+  branchIds?: BranchId[] = #[];
 }
 
 model EmployeeListItem {
   id: EmployeeId;
   name: string;
-  avatarId: UploadId | null;
+  avatarId?: UploadId | null = null;
   isOwner: boolean;
   status: EmployeeAccessStatus;
-  lastSeenAt: Instant | null;
-  online: boolean;
+  lastSeenAt?: Instant | null = null;
+  online?: boolean = false;
   joinedAt: Instant;
   roles: EmployeeRole[];
-  phoneNo: string | null;
-  email: string | null;
+  phoneNo?: string | null = null;
+  email?: string | null = null;
 }
 
 model EmployeeListResponse {
@@ -2083,7 +1907,7 @@ model ConfirmMedicalCertificateRequest {
 model ErrorResponse {
   code: string;
   message: string;
-  fields: FieldError[] | null;
+  fields?: FieldError[] | null = null;
 }
 
 model ExtendMembershipRequest {
@@ -2129,9 +1953,9 @@ enum GroupClientAttention { DEBT, NO_MEMBERSHIP, MEMBERSHIP_ENDING }
 model GroupCreateRequest {
   id: GroupId;
   name: NonBlankName;
-  disciplineIds?: DisciplineId[];
-  employeeIds?: EmployeeId[];
-  shownInWidgets?: boolean;
+  disciplineIds?: DisciplineId[] = #[];
+  employeeIds?: EmployeeId[] = #[];
+  shownInWidgets?: boolean = true;
 }
 
 model GroupDetailRequest {
@@ -2146,12 +1970,12 @@ model GroupDiscipline {
 model GroupEmployee {
   id: EmployeeId;
   name: string;
-  avatarId: UploadId | null;
+  avatarId?: UploadId | null = null;
 }
 
 model Validity {
   from: LocalDate;
-  to: LocalDate | null;
+  to?: LocalDate | null = null;
 }
 
 model ScheduleSlot {
@@ -2159,32 +1983,32 @@ model ScheduleSlot {
   startAt: LocalTime;
   endAt: LocalTime;
   hallId: HallId;
-  hallName: string | null;
-  validity: Validity | null;
+  hallName?: string | null = null;
+  validity?: Validity | null = null;
 }
 
 model GroupDetailResponse {
   id: GroupId;
   name: string;
   schedule: ScheduleSlot[];
-  scheduleChangeAt: LocalDate | null;
-  disciplines: GroupDiscipline[];
-  employees: GroupEmployee[];
-  shownInWidgets: boolean;
+  scheduleChangeAt?: LocalDate | null = null;
+  disciplines?: GroupDiscipline[] = #[];
+  employees?: GroupEmployee[] = #[];
+  shownInWidgets?: boolean = true;
 }
 
 model GroupListItem {
   id: GroupId;
   name: string;
   schedule: ScheduleSlot[];
-  scheduleChangeAt: LocalDate | null;
+  scheduleChangeAt?: LocalDate | null = null;
   employees: GroupEmployee[];
 }
 
 model GroupListRequest {
-  name?: string | null;
-  disciplineIds?: DisciplineId[];
-  employeeIds?: EmployeeId[];
+  name?: string | null = null;
+  disciplineIds?: DisciplineId[] = #[];
+  employeeIds?: EmployeeId[] = #[];
 }
 
 model GroupListResponse {
@@ -2318,9 +2142,9 @@ union InboxItemSchema {
 }
 
 model InboxListRequest {
-  filter?: InboxFilterSchema;
-  limit?: int32;
-  offset?: int32;
+  filter?: InboxFilterSchema = InboxFilterSchema.ALL;
+  limit?: int32 = 50;
+  offset?: int32 = 0;
 }
 
 model InboxListResponse {
@@ -2344,10 +2168,10 @@ model IssueMembershipRequest {
   durationUnit: DurationUnit;
   price: Money;
   activationMode: ActivationMode;
-  activateOn?: LocalDate | null;
-  activationDeadline?: LocalDate | null;
+  activateOn?: LocalDate | null = null;
+  activationDeadline?: LocalDate | null = null;
   closeMode: CloseMode;
-  payment?: PaymentInput | null;
+  payment?: PaymentInput | null = null;
 }
 
 model JournalAbsenceNoticeSchema {
@@ -2396,7 +2220,7 @@ model MarkAttendanceRequest {
   sessionId: SessionId;
   clientId: ClientId;
   presence: AttendancePresence | null;
-  labelIds?: AttendanceLabelId[];
+  labelIds?: AttendanceLabelId[] = #[];
 }
 
 model MarkConversationReadRequest {
@@ -2634,7 +2458,7 @@ model NotificationItem {
 }
 
 model NotificationsRequest {
-  isRead?: boolean | null;
+  isRead?: boolean | null = null;
 }
 
 model NotificationsResponse {
@@ -2701,7 +2525,7 @@ model PaySaleRequest {
   saleId: SaleId;
   occurredOn: LocalDate;
   payment: PaymentInput;
-  comment?: string | null;
+  comment?: string | null = null;
 }
 
 model PaymentUrlResponse {
@@ -2714,13 +2538,13 @@ model PayoutAdvanceRequest {
   cashAccountId: CashAccountId;
   amount: Money;
   occurredOn: LocalDate;
-  comment?: string | null;
+  comment?: string | null = null;
 }
 
 model PublicScheduleRequest {
   key: string;
-  from?: LocalDate | null;
-  to?: LocalDate | null;
+  from?: LocalDate | null = null;
+  to?: LocalDate | null = null;
 }
 
 model PublicScheduleSessionSchema {
@@ -2781,11 +2605,11 @@ enum ReportPeriodKind {
 }
 
 model ReportFilter {
-  period?: ReportPeriodKind;
-  from?: LocalDate | null;
-  to?: LocalDate | null;
-  compare?: ReportCompareMode;
-  branchId?: BranchId | null;
+  period?: ReportPeriodKind = ReportPeriodKind.MONTH;
+  from?: LocalDate | null = null;
+  to?: LocalDate | null = null;
+  compare?: ReportCompareMode = ReportCompareMode.DAYS_BEFORE;
+  branchId?: BranchId | null = null;
 }
 
 model ReportValueAmount {
@@ -2811,8 +2635,8 @@ union ReportValue {
 }
 
 model ReportsTableExportRequest {
-  filter?: ReportFilter;
-  format?: ExportFormat;
+  filter?: ReportFilter = #{};
+  format?: ExportFormat = ExportFormat.CSV;
 }
 
 model ReportsTableRow {
@@ -2836,7 +2660,7 @@ model RescheduleSessionRequest {
   newHallId: HallId;
 }
 
-enum ResendEmailStatus { queued, already_confirmed, rate_limited }
+enum ResendEmailStatus { QUEUED: "queued", ALREADY_CONFIRMED: "already_confirmed", RATE_LIMITED: "rate_limited" }
 
 model ResendEmailConfirmationResponse {
   status: ResendEmailStatus;
@@ -2856,7 +2680,7 @@ model ReturnSaleRequest {
   saleId: SaleId;
   amount: Money;
   reason: string;
-  cashAccountId?: CashAccountId | null;
+  cashAccountId?: CashAccountId | null = null;
 }
 
 model ReverseTransactionRequest {
@@ -2934,22 +2758,22 @@ model SaveCashAccountRequest {
   id: CashAccountId;
   name: string;
   kind: CashAccountKind;
-  branchId?: BranchId | null;
-  openingBalance?: Money | null;
-  openingOn?: LocalDate | null;
+  branchId?: BranchId | null = null;
+  openingBalance?: Money | null = null;
+  openingOn?: LocalDate | null = null;
 }
 
 model SaveCashArticleRequest {
   id: CashArticleId;
   name: string;
   direction: CashDirection;
-  parentId?: CashArticleId | null;
-  isGroup?: boolean;
+  parentId?: CashArticleId | null = null;
+  isGroup?: boolean = false;
 }
 
 model SaveCustomFieldsRequest {
   entityType: string;
-  fields: CustomFieldDefinitionInput[];
+  fields: CustomFieldDefinition[];
 }
 
 model ScheduleDisciplineSchema {
@@ -2960,10 +2784,10 @@ model ScheduleDisciplineSchema {
 model ScheduleListRequest {
   from: LocalDate;
   to: LocalDate;
-  disciplineIds?: DisciplineId[];
-  hallIds?: HallId[];
-  employeeIds?: EmployeeId[];
-  groupIds?: GroupId[];
+  disciplineIds?: DisciplineId[] = #[];
+  hallIds?: HallId[] = #[];
+  employeeIds?: EmployeeId[] = #[];
+  groupIds?: GroupId[] = #[];
 }
 
 enum SessionColorKey { ORANGE, PURPLE, STEEL, CYAN, GREEN, LIME, LILAC, GREY, UNKNOWN }
@@ -2986,20 +2810,6 @@ model ScheduleSessionSchema {
 
 model ScheduleListResponse {
   sessions: ScheduleSessionSchema[];
-}
-
-model ValidityInput {
-  from: LocalDate;
-  to?: LocalDate | null;
-}
-
-model ScheduleSlotInput {
-  dayOfWeek: DayOfWeek;
-  startAt: LocalTime;
-  endAt: LocalTime;
-  hallId: HallId;
-  hallName?: string | null;
-  validity?: ValidityInput | null;
 }
 
 model ScheduleWidgetDetailResponse {
@@ -3038,7 +2848,7 @@ model SendMessageRequest {
   clientId: ClientId;
   channelIntegrationId: ChannelIntegrationId;
   body: string;
-  contactId?: ClientContactId | null;
+  contactId?: ClientContactId | null = null;
 }
 
 model SessionDebitPreviewRequest {
@@ -3065,8 +2875,8 @@ model SessionDetailResponse {
   isManual: boolean;
   isRescheduled: boolean;
   notes: string | null;
-  employeeIds: EmployeeId[];
-  isEmployeeAssignmentOverridden: boolean;
+  employeeIds?: EmployeeId[] = #[];
+  isEmployeeAssignmentOverridden?: boolean = false;
 }
 
 model SessionItem {
@@ -3122,14 +2932,14 @@ model SetGroupEmployeesRequest {
 
 model SetGroupScheduleRequest {
   groupId: GroupId;
-  effectiveFrom?: LocalDate | null;
-  slots?: ScheduleSlotInput[];
+  effectiveFrom?: LocalDate | null = null;
+  slots?: ScheduleSlot[] = #[];
 }
 
 model SetMedicalCertificateRequest {
   clientId: ClientId;
   validUntil: LocalDate;
-  uploadId?: UploadId | null;
+  uploadId?: UploadId | null = null;
 }
 
 model SetSessionEmployeesRequest {
@@ -3172,7 +2982,7 @@ model SwitchBranchRequest {
 }
 
 model TariffPlanListRequest {
-  includeArchived?: boolean;
+  includeArchived?: boolean = false;
 }
 
 model TariffPlanSchema {
@@ -3226,14 +3036,14 @@ model TaskListItemSchema {
 }
 
 model TaskListRequest {
-  onlyMine?: boolean;
-  statuses?: TaskStatus[];
-  dueDateFrom?: Instant | null;
-  dueDateTo?: Instant | null;
-  clientId?: ClientId | null;
-  searchText?: string | null;
-  limit?: int32;
-  offset?: int32;
+  onlyMine?: boolean = false;
+  statuses?: TaskStatus[] = #[];
+  dueDateFrom?: Instant | null = null;
+  dueDateTo?: Instant | null = null;
+  clientId?: ClientId | null = null;
+  searchText?: string | null = null;
+  limit?: int32 = 50;
+  offset?: int32 = 0;
 }
 
 model TaskListResponse {
@@ -3267,7 +3077,7 @@ model TopUpAdvanceRequest {
   clientId: ClientId;
   occurredOn: LocalDate;
   payment: PaymentInput;
-  comment?: string | null;
+  comment?: string | null = null;
 }
 
 model TransferCashRequest {
@@ -3275,7 +3085,7 @@ model TransferCashRequest {
   toCashAccountId: CashAccountId;
   amount: Money;
   occurredOn: LocalDate;
-  comment?: string | null;
+  comment?: string | null = null;
 }
 
 model TriageMessageSchema {
@@ -3311,7 +3121,7 @@ model UnclosedSessionItem {
 }
 
 model UnclosedSessionsRequest {
-  limit?: int32;
+  limit?: int32 = 10;
 }
 
 model UnclosedSessionsResponse {
@@ -3371,14 +3181,14 @@ model UpdateDisciplineRequest {
 model UpdateEmployeeRequest {
   id: EmployeeId;
   name: NonBlankName;
-  phoneNo?: string | null;
-  email?: string | null;
-  avatarId?: UploadId | null;
-  roleIds?: Uuid[];
-  grantedPermissions?: UserPermission[];
-  revokedPermissions?: UserPermission[];
-  allBranchesAccess?: boolean;
-  branchIds?: BranchId[];
+  phoneNo?: string | null = null;
+  email?: string | null = null;
+  avatarId?: UploadId | null = null;
+  roleIds?: Uuid[] = #[];
+  grantedPermissions?: UserPermission[] = #[];
+  revokedPermissions?: UserPermission[] = #[];
+  allBranchesAccess?: boolean = true;
+  branchIds?: BranchId[] = #[];
 }
 
 model UpdateHallRequest {
@@ -3389,7 +3199,7 @@ model UpdateHallRequest {
 model UpdateLeadSourceRequest {
   id: LeadSourceId;
   name: NonBlankName;
-  description?: string;
+  description?: string = "";
 }
 
 model UpdateMedicalCertificateSettingsRequest {
@@ -3398,7 +3208,7 @@ model UpdateMedicalCertificateSettingsRequest {
 
 model UpdateMeRequest {
   name: NonBlankName;
-  avatarId?: UploadId | null;
+  avatarId?: UploadId | null = null;
 }
 
 model UpdateOrgSettingsRequest {
@@ -3598,7 +3408,7 @@ namespace Crm {
 
   interface UserDisplaySettings {
     @route("/display-settings") @get get(): DisplaySettings | BadRequest;
-    @route("/display-settings/update") @post update(@bodyRoot body: DisplaySettingsInput): DisplaySettings | BadRequest;
+    @route("/display-settings/update") @post update(@bodyRoot body: DisplaySettings): DisplaySettings | BadRequest;
   }
 
   interface Employees {

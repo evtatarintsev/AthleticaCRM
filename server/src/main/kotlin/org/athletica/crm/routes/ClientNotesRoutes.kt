@@ -1,12 +1,12 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.clients.AddClientNoteRequest
-import org.athletica.crm.api.schemas.clients.ClientNoteSchema
-import org.athletica.crm.api.schemas.clients.ClientNotesListRequest
-import org.athletica.crm.api.schemas.clients.ClientNotesListResponse
-import org.athletica.crm.api.schemas.clients.DeleteClientNoteRequest
-import org.athletica.crm.api.schemas.clients.EditClientNoteRequest
-import org.athletica.crm.api.schemas.common.PerformedBy
+import org.athletica.crm.api.generated.models.AddClientNoteRequest
+import org.athletica.crm.api.generated.models.ClientNoteSchema
+import org.athletica.crm.api.generated.models.ClientNotesListRequest
+import org.athletica.crm.api.generated.models.ClientNotesListResponse
+import org.athletica.crm.api.generated.models.DeleteClientNoteRequest
+import org.athletica.crm.api.generated.models.EditClientNoteRequest
+import org.athletica.crm.api.generated.models.PerformedBy
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId

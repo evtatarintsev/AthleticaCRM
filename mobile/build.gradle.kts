@@ -31,7 +31,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(projects.shared)
+            // TODO: модуль shared удалён; mobile нужны свои модели из спеки (namespace Cabinet) и core-типы
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serializationJson)
             implementation(libs.ktor.client.core)

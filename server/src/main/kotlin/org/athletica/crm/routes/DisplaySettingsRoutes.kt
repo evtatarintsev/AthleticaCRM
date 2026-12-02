@@ -1,7 +1,7 @@
 package org.athletica.crm.routes
 
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.settings.DisplaySettings
+import org.athletica.crm.api.generated.models.DisplaySettings
 import org.athletica.crm.domain.settings.UserDisplaySettings
 import org.athletica.crm.storage.Database
 

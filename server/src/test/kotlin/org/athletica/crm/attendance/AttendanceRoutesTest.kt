@@ -18,11 +18,11 @@ import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.ErrorResponse
-import org.athletica.crm.api.schemas.attendance.AttendanceLabelListResponse
-import org.athletica.crm.api.schemas.attendance.ClientAttendanceResponse
-import org.athletica.crm.api.schemas.attendance.GroupAttendanceResponse
-import org.athletica.crm.api.schemas.attendance.SessionJournalResponse
+import org.athletica.crm.api.generated.models.AttendanceLabelListResponse
+import org.athletica.crm.api.generated.models.ClientAttendanceResponse
+import org.athletica.crm.api.generated.models.ErrorResponse
+import org.athletica.crm.api.generated.models.GroupAttendanceResponse
+import org.athletica.crm.api.generated.models.SessionJournalResponse
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.attendance.AttendanceLabelScope

@@ -4,7 +4,7 @@ package org.athletica.crm.read
 internal object SessionSql {
     /**
      * Тренеры занятия под псевдонимом `s` с учётом переопределения состава на занятии,
-     * по имени — JSON-массивом в форме [org.athletica.crm.api.schemas.schedule.ScheduleCoachSchema].
+     * по имени — JSON-массивом в форме [org.athletica.crm.api.generated.models.ScheduleCoachSchema].
      */
     val COACHES_JSON =
         """

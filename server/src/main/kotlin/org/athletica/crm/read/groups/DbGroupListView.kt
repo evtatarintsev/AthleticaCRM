@@ -2,11 +2,11 @@ package org.athletica.crm.read.groups
 
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.groups.GroupEmployee
-import org.athletica.crm.api.schemas.groups.GroupListItem
-import org.athletica.crm.api.schemas.groups.GroupListResponse
-import org.athletica.crm.api.schemas.groups.GroupSelectItem
-import org.athletica.crm.api.schemas.groups.ScheduleSlot
+import org.athletica.crm.api.generated.models.GroupEmployee
+import org.athletica.crm.api.generated.models.GroupListItem
+import org.athletica.crm.api.generated.models.GroupListResponse
+import org.athletica.crm.api.generated.models.GroupSelectItem
+import org.athletica.crm.api.generated.models.ScheduleSlot
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.storage.QueryBuilder
@@ -57,12 +57,12 @@ class DbGroupListView : GroupListView {
 
     /** Считает все группы организации и филиала — без фильтров [GroupListQuery]. */
     context(ctx: EmployeeRequestContext, tr: Transaction)
-    private suspend fun totalCount(): UInt =
+    private suspend fun totalCount(): Int =
         tr
             .sql("SELECT COUNT(*) AS cnt FROM groups g WHERE g.org_id = :orgId AND g.branch_id = :branchId")
             .bindScope()
             .firstOrNull { row -> row.asLong("cnt") }
-            ?.toUInt() ?: 0u
+            ?.toInt() ?: 0
 
     /** Привязывает параметры организации и филиала. */
     context(ctx: EmployeeRequestContext)

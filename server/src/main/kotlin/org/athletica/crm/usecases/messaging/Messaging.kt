@@ -1,6 +1,6 @@
 package org.athletica.crm.usecases.messaging
 
-import org.athletica.crm.api.schemas.messaging.SendMessageRequest
+import org.athletica.crm.api.generated.models.SendMessageRequest
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.domain.channels.ChannelIntegrations
 import org.athletica.crm.domain.conversations.Author

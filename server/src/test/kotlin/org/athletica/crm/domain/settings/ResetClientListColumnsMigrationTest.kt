@@ -8,7 +8,7 @@ import liquibase.database.DatabaseFactory
 import liquibase.database.jvm.JdbcConnection
 import liquibase.resource.ClassLoaderResourceAccessor
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.settings.DisplaySettings
+import org.athletica.crm.api.generated.models.DisplaySettings
 import java.sql.DriverManager
 import java.util.UUID
 import kotlin.test.Test

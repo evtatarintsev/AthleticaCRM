@@ -5,8 +5,8 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
-import org.athletica.crm.api.schemas.widgets.PublicScheduleRequest
-import org.athletica.crm.api.schemas.widgets.PublicScheduleResponse
+import org.athletica.crm.api.generated.models.PublicScheduleRequest
+import org.athletica.crm.api.generated.models.PublicScheduleResponse
 import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.widgets.PublicScheduleQuery
 import org.athletica.crm.storage.Database

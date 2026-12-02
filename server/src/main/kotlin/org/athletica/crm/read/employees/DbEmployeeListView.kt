@@ -2,10 +2,10 @@ package org.athletica.crm.read.employees
 
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.employees.EmployeeAccessStatus
-import org.athletica.crm.api.schemas.employees.EmployeeListItem
-import org.athletica.crm.api.schemas.employees.EmployeeListResponse
-import org.athletica.crm.api.schemas.employees.EmployeeRole
+import org.athletica.crm.api.generated.models.EmployeeAccessStatus
+import org.athletica.crm.api.generated.models.EmployeeListItem
+import org.athletica.crm.api.generated.models.EmployeeListResponse
+import org.athletica.crm.api.generated.models.EmployeeRole
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toUploadId
@@ -31,7 +31,7 @@ class DbEmployeeListView : EmployeeListView {
                 .bind("orgId", ctx.orgId)
                 .bind("now", query.now)
                 .list { row -> row.toListItem() }
-        return EmployeeListResponse(items, items.size.toUInt())
+        return EmployeeListResponse(items, items.size)
     }
 
     /** Собирает элемент списка из строки выборки. */

@@ -7,10 +7,10 @@ import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import org.athletica.crm.api.appJson
-import org.athletica.crm.api.schemas.clientapp.ClientAppMovedFromSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppScheduleResponse
-import org.athletica.crm.api.schemas.clientapp.ClientAppScheduleSessionSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleCoachSchema
+import org.athletica.crm.api.generated.models.ClientAppMovedFromSchema
+import org.athletica.crm.api.generated.models.ClientAppScheduleResponse
+import org.athletica.crm.api.generated.models.ClientAppScheduleSessionSchema
+import org.athletica.crm.api.generated.models.ScheduleCoachSchema
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.entityids.toSessionId

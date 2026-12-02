@@ -1,13 +1,13 @@
 package org.athletica.crm.read.messaging
 
 import io.r2dbc.spi.Row
-import org.athletica.crm.api.schemas.messaging.ClientConversationItemSchema
-import org.athletica.crm.api.schemas.messaging.InboxCounterResponse
-import org.athletica.crm.api.schemas.messaging.InboxFilterSchema
-import org.athletica.crm.api.schemas.messaging.InboxItemSchema
-import org.athletica.crm.api.schemas.messaging.InboxListResponse
-import org.athletica.crm.api.schemas.messaging.InboxMessageDirectionSchema
-import org.athletica.crm.api.schemas.messaging.UnresolvedChatItemSchema
+import org.athletica.crm.api.generated.models.InboxCounterResponse
+import org.athletica.crm.api.generated.models.InboxFilterSchema
+import org.athletica.crm.api.generated.models.InboxItemSchema
+import org.athletica.crm.api.generated.models.InboxItemSchemaClient
+import org.athletica.crm.api.generated.models.InboxItemSchemaUnresolved
+import org.athletica.crm.api.generated.models.InboxListResponse
+import org.athletica.crm.api.generated.models.InboxMessageDirectionSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toChannelIntegrationId
 import org.athletica.crm.core.entityids.toClientId
@@ -92,7 +92,7 @@ class DbInboxView : InboxView {
     private fun Row.toItem(): InboxItemSchema =
         when (asString("kind")) {
             KIND_CLIENT ->
-                ClientConversationItemSchema(
+                InboxItemSchemaClient(
                     clientId = asUuid("client_id").toClientId(),
                     clientName = asString("client_name"),
                     lastMessageBody = asString("last_message_body"),
@@ -102,7 +102,7 @@ class DbInboxView : InboxView {
                 )
 
             else ->
-                UnresolvedChatItemSchema(
+                InboxItemSchemaUnresolved(
                     integrationId = asUuid("integration_id").toChannelIntegrationId(),
                     channelName = asString("channel_name"),
                     address = asString("from_address"),

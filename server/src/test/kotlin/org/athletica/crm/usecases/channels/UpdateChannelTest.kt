@@ -4,7 +4,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.channels.ChannelConfigChange
+import org.athletica.crm.api.generated.models.ChannelConfigChange
+import org.athletica.crm.api.generated.models.ChannelConfigChangeSmsAeroSms
+import org.athletica.crm.api.generated.models.ChannelConfigChangeSmscSms
+import org.athletica.crm.api.generated.models.ChannelConfigChangeTelegramBot
+import org.athletica.crm.api.generated.models.ChannelConfigChangeTwilioSms
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.OrgId
@@ -86,7 +90,7 @@ class UpdateChannelTest {
             val id = MessagingFixture.insertIntegration(orgId, MessagingFixture.telegramConfig(token = "1:revoked", username = "old_bot"), enabled = false)
             val verifier = FakeVerifier(reject = true)
 
-            update(verifier, id, "Новое имя", ChannelConfigChange.TelegramBot(botToken = null))
+            update(verifier, id, "Новое имя", ChannelConfigChangeTelegramBot(botToken = null))
 
             assertTrue(verifier.verified.isEmpty())
             assertEquals(Triple("Новое имя", ChannelConfig.TelegramBot("1:revoked", "old_bot"), false), stored(id))
@@ -98,7 +102,7 @@ class UpdateChannelTest {
             val id = MessagingFixture.insertIntegration(orgId, MessagingFixture.telegramConfig(token = "1:same", username = "old_bot"))
             val verifier = FakeVerifier(reject = true)
 
-            update(verifier, id, "Бот", ChannelConfigChange.TelegramBot(botToken = "1:same"))
+            update(verifier, id, "Бот", ChannelConfigChangeTelegramBot(botToken = "1:same"))
 
             assertTrue(verifier.verified.isEmpty())
         }
@@ -109,7 +113,7 @@ class UpdateChannelTest {
             val id = MessagingFixture.insertIntegration(orgId, MessagingFixture.telegramConfig(token = "1:old", username = "old_bot"))
             val verifier = FakeVerifier()
 
-            update(verifier, id, "Бот", ChannelConfigChange.TelegramBot(botToken = "2:new"))
+            update(verifier, id, "Бот", ChannelConfigChangeTelegramBot(botToken = "2:new"))
 
             assertEquals(listOf<ChannelConfig>(ChannelConfig.TelegramBot("2:new", "old_bot")), verifier.verified)
             assertEquals(ChannelConfig.TelegramBot("2:new", "new_bot"), stored(id).second)
@@ -120,7 +124,7 @@ class UpdateChannelTest {
         runTest {
             val id = MessagingFixture.insertIntegration(orgId, MessagingFixture.telegramConfig(token = "1:old", username = "old_bot"), name = "Бот")
 
-            val result = assertFailsWith<AppError> { update(FakeVerifier(reject = true), id, "Другое имя", ChannelConfigChange.TelegramBot(botToken = "2:bad")) }
+            val result = assertFailsWith<AppError> { update(FakeVerifier(reject = true), id, "Другое имя", ChannelConfigChangeTelegramBot(botToken = "2:bad")) }
 
             assertEquals("TELEGRAM_TOKEN_INVALID", result.code)
             assertEquals(Triple("Бот", ChannelConfig.TelegramBot("1:old", "old_bot"), true), stored(id))
@@ -136,7 +140,7 @@ class UpdateChannelTest {
                 )
             val verifier = FakeVerifier()
 
-            val change = ChannelConfigChange.TwilioSms(accountSid = "AC1", authToken = null, from = "+1777")
+            val change = ChannelConfigChangeTwilioSms(accountSid = "AC1", authToken = null, from = "+1777")
             update(verifier, id, "SMS", change)
 
             val expected = ChannelConfig.TwilioSms(accountSid = "AC1", authToken = "secret", from = "+1777")
@@ -149,7 +153,7 @@ class UpdateChannelTest {
         runTest {
             val id = MessagingFixture.insertIntegration(orgId, """{"type":"smsc_sms","login":"club","password":"old"}""")
 
-            update(FakeVerifier(), id, "SMS", ChannelConfigChange.SmscSms(login = "club", password = "new"))
+            update(FakeVerifier(), id, "SMS", ChannelConfigChangeSmscSms(login = "club", password = "new"))
 
             assertEquals(ChannelConfig.SmscSms(login = "club", password = "new"), stored(id).second)
         }
@@ -160,7 +164,7 @@ class UpdateChannelTest {
             val id = MessagingFixture.insertIntegration(orgId, SMS_AERO_CONFIG)
             val verifier = FakeVerifier()
 
-            update(verifier, id, "SMS", ChannelConfigChange.SmsAeroSms(email = "club@example.com", apiKey = null, sign = "Spartak"))
+            update(verifier, id, "SMS", ChannelConfigChangeSmsAeroSms(email = "club@example.com", apiKey = null, sign = "Spartak"))
 
             assertEquals(ChannelConfig.SmsAeroSms(email = "club@example.com", apiKey = "aero-key", sign = "Spartak"), stored(id).second)
             assertEquals(1, verifier.verified.size)
@@ -172,7 +176,7 @@ class UpdateChannelTest {
             val id = MessagingFixture.insertIntegration(orgId, SMS_AERO_CONFIG)
             val verifier = ProviderChannelConfigVerifier(telegramTestApi { error("Bot API не вызывается") }, smsAeroTestApi { error("SMS Aero не вызывается") })
 
-            update(verifier, id, "Новое имя", ChannelConfigChange.SmsAeroSms(email = "club@example.com", apiKey = null, sign = "Dinamo"))
+            update(verifier, id, "Новое имя", ChannelConfigChangeSmsAeroSms(email = "club@example.com", apiKey = null, sign = "Dinamo"))
 
             assertEquals("Новое имя", stored(id).first)
         }
@@ -182,7 +186,7 @@ class UpdateChannelTest {
         runTest {
             val id = MessagingFixture.insertIntegration(orgId, SMS_AERO_CONFIG)
 
-            val result = assertFailsWith<AppError> { update(FakeVerifier(), id, "SMS", ChannelConfigChange.SmscSms(login = "club", password = null)) }
+            val result = assertFailsWith<AppError> { update(FakeVerifier(), id, "SMS", ChannelConfigChangeSmscSms(login = "club", password = null)) }
 
             assertEquals("CHANNEL_PROVIDER_MISMATCH", result.code)
         }
@@ -192,7 +196,7 @@ class UpdateChannelTest {
         runTest {
             val id = MessagingFixture.insertIntegration(orgId, """{"type":"smsc_sms","login":"club","password":"old"}""")
 
-            val result = assertFailsWith<AppError> { update(FakeVerifier(), id, "SMS", ChannelConfigChange.TelegramBot(botToken = "1:abc")) }
+            val result = assertFailsWith<AppError> { update(FakeVerifier(), id, "SMS", ChannelConfigChangeTelegramBot(botToken = "1:abc")) }
 
             assertEquals("CHANNEL_PROVIDER_MISMATCH", result.code)
         }
@@ -204,7 +208,7 @@ class UpdateChannelTest {
             MessagingFixture.insertOrg(otherOrgId, "Other")
             val id = MessagingFixture.insertIntegration(otherOrgId)
 
-            val result = assertFailsWith<AppError> { update(FakeVerifier(), id, "Бот", ChannelConfigChange.TelegramBot(botToken = null)) }
+            val result = assertFailsWith<AppError> { update(FakeVerifier(), id, "Бот", ChannelConfigChangeTelegramBot(botToken = null)) }
 
             assertEquals("CHANNEL_NOT_FOUND", result.code)
         }

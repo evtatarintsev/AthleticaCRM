@@ -4,7 +4,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toKotlinLocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.groups.GroupDetailResponse
+import org.athletica.crm.api.generated.models.GroupDetailResponse
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.DisciplineId

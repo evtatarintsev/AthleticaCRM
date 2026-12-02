@@ -4,7 +4,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.memberships.MembershipExtendedEventSchema
+import org.athletica.crm.api.generated.models.MembershipEventSchemaExtended
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.errors.AppError
@@ -96,7 +96,7 @@ class MembershipExtensionTest {
 
             val events = fixture.tx { context(fixture.ctx) { DbMembershipHistoryView().byMembership(id) } }.entries.map { it.event }
 
-            assertEquals(MembershipExtendedEventSchema(date(30), date(15, 12), "перенос сборов"), events[0])
+            assertEquals(MembershipEventSchemaExtended(date(30), date(15, 12), "перенос сборов"), events[0])
         }
 
     @Test

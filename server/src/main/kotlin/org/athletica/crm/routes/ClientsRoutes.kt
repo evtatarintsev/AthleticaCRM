@@ -1,39 +1,39 @@
 package org.athletica.crm.routes
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.clients.AddClientToGroupsRequest
-import org.athletica.crm.api.schemas.clients.AddClientsToGroupRequest
-import org.athletica.crm.api.schemas.clients.ArchiveClientRequest
-import org.athletica.crm.api.schemas.clients.AttachClientDocRequest
-import org.athletica.crm.api.schemas.clients.ClientContactInput
-import org.athletica.crm.api.schemas.clients.ClientContactSchema
-import org.athletica.crm.api.schemas.clients.ClientDetailRequest
-import org.athletica.crm.api.schemas.clients.ClientDetailResponse
-import org.athletica.crm.api.schemas.clients.ClientDoc
-import org.athletica.crm.api.schemas.clients.ClientExportRequest
-import org.athletica.crm.api.schemas.clients.ClientField
-import org.athletica.crm.api.schemas.clients.ClientGroup
-import org.athletica.crm.api.schemas.clients.ClientListItem
-import org.athletica.crm.api.schemas.clients.ClientListRequest
-import org.athletica.crm.api.schemas.clients.ClientListResponse
-import org.athletica.crm.api.schemas.clients.ClientSort
-import org.athletica.crm.api.schemas.clients.ClientSortField
-import org.athletica.crm.api.schemas.clients.ClientState
-import org.athletica.crm.api.schemas.clients.ClientUnpaidSessionsRequest
-import org.athletica.crm.api.schemas.clients.CreateClientRequest
-import org.athletica.crm.api.schemas.clients.DeleteClientDocRequest
-import org.athletica.crm.api.schemas.clients.EditClientRequest
-import org.athletica.crm.api.schemas.clients.RemoveClientFromGroupRequest
-import org.athletica.crm.api.schemas.clients.RenameClientDocRequest
-import org.athletica.crm.api.schemas.clients.RestoreClientRequest
-import org.athletica.crm.api.schemas.clients.field
-import org.athletica.crm.api.schemas.export.ExportFormat
-import org.athletica.crm.api.schemas.medicalcertificates.ConfirmMedicalCertificateRequest
-import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateClientRequest
-import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateSchema
-import org.athletica.crm.api.schemas.medicalcertificates.SetMedicalCertificateRequest
-import org.athletica.crm.api.schemas.memberships.UnpaidSessionsResponse
-import org.athletica.crm.api.schemas.settings.SortDirectionSchema
+import org.athletica.crm.api.ClientField
+import org.athletica.crm.api.exportFormat
+import org.athletica.crm.api.field
+import org.athletica.crm.api.generated.models.AddClientToGroupsRequest
+import org.athletica.crm.api.generated.models.AddClientsToGroupRequest
+import org.athletica.crm.api.generated.models.ArchiveClientRequest
+import org.athletica.crm.api.generated.models.AttachClientDocRequest
+import org.athletica.crm.api.generated.models.ClientContactInput
+import org.athletica.crm.api.generated.models.ClientContactSchema
+import org.athletica.crm.api.generated.models.ClientDetailRequest
+import org.athletica.crm.api.generated.models.ClientDetailResponse
+import org.athletica.crm.api.generated.models.ClientDoc
+import org.athletica.crm.api.generated.models.ClientExportRequest
+import org.athletica.crm.api.generated.models.ClientGroup
+import org.athletica.crm.api.generated.models.ClientListItem
+import org.athletica.crm.api.generated.models.ClientListRequest
+import org.athletica.crm.api.generated.models.ClientListResponse
+import org.athletica.crm.api.generated.models.ClientSort
+import org.athletica.crm.api.generated.models.ClientSortField
+import org.athletica.crm.api.generated.models.ClientState
+import org.athletica.crm.api.generated.models.ClientUnpaidSessionsRequest
+import org.athletica.crm.api.generated.models.ConfirmMedicalCertificateRequest
+import org.athletica.crm.api.generated.models.CreateClientRequest
+import org.athletica.crm.api.generated.models.DeleteClientDocRequest
+import org.athletica.crm.api.generated.models.EditClientRequest
+import org.athletica.crm.api.generated.models.MedicalCertificateClientRequest
+import org.athletica.crm.api.generated.models.MedicalCertificateSchema
+import org.athletica.crm.api.generated.models.RemoveClientFromGroupRequest
+import org.athletica.crm.api.generated.models.RenameClientDocRequest
+import org.athletica.crm.api.generated.models.RestoreClientRequest
+import org.athletica.crm.api.generated.models.SetMedicalCertificateRequest
+import org.athletica.crm.api.generated.models.SortDirectionSchema
+import org.athletica.crm.api.generated.models.UnpaidSessionsResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.RequestContext
@@ -107,7 +107,7 @@ fun RouteWithContext.clientsRoutes(
                 val items = views.clientList.page(ClientListQuery(today = calendar.today(), withMemberships = false, limit = null)).clients
                 Pair(items, definitions.all(CLIENT_CUSTOM_FIELD_ENTITY_TYPE))
             }
-        call.exportFile("clients", ExportFormat.byExtension(call.request.queryParameters["format"]), clientsTable(items, request.fields, customDefs))
+        call.exportFile("clients", exportFormat(call.request.queryParameters["format"]), clientsTable(items, request.fields, customDefs))
     }
 
     get<ClientDetailRequest, ClientDetailResponse>("/clients/detail") { request ->

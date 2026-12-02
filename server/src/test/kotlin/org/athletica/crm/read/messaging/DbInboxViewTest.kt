@@ -4,12 +4,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.messaging.ClientConversationItemSchema
-import org.athletica.crm.api.schemas.messaging.InboxFilterSchema
-import org.athletica.crm.api.schemas.messaging.InboxItemSchema
-import org.athletica.crm.api.schemas.messaging.InboxListResponse
-import org.athletica.crm.api.schemas.messaging.InboxMessageDirectionSchema
-import org.athletica.crm.api.schemas.messaging.UnresolvedChatItemSchema
+import org.athletica.crm.api.generated.models.InboxFilterSchema
+import org.athletica.crm.api.generated.models.InboxItemSchema
+import org.athletica.crm.api.generated.models.InboxItemSchemaClient
+import org.athletica.crm.api.generated.models.InboxItemSchemaUnresolved
+import org.athletica.crm.api.generated.models.InboxListResponse
+import org.athletica.crm.api.generated.models.InboxMessageDirectionSchema
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.ClientId
@@ -119,8 +119,8 @@ class DbInboxViewTest {
 
     private fun InboxItemSchema.label(): String =
         when (this) {
-            is ClientConversationItemSchema -> clientName
-            is UnresolvedChatItemSchema -> "chat:$address"
+            is InboxItemSchemaClient -> clientName
+            is InboxItemSchemaUnresolved -> "chat:$address"
         }
 
     @Test
@@ -144,7 +144,7 @@ class DbInboxViewTest {
             inbound(ivanov, "Второе", now - 2.minutes)
             outbound(ivanov, "Ждём вас в среду")
 
-            val item = assertIs<ClientConversationItemSchema>(list().items.single())
+            val item = assertIs<InboxItemSchemaClient>(list().items.single())
 
             assertEquals(ivanov, item.clientId)
             assertEquals("Ждём вас в среду", item.lastMessageBody)
@@ -163,7 +163,7 @@ class DbInboxViewTest {
             unresolved(orgId, integrationId, "100", "первое", now - 2.minutes)
             unresolved(orgId, integrationId, "100", "второе", now - 1.minutes)
 
-            val item = assertIs<UnresolvedChatItemSchema>(list().items.single())
+            val item = assertIs<InboxItemSchemaUnresolved>(list().items.single())
 
             assertEquals(2, item.unresolvedCount)
             assertEquals("второе", item.lastMessageBody)

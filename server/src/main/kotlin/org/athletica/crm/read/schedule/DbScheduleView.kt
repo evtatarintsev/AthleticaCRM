@@ -2,12 +2,12 @@ package org.athletica.crm.read.schedule
 
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.schedule.ScheduleCoachSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleDisciplineSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleGroupSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleHallSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleListResponse
-import org.athletica.crm.api.schemas.schedule.ScheduleSessionSchema
+import org.athletica.crm.api.generated.models.ScheduleCoachSchema
+import org.athletica.crm.api.generated.models.ScheduleDisciplineSchema
+import org.athletica.crm.api.generated.models.ScheduleGroupSchema
+import org.athletica.crm.api.generated.models.ScheduleHallSchema
+import org.athletica.crm.api.generated.models.ScheduleListResponse
+import org.athletica.crm.api.generated.models.ScheduleSessionSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toHallId

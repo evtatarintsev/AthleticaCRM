@@ -2,10 +2,10 @@ package org.athletica.crm.read.groups
 
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.groups.GroupDetailResponse
-import org.athletica.crm.api.schemas.groups.GroupDiscipline
-import org.athletica.crm.api.schemas.groups.GroupEmployee
-import org.athletica.crm.api.schemas.groups.ScheduleSlot
+import org.athletica.crm.api.generated.models.GroupDetailResponse
+import org.athletica.crm.api.generated.models.GroupDiscipline
+import org.athletica.crm.api.generated.models.GroupEmployee
+import org.athletica.crm.api.generated.models.ScheduleSlot
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.toGroupId

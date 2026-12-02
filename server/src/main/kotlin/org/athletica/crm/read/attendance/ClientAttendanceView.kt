@@ -1,7 +1,7 @@
 package org.athletica.crm.read.attendance
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.attendance.ClientAttendanceResponse
+import org.athletica.crm.api.generated.models.ClientAttendanceResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.storage.Transaction

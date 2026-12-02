@@ -2,8 +2,8 @@ package org.athletica.crm.read.groups
 
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.groups.GroupSessionSchema
-import org.athletica.crm.api.schemas.groups.GroupSessionsResponse
+import org.athletica.crm.api.generated.models.GroupSessionSchema
+import org.athletica.crm.api.generated.models.GroupSessionsResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages

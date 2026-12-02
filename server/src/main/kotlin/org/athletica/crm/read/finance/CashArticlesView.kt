@@ -1,6 +1,6 @@
 package org.athletica.crm.read.finance
 
-import org.athletica.crm.api.schemas.finance.CashArticlesResponse
+import org.athletica.crm.api.generated.models.CashArticlesResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.storage.Transaction
 

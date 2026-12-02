@@ -7,9 +7,9 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.attendance.DebitFreezeSchema
-import org.athletica.crm.api.schemas.attendance.NoMembershipParticipantDebitSchema
-import org.athletica.crm.api.schemas.attendance.WillDebitParticipantDebitSchema
+import org.athletica.crm.api.generated.models.DebitFreezeSchema
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaNoMembership
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaWillDebit
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.MembershipId
@@ -185,7 +185,7 @@ class DebitCandidateScenariosTest {
             val freezeOf = { session: SessionId ->
                 runBlocking {
                     val state = fixture.tx { context(fixture.ctx) { preview.preview(session) } }.participants.single().debit
-                    assertIs<WillDebitParticipantDebitSchema>(state).freeze
+                    assertIs<ParticipantDebitStateSchemaWillDebit>(state).freeze
                 }
             }
 
@@ -226,8 +226,8 @@ class DebitCandidateScenariosTest {
                             .debit
                     val picked =
                         when (state) {
-                            is WillDebitParticipantDebitSchema -> state.membership.name
-                            NoMembershipParticipantDebitSchema -> null
+                            is ParticipantDebitStateSchemaWillDebit -> state.membership.name
+                            ParticipantDebitStateSchemaNoMembership -> null
                             else -> error("Неожиданное состояние $state")
                         }
                     assertEquals(scenario.expected, picked, scenario.name)

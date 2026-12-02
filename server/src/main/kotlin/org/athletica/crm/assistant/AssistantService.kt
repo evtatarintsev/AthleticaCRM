@@ -10,11 +10,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.assistant.AssistantBlock
-import org.athletica.crm.api.schemas.assistant.AssistantDialogResponse
-import org.athletica.crm.api.schemas.assistant.AssistantSettingsRequest
-import org.athletica.crm.api.schemas.assistant.AssistantSettingsResponse
-import org.athletica.crm.api.schemas.assistant.AssistantStatusResponse
+import org.athletica.crm.api.generated.models.AssistantBlock
+import org.athletica.crm.api.generated.models.AssistantBlockClientCreated
+import org.athletica.crm.api.generated.models.AssistantBlockImportCompleted
+import org.athletica.crm.api.generated.models.AssistantDialogResponse
+import org.athletica.crm.api.generated.models.AssistantSettingsRequest
+import org.athletica.crm.api.generated.models.AssistantSettingsResponse
+import org.athletica.crm.api.generated.models.AssistantStatusResponse
 import org.athletica.crm.assistant.imports.AttachedUpload
 import org.athletica.crm.assistant.imports.Attachment
 import org.athletica.crm.assistant.imports.AttachmentKind
@@ -104,14 +106,14 @@ class AssistantService(
 
     /** Прямое подтверждение не вызывает модель и не расходует квоту. */
     context(ctx: EmployeeRequestContext)
-    suspend fun confirm(client: ClientId): AssistantBlock.ClientCreated =
+    suspend fun confirm(client: ClientId): AssistantBlockClientCreated =
         db.transaction {
             context(access()) { drafts.save(drafts.dialogOf(client), client) }
         }
 
     /** Пакетное подтверждение кнопкой: без модели и расхода квоты. */
     context(ctx: EmployeeRequestContext)
-    suspend fun confirmImport(draft: Uuid): AssistantBlock.ImportCompleted =
+    suspend fun confirmImport(draft: Uuid): AssistantBlockImportCompleted =
         db.transaction {
             context(access()) { imports.save(imports.dialogOf(draft), draft) }
         }

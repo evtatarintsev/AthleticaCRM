@@ -1,9 +1,10 @@
-// Привязки типов спеки к классам AthleticaCRM: эти типы не генерируются, код ссылается на готовые классы shared.
+// Привязки типов спеки к классам AthleticaCRM: эти типы не генерируются, код ссылается на готовые классы server (core).
 import "../main.tsp";
 import "typespec-ktor-emitter";
 
 using TypeSpec.Ktor;
 
+@@kotlinType(Athletica.Uuid, "kotlin.uuid.Uuid");
 @@kotlinType(Athletica.AttendanceLabelId, "org.athletica.crm.core.entityids.AttendanceLabelId");
 @@kotlinType(Athletica.AuthSessionId, "org.athletica.crm.core.entityids.AuthSessionId");
 @@kotlinType(Athletica.BranchId, "org.athletica.crm.core.entityids.BranchId");
@@ -44,7 +45,7 @@ using TypeSpec.Ktor;
 @@kotlinType(Athletica.PositiveInt, "org.athletica.crm.core.PositiveInt");
 @@kotlinType(Athletica.WidgetHorizon, "org.athletica.crm.core.widgets.WidgetHorizon");
 
-// Доменные типы shared/core, которые схемы используют напрямую.
+// Доменные типы core, которые схемы используют напрямую.
 @@kotlinType(Athletica.DateRange, "org.athletica.crm.core.DateRange");
 @@kotlinType(Athletica.Validity, "org.athletica.crm.core.time.Validity");
 @@kotlinType(Athletica.DayOfWeek, "org.athletica.crm.core.DayOfWeek");
@@ -73,6 +74,6 @@ using TypeSpec.Ktor;
 @@kotlinType(Athletica.TaskStatus, "org.athletica.crm.core.tasks.TaskStatus");
 @@kotlinType(Athletica.UserPermission, "org.athletica.crm.core.permissions.UserPermission");
 
-// Дискриминированные union'ы shared/core: вместе с ними не генерируются и их варианты.
+// Дискриминированные union'ы core: вместе с ними не генерируются и их варианты.
 @@kotlinType(Athletica.CustomFieldValue, "org.athletica.crm.core.customfields.CustomFieldValue");
 @@kotlinType(Athletica.CustomFieldDefinition, "org.athletica.crm.core.customfields.CustomFieldDefinition");

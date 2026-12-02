@@ -1,6 +1,6 @@
 package org.athletica.crm.read.audit
 
-import org.athletica.crm.api.schemas.audit.AuditLogUser
+import org.athletica.crm.api.generated.models.AuditLogUser
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.audit.AuditActionType
 import org.athletica.crm.core.entityids.OrgId

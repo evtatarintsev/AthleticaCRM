@@ -3,9 +3,11 @@ output-dir: "{project-root}/tsp-output"
 options:
   typespec-ktor-emitter:
     package: org.athletica.crm.api.generated
-    # модели — в shared, интерфейсы и роуты — в server
-    models-dir: shared
-    server-dir: server
+    # пути — от корня репозитория. Модели коммитятся в исходники server; интерфейсы и роуты
+    # пока не подключены и пишутся в tsp-output (не коммитится)
+    emitter-output-dir: "{project-root}/.."
+    models-dir: server/src/main/kotlin/org/athletica/crm/api/generated/models
+    server-dir: typespec/tsp-output/typespec-ktor-emitter/server
     # сервер отвечает call.respond(Unit): 200 и {}; клиенты тело не читают
     void-status: 200
     void-body: unit

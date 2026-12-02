@@ -1,11 +1,11 @@
 package org.athletica.crm.read.groups
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.groups.GroupDetailResponse
-import org.athletica.crm.api.schemas.groups.GroupListResponse
-import org.athletica.crm.api.schemas.groups.GroupRosterResponse
-import org.athletica.crm.api.schemas.groups.GroupSelectItem
-import org.athletica.crm.api.schemas.groups.GroupSessionsResponse
+import org.athletica.crm.api.generated.models.GroupDetailResponse
+import org.athletica.crm.api.generated.models.GroupListResponse
+import org.athletica.crm.api.generated.models.GroupRosterResponse
+import org.athletica.crm.api.generated.models.GroupSelectItem
+import org.athletica.crm.api.generated.models.GroupSessionsResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.DisciplineId
 import org.athletica.crm.core.entityids.EmployeeId

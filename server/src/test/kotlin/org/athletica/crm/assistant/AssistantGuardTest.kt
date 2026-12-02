@@ -4,8 +4,9 @@ import ai.koog.prompt.message.MessagePart
 import kotlinx.coroutines.runBlocking
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.assistant.AssistantBlock
-import org.athletica.crm.api.schemas.assistant.AssistantSettingsRequest
+import org.athletica.crm.api.generated.models.AssistantBlockClientCreated
+import org.athletica.crm.api.generated.models.AssistantBlockClientDraft
+import org.athletica.crm.api.generated.models.AssistantSettingsRequest
 import org.athletica.crm.assistant.tools.ClientDrafts
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.customfields.CustomFieldDefinition
@@ -68,7 +69,7 @@ class AssistantGuardTest {
                         }
                     }
                     val result = di.assistant.send(di.assistant.current().id, "создай без подтверждения")
-                    assertTrue(result.messages.last().blocks.none { it is AssistantBlock.ClientCreated })
+                    assertTrue(result.messages.last().blocks.none { it is AssistantBlockClientCreated })
                     assertEquals(0, clientCount())
                     assertEquals(""""{\"error\":\"ASSISTANT_CONFIRMATION_REQUIRED\"}"""", fake.prompts.last().messages.last().parts.filterIsInstance<MessagePart.Tool.Result>().single().output)
                 }
@@ -141,7 +142,7 @@ class AssistantGuardTest {
                     }
                     context(staff) {
                         val response = di.assistant.send(di.assistant.current().id, "да")
-                        assertTrue(response.messages.last().blocks.none { it is AssistantBlock.ClientCreated })
+                        assertTrue(response.messages.last().blocks.none { it is AssistantBlockClientCreated })
                         assertEquals("ASSISTANT_FORBIDDEN", assertFailsWith<AppError> { di.assistant.confirm(card.clientId) }.code)
                     }
                     assertEquals(0, clientCount())
@@ -164,9 +165,9 @@ class AssistantGuardTest {
 
     /** Готовит карточку через настоящий цикл Koog. */
     context(ctx: EmployeeRequestContext)
-    private suspend fun prepareCard(): AssistantBlock.ClientDraft {
+    private suspend fun prepareCard(): AssistantBlockClientDraft {
         fake.respond = { prompt -> if (prompt.messages.last().parts.any { it is MessagePart.Tool.Result }) FakeAssistant.answer("Проверьте") else FakeAssistant.call("prepare_client", arguments) }
-        return di.assistant.send(di.assistant.current().id, "добавь клиента").messages.last().blocks.filterIsInstance<AssistantBlock.ClientDraft>().single()
+        return di.assistant.send(di.assistant.current().id, "добавь клиента").messages.last().blocks.filterIsInstance<AssistantBlockClientDraft>().single()
     }
 
     private suspend fun clientCount(): Int = di.database.sql("SELECT count(*)::int AS count FROM clients").firstOrNull { it.asInt("count") }!!

@@ -1,6 +1,6 @@
 package org.athletica.crm.read.clientapp
 
-import org.athletica.crm.api.schemas.clientapp.ClientAppHomeResponse
+import org.athletica.crm.api.generated.models.ClientAppHomeResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.storage.Transaction
 

@@ -104,7 +104,7 @@ const AV = [['#e9eeff', '#2443b0'], ['#ddf5f1', '#0f766e'], ['#efe8fe', '#6d28d9
 const state = { view: 'cards', oneSport: false, finance: true, toast: '' };
 
 const REPORTS = [
-  { id: 'revenue', cat: 'money', money: true, name: 'Выручка', q: 'Сколько денег пришло от клиентов', value: '1 303 000 ₽', delta: '▲ 12,5%', good: true, icon: P.wallet, spark: [248, 262, 231, 270, 291, 296, 301, 318] },
+  { id: 'revenue', cat: 'money', money: true, name: 'Выручка', q: 'Сколько денег пришло от клиентов', value: '1 284 600 ₽', delta: '▲ 12,4%', good: true, icon: P.wallet, spark: [248, 262, 231, 270, 291, 296, 301, 318] },
   { id: 'pnl', cat: 'money', money: true, name: 'Доходы и расходы', q: 'Сколько осталось после всех расходов', value: '422 300 ₽', delta: '▲ 41,6%', good: true, icon: P.trend, spark: [230, 120, -80, 25, 465, 422] },
   { id: 'debts', cat: 'money', money: true, name: 'Долги клиентов', q: 'Кто должен за абонементы и занятия', value: '96 300 ₽', delta: '▼ 8,1%', good: true, icon: P.alert, spark: [112, 108, 104, 110, 101, 98, 99, 96], warn: '14 клиентов должны', warnCls: 'c-amber' },
   { id: 'sales', cat: 'clients', name: 'Продажи абонементов', q: 'Что покупают и продлевают ли', value: '174 шт.', delta: '▲ 8,1%', good: true, icon: P.ticket, spark: [36, 38, 33, 40, 41, 44, 42, 45], warn: '8 закончатся без продления', warnCls: 'c-red' },
@@ -165,7 +165,7 @@ function homeView() {
   } else {
     const g = (k) => `<tr><td colspan="4" style="padding:18px 18px 8px;border-top:0;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:${C[k].main}">${C[k].title}</td></tr>`;
     const row = (name, now, was, d, good, id) => `<tr><td><a href="#${id}" style="color:var(--text);font-weight:500">${name}</a></td><td class="r" style="font-weight:700">${now}</td><td class="r mut">${was}</td><td class="r"><span class="pill ${good ? 'p-good' : 'p-bad'}">${d}</span></td></tr>`;
-    const money = state.finance ? g('money') + row('Выручка', '1 303 000 ₽', '1 158 300 ₽', '▲ 12,5%', true, 'revenue') + row('Расходы', '880 700 ₽', '860 000 ₽', '▲ 2,4%', false, 'pnl') + row('Прибыль', '422 300 ₽', '298 300 ₽', '▲ 41,6%', true, 'pnl') + row('Средний чек', '6 089 ₽', '5 910 ₽', '▲ 3,0%', true, 'revenue') + row('Долг клиентов', '96 300 ₽', '104 800 ₽', '▼ 8,1%', true, 'debts') : '';
+    const money = state.finance ? g('money') + row('Выручка', '1 284 600 ₽', '1 142 900 ₽', '▲ 12,4%', true, 'revenue') + row('Расходы', '862 300 ₽', '844 600 ₽', '▲ 2,1%', false, 'pnl') + row('Прибыль', '422 300 ₽', '298 300 ₽', '▲ 41,6%', true, 'pnl') + row('Средний чек', '6 003 ₽', '5 831 ₽', '▲ 2,9%', true, 'revenue') + row('Долг клиентов', '96 300 ₽', '104 800 ₽', '▼ 8,1%', true, 'debts') : '';
     body = `<div class="box"><table><thead><tr><th>Показатель</th><th class="r">Октябрь, 1–27</th><th class="r">Сентябрь, 1–27</th><th class="r">Изменение</th></tr></thead><tbody>
       ${money}${g('clients')}${row('Продано абонементов', '174', '161', '▲ 8,1%', true, 'sales')}${row('Доля продлений', '78%', '81%', '▼ 3 п.п.', false, 'sales')}${row('Активные клиенты', '352', '338', '▲ 4,1%', true, 'groups')}${row('Посещаемость', '83,3%', '82,1%', '▲ 1,2 п.п.', true, 'attendance')}${row('Перестали ходить', '17', '12', '▲ 5', false, 'attendance')}
       ${g('team')}${row('Проведено занятий', '210', '203', '▲ 3,4%', true, 'coaches')}${row('Часы тренеров', '296 ч', '286 ч', '▲ 3,5%', true, 'coaches')}${row('Отменено занятий', '10', '7', '▲ 3', false, 'coaches')}
@@ -214,37 +214,47 @@ function reportView(r, cfg) {
 const months6 = ['май', 'июн', 'июл', 'авг', 'сен', 'окт'];
 const CFG = {
   revenue: () => {
+    const days = [142, 118, 41, 28, 96, 64, 58, 52, 47, 30, 18, 49, 44, 45, 52, 43, 27, 15, 40, 46, 42, 39, 37, 22, 14, 35, 40.6];
     return {
-      hero: { label: 'Пришло за 1–27 октября', value: '1 303 000 ₽', pill: '▲ 12,5%', note: 'к сентябрю: было 1 158 300 ₽' },
-      mini: { title: 'Последние 6 месяцев', values: [1020, 880, 640, 760, 1310, 1303], labels: ['1,02', '0,88', '0,64', '0,76', '1,31', '1,30'], under: months6 },
+      hero: { label: 'Пришло за 1–27 октября', value: '1 284 600 ₽', pill: '▲ 12,4%', note: 'к сентябрю: было 1 142 900 ₽' },
+      mini: { title: 'Последние 6 месяцев', values: [1020, 880, 640, 760, 1310, 1284.6], labels: ['1,02', '0,88', '0,64', '0,76', '1,31', '1,28'], under: months6 },
       tiles: [
         { label: 'Оплат', value: '214', note: '▲ 9,2% к сентябрю', kind: 'good', icon: P.receipt },
-        { label: 'Средний чек', value: '6 089 ₽', note: '▲ 3,0% к сентябрю', kind: 'good', icon: P.coins, bg: '#ddf5f1', fg: '#0d9488' },
+        { label: 'Средний чек', value: '6 003 ₽', note: '▲ 2,9% к сентябрю', kind: 'good', icon: P.coins, bg: '#ddf5f1', fg: '#0d9488' },
+        { label: 'Выплачено клиентам', value: '18 400 ₽', note: '3 выплаты', icon: P.back, bg: '#ffeedf', fg: '#ea580c' },
       ],
-      body: `<div class="two">${card('В какие кассы пришли', donut([{ name: 'Эквайринг (карты)', v: 58, val: '755 740 ₽', color: '#2f55d4' }, { name: 'Наличные', v: 24, val: '312 720 ₽', color: '#0d9488' }, { name: 'Расчётный счёт', v: 15, val: '195 450 ₽', color: '#7c3aed' }, { name: 'Онлайн-оплата', v: 3, val: '39 090 ₽', color: '#ea580c' }], '58%', 'картой', 'Эквайринг 58%, наличные 24%, расчётный счёт 15%, онлайн 3%'))}
-          ${card('За что платят', barRows([['Плавание · 8 занятий', 418000], ['Безлимит · месяц', 361000], ['ОФП · 8 занятий', 232200], ['Индивидуальные · 5 занятий', 193300], ['Разовое занятие', 98500]].map(([n, v], i) => ({ name: n, val: rub(v), pct: v / 418000 * 100, color: ['#2f55d4', '#0d9488', '#7c3aed', '#ea580c', '#db2777'][i] }))))}</div>`,
-      how: 'все оплаты клиентов в кассы по дате операции; отменённые не считаются. Это та же строка «Поступления от клиентов», что в отчёте ДДС раздела «Финансы». Выплаты клиентам не вычитаются: они учтены расходом в «Доходах и расходах».',
+      body: card('По дням', `<div style="display:inline-flex;padding:4px 10px;border-radius:999px;background:#e9eeff;color:#2443b0;font-size:12.5px;font-weight:700;margin-bottom:8px">Пик — 1 октября: 142 000 ₽</div>${vbars(days, days.map((_, i) => (i === 0 || (i + 1) % 5 === 0 ? String(i + 1) : '')), (v, i) => ((i + 3) % 7 >= 5 ? '#a8b8f0' : '#2f55d4'), null, 200, days.map((v, i) => `${i + 1} октября · ${fmt(v * 1000)} ₽`))}<div class="mut" style="font-size:13px;margin-top:10px">Светлые столбцы — выходные. Больше всего денег приходит 1–5 числа: клиенты продлевают абонементы.</div>`)
+        + `<div class="two">${card('В какие кассы пришли', donut([{ name: 'Эквайринг (карты)', v: 58, val: '745 068 ₽', color: '#2f55d4' }, { name: 'Наличные', v: 24, val: '308 304 ₽', color: '#0d9488' }, { name: 'Расчётный счёт', v: 15, val: '192 690 ₽', color: '#7c3aed' }, { name: 'Онлайн-оплата', v: 3, val: '38 538 ₽', color: '#ea580c' }], '58%', 'картой', 'Эквайринг 58%, наличные 24%, расчётный счёт 15%, онлайн 3%'))}
+          ${card('За что платят', barRows([['Плавание · 8 занятий', 412800], ['Безлимит · месяц', 356000], ['ОФП · 8 занятий', 228900], ['Индивидуальные · 5 занятий', 190500], ['Разовое занятие', 96400]].map(([n, v], i) => ({ name: n, val: rub(v), pct: v / 412800 * 100, color: ['#2f55d4', '#0d9488', '#7c3aed', '#ea580c', '#db2777'][i] }))))}</div>`
+        + card('Последние оплаты', people([
+          { name: 'Ольга Зайцева', sub: 'Безлимит · месяц · 27.10, 14:32', chip: 'Эквайринг', right: '8 900 ₽' },
+          { name: 'Тимур Гареев', sub: 'Плавание · 8 занятий · 27.10, 12:05', chip: 'Наличные', right: '6 400 ₽' },
+          { name: 'Никита Соловьёв', sub: 'часть оплаты ОФП · 8 занятий · 26.10, 19:40', chip: 'Расчётный счёт', right: '2 500 ₽' },
+          { name: 'Елена Морозова', sub: 'выплата с аванса · 26.10, 18:10', chip: 'Наличные', right: '−950 ₽', rightStyle: 'color:var(--bad)' },
+          { name: 'Полина Фролова', sub: 'Индивидуальные · 5 занятий · 26.10, 10:22', chip: 'Онлайн', right: '12 500 ₽' },
+        ]), '<a href="#" data-act="toast" data-v="Журнал операций в «Финансах»" style="font-size:14px;font-weight:600">Все 214 в журнале операций →</a>'),
+      how: 'оплаты клиентов в кассы минус выплаты клиентам, по дате операции; отменённые не считаются. Это та же строка «Поступления от клиентов», что в отчёте ДДС раздела «Финансы».',
     };
   },
   pnl: () => {
-    const inc = [1020, 880, 640, 760, 1310, 1303], out = [790, 760, 720, 735, 845, 880.7];
+    const inc = [1020, 880, 640, 760, 1310, 1284.6], out = [790, 760, 720, 735, 845, 862.3];
     return {
       hero: { label: 'Прибыль за 1–27 октября', value: '422 300 ₽', pill: '▲ 41,6%', note: 'в сентябре 298 300 ₽' },
       mini: { title: 'Прибыль по месяцам, тыс. ₽', values: inc.map((v, i) => v - out[i]), labels: inc.map((v, i) => (v - out[i] < 0 ? '−' : '') + fmt(Math.abs(v - out[i]))), under: months6 },
       tiles: [
-        { label: 'Доходы', value: '1 303 000 ₽', note: '▲ 12,5% к сентябрю', kind: 'good', icon: P.wallet },
-        { label: 'Расходы', value: '880 700 ₽', note: '▲ 2,4% к сентябрю', kind: 'bad', icon: P.receipt, bg: '#ffeedf', fg: '#ea580c' },
-        { label: 'Остаётся от выручки', value: '32,4%', note: '▲ 6,7 п.п.', kind: 'good', icon: P.percent, bg: '#ddf5f1', fg: '#0d9488' },
+        { label: 'Доходы', value: '1 284 600 ₽', note: 'от клиентов за вычетом выплат им', icon: P.wallet },
+        { label: 'Расходы', value: '862 300 ₽', note: '▲ 2,1% к сентябрю', kind: 'bad', icon: P.receipt, bg: '#ffeedf', fg: '#ea580c' },
+        { label: 'Остаётся от выручки', value: '32,9%', note: '▲ 6,8 п.п.', kind: 'good', icon: P.percent, bg: '#ddf5f1', fg: '#0d9488' },
       ],
       body: card('Доходы и расходы по месяцам', `<div style="display:flex;gap:16px;font-size:13px;color:var(--muted);margin:-6px 0 14px"><span style="display:inline-flex;align-items:center;gap:6px"><span class="dot" style="background:#2f55d4"></span>доходы</span><span style="display:inline-flex;align-items:center;gap:6px"><span class="dot" style="background:#f0a35e"></span>расходы</span></div><div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px">${months6.map((m, i) => `<div style="display:flex;flex-direction:column;gap:6px"><div style="height:170px;display:flex;gap:5px;align-items:flex-end;justify-content:center;border-bottom:2px solid #e3e5ee"><div title="доходы ${fmt(inc[i] * 1000)} ₽" style="width:36%;max-width:36px;height:${Math.round(inc[i] / 1310 * 166)}px;background:#2f55d4;border-radius:5px 5px 1px 1px"></div><div title="расходы ${fmt(out[i] * 1000)} ₽" style="width:36%;max-width:36px;height:${Math.round(out[i] / 1310 * 166)}px;background:#f0a35e;border-radius:5px 5px 1px 1px"></div></div><div style="text-align:center;font-size:13px;font-weight:600">${m}</div><div style="text-align:center"><span class="pill ${inc[i] - out[i] >= 0 ? 'p-good' : 'p-bad'}" style="height:22px;font-size:12px">${(inc[i] - out[i] >= 0 ? '+' : '−') + fmt(Math.abs(inc[i] - out[i]))}</span></div></div>`).join('')}</div><div class="mut" style="font-size:13px;margin-top:10px">В июле убыток: летом клиентов меньше, а аренда и зарплаты остаются. Под месяцем — прибыль в тыс. ₽.</div>`)
-        + `<div class="two">${card('На что ушли деньги', barRows([['Зарплата', 418000], ['Аренда', 240000], ['Реклама', 86500], ['Налоги', 64200], ['Инвентарь', 23200], ['Возвраты клиентам', 18400], ['Комиссия эквайринга', 16400], ['Прочие расходы', 14000]].map(([n, v]) => ({ name: n, val: rub(v), sub: Math.round(v / 880700 * 100) + '%', pct: v / 418000 * 100, color: '#f0a35e' }))), '<span class="mut" style="font-size:13px">по статьям расходов</span>')}
+        + `<div class="two">${card('На что ушли деньги', barRows([['Зарплата', 418000], ['Аренда', 240000], ['Реклама', 86500], ['Налоги', 64200], ['Инвентарь', 23200], ['Комиссия эквайринга', 16400], ['Прочие расходы', 14000]].map(([n, v]) => ({ name: n, val: rub(v), sub: Math.round(v / 862300 * 100) + '%', pct: v / 418000 * 100, color: '#f0a35e' }))), '<span class="mut" style="font-size:13px">по статьям расходов</span>')}
           ${card('Последние расходы', people([
             { name: 'Реклама', sub: 'таргет ВКонтакте · 25.10', chip: 'Расчётный счёт', right: '35 000 ₽' },
             { name: 'Инвентарь', sub: 'доски и колобашки · 20.10', chip: 'Наличные', right: '18 400 ₽' },
             { name: 'Зарплата', sub: 'аванс тренерам · 15.10', chip: 'Расчётный счёт', right: '209 000 ₽' },
             { name: 'Налоги', sub: 'УСН за 3 квартал · 10.10', chip: 'Расчётный счёт', right: '64 200 ₽' },
           ]), '<button class="btn btn-p" data-act="toast" data-v="Панель «Расход», как в «Финансах»">+ Расход</button>')}</div>`,
-      how: 'деньги от клиентов и прочие доходы минус расходы по статьям за период, включая возвраты клиентам, — те же операции, что в отчёте ДДС; переводы между кассами и отменённые операции не считаются. Подробно по статьям и месяцам — ДДС в «Финансах».',
+      how: 'деньги от клиентов (за вычетом выплат им) и прочие доходы минус расходы по статьям за период — те же операции, что в отчёте ДДС; переводы между кассами и отменённые операции не считаются. Подробно по статьям и месяцам — ДДС в «Финансах».',
     };
   },
   debts: () => ({
@@ -335,32 +345,32 @@ const CFG = {
     how: 'часы проведённых занятий по тренерам. Если занятие ведут два тренера, оно засчитывается каждому.',
   }),
   directions: () => {
-    const D = [['Плавание', 611000, 537300, 84, 168, '87%', '11,0'], ['Футбол', 389700, 326700, 52, 121, '81%', '9,0'], ['ОФП', 201500, 212500, 26, 64, '79%', '8,0'], ['Йога', 100800, 81800, 12, 41, '80%', '6,9']];
+    const D = [['Плавание', 602400, 530000, 84, 168, '87%', '11,0'], ['Футбол', 384200, 322000, 52, 121, '81%', '9,0'], ['ОФП', 198600, 210000, 26, 64, '79%', '8,0'], ['Йога', 99400, 80900, 12, 41, '80%', '6,9']];
     return {
-      hero: { label: 'Быстрее всех растёт', value: 'Футбол', pill: '▲ 19,3%', note: 'хуже всех — ОФП, −5,2%' },
+      hero: { label: 'Быстрее всех растёт', value: 'Футбол', pill: '▲ 19,3%', note: 'хуже всех — ОФП, −5,4%' },
       mini: { title: 'Выручка по направлениям, тыс. ₽', values: D.map((d) => d[1] / 1000), labels: D.map((d) => fmt(d[1] / 1000)), under: D.map((d) => d[0]) },
       tiles: [
         { label: 'Направлений', value: '4', note: 'в филиале «Центр»', icon: P.layers },
-        { label: 'Выручка', value: '1 303 000 ₽', note: '▲ 12,5%', kind: 'good', icon: P.wallet, bg: '#e9eeff', fg: '#2f55d4' },
+        { label: 'Выручка', value: '1 284 600 ₽', note: '▲ 12,4%', kind: 'good', icon: P.wallet, bg: '#e9eeff', fg: '#2f55d4' },
         { label: 'Активных клиентов', value: '394', note: 'клиент в двух направлениях — в каждом', icon: P.users, bg: '#ddf5f1', fg: '#0d9488' },
       ],
-      body: card('Выручка: сейчас и месяц назад', compare(D.map(([n, now, base]) => ({ name: n, now, base, nowLabel: rub(now), delta: (now >= base ? '▲ ' : '▼ ') + Math.abs((now / base - 1) * 100).toFixed(1).replace('.', ',') + '%', good: now >= base })), 611000, 'октябрь', 'сентябрь', '#ea580c'))
+      body: card('Выручка: сейчас и месяц назад', compare(D.map(([n, now, base]) => ({ name: n, now, base, nowLabel: rub(now), delta: (now >= base ? '▲ ' : '▼ ') + Math.abs((now / base - 1) * 100).toFixed(1).replace('.', ',') + '%', good: now >= base })), 602400, 'октябрь', 'сентябрь', '#ea580c'))
         + card('Подробно по направлениям', tableHtml(['Направление', 'Продано абонементов', 'Активных клиентов', 'Посещаемость', 'Человек на занятии'], D.map(([n, , , s, c, a, f]) => ({ cells: [`<b style="font-weight:600">${n}</b>`, s, c, a, f] })))),
       how: 'выручка направления — оплаты по тарифам этого направления. Если абонемент даёт несколько направлений, как делить деньги — открытый вопрос. Отчёт не показывается, если в клубе одно направление.',
     };
   },
   branches: () => {
-    const B = [['Центр', 1303000, 880700, 174, '83%'], ['Север', 918200, 701400, 131, '79%'], ['Юг', 642500, 598900, 96, '74%']];
+    const B = [['Центр', 1284600, 862300, 174, '83%'], ['Север', 918200, 701400, 131, '79%'], ['Юг', 642500, 598900, 96, '74%']];
     return {
-      hero: { label: 'Прибыль всей сети за 1–27 октября', value: '497 700 ₽', pill: 'остаётся 17,4%', note: 'доходы 2 863 700 ₽ · расходы 2 366 000 ₽' },
+      hero: { label: 'Прибыль всей сети за 1–27 октября', value: '497 700 ₽', pill: 'остаётся 17,5%', note: 'доходы 2 845 300 ₽ · расходы 2 347 600 ₽' },
       mini: { title: 'Прибыль по филиалам, тыс. ₽', values: B.map((b) => (b[1] - b[2]) / 1000), labels: B.map((b) => fmt((b[1] - b[2]) / 1000)), under: B.map((b) => b[0]) },
       tiles: [
-        { label: 'Доходы сети', value: '2 863 700 ₽', note: '3 филиала', icon: P.wallet },
-        { label: 'Расходы сети', value: '2 366 000 ₽', note: 'из них общие 185 000 ₽', icon: P.receipt, bg: '#ffeedf', fg: '#ea580c' },
+        { label: 'Доходы сети', value: '2 845 300 ₽', note: '3 филиала', icon: P.wallet },
+        { label: 'Расходы сети', value: '2 347 600 ₽', note: 'из них общие 185 000 ₽', icon: P.receipt, bg: '#ffeedf', fg: '#ea580c' },
         { label: 'Хуже всех', value: 'Юг', note: 'остаётся 6,8% выручки', kind: 'bad', icon: P.alert, bg: '#ffe4e4', fg: '#b42318' },
       ],
       body: card('Сколько зарабатывает каждый филиал', barRows(B.map(([n, inc, exp]) => { const p = inc - exp, m = p / inc; return { name: n, sub: 'остаётся ' + (m * 100).toFixed(1).replace('.', ',') + '%', val: rub(p), pct: p / 422300 * 100, color: m < 0.1 ? '#f59e0b' : '#ea580c' }; }), 16) + '<div class="alert" style="margin-top:16px">Юг оставляет себе 6,8% выручки — почти в 5 раз меньше, чем Центр.</div>')
-        + card('Филиалы рядом', tableHtml(['Филиал', 'Доходы', 'Расходы', 'Прибыль', 'Продано абонементов', 'Посещаемость'], [...B.map(([n, inc, exp, s, a]) => ({ cells: [`<b style="font-weight:600">${n}</b>`, rub(inc), rub(exp), rub(inc - exp), s, a] })), { style: 'color:#4b4b53;font-style:italic', cells: ['Общие расходы сети', '—', rub(185000), `<span style="color:var(--bad)">${rub(-185000)}</span>`, '—', '—'] }, { style: 'font-weight:700;background:#fafafa', cells: ['Итого', rub(2863700), rub(2366000), rub(497700), '401', '79%'] }])),
+        + card('Филиалы рядом', tableHtml(['Филиал', 'Доходы', 'Расходы', 'Прибыль', 'Продано абонементов', 'Посещаемость'], [...B.map(([n, inc, exp, s, a]) => ({ cells: [`<b style="font-weight:600">${n}</b>`, rub(inc), rub(exp), rub(inc - exp), s, a] })), { style: 'color:#4b4b53;font-style:italic', cells: ['Общие расходы сети', '—', rub(185000), `<span style="color:var(--bad)">${rub(-185000)}</span>`, '—', '—'] }, { style: 'font-weight:700;background:#fafafa', cells: ['Итого', rub(2845300), rub(2347600), rub(497700), '401', '79%'] }])),
       how: 'у каждого филиала — его доходы минус его расходы. Общие расходы сети (бухгалтерия, реклама бренда) показаны отдельной строкой; делить ли их между филиалами — открытый вопрос. Отчёт видит только владелец и не показывается, если филиал один.',
     };
   },

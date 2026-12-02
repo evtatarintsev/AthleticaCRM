@@ -25,6 +25,12 @@ object JournalWindowSql {
     /** Включено ли создание задач по незакрытому журналу. */
     const val ENABLED = "COALESCE(acs.overdue_task_enabled, :defaultEnabled)"
 
+    /**
+     * Верхняя граница местной даты занятия, которое уже могло закончиться к `:now` в любом часовом поясе
+     * (сдвиг от UTC не больше суток). Отсекает по индексу заранее созданные будущие занятия.
+     */
+    const val LATEST_LOCAL_DATE = "((CAST(:now AS timestamptz) AT TIME ZONE 'UTC')::date + 1)"
+
     /** Срок `deadline` наступил в окне `(:now - :lookbackSeconds, :now]`. */
     const val DUE =
         "deadline <= CAST(:now AS timestamptz) AND deadline > CAST(:now AS timestamptz) - make_interval(secs => :lookbackSeconds)"

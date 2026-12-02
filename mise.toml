@@ -24,6 +24,20 @@ description = "Перегенерировать контракты API веб-к
 dir = "web"
 run = "npm run contracts"
 
+[tasks."generate:server"]
+description = "Сгенерировать Kotlin из спеки typespec/: модели и интерфейсы роутов сервера (пока в typespec/tsp-output)"
+dir = "typespec"
+run = ["npm ci", "npm run generate:server"]
+
+[tasks.generate]
+description = "Сгенерировать код из спеки typespec/ для всех целей"
+depends = ["generate:server"]
+
+[tasks.typespec-test]
+description = "Golden-тесты эмиттеров спеки (typespec/emitters)"
+dir = "typespec"
+run = ["npm ci", "npm test"]
+
 [tasks.server]
 description = "Запустить веб-сервер в режиме разработки Ktor (коды входа в кабинет пишутся в лог)"
 run = "athletica serve"

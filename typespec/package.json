@@ -1,0 +1,17 @@
+{
+  "name": "athletica-typespec",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "emitters/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "test": "npm test --workspaces",
+    "generate:server": "npm run build -w typespec-ktor-emitter && tsp compile bindings/kotlin.tsp --emit typespec-ktor-emitter"
+  },
+  "devDependencies": {
+    "@typespec/compiler": "^1.18.0",
+    "@typespec/http": "^1.18.0"
+  }
+}

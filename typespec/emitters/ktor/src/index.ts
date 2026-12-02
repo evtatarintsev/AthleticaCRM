@@ -1,0 +1,469 @@
+import {
+  createTypeSpecLibrary,
+  emitFile,
+  getDiscriminatedUnion,
+  getDoc,
+  isArrayModelType,
+  isErrorModel,
+  isNullType,
+  isRecordModelType,
+  isTemplateDeclaration,
+  paramMessage,
+  resolvePath,
+  type DecoratorContext,
+  type DiagnosticTarget,
+  type EmitContext,
+  type Enum,
+  type Interface,
+  type JSONSchemaType,
+  type Model,
+  type ModelProperty,
+  type Namespace,
+  type Scalar,
+  type Type,
+  type Union,
+} from "@typespec/compiler";
+import { getAllHttpServices, type HttpOperation } from "@typespec/http";
+
+export interface KtorEmitterOptions {
+  package?: string; // root package; models go to <package>.models
+  "models-dir"?: string; // relative to the emitter output dir, or absolute
+  "server-dir"?: string;
+  "void-status"?: number; // status of a `void` response; an explicit @statusCode in the spec wins
+  "void-body"?: "none" | "unit"; // "unit" responds `Unit`, which ContentNegotiation sends as `{}`
+}
+
+export const $lib = createTypeSpecLibrary({
+  name: "typespec-ktor-emitter",
+  diagnostics: {
+    unsupported: {
+      severity: "error",
+      messages: { default: paramMessage`Not supported by the ktor emitter yet: ${"what"}` },
+    },
+  },
+  emitter: {
+    options: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        package: { type: "string", nullable: true },
+        "models-dir": { type: "string", nullable: true },
+        "server-dir": { type: "string", nullable: true },
+        "void-status": { type: "integer", nullable: true },
+        "void-body": { type: "string", enum: ["none", "unit"], nullable: true },
+      },
+    } as JSONSchemaType<KtorEmitterOptions>,
+  },
+});
+
+const kotlinTypeKey = $lib.createStateSymbol("kotlinType");
+
+// not exported as `$kotlinType`: an exported `$` function would also register as a global decorator
+function kotlinTypeDecorator(context: DecoratorContext, target: Scalar | Model | Enum | Union, fqn: string) {
+  context.program.stateMap(kotlinTypeKey).set(target, fqn);
+}
+
+/** @internal */
+export const $decorators = { "TypeSpec.Ktor": { kotlinType: kotlinTypeDecorator } };
+
+// TypeSpec scalar -> Kotlin type, String->T? parser for query/path/header, primitive-union support.
+interface ScalarInfo {
+  kt: string;
+  import?: string;
+  parse?: string;
+  variant?: string; // set for scalars allowed in primitive unions
+  encode?: string;
+  json?: string; // JsonPrimitive accessor; absent for string (checked via isString)
+}
+const parsed = (type: string) => `{ runCatching { ${type}.parse(it) }.getOrNull() }`;
+const scalars: Record<string, ScalarInfo> = {
+  string: { kt: "String", parse: "{ it }", variant: "Str", encode: "encodeString" },
+  boolean: { kt: "Boolean", parse: "String::toBooleanStrictOrNull", variant: "Bool", encode: "encodeBoolean", json: "booleanOrNull" },
+  int32: { kt: "Int", parse: "String::toIntOrNull", variant: "Int32", encode: "encodeInt", json: "intOrNull" },
+  int64: { kt: "Long", parse: "String::toLongOrNull", variant: "Int64", encode: "encodeLong", json: "longOrNull" },
+  float32: { kt: "Float", parse: "String::toFloatOrNull", variant: "Float32", encode: "encodeFloat", json: "floatOrNull" },
+  float64: { kt: "Double", parse: "String::toDoubleOrNull", variant: "Float64", encode: "encodeDouble", json: "doubleOrNull" },
+  plainDate: { kt: "LocalDate", import: "kotlinx.datetime.LocalDate", parse: parsed("LocalDate") },
+  plainTime: { kt: "LocalTime", import: "kotlinx.datetime.LocalTime", parse: parsed("LocalTime") },
+  // shortcut: offsetDateTime maps to Instant and drops the offset, as the Athletica contracts do
+  offsetDateTime: { kt: "Instant", import: "kotlin.time.Instant", parse: parsed("Instant") },
+  utcDateTime: { kt: "Instant", import: "kotlin.time.Instant", parse: parsed("Instant") },
+  bytes: { kt: "ByteArray" },
+};
+// union deserialization tries narrower types first, so 1 decodes as Int32 rather than Float64
+const unionOrder = ["boolean", "int32", "int64", "float32", "float64"];
+
+const keywords = new Set(
+  "as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while".split(" "),
+);
+const id = (name: string) => (keywords.has(name) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? `\`${name}\`` : name);
+const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1);
+const statusNames: Record<number, string> = { 200: "OK", 201: "Created", 202: "Accepted", 204: "NoContent" };
+const status = (code: number) => `HttpStatusCode.${statusNames[code] ?? `fromValue(${code})`}`;
+
+
+export async function $onEmit(context: EmitContext<KtorEmitterOptions>) {
+  const { program, options } = context;
+  const unsupported = (what: string, target: DiagnosticTarget) =>
+    $lib.reportDiagnostic(program, { code: "unsupported", format: { what }, target });
+
+  // imports needed by the file currently being generated; reset before each file
+  let used = new Set<string>();
+
+  function scalarInfo(scalar: Scalar): ScalarInfo | undefined {
+    for (let s: Scalar | undefined = scalar; s; s = s.baseScalar) if (scalars[s.name]) return scalars[s.name];
+    return undefined;
+  }
+
+  function nonNull(type: Type): Type {
+    if (type.kind !== "Union" || type.name) return type;
+    const variants = [...type.variants.values()].map((v) => v.type).filter((t) => !isNullType(t));
+    return variants.length === 1 ? variants[0] : type;
+  }
+
+  const boundTo = (type: Type): string | undefined => program.stateMap(kotlinTypeKey).get(type);
+
+  // KDoc from the spec's doc comments / @doc
+  function kdoc(type: Type, indent = ""): string {
+    const doc = getDoc(program, type)?.replaceAll("*/", "*\\/");
+    if (!doc) return "";
+    const lines = doc.split("\n");
+    if (lines.length === 1) return `${indent}/** ${doc} */\n`;
+    return `${indent}/**\n${lines.map((l) => `${indent} *${l ? ` ${l}` : ""}\n`).join("")}${indent} */\n`;
+  }
+
+  function kotlinType(type: Type, target: DiagnosticTarget): string {
+    const fqn = boundTo(type);
+    if (fqn) {
+      if (fqn.includes(".")) used.add(fqn);
+      return id(fqn.split(".").pop()!);
+    }
+    switch (type.kind) {
+      case "Scalar": {
+        const info = scalarInfo(type);
+        if (info) {
+          if (info.import) used.add(info.import);
+          return info.kt;
+        }
+        unsupported(`scalar ${type.name}`, target);
+        return "Any";
+      }
+      case "Model":
+        if (boundVariants.has(type)) {
+          unsupported(`direct reference to ${type.name}, a variant of a @kotlinType union; bind it with @kotlinType too`, target);
+          return "Any";
+        }
+        if (isArrayModelType(type)) return `List<${kotlinType(type.indexer.value, target)}>`;
+        if (isRecordModelType(type)) return `Map<String, ${kotlinType(type.indexer.value, target)}>`;
+        if (type.name) return id(type.name);
+        unsupported("anonymous model, declare a named model", target);
+        return "Any";
+      case "Enum":
+        return id(type.name);
+      case "Union": {
+        if (type.name) return id(type.name);
+        const inner = nonNull(type);
+        // `T | null` is the only anonymous union we can express without a named sealed interface
+        if (inner !== type && type.variants.size === 2) return `${kotlinType(inner, target)}?`;
+        unsupported("anonymous union, declare a named union", target);
+        return "Any";
+      }
+      case "String":
+        return "String";
+      case "Number":
+        return Number.isInteger(type.value) ? "Int" : "Double";
+      case "Boolean":
+        return "Boolean";
+      case "Intrinsic":
+        if (type.name === "unknown") {
+          used.add("kotlinx.serialization.json.JsonElement");
+          return "JsonElement";
+        }
+      // fallthrough
+      default:
+        unsupported(`type kind ${type.kind}`, target);
+        return "Any";
+    }
+  }
+
+  // ---- models/<Name>.kt ----
+
+  function props(model: Model): ModelProperty[] {
+    // shortcut: base model properties are flattened into the data class, no Kotlin inheritance
+    return [...(model.baseModel ? props(model.baseModel) : []), ...model.properties.values()];
+  }
+
+  // model -> discriminated unions it is a variant of; kotlinx writes the discriminator itself
+  const variantOf = new Map<Model, { union: string; tag: string; discriminator: string }[]>();
+  // variants of a @kotlinType union exist in the application together with the union
+  const boundVariants = new Set<Model>();
+
+  function emitModel(model: Model): string {
+    const parents = variantOf.get(model) ?? [];
+    const fields = props(model)
+      .filter((p) => !parents.some((u) => u.discriminator === p.name))
+      .map((p) => {
+        let type = kotlinType(p.type, p);
+        if (p.optional && !type.endsWith("?")) type += "?";
+        return `${kdoc(p, "    ")}    @SerialName("${p.name}")\n    val ${id(p.name)}: ${type}${p.optional ? " = null" : ""},\n`;
+      });
+    // shortcut: a model in several discriminated unions takes the tag of the first one
+    const tag = parents.length ? `@SerialName("${parents[0].tag}")\n` : "";
+    const supers = parents.length ? ` : ${parents.map((u) => id(u.union)).join(", ")}` : "";
+    // data classes need at least one field; a variant carrying only its discriminator becomes an object
+    const decl = fields.length ? `data class ${id(model.name)}(\n${fields.join("")})` : `data object ${id(model.name)}`;
+    return `${kdoc(model)}@Serializable\n${tag}${decl}${supers}\n`;
+  }
+
+  function emitEnum(e: Enum): string {
+    const members = [...e.members.values()].map((m) => {
+      if (typeof m.value === "number") unsupported("numeric enum values", m);
+      return `${kdoc(m, "    ")}    @SerialName("${m.value ?? m.name}")\n    ${id(m.name)},\n`;
+    });
+    return `${kdoc(e)}@Serializable\nenum class ${id(e.name)} {\n${members.join("")}}\n`;
+  }
+
+  function emitDiscriminatedUnion(u: Union, discriminator: string): string {
+    used.add("kotlinx.serialization.json.JsonClassDiscriminator");
+    return `${kdoc(u)}@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+@JsonClassDiscriminator("${discriminator}")
+sealed interface ${id(u.name!)}
+`;
+  }
+
+  function emitUnion(u: Union): string {
+    const name = id(u.name!);
+    for (const imp of ["descriptors.*", "encoding.*", "json.*"]) used.add(`kotlinx.serialization.${imp}`);
+    used.add("kotlin.jvm.JvmInline"); // not a default import outside JVM (KMP commonMain)
+    const variants = [...u.variants.values()].flatMap((v) => {
+      const info = v.type.kind === "Scalar" ? scalarInfo(v.type) : undefined;
+      if (!info?.encode) {
+        unsupported("union variants other than string, boolean, int32, int64, float32, float64; use @discriminated for models", v);
+        return [];
+      }
+      return [{ cls: typeof v.name === "string" ? capitalize(v.name) : info.variant!, info }];
+    });
+    const str = variants.find((v) => !v.info.json);
+    const rank = (info: ScalarInfo) => unionOrder.findIndex((k) => scalars[k] === info);
+    const others = variants.filter((v) => v.info.json).sort((a, b) => rank(a.info) - rank(b.info));
+    return `${kdoc(u)}@Serializable(with = ${name}Serializer::class)
+sealed interface ${name} {
+${variants.map((v) => `    @JvmInline value class ${v.cls}(val value: ${v.info.kt}) : ${name}\n`).join("")}}
+
+object ${name}Serializer : KSerializer<${name}> {
+    // shortcut: descriptor is a dummy STRING, works for JSON only
+    override val descriptor = PrimitiveSerialDescriptor("${u.name}", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: ${name}) = when (value) {
+${variants.map((v) => `        is ${name}.${v.cls} -> encoder.${v.info.encode}(value.value)\n`).join("")}    }
+
+    override fun deserialize(decoder: Decoder): ${name} {
+        val json = decoder as? JsonDecoder ?: throw SerializationException("${u.name}: only JSON supported")
+        val p = json.decodeJsonElement() as? JsonPrimitive
+            ?: throw SerializationException("${u.name}: expected a primitive")
+        if (p.isString) ${str ? `return ${name}.${str.cls}(p.content)` : `throw SerializationException("${u.name}: unexpected string")`}
+${others.map((v) => `        p.${v.info.json}?.let { return ${name}.${v.cls}(it) }\n`).join("")}        throw SerializationException("${u.name}: unexpected value $p")
+    }
+}
+`;
+  }
+
+  const [services, httpDiagnostics] = getAllHttpServices(program);
+  program.reportDiagnostics(httpDiagnostics);
+
+  const rootPkg = options.package ?? "";
+  const modelsPkg = rootPkg ? `${rootPkg}.models` : "models";
+  const pkgLine = (pkg: string) => (pkg ? `package ${pkg}\n\n` : "");
+  const importLines = (always: string[]) =>
+    [...new Set([...always, ...used])]
+      .sort()
+      .map((i) => `import ${i}\n`)
+      .join("");
+
+  const models: Model[] = [];
+  const enums: Enum[] = [];
+  const unions: Union[] = [];
+  const boundUnions: Union[] = [];
+  (function collect(ns: Namespace) {
+    // @error models are response envelopes (status code + body), not payloads
+    // types bound with @kotlinType already exist in the application
+    for (const m of ns.models.values())
+      if (!isTemplateDeclaration(m) && !isErrorModel(program, m) && !boundTo(m)) models.push(m);
+    for (const e of ns.enums.values()) if (!boundTo(e)) enums.push(e);
+    for (const u of ns.unions.values()) if (!isTemplateDeclaration(u)) (boundTo(u) ? boundUnions : unions).push(u);
+    for (const sub of ns.namespaces.values()) if (sub.name !== "TypeSpec") collect(sub);
+  })(program.getGlobalNamespaceType());
+
+  for (const u of boundUnions)
+    for (const v of getDiscriminatedUnion(program, u)[0]?.variants.values() ?? [])
+      if (v.kind === "Model" && !boundTo(v)) boundVariants.add(v);
+  models.splice(0, models.length, ...models.filter((m) => !boundVariants.has(m)));
+
+  const discriminators = new Map<Union, string>();
+  for (const u of unions) {
+    const [disc] = getDiscriminatedUnion(program, u);
+    if (!disc) continue;
+    if (disc.options.envelope !== "none") unsupported("discriminated unions with an envelope", u);
+    discriminators.set(u, disc.options.discriminatorPropertyName);
+    for (const [tag, type] of disc.variants) {
+      if (type.kind !== "Model") {
+        unsupported("discriminated union variants that are not models", u);
+        continue;
+      }
+      // shortcut: a bound model cannot be made to implement the sealed interface, it is left out of the hierarchy
+      if (boundTo(type)) continue;
+      const list = variantOf.get(type) ?? [];
+      list.push({ union: u.name!, tag, discriminator: disc.options.discriminatorPropertyName });
+      variantOf.set(type, list);
+    }
+  }
+
+  const modelsDir = options["models-dir"] ?? "models";
+  const serverDir = options["server-dir"] ?? ".";
+  const files: Record<string, string> = {};
+  const emitTo = <T extends { name?: string | symbol }>(type: T, emit: (t: T) => string) => {
+    used = new Set();
+    const code = emit(type);
+    files[`${modelsDir}/${String(type.name)}.kt`] = `${pkgLine(modelsPkg)}${importLines(["kotlinx.serialization.*"])}\n${code}`;
+  };
+  for (const m of models) emitTo(m, emitModel);
+  for (const e of enums) emitTo(e, emitEnum);
+  for (const u of unions) {
+    const d = discriminators.get(u);
+    emitTo(u, d ? (x) => emitDiscriminatedUnion(x, d) : emitUnion);
+  }
+  const modelsImport = Object.keys(files).length ? [`${modelsPkg}.*`] : [];
+
+  // ---- <Service>Api.kt + <Service>Routes.kt per service ----
+
+  const sources = {
+    path: (n: string) => `call.parameters["${n}"]`,
+    query: (n: string) => `call.request.queryParameters["${n}"]`,
+    header: (n: string) => `call.request.headers["${n}"]`,
+    cookie: (n: string) => `call.request.cookies["${n}"]`,
+  };
+  const lowerFirst = (s: string) => s[0].toLowerCase() + s.slice(1);
+
+  for (const service of services) {
+    // without @service the global namespace is a service, an empty one when the spec has no operations
+    if (!service.operations.length) continue;
+    const svc = service.namespace.name || "Service";
+    // TypeSpec interface, or the namespace of an operation outside one -> <Name>Api with its methods
+    const groups = new Map<string, { source: Interface | Namespace; methods: string[] }>();
+    const routes: string[] = [];
+    used = new Set();
+    for (const op of service.operations) emitOperation(op, groups, routes);
+
+    const apis = [...groups.entries()];
+    files[`${serverDir}/${svc}Api.kt`] = `${pkgLine(rootPkg)}${importLines([...modelsImport, "io.ktor.server.routing.RoutingCall"])}
+interface ${id(svc)}Apis {
+${apis.map(([g]) => `    val ${id(lowerFirst(g))}: ${id(g)}Api\n`).join("")}}
+${apis.map(([g, { source, methods }]) => `\n${kdoc(source)}interface ${id(g)}Api {\n${methods.join("")}}\n`).join("")}`;
+
+    files[`${serverDir}/${svc}Routes.kt`] = `${pkgLine(rootPkg)}${importLines([
+      ...modelsImport,
+      "io.ktor.http.*",
+      "io.ktor.server.plugins.*",
+      "io.ktor.server.request.*",
+      "io.ktor.server.response.*",
+      "io.ktor.server.routing.*",
+      "kotlinx.serialization.json.*",
+    ])}
+// plugins (ContentNegotiation, StatusPages, auth) are installed by the application
+fun Route.${id(lowerFirst(svc))}Routes(apis: ${id(svc)}Apis) {
+${routes.join("")}}
+
+private fun <T : Any> param(name: String, raw: String?, parse: (String) -> T?): T =
+    optParam(name, raw ?: throw BadRequestException("Missing parameter $name"), parse)!!
+
+private fun <T : Any> optParam(name: String, raw: String?, parse: (String) -> T?): T? =
+    raw?.let { parse(it) ?: throw BadRequestException("Invalid parameter $name") }
+
+// enum and @kotlinType query/path/header values go through the type's serializer, as in JSON
+private inline fun <reified T> decodeJson(raw: String): T? =
+    runCatching { Json.decodeFromJsonElement<T>(JsonPrimitive(raw)) }.getOrNull()
+`;
+  }
+
+  function emitOperation(
+    op: HttpOperation,
+    groups: Map<string, { source: Interface | Namespace; methods: string[] }>,
+    routes: string[],
+  ) {
+    const { operation, parameters } = op;
+    const name = id(operation.name);
+    const args: string[] = [];
+    const reads: string[] = [];
+    for (const prop of operation.parameters.properties.values()) {
+      const p = id(prop.name);
+      const http = parameters.parameters.find((x) => x.param === prop);
+      if (http) {
+        // a literal (e.g. contentType: "multipart/form-data") constrains the request, it carries no data
+        if (prop.type.kind === "String") continue;
+        const type = nonNull(prop.type);
+        const optional = prop.optional || type !== prop.type;
+        let kt: string | undefined;
+        let parse: string | undefined;
+        if (type.kind === "Enum" || boundTo(type)) {
+          kt = kotlinType(type, prop);
+          parse = `{ decodeJson<${kt}>(it) }`;
+        } else if (type.kind === "Scalar") {
+          kt = kotlinType(type, prop);
+          parse = scalarInfo(type)?.parse;
+        }
+        if (!parse) unsupported(`${http.type} parameter of type ${type.kind}, use a scalar or enum`, prop);
+        args.push(`${p}: ${kt ?? "Any"}${optional ? "?" : ""}`);
+        reads.push(
+          `val ${p} = ${optional ? "optParam" : "param"}("${http.name}", ${sources[http.type](http.name)}, ${parse ?? "{ it }"})`,
+        );
+      } else if (parameters.body?.property === prop) {
+        // multipart is left to the implementation: it reads call.receiveMultipart() itself
+        if (parameters.body.bodyKind === "multipart") continue;
+        const type = kotlinType(prop.type, prop);
+        args.push(`${p}: ${type}`);
+        reads.push(`val ${p} = call.receive<${type}>()`);
+      } else {
+        unsupported("implicit request body, mark the parameter with @body", prop);
+      }
+    }
+
+    // error responses are produced by the implementation (exceptions + StatusPages), not by the signature
+    const ok = op.responses.filter((r) => !isErrorModel(program, r.type));
+    if (ok.length > 1) unsupported("several success responses", operation);
+    // `void` gets its status from the options; a declared @statusCode is taken as is
+    const isVoid = !ok[0] || (ok[0].type.kind === "Intrinsic" && ok[0].type.name === "void");
+    const code = isVoid ? (options["void-status"] ?? 204) : typeof ok[0].statusCodes === "number" ? ok[0].statusCodes : 200;
+    const body = ok[0]?.responses[0]?.body;
+    let ret = "";
+    let respond: string[];
+    if (!body) {
+      respond = [options["void-body"] === "unit" ? `call.respond(${status(code)}, Unit)` : `call.respond(${status(code)})`];
+    } else if (body.bodyKind !== "single") {
+      unsupported(`${body.bodyKind} response body`, operation);
+      respond = [];
+    } else {
+      ret = kotlinType(body.type, operation);
+      respond =
+        ret === "ByteArray"
+          ? [`call.respondBytes(result, ContentType.parse("${body.contentTypes[0]}"), ${status(code)})`]
+          : [code === 200 ? "call.respond(result)" : `call.respond(${status(code)}, result)`];
+    }
+
+    const source = operation.interface ?? operation.namespace!;
+    const group = source.name || "Service";
+    if (!groups.has(group)) groups.set(group, { source, methods: [] });
+    groups.get(group)!.methods.push(
+      `${kdoc(operation, "    ")}    suspend fun ${name}(${["call: RoutingCall", ...args].join(", ")})${ret ? `: ${ret}` : ""}\n`,
+    );
+
+    const call = `apis.${id(lowerFirst(group))}.${name}(${["call", ...args.map((a) => a.split(":")[0])].join(", ")})`;
+    const lines = [...reads, ret ? `val result = ${call}` : call, ...respond];
+    routes.push(`    ${op.verb}("${op.path}") {\n${lines.map((l) => `        ${l}\n`).join("")}    }\n`);
+  }
+
+  if (program.compilerOptions.noEmit) return;
+  for (const [path, content] of Object.entries(files)) {
+    await emitFile(program, { path: resolvePath(context.emitterOutputDir, path), content });
+  }
+}

@@ -1,0 +1,11 @@
+# Настройки эмиттеров спеки API. Какие эмиттеры запускать, выбирает задача (`--emit`), см. README.md.
+output-dir: "{project-root}/tsp-output"
+options:
+  typespec-ktor-emitter:
+    package: org.athletica.crm.api.generated
+    # модели — в shared, интерфейсы и роуты — в server
+    models-dir: shared
+    server-dir: server
+    # сервер отвечает call.respond(Unit): 200 и {}; клиенты тело не читают
+    void-status: 200
+    void-body: unit

@@ -31,6 +31,12 @@ When touching `mobile/` or `shared/` (мобильное приложение, �
 ./gradlew -Pathletica.mobile=true :mobile:check :mobile:androidApp:assembleDebug   # ktlint + тесты экранов + APK
 ```
 
+When touching `typespec/` (спека API и эмиттеры, см. `typespec/README.md`), additionally run:
+```bash
+mise run typespec-test   # golden-тесты эмиттеров
+mise run generate        # спека компилируется, код генерируется
+```
+
 When changing request/response schemas in `shared` or routes in `server`, regenerate
 the web client contracts and commit `web/src/api/generated/` (CI job `contracts` fails otherwise):
 ```bash
@@ -106,6 +112,7 @@ mise run admin org find ЦР   # = bin/athletica admin org find ЦР
 - **shared**: Kotlin Multiplatform code (shared request/response schemas, IDs): JVM-таргет, а в мобильной сборке ещё Android
 - **mobile**: приложение клиента на Compose Multiplatform — общие экраны, сеть и Android-хранилище сеанса; `mobile/androidApp` — оболочка Android-приложения. Подключаются только с `-Pathletica.mobile=true`
 - **web**: веб-фронтенд — TypeScript + React + Vite, отдаётся с `/`. Не Gradle-модуль, см. `web/README.md`
+- **typespec**: спека HTTP API на TypeSpec (`main.tsp`) и собственные эмиттеры (`emitters/`), по которым генерируется код сервера и клиентов; переход на spec-first в процессе, см. `typespec/README.md`
 - **e2e**: смоук-тесты Playwright на полном стенде (прод-compose + оверлей), см. `e2e/README.md`
 
 ### Key Directories in `server/src/main/kotlin/org/athletica/crm/`

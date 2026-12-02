@@ -1,0 +1,30 @@
+name: TypeSpec Checks
+
+# Проверки спеки API и эмиттеров (typespec/) на каждом PR: golden-тесты эмиттеров
+# и компиляция спеки с генерацией серверного кода.
+on:
+  pull_request:
+    paths:
+      - "typespec/**"
+      - ".github/workflows/typespec.yml"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typespec
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: typespec/package-lock.json
+
+      - run: npm ci
+
+      - run: npm test
+
+      - run: npm run generate:server

@@ -81,6 +81,26 @@ class ClientAppVisitsViewTest {
         }
 
     @Test
+    fun `впереди — занятия с сегодня без отметки и не отменённые`() =
+        runTest {
+            fixture.setUp()
+            val ivan = fixture.client()
+            val markedToday = attendance.insertSession(date = today, status = "completed")
+            mark(markedToday, ivan, AttendancePresence.PRESENT)
+            mark(attendance.insertSession(date = today, status = "scheduled"), ivan, null)
+            mark(attendance.insertSession(date = LocalDate(2030, 1, 14), status = "scheduled"), ivan, null)
+            mark(attendance.insertSession(date = LocalDate(2030, 1, 20), status = "scheduled"), ivan, null)
+            mark(attendance.insertSession(date = LocalDate(2030, 1, 22), status = "cancelled"), ivan, null)
+
+            val month = visits(ivan)
+
+            assertEquals(listOf(markedToday), month.visits.map { it.sessionId })
+            assertEquals(listOf(today, LocalDate(2030, 1, 20)), month.planned)
+            assertEquals(today, month.today)
+            assertEquals(emptyList(), visits(ivan, monthOf = LocalDate(2029, 12, 5)).planned)
+        }
+
+    @Test
     fun `метка не отдаётся`() =
         runTest {
             fixture.setUp()

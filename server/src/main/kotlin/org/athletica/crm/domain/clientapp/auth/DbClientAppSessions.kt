@@ -15,7 +15,8 @@ class DbClientAppSessions : ClientAppSessions {
     context(tr: Transaction)
     override suspend fun new(
         accountId: ClientAppAccountId,
-        name: String?,
+        userAgent: String?,
+        ip: String?,
         now: Instant,
         staleBefore: Instant,
     ): IssuedClientAppSession {
@@ -26,14 +27,15 @@ class DbClientAppSessions : ClientAppSessions {
         val session = IssuedClientAppSession(ClientAppSessionId.new(), Uuid.generateV7())
         tr.sql(
             """
-            INSERT INTO client_app_sessions (id, account_id, platform, name, created_at, last_seen_at, refresh_jti, rotated_at)
-            VALUES (:id, :accountId, :platform, :name, :now, :now, :jti, :now)
+            INSERT INTO client_app_sessions (id, account_id, platform, user_agent, ip, created_at, last_seen_at, refresh_jti, rotated_at)
+            VALUES (:id, :accountId, :platform, :userAgent, :ip, :now, :now, :jti, :now)
             """.trimIndent(),
         )
             .bind("id", session.id)
             .bind("accountId", accountId)
             .bind("platform", PLATFORM_WEB)
-            .bind("name", name?.take(MAX_NAME_LENGTH))
+            .bind("userAgent", userAgent?.take(MAX_USER_AGENT_LENGTH))
+            .bind("ip", ip)
             .bind("now", now)
             .bind("jti", session.refreshJti)
             .execute()
@@ -45,6 +47,7 @@ class DbClientAppSessions : ClientAppSessions {
         id: ClientAppSessionId,
         accountId: ClientAppAccountId,
         presentedJti: Uuid,
+        ip: String?,
         now: Instant,
     ): IssuedClientAppSession? {
         val (jti, prevJti, rotatedAt) =
@@ -73,11 +76,13 @@ class DbClientAppSessions : ClientAppSessions {
         tr.sql(
             """
             UPDATE client_app_sessions
-            SET prev_refresh_jti = refresh_jti, refresh_jti = :jti, rotated_at = :now, last_seen_at = :now
+            SET prev_refresh_jti = refresh_jti, refresh_jti = :jti, rotated_at = :now, last_seen_at = :now,
+                ip = COALESCE(CAST(:ip AS TEXT), ip)
             WHERE id = :id
             """.trimIndent(),
         )
             .bind("id", id)
+            .bind("ip", ip)
             .bind("jti", session.refreshJti)
             .bind("now", now)
             .execute()
@@ -106,6 +111,14 @@ class DbClientAppSessions : ClientAppSessions {
     }
 
     context(tr: Transaction)
+    override suspend fun deleteOthers(accountId: ClientAppAccountId, keep: ClientAppSessionId) {
+        tr.sql("DELETE FROM client_app_sessions WHERE account_id = :accountId AND id <> :keep")
+            .bind("accountId", accountId)
+            .bind("keep", keep)
+            .execute()
+    }
+
+    context(tr: Transaction)
     override suspend fun deleteAll(accountId: ClientAppAccountId) {
         tr.sql("DELETE FROM client_app_sessions WHERE account_id = :accountId").bind("accountId", accountId).execute()
     }
@@ -117,7 +130,7 @@ class DbClientAppSessions : ClientAppSessions {
         /** Платформа сеанса веб-кабинета; мобильные приложения добавят свои. */
         const val PLATFORM_WEB = "WEB"
 
-        /** Предел длины названия сеанса. */
-        const val MAX_NAME_LENGTH = 128
+        /** Предел длины сохраняемого `User-Agent`. */
+        const val MAX_USER_AGENT_LENGTH = 512
     }
 }

@@ -8,4 +8,14 @@ data class ClientAppConfig(
     val termsVersion: String,
     /** Ставить ли cookie кабинета с `Secure`: выключается только в режиме разработки по HTTP. */
     val secureCookies: Boolean,
-)
+    /** Текст политики обработки персональных данных в markdown; читается из ресурсов один раз при старте. */
+    val privacyPolicy: String = resource(PRIVACY_POLICY),
+) {
+    private companion object {
+        /** Путь к политике обработки персональных данных в classpath. */
+        const val PRIVACY_POLICY = "/client-app/privacy-policy.md"
+
+        /** Текст ресурса [path]; нет файла — ошибка старта сервера. */
+        fun resource(path: String): String = checkNotNull(ClientAppConfig::class.java.getResource(path)) { "Нет ресурса $path" }.readText()
+    }
+}

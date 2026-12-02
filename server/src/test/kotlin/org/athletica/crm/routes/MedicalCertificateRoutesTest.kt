@@ -131,7 +131,7 @@ class MedicalCertificateRoutesTest {
     /** Подписанный access-токен кабинета для аккаунта [account]. */
     private suspend fun cabinetToken(account: ClientAppAccountId): String =
         run {
-            val session = di.database.transaction { di.clientAppSessions.new(account, "test", Clock.System.now(), Clock.System.now() - 30.days) }
+            val session = di.database.transaction { di.clientAppSessions.new(account, "test", null, Clock.System.now(), Clock.System.now() - 30.days) }
             di.clientAppJwtConfig.accessToken(account, session)
         }
 

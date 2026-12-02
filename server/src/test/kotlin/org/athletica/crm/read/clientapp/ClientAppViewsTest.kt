@@ -2,6 +2,7 @@ package org.athletica.crm.read.clientapp
 
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
+import org.athletica.crm.api.schemas.auth.DevicePlatform
 import org.athletica.crm.api.schemas.clientapp.ClientAppHomeResponse
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.ClientAccountContext
@@ -254,10 +255,10 @@ class ClientAppViewsTest {
                     val other = ClientAppFixture.account("+7 903 000-00-00")
                     val (active, stale, current) =
                         TestPostgres.db.transaction {
-                            val active = sessions.new(mine, "Chrome, Android", now - 10.minutes, now - 365.days)
-                            val stale = sessions.new(mine, "Firefox, Linux", now - 61.days, now - 365.days)
-                            val current = sessions.new(mine, "Safari, iOS", now, now - 365.days)
-                            sessions.new(other, "Edge, Windows", now, now - 365.days)
+                            val active = sessions.new(mine, null, null, now - 10.minutes, now - 365.days)
+                            val stale = sessions.new(mine, null, null, now - 61.days, now - 365.days)
+                            val current = sessions.new(mine, SAFARI_IOS, "10.0.0.1", now, now - 365.days)
+                            sessions.new(other, null, null, now, now - 365.days)
                             Triple(active, stale, current)
                         }
                     val ctx = ClientAccountContext(mine, current.id, Lang.RU)
@@ -267,6 +268,15 @@ class ClientAppViewsTest {
 
             assertEquals(ids.take(2), response.sessions.map { it.id })
             assertEquals(listOf(true, false), response.sessions.map { it.current })
-            assertEquals("Safari, iOS", response.sessions.first().name)
+            val safari = response.sessions.first()
+            assertEquals(listOf("Safari 17", "iOS", "10.0.0.1"), listOf(safari.browser, safari.os, safari.ip))
+            assertEquals(DevicePlatform.IOS, safari.platform)
+            assertEquals("79031234567", response.phone)
         }
+
+    private companion object {
+        /** `User-Agent` Safari на iPhone. */
+        const val SAFARI_IOS =
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1"
+    }
 }

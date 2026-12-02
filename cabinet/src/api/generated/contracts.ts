@@ -63,6 +63,13 @@ export const ClientAppBalanceResponseSchema = z
   .readonly();
 export type ClientAppBalanceResponse = z.output<typeof ClientAppBalanceResponseSchema>;
 
+export const ClientAppDocumentResponseSchema = z
+  .object({
+    markdown: z.string(),
+  })
+  .readonly();
+export type ClientAppDocumentResponse = z.output<typeof ClientAppDocumentResponseSchema>;
+
 export const ClientAppHomeResponseSchema = z
   .object({
     clientName: z.string(),
@@ -337,10 +344,16 @@ export type ClientAppScheduleResponse = z.output<typeof ClientAppScheduleRespons
 export const ClientAppSessionIdSchema = z.uuid().brand<"ClientAppSessionId">();
 export type ClientAppSessionId = z.output<typeof ClientAppSessionIdSchema>;
 
+export const DevicePlatformSchema = z.enum(["MACOS", "WINDOWS", "LINUX", "IOS", "ANDROID", "OTHER"]);
+export type DevicePlatform = z.output<typeof DevicePlatformSchema>;
+
 export const ClientAppSessionSchemaSchema = z
   .object({
     id: ClientAppSessionIdSchema,
-    name: z.string().nullable(),
+    browser: z.string().nullable(),
+    os: z.string().nullable(),
+    platform: DevicePlatformSchema,
+    ip: z.string().nullable(),
     createdAt: InstantSchema,
     lastSeenAt: InstantSchema,
     current: z.boolean(),
@@ -351,6 +364,7 @@ export type ClientAppSessionSchema = z.output<typeof ClientAppSessionSchemaSchem
 export const ClientAppSessionsResponseSchema = z
   .object({
     sessions: z.array(ClientAppSessionSchemaSchema).readonly(),
+    phone: z.string(),
   })
   .readonly();
 export type ClientAppSessionsResponse = z.output<typeof ClientAppSessionsResponseSchema>;
@@ -395,6 +409,8 @@ export const ClientAppVisitsResponseSchema = z
     monthStart: LocalDateSchema,
     visits: z.array(ClientAppVisitSchemaSchema).readonly(),
     presentCount: z.int32(),
+    planned: z.array(LocalDateSchema).readonly(),
+    today: LocalDateSchema,
   })
   .readonly();
 export type ClientAppVisitsResponse = z.output<typeof ClientAppVisitsResponseSchema>;
@@ -544,6 +560,13 @@ export const endpoints = {
     out: "empty",
     response: z.undefined(),
   },
+  "client-app/privacy-policy": {
+    method: "GET",
+    in: "none",
+    request: z.undefined(),
+    out: "json",
+    response: ClientAppDocumentResponseSchema,
+  },
   "client-app/profiles": {
     method: "GET",
     in: "none",
@@ -569,6 +592,13 @@ export const endpoints = {
     method: "POST",
     in: "body",
     request: ClientAppTerminateSessionRequestSchema,
+    out: "empty",
+    response: z.undefined(),
+  },
+  "client-app/sessions/terminate-others": {
+    method: "POST",
+    in: "none",
+    request: z.undefined(),
     out: "empty",
     response: z.undefined(),
   },

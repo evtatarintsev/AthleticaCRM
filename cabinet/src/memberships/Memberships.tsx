@@ -25,7 +25,46 @@ function dayFormat(locale: string) {
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" });
 }
 
-/** Остаток, срок, «заканчивается» и заморозка абонемента [membership] — строки под названием. */
+/** Абонементы профиля [profile] через [api]. */
+function useMemberships(api: CabinetApi, profile: ClientAppProfileSchema) {
+  const { orgId, clientId } = profile;
+  return useLoaded<ClientAppMembershipsResponse>(
+    useCallback(
+      () => api.call("client-app/memberships", { orgId, clientId }),
+      [api, orgId, clientId],
+    ),
+  );
+}
+
+/** Название абонемента [membership] и жёлтая метка «Заканчивается». */
+function Title({ membership }: { membership: ClientAppMembershipSchema }) {
+  const { t } = useI18n();
+  return (
+    <span className="split">
+      <strong>{membership.name}</strong>
+      {membership.endingSoon.length > 0 && (
+        <span className="tag warning">{t("memberships.endingSoon")}</span>
+      )}
+    </span>
+  );
+}
+
+/** Полоса остатка занятий [membership]; у безлимита её нет. */
+function Progress({ membership }: { membership: ClientAppMembershipSchema }) {
+  const { sessionsTotal, sessionsRemaining } = membership;
+  if (sessionsTotal === null || sessionsRemaining === null || sessionsTotal === 0) {
+    return null;
+  }
+  return (
+    <span className="progress" aria-hidden="true">
+      <span
+        style={{ width: `${String(Math.round((sessionsRemaining / sessionsTotal) * 100))}%` }}
+      />
+    </span>
+  );
+}
+
+/** Остаток, срок, заморозка и состояние абонемента [membership] — строки под названием. */
 function Details({ membership }: { membership: ClientAppMembershipSchema }) {
   const { t, locale } = useI18n();
   const days = dayFormat(locale);
@@ -39,44 +78,45 @@ function Details({ membership }: { membership: ClientAppMembershipSchema }) {
         });
   return (
     <>
-      <p>
+      <span className="muted">
         {sessions}
         {membership.state === "ACTIVE" &&
           !membership.ended &&
           membership.endDate !== null &&
           `, ${t("memberships.until", { date: day(membership.endDate) })}`}
-      </p>
-      {membership.endingSoon.length > 0 && <p className="ending">{t("memberships.endingSoon")}</p>}
+      </span>
       {membership.freeze !== null && (
-        <p className="muted">
+        <span className="muted">
           {t("memberships.frozen", {
             from: day(membership.freeze.startDate),
             to: day(membership.freeze.endDate),
           })}
-        </p>
+        </span>
       )}
       {membership.state === "INACTIVE" && (
-        <p className="muted">
+        <span className="muted">
           {membership.activateOn === null
             ? t("memberships.startsOnVisit")
             : t("memberships.startsOn", { date: day(membership.activateOn) })}
-        </p>
+        </span>
       )}
       {membership.state === "ACTIVE" && membership.ended && (
-        <p className="muted">{t("memberships.ended")}</p>
+        <span className="muted">{t("memberships.ended")}</span>
       )}
       {membership.state === "CLOSED" && membership.closedOn !== null && (
-        <p className="muted">{t("memberships.closedOn", { date: day(membership.closedOn) })}</p>
+        <span className="muted">
+          {t("memberships.closedOn", { date: day(membership.closedOn) })}
+        </span>
       )}
-      {membership.state === "REVOKED" && <p className="muted">{t("memberships.revoked")}</p>}
+      {membership.state === "REVOKED" && <span className="muted">{t("memberships.revoked")}</span>}
     </>
   );
 }
 
 /**
- * Блок текущего абонемента профиля [profile] на главной, загруженного через [api]: действующий, иначе
- * неактивированный; без них — «действующих нет» и ссылка на историю; без абонементов вовсе блок скрыт.
- * [onOpen] — открыть все абонементы с уже загруженным ответом.
+ * Карточка текущего абонемента профиля [profile] на главной, загруженного через [api]: действующий,
+ * иначе неактивированный; без них — «действующих нет»; без абонементов вовсе карточка скрыта.
+ * [onOpen] — открыть «Абонемент и оплата».
  */
 export function MembershipBlock({
   api,
@@ -85,16 +125,10 @@ export function MembershipBlock({
 }: {
   api: CabinetApi;
   profile: ClientAppProfileSchema;
-  onOpen: (memberships: ClientAppMembershipsResponse) => void;
+  onOpen: () => void;
 }) {
   const { t } = useI18n();
-  const { orgId, clientId } = profile;
-  const { state, reload } = useLoaded<ClientAppMembershipsResponse>(
-    useCallback(
-      () => api.call("client-app/memberships", { orgId, clientId }),
-      [api, orgId, clientId],
-    ),
-  );
+  const { state, reload } = useMemberships(api, profile);
   switch (state.kind) {
     case "loading":
       return <p className="muted">{t("app.loading")}</p>;
@@ -111,45 +145,37 @@ export function MembershipBlock({
     return null;
   }
   return (
-    <section className="card">
-      <h2>{t("memberships.current")}</h2>
+    <button type="button" className="card" onClick={onOpen}>
       {current === undefined ? (
-        <p className="muted">{t("memberships.none")}</p>
+        <span className="muted">{t("memberships.none")}</span>
       ) : (
         <>
-          <strong>{current.name}</strong>
+          <Title membership={current} />
+          <Progress membership={current} />
           <Details membership={current} />
         </>
       )}
-      <button
-        type="button"
-        className="link"
-        onClick={() => {
-          onOpen(state.value);
-        }}
-      >
-        {t("memberships.all")}
-      </button>
-    </section>
+    </button>
   );
 }
 
-/** Абонемент [membership] с раскрываемой историей списаний. */
+/** Карточка абонемента [membership] с раскрываемыми списаниями. */
 function Membership({ membership }: { membership: ClientAppMembershipSchema }) {
   const { t, locale } = useI18n();
   const days = dayFormat(locale);
   return (
-    <li className="membership">
-      <strong>{membership.name}</strong>
+    <li className="card">
+      <Title membership={membership} />
+      <Progress membership={membership} />
       <Details membership={membership} />
       <details>
         <summary>{t("memberships.debits", { count: membership.debits.length })}</summary>
         {membership.debits.length === 0 ? (
           <p className="muted">{t("memberships.noDebits")}</p>
         ) : (
-          <ul className="sessions">
+          <ul className="debits">
             {membership.debits.map((it) => (
-              <li key={it.sessionId} className="session">
+              <li key={it.sessionId}>
                 <span>{days.format(new Date(it.sessionDate))}</span>
                 {it.groupName !== null && <span className="muted">{it.groupName}</span>}
               </li>
@@ -161,42 +187,54 @@ function Membership({ membership }: { membership: ClientAppMembershipSchema }) {
   );
 }
 
-/** Экран абонементов [memberships]: текущие, затем история; у каждого — списания. [onBack] — назад. */
-export function Memberships({
-  memberships,
-  onBack,
+/**
+ * Абонементы профиля [profile] в «Абонемент и оплата» через [api]: текущие карточками, затем прошлые;
+ * у каждого — списания. Без абонементов вовсе ничего не показывается.
+ */
+export function MembershipCards({
+  api,
+  profile,
 }: {
-  memberships: ClientAppMembershipsResponse;
-  onBack: () => void;
+  api: CabinetApi;
+  profile: ClientAppProfileSchema;
 }) {
   const { t } = useI18n();
-  const current = memberships.memberships.filter(isCurrent);
-  const history = memberships.memberships.filter((it) => !isCurrent(it));
+  const { state, reload } = useMemberships(api, profile);
+  switch (state.kind) {
+    case "loading":
+      return <p className="muted">{t("app.loading")}</p>;
+    case "failed":
+      return <Failure message={state.message} onRetry={reload} />;
+    case "ready":
+      break;
+  }
+  const all = state.value.memberships;
+  if (all.length === 0) {
+    return null;
+  }
+  const current = all.filter(isCurrent);
+  const past = all.filter((it) => !isCurrent(it));
   return (
-    <section className="card">
-      <h1>{t("memberships.title")}</h1>
+    <>
       {current.length === 0 ? (
-        <p className="muted">{t("memberships.none")}</p>
+        <p className="card muted">{t("memberships.none")}</p>
       ) : (
-        <ul className="memberships">
+        <ul className="group">
           {current.map((it) => (
             <Membership key={it.id} membership={it} />
           ))}
         </ul>
       )}
-      {history.length > 0 && (
+      {past.length > 0 && (
         <>
-          <h2>{t("memberships.history")}</h2>
-          <ul className="memberships">
-            {history.map((it) => (
+          <h2 className="section-title">{t("memberships.past")}</h2>
+          <ul className="group">
+            {past.map((it) => (
               <Membership key={it.id} membership={it} />
             ))}
           </ul>
         </>
       )}
-      <button type="button" className="link" onClick={onBack}>
-        {t("memberships.back")}
-      </button>
-    </section>
+    </>
   );
 }

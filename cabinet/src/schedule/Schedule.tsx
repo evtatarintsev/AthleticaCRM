@@ -10,7 +10,10 @@ import {
   type LocalTime,
 } from "../api/generated/contracts";
 import { useI18n } from "../i18n/context";
+import type { ru } from "../i18n/ru";
+import type { Translate } from "../i18n/messages";
 import { Failure } from "../ui/Failure";
+import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { useLoaded, type Loaded } from "../ui/useLoaded";
 
 /** Дата [date], сдвинутая на [days] дней; считается в UTC, чтобы пояс браузера не сдвигал день. */
@@ -25,31 +28,33 @@ function hhmm(time: LocalTime) {
   return time.slice(0, 5);
 }
 
-/** Формат дня с днём недели на языке [locale]; дата без пояса форматируется в UTC. */
-function dayFormat(locale: string) {
-  return new Intl.DateTimeFormat(locale, {
-    weekday: "long",
+/**
+ * Заголовок дня [date] на языке [locale]: «Сегодня, 20 ноября» для [today], иначе «Вторник, 17 ноября».
+ * Дата без пояса форматируется в UTC.
+ */
+function dayTitle(date: LocalDate, today: LocalDate, locale: string, t: Translate<typeof ru>) {
+  const day = new Date(date);
+  const dayMonth = new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "long",
     timeZone: "UTC",
-  });
+  }).format(day);
+  if (date === today) {
+    return t("schedule.today", { date: dayMonth });
+  }
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(day);
+  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${dayMonth}`;
 }
 
-/** Группа, зал и тренеры занятия [session] одной строкой. */
-function Place({ session }: { session: ClientAppScheduleSessionSchema }) {
-  return (
-    <span className="muted">
-      {[session.groupName, session.hallName, ...session.coaches]
-        .filter((it) => it !== null)
-        .join(" · ")}
-    </span>
-  );
+/** Зал и тренеры занятия [session] одной строкой. */
+function place(session: ClientAppScheduleSessionSchema) {
+  return [session.hallName, ...session.coaches].join(" · ");
 }
 
 /**
- * Блок ближайшего занятия профиля [profile] на главной, загруженного через [api]: дата, время,
- * группа, зал и тренеры; без ближайшего занятия — «Ближайших занятий нет» и ссылка на расписание.
- * [onOpen] — открыть расписание.
+ * Карточка ближайшего занятия профиля [profile] на главной, загруженного через [api]: переход
+ * морского цвета, день и время, группа, зал и тренер, метка «Вы предупредили клуб». Кнопок нет:
+ * вся карточка открывает расписание [onOpen] на неделе занятия; без занятия — на текущей неделе.
  */
 export function NextSessionBlock({
   api,
@@ -58,17 +63,12 @@ export function NextSessionBlock({
 }: {
   api: CabinetApi;
   profile: ClientAppProfileSchema;
-  onOpen: () => void;
+  onOpen: (date: LocalDate | null) => void;
 }) {
   const { t, locale } = useI18n();
   const { orgId, clientId } = profile;
   const { state, reload } = useLoaded<ClientAppScheduleResponse>(
     useCallback(() => api.call("client-app/schedule", { orgId, clientId }), [api, orgId, clientId]),
-  );
-  const open = (
-    <button type="button" className="link" onClick={onOpen}>
-      {t("schedule.open")}
-    </button>
   );
   switch (state.kind) {
     case "loading":
@@ -78,70 +78,80 @@ export function NextSessionBlock({
     case "ready":
       break;
   }
-  const next = state.value.next;
+  const { next, today } = state.value;
   if (next === null) {
     return (
-      <section className="card">
+      <button
+        type="button"
+        className="card"
+        onClick={() => {
+          onOpen(null);
+        }}
+      >
         <h2>{t("schedule.next")}</h2>
-        <p className="muted">{t("schedule.noNext")}</p>
-        {open}
-      </section>
+        <span className="muted">{t("schedule.noNext")}</span>
+      </button>
     );
   }
   return (
-    <section className="card">
-      <h2>{t("schedule.next")}</h2>
-      <p>
-        <strong>
-          {dayFormat(locale).format(new Date(next.date))}, {hhmm(next.startTime)}
-        </strong>
-        <br />
-        <Place session={next} />
-      </p>
-      {next.absenceNoticeAt !== null && <p className="muted">{t("schedule.notified")}</p>}
-      {open}
-    </section>
+    <button
+      type="button"
+      className="next"
+      onClick={() => {
+        onOpen(next.date);
+      }}
+    >
+      <span className="eyebrow">{t("schedule.next")}</span>
+      <strong>
+        {dayTitle(next.date, today, locale, t)}, {hhmm(next.startTime)}
+      </strong>
+      <span>{[next.groupName, place(next)].filter((it) => it !== null).join(" · ")}</span>
+      {next.absenceNoticeAt !== null && <span className="tag">{t("schedule.notified")}</span>}
+    </button>
   );
 }
 
-/** Пометки занятия [session]: перенос с прежним временем, отмена, проведение, предупреждение. */
-function Marks({ session }: { session: ClientAppScheduleSessionSchema }) {
+/** Метки занятия [session]: отмена, перенос с прежним временем, проведение, предупреждение. */
+function Marks({ session, today }: { session: ClientAppScheduleSessionSchema; today: LocalDate }) {
   const { t, locale } = useI18n();
   const moved = session.movedFrom;
   return (
     <>
+      {session.status === "CANCELLED" && (
+        <span className="tag danger">{t("schedule.cancelled")}</span>
+      )}
       {moved !== null && (
-        <span className="ending">
+        <span className="tag warning">
           {moved.date === session.date
             ? t("schedule.movedFrom", { from: hhmm(moved.startTime) })
             : t("schedule.movedFrom", {
-                from: `${dayFormat(locale).format(new Date(moved.date))}, ${hhmm(moved.startTime)}`,
+                from: `${dayTitle(moved.date, today, locale, t)}, ${hhmm(moved.startTime)}`,
               })}
         </span>
       )}
-      {session.status === "CANCELLED" && <span className="ending">{t("schedule.cancelled")}</span>}
-      {session.status === "COMPLETED" && <span className="muted">{t("schedule.completed")}</span>}
-      {session.absenceNoticeAt !== null && <span className="muted">{t("schedule.notified")}</span>}
+      {session.status === "COMPLETED" && <span className="tag">{t("schedule.completed")}</span>}
+      {session.absenceNoticeAt !== null && <span className="tag">{t("schedule.notified")}</span>}
     </>
   );
 }
 
 /**
- * Расписание профиля [profile] по неделям через [api]: занятия по дням с пометками и «Не придём» /
- * отмена предупреждения у запланированных и ещё не начавшихся. [onBack] — назад на главную.
+ * Раздел «Расписание» профиля [profile] через [api]: неделя со стрелками и все занятия недели списком
+ * с заголовками дней; «Не придём» / отмена предупреждения у запланированных и ещё не начавшихся.
+ * [initialDate] — день недели, которую открыть первой (`null` — текущая неделя).
  */
 export function Schedule({
   api,
   profile,
-  onBack,
+  initialDate,
 }: {
   api: CabinetApi;
   profile: ClientAppProfileSchema;
-  onBack: () => void;
+  initialDate: LocalDate | null;
 }) {
   const { t, locale } = useI18n();
   const { orgId, clientId } = profile;
-  const [weekOf, setWeekOf] = useState<LocalDate | null>(null);
+  const [weekOf, setWeekOf] = useState<LocalDate | null>(initialDate);
   const [busyOn, setBusyOn] = useState<Loaded<ClientAppScheduleResponse> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { state, reload } = useLoaded<ClientAppScheduleResponse>(
@@ -172,31 +182,41 @@ export function Schedule({
     }
   }
 
+  const title = <h1>{t("schedule.title")}</h1>;
   switch (state.kind) {
     case "loading":
-      return <p className="muted">{t("app.loading")}</p>;
+      return (
+        <>
+          {title}
+          <p className="muted">{t("app.loading")}</p>
+        </>
+      );
     case "failed":
-      return <Failure message={state.message} onRetry={reload} />;
+      return (
+        <>
+          {title}
+          <Failure message={state.message} onRetry={reload} />
+        </>
+      );
     case "ready":
       break;
   }
   const week = state.value;
-  const days = dayFormat(locale);
   const range = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" });
   const dates = [...new Set(week.sessions.map((it) => it.date))];
   return (
-    <section className="card">
-      <h1>{t("schedule.title")}</h1>
+    <>
+      {title}
       <div className="week">
         <button
           type="button"
-          className="secondary"
+          className="round"
           aria-label={t("schedule.previous")}
           onClick={() => {
             setWeekOf((it) => shiftDate(it ?? week.weekStart, -7));
           }}
         >
-          ←
+          <ChevronLeftIcon />
         </button>
         <span>
           {range.format(new Date(week.weekStart))} –{" "}
@@ -204,63 +224,69 @@ export function Schedule({
         </span>
         <button
           type="button"
-          className="secondary"
+          className="round"
           aria-label={t("schedule.following")}
           onClick={() => {
             setWeekOf((it) => shiftDate(it ?? week.weekStart, 7));
           }}
         >
-          →
+          <ChevronRightIcon />
         </button>
       </div>
       {dates.length === 0 && <p className="muted">{t("schedule.empty")}</p>}
       {dates.map((date) => (
-        <div key={date} className="group">
-          <h2>{days.format(new Date(date))}</h2>
-          <ul className="sessions">
+        <section key={date} className="group">
+          <h2 className="section-title">{dayTitle(date, week.today, locale, t)}</h2>
+          <ul className="group" role="list">
             {week.sessions
               .filter((it) => it.date === date)
               .map((it) => {
                 const open = it.status === "SCHEDULED" && !it.hasStarted;
+                const cancelled = it.status === "CANCELLED";
                 return (
-                  <li key={it.sessionId} className="session" aria-label={hhmm(it.startTime)}>
+                  <li
+                    key={it.sessionId}
+                    className={`card lesson${cancelled ? " cancelled faded" : ""}${it.status === "COMPLETED" ? " faded" : ""}`}
+                    aria-label={hhmm(it.startTime)}
+                  >
                     <div>
-                      <strong>
-                        {hhmm(it.startTime)}–{hhmm(it.endTime)}
-                      </strong>
-                      <Place session={it} />
-                      <Marks session={it} />
+                      <strong>{hhmm(it.startTime)}</strong>
+                      <span className="muted">{hhmm(it.endTime)}</span>
                     </div>
-                    {open &&
-                      (it.absenceNoticeAt === null ? (
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={busy}
-                          onClick={() => void notice("client-app/absence-notices/create", it)}
-                        >
-                          {t("schedule.notify")}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="link"
-                          disabled={busy}
-                          onClick={() => void notice("client-app/absence-notices/cancel", it)}
-                        >
-                          {t("schedule.cancelNotice")}
-                        </button>
-                      ))}
+                    <div>
+                      {it.groupName !== null && <strong>{it.groupName}</strong>}
+                      <span className="muted">{place(it)}</span>
+                      <div className="tags">
+                        <Marks session={it} today={week.today} />
+                        {open &&
+                          (it.absenceNoticeAt === null ? (
+                            <button
+                              type="button"
+                              className="secondary"
+                              disabled={busy}
+                              onClick={() => void notice("client-app/absence-notices/create", it)}
+                            >
+                              {t("schedule.notify")}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="link"
+                              disabled={busy}
+                              onClick={() => void notice("client-app/absence-notices/cancel", it)}
+                            >
+                              {t("schedule.cancelNotice")}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
                   </li>
                 );
               })}
           </ul>
-        </div>
+        </section>
       ))}
       {error !== null && <p role="alert">{error}</p>}
-      <button type="button" className="link" onClick={onBack}>
-        {t("schedule.back")}
-      </button>
-    </section>
+    </>
   );
 }

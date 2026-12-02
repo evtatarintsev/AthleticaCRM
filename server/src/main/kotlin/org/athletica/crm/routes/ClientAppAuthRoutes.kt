@@ -19,6 +19,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import org.athletica.crm.api.schemas.clientapp.ClientAppDocumentResponse
 import org.athletica.crm.api.schemas.clientapp.ClientAppLoginRequest
 import org.athletica.crm.api.schemas.clientapp.ClientAppRefreshRequest
 import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCallRequest
@@ -38,7 +39,6 @@ import org.athletica.crm.domain.clientapp.ClientAppConfig
 import org.athletica.crm.domain.clientapp.auth.CodeIssue
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
 import org.athletica.crm.read.ReadViews
-import org.athletica.crm.read.auth.userAgentInfo
 import org.athletica.crm.read.clientapp.ClientAppSessionsQuery
 import org.athletica.crm.security.ClientAppJwtConfig
 import org.athletica.crm.security.JwtConfig
@@ -57,6 +57,7 @@ const val CLIENT_JWT = "client-jwt"
 
 /**
  * Маршруты входа в кабинет `/client-app/auth/...`: запрос кода и звонка, вход и обновление — без токена,
+ * как и политика обработки персональных данных `/client-app/privacy-policy`;
  * выход — под [CLIENT_JWT]. Вход и обновление веб-кабинета отдают токены в cookie, мобильного
  * приложения (`/mobile/login`, `/mobile/refresh`) — в теле ответа. Доставку кода [delivery] запускает в фоне [scope] после ответа.
  * Под [CLIENT_JWT] здесь же сеансы аккаунта из [views] с их завершением и удаление аккаунта [deletion]:
@@ -84,6 +85,11 @@ fun Route.clientAppAuthRoutes(
                 call.respond(Unit)
             }.contract(postContract<ClientAppTerminateSessionRequest, Unit>())
 
+            post("/sessions/terminate-others") {
+                context(call.clientAccountContext()) { signIn.terminateOthers() }
+                call.respond(Unit)
+            }.contract(postContract<Unit, Unit>())
+
             post("/account/delete") {
                 context(call.clientAccountContext()) { deletion.delete(Clock.System.now()) }
                 call.response.cookies.clearClientAppCookies()
@@ -91,6 +97,10 @@ fun Route.clientAppAuthRoutes(
             }.contract(postContract<Unit, Unit>())
         }
     }
+
+    get("/client-app/privacy-policy") {
+        call.respond(ClientAppDocumentResponse(config.privacyPolicy))
+    }.contract(getContract<Unit, ClientAppDocumentResponse>())
 
     route("/client-app/auth") {
         post("/request-code") {
@@ -125,7 +135,7 @@ fun Route.clientAppAuthRoutes(
 
         post("/refresh") {
             val token = clientAppRefreshToken(call.request.cookies[ClientAppJwtConfig.COOKIE_REFRESH_TOKEN])
-            call.response.cookies.setClientAppCookies(signIn.refreshed(token))
+            call.response.cookies.setClientAppCookies(signIn.refreshed(token, call.request.clientIp()))
             call.respond(Unit)
         }.contract(postContract<Unit, Unit>())
 
@@ -135,7 +145,7 @@ fun Route.clientAppAuthRoutes(
 
         post("/mobile/refresh") {
             val token = clientAppRefreshToken(call.body<ClientAppRefreshRequest>().refreshToken)
-            call.respond(signIn.refreshed(token).tokens())
+            call.respond(signIn.refreshed(token, call.request.clientIp()).tokens())
         }.contract(postContract<ClientAppRefreshRequest, ClientAppTokensResponse>())
 
         authenticate(CLIENT_JWT) {
@@ -178,21 +188,25 @@ fun ApplicationRequest.clientAppAuthHeader(): HttpAuthHeader? =
  */
 private fun ApplicationRequest.clientIp(): String? = header("X-Forwarded-For")?.substringAfterLast(',')?.trim()?.ifEmpty { null } ?: local.remoteAddress
 
-/** Вход по коду или звонку из тела [ClientAppLoginRequest] запроса: сеанс называется по `User-Agent`. */
+/** Вход по коду или звонку из тела [ClientAppLoginRequest] запроса: сеанс запоминает `User-Agent` и IP. */
 private suspend fun RoutingCall.signIn(signIn: ClientAppSignIn): SignedIn {
     val request = body<ClientAppLoginRequest>()
     return signIn.login(
         request.phone,
         request.code,
         request.acceptedTermsVersion,
-        sessionName(this.request.header(HttpHeaders.UserAgent)),
+        this.request.header(HttpHeaders.UserAgent),
+        this.request.clientIp(),
         langFromRequest(),
         Clock.System.now(),
     )
 }
 
-/** Новые токены сеанса по проверенному refresh токену [token] (ротация refresh). */
-private suspend fun ClientAppSignIn.refreshed(token: ClientAppRefreshToken): SignedIn = SignedIn(token.accountId, refresh(token.accountId, token.sessionId, token.jti, Clock.System.now()))
+/** Новые токены сеанса по проверенному refresh токену [token] (ротация refresh) с адреса [ip]. */
+private suspend fun ClientAppSignIn.refreshed(
+    token: ClientAppRefreshToken,
+    ip: String?,
+): SignedIn = SignedIn(token.accountId, refresh(token.accountId, token.sessionId, token.jti, ip, Clock.System.now()))
 
 /** Токены сеанса [this] в теле ответа мобильному приложению. */
 context(jwt: ClientAppJwtConfig)
@@ -209,12 +223,6 @@ private fun Payload.clientClaims(): Pair<ClientAppAccountId, ClientAppSessionId>
     val accountId = getClaim(ClientAppJwtConfig.CLAIM_ACCOUNT_ID).asString()?.let { Uuid.parseOrNull(it) } ?: return null
     val sessionId = getClaim(JwtConfig.CLAIM_SESSION_ID).asString()?.let { Uuid.parseOrNull(it) } ?: return null
     return accountId.toClientAppAccountId() to sessionId.toClientAppSessionId()
-}
-
-/** Название сеанса для списка сеансов — браузер и система без версий (`Safari, iOS`) из [userAgent]. */
-fun sessionName(userAgent: String?): String? {
-    val info = userAgentInfo(userAgent)
-    return listOfNotNull(info.browser?.substringBefore(' '), info.os).joinToString(", ").ifEmpty { null }
 }
 
 /** Проверенный refresh токен кабинета. */

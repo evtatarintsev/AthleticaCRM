@@ -74,3 +74,9 @@ data class ClientAppTokensResponse(
 data class ClientAppRefreshRequest(
     val refreshToken: String,
 )
+
+/** Документ для показа в приложении клиента — текст [markdown]. */
+@Serializable
+data class ClientAppDocumentResponse(
+    val markdown: String,
+)

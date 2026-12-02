@@ -21,13 +21,16 @@ data class ClientAppVisitsRequest(
 
 /**
  * Проведённые занятия клиента [visits] за месяц с первого числа [monthStart] по дате и времени
- * и число посещений месяца [presentCount] — для главной.
+ * и число посещений месяца [presentCount] — для главной; [planned] — даты занятий клиента в месяце
+ * не раньше «сегодня» организации [today], ещё без отметки и не отменённых (для прошедшего месяца пусто).
  */
 @Serializable
 data class ClientAppVisitsResponse(
     val monthStart: LocalDate,
     val visits: List<ClientAppVisitSchema>,
     val presentCount: Int,
+    val planned: List<LocalDate>,
+    val today: LocalDate,
 )
 
 /**

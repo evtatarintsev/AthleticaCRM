@@ -1,14 +1,14 @@
 package org.athletica.crm.routes
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.reports.AmountReportValue
-import org.athletica.crm.api.schemas.reports.CountReportValue
-import org.athletica.crm.api.schemas.reports.PercentReportValue
-import org.athletica.crm.api.schemas.reports.ReportFilter
-import org.athletica.crm.api.schemas.reports.ReportValue
-import org.athletica.crm.api.schemas.reports.ReportsTableExportRequest
-import org.athletica.crm.api.schemas.reports.ReportsTableResponse
-import org.athletica.crm.api.schemas.reports.reportChange
+import org.athletica.crm.api.generated.models.ReportFilter
+import org.athletica.crm.api.generated.models.ReportValue
+import org.athletica.crm.api.generated.models.ReportValueAmount
+import org.athletica.crm.api.generated.models.ReportValueCount
+import org.athletica.crm.api.generated.models.ReportValuePercent
+import org.athletica.crm.api.generated.models.ReportsTableExportRequest
+import org.athletica.crm.api.generated.models.ReportsTableResponse
+import org.athletica.crm.api.reportChange
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
@@ -82,9 +82,9 @@ private fun ReportsTableResponse.toExport(): ExportTable =
 /** Ячейка выгрузки значения показателя. */
 private fun ReportValue.cell(): ExportCell =
     when (this) {
-        is AmountReportValue -> ExportCell.Amount(amount)
-        is CountReportValue -> ExportCell.Number(count)
-        is PercentReportValue -> ExportCell.Percent(share)
+        is ReportValueAmount -> ExportCell.Amount(amount)
+        is ReportValueCount -> ExportCell.Number(count)
+        is ReportValuePercent -> ExportCell.Percent(share)
     }
 
 private object ReportsAccessDenied : LocalizationKey {

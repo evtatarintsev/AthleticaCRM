@@ -14,9 +14,9 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.auth.LoginResponse
-import org.athletica.crm.api.schemas.employees.EmployeeAccessStatus
-import org.athletica.crm.api.schemas.employees.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.EmployeeAccessStatus
+import org.athletica.crm.api.generated.models.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.LoginResponse
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.EmployeeId

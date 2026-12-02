@@ -18,7 +18,7 @@ import kotlinx.datetime.plus
 import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.schedule.ScheduleListResponse
+import org.athletica.crm.api.generated.models.ScheduleListResponse
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser

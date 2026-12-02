@@ -4,8 +4,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.groups.GroupClientAttention
-import org.athletica.crm.api.schemas.groups.GroupRosterClient
+import org.athletica.crm.api.generated.models.GroupClientAttention
+import org.athletica.crm.api.generated.models.GroupRosterClient
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId

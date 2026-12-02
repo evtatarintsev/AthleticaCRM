@@ -2,9 +2,9 @@ package org.athletica.crm.read.widgets
 
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.widgets.ScheduleWidgetDetailResponse
-import org.athletica.crm.api.schemas.widgets.ScheduleWidgetListItem
-import org.athletica.crm.api.schemas.widgets.ScheduleWidgetListResponse
+import org.athletica.crm.api.generated.models.ScheduleWidgetDetailResponse
+import org.athletica.crm.api.generated.models.ScheduleWidgetListItem
+import org.athletica.crm.api.generated.models.ScheduleWidgetListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ScheduleWidgetId
 import org.athletica.crm.core.entityids.toScheduleWidgetId

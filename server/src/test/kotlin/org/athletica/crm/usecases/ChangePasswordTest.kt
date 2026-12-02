@@ -3,7 +3,7 @@ package org.athletica.crm.usecases
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.ChangePasswordRequest
+import org.athletica.crm.api.generated.models.ChangePasswordRequest
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.audit.AuditActionType
 import org.athletica.crm.core.entityids.BranchId

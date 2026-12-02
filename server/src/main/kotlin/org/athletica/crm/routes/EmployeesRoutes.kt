@@ -1,23 +1,24 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.auth.EmployeeSessionsRequest
-import org.athletica.crm.api.schemas.auth.SessionListResponse
-import org.athletica.crm.api.schemas.auth.TerminateEmployeeSessionRequest
-import org.athletica.crm.api.schemas.employees.BlockEmployeeRequest
-import org.athletica.crm.api.schemas.employees.CreateEmployeeRequest
-import org.athletica.crm.api.schemas.employees.CreateRoleRequest
-import org.athletica.crm.api.schemas.employees.EmployeeAccessStatus
-import org.athletica.crm.api.schemas.employees.EmployeeDetailRequest
-import org.athletica.crm.api.schemas.employees.EmployeeDetailResponse
-import org.athletica.crm.api.schemas.employees.EmployeeListItem
-import org.athletica.crm.api.schemas.employees.EmployeeListResponse
-import org.athletica.crm.api.schemas.employees.EmployeeRole
-import org.athletica.crm.api.schemas.employees.RoleItem
-import org.athletica.crm.api.schemas.employees.RoleListResponse
-import org.athletica.crm.api.schemas.employees.SendEmployeeAccessRequest
-import org.athletica.crm.api.schemas.employees.UnblockEmployeeRequest
-import org.athletica.crm.api.schemas.employees.UpdateEmployeeRequest
-import org.athletica.crm.api.schemas.employees.UpdateRoleRequest
+import org.athletica.crm.api.generated.models.BlockEmployeeRequest
+import org.athletica.crm.api.generated.models.CreateEmployeeRequest
+import org.athletica.crm.api.generated.models.CreateRoleRequest
+import org.athletica.crm.api.generated.models.EmployeeAccessStatus
+import org.athletica.crm.api.generated.models.EmployeeDetailRequest
+import org.athletica.crm.api.generated.models.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.EmployeeListItem
+import org.athletica.crm.api.generated.models.EmployeeListResponse
+import org.athletica.crm.api.generated.models.EmployeeRole
+import org.athletica.crm.api.generated.models.EmployeeSessionsRequest
+import org.athletica.crm.api.generated.models.RoleItem
+import org.athletica.crm.api.generated.models.RoleListResponse
+import org.athletica.crm.api.generated.models.SendEmployeeAccessRequest
+import org.athletica.crm.api.generated.models.SessionListResponse
+import org.athletica.crm.api.generated.models.TerminateEmployeeSessionRequest
+import org.athletica.crm.api.generated.models.UnblockEmployeeRequest
+import org.athletica.crm.api.generated.models.UpdateEmployeeRequest
+import org.athletica.crm.api.generated.models.UpdateRoleRequest
+import org.athletica.crm.core.toEmailAddress
 import org.athletica.crm.domain.employees.Employee
 import org.athletica.crm.domain.employees.EmployeeBranchAccess
 import org.athletica.crm.domain.employees.EmployeePermissionSelection
@@ -54,9 +55,9 @@ fun RouteWithContext.employeesRoutes(employees: Employees, roles: Roles, views: 
                         id = request.id,
                         name = request.name,
                         phoneNo = request.phoneNo,
-                        email = request.email,
+                        email = request.email?.toEmailAddress(),
                         avatarId = request.avatarId,
-                        permissions = EmployeePermissionSelection(request.roleIds, request.grantedPermissions, request.revokedPermissions),
+                        permissions = EmployeePermissionSelection(request.roleIds, request.grantedPermissions.toSet(), request.revokedPermissions.toSet()),
                         availableBranches = request.toAvailableBranches(),
                     ).toListItem()
             }
@@ -69,9 +70,9 @@ fun RouteWithContext.employeesRoutes(employees: Employees, roles: Roles, views: 
                     .withNew(
                         newName = request.name,
                         newPhoneNo = request.phoneNo,
-                        newEmail = request.email,
+                        newEmail = request.email?.toEmailAddress(),
                         newAvatarId = request.avatarId,
-                        newPermissions = EmployeePermissionSelection(request.roleIds, request.grantedPermissions, request.revokedPermissions),
+                        newPermissions = EmployeePermissionSelection(request.roleIds, request.grantedPermissions.toSet(), request.revokedPermissions.toSet()),
                         newAvailableBranches = request.toAvailableBranches(),
                     ).save()
             }
@@ -81,7 +82,7 @@ fun RouteWithContext.employeesRoutes(employees: Employees, roles: Roles, views: 
             db.transaction {
                 employees
                     .byId(request.employeeId)
-                    .invite(request.email, request.password)
+                    .invite(request.email.toEmailAddress(), request.password)
             }
         }
 
@@ -113,20 +114,20 @@ fun RouteWithContext.employeesRoutes(employees: Employees, roles: Roles, views: 
             db.transaction {
                 roles.list()
             }.let { roles ->
-                RoleListResponse(roles.map { RoleItem(it.id, it.name.value, it.permissions) })
+                RoleListResponse(roles.map { RoleItem(it.id, it.name.value, it.permissions.toList()) })
             }
         }
 
         post<CreateRoleRequest, RoleItem>("/roles/create") { request ->
             db.transaction {
-                roles.new(DomainEmployeeRole(request.id, request.name, request.permissions))
+                roles.new(DomainEmployeeRole(request.id, request.name, request.permissions.toSet()))
             }
             RoleItem(request.id, request.name.value, request.permissions)
         }
 
         post<UpdateRoleRequest, RoleItem>("/roles/update") { request ->
             db.transaction {
-                roles.update(DomainEmployeeRole(request.id, request.name, request.permissions))
+                roles.update(DomainEmployeeRole(request.id, request.name, request.permissions.toSet()))
             }
             RoleItem(request.id, request.name.value, request.permissions)
         }

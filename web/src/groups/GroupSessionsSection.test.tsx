@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   EmployeeIdSchema,
   GroupDetailResponseSchema,
-  GroupSessionsRequestSchema,
   HallIdSchema,
   LocalTimeSchema,
   ScheduleListRequestSchema,
@@ -12,6 +11,7 @@ import {
   type GroupSessionSchema,
   type GroupSessionsResponse,
   type LocalDate,
+  endpoints,
 } from "@/api/generated/contracts";
 import { ru } from "@/i18n/ru";
 import { addDays, todayLocalDate } from "@/lib/localDate";
@@ -85,6 +85,8 @@ function server(
     },
   });
 }
+
+const GroupSessionsRequestSchema = endpoints["groups/sessions"].request;
 
 const standard = () => ({
   sessions: [completed, moved, manual, cancelled],

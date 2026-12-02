@@ -1,6 +1,6 @@
 package org.athletica.crm.read.home
 
-import org.athletica.crm.api.schemas.home.UnclosedSessionsResponse
+import org.athletica.crm.api.generated.models.UnclosedSessionsResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant

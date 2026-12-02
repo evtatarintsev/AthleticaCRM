@@ -16,9 +16,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.ErrorResponse
-import org.athletica.crm.api.schemas.leadSources.LeadSourceDetailResponse
-import org.athletica.crm.api.schemas.leadSources.LeadSourceListResponse
+import org.athletica.crm.api.generated.models.ErrorResponse
+import org.athletica.crm.api.generated.models.LeadSourceDetailResponse
+import org.athletica.crm.api.generated.models.LeadSourceListResponse
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.LeadSourceId

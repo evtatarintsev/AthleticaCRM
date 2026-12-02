@@ -1,7 +1,7 @@
 package org.athletica.crm.usecases.upload
 
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.upload.UploadResponse
+import org.athletica.crm.api.generated.models.UploadResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.ClientAppAccountId

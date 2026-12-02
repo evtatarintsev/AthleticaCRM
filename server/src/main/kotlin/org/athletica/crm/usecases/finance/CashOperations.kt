@@ -1,7 +1,7 @@
 package org.athletica.crm.usecases.finance
 
-import org.athletica.crm.api.schemas.finance.CashOperationRequest
-import org.athletica.crm.api.schemas.finance.TransferCashRequest
+import org.athletica.crm.api.generated.models.CashOperationRequest
+import org.athletica.crm.api.generated.models.TransferCashRequest
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.LedgerTransactionId
 import org.athletica.crm.core.entityids.toCashAccountId

@@ -1,14 +1,14 @@
 package org.athletica.crm.assistant
 
-import org.athletica.crm.api.schemas.assistant.AssistantConfirmRequest
-import org.athletica.crm.api.schemas.assistant.AssistantConfirmResponse
-import org.athletica.crm.api.schemas.assistant.AssistantDialogResponse
-import org.athletica.crm.api.schemas.assistant.AssistantImportConfirmRequest
-import org.athletica.crm.api.schemas.assistant.AssistantImportConfirmResponse
-import org.athletica.crm.api.schemas.assistant.AssistantSendRequest
-import org.athletica.crm.api.schemas.assistant.AssistantSettingsRequest
-import org.athletica.crm.api.schemas.assistant.AssistantSettingsResponse
-import org.athletica.crm.api.schemas.assistant.AssistantStatusResponse
+import org.athletica.crm.api.generated.models.AssistantConfirmRequest
+import org.athletica.crm.api.generated.models.AssistantConfirmResponse
+import org.athletica.crm.api.generated.models.AssistantDialogResponse
+import org.athletica.crm.api.generated.models.AssistantImportConfirmRequest
+import org.athletica.crm.api.generated.models.AssistantImportConfirmResponse
+import org.athletica.crm.api.generated.models.AssistantSendRequest
+import org.athletica.crm.api.generated.models.AssistantSettingsRequest
+import org.athletica.crm.api.generated.models.AssistantSettingsResponse
+import org.athletica.crm.api.generated.models.AssistantStatusResponse
 import org.athletica.crm.routes.RouteWithContext
 
 /** Аутентифицированный API помощника; вся прикладная логика остаётся в его модуле. */

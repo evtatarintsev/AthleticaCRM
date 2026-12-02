@@ -1,9 +1,9 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.clients.import.ClientImportCommitRequest
-import org.athletica.crm.api.schemas.clients.import.ClientImportCommitResponse
-import org.athletica.crm.api.schemas.clients.import.ClientImportParseRequest
-import org.athletica.crm.api.schemas.clients.import.ClientImportParseResponse
+import org.athletica.crm.api.generated.models.ClientImportCommitRequest
+import org.athletica.crm.api.generated.models.ClientImportCommitResponse
+import org.athletica.crm.api.generated.models.ClientImportParseRequest
+import org.athletica.crm.api.generated.models.ClientImportParseResponse
 import org.athletica.crm.domain.clients.Clients
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
 import org.athletica.crm.domain.leadSource.LeadSources

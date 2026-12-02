@@ -35,7 +35,7 @@ import liquibase.database.DatabaseFactory
 import liquibase.database.jvm.JdbcConnection
 import liquibase.resource.ClassLoaderResourceAccessor
 import org.athletica.crm.admin.athleticaCommand
-import org.athletica.crm.api.schemas.ErrorResponse
+import org.athletica.crm.api.generated.models.ErrorResponse
 import org.athletica.crm.assistant.assistantRoutes
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.OrgId

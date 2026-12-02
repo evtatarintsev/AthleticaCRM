@@ -2,10 +2,10 @@ package org.athletica.crm.read.attendance
 
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.attendance.AttendanceLabelSchema
-import org.athletica.crm.api.schemas.attendance.ClientAttendanceItemSchema
-import org.athletica.crm.api.schemas.attendance.ClientAttendanceResponse
-import org.athletica.crm.api.schemas.schedule.ScheduleGroupSchema
+import org.athletica.crm.api.generated.models.AttendanceLabelSchema
+import org.athletica.crm.api.generated.models.ClientAttendanceItemSchema
+import org.athletica.crm.api.generated.models.ClientAttendanceResponse
+import org.athletica.crm.api.generated.models.ScheduleGroupSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.attendance.AttendancePresence
 import org.athletica.crm.core.entityids.toGroupId

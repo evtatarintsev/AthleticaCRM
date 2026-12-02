@@ -4,8 +4,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clientapp.ClientAppMovedFromSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppScheduleResponse
+import org.athletica.crm.api.generated.models.ClientAppMovedFromSchema
+import org.athletica.crm.api.generated.models.ClientAppScheduleResponse
 import org.athletica.crm.attendance.plusDays
 import org.athletica.crm.clientapp.CabinetAttendanceFixture
 import org.athletica.crm.core.DayOfWeek

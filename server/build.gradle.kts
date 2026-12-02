@@ -19,7 +19,6 @@ application {
 }
 
 dependencies {
-    implementation(projects.shared)
     implementation(libs.clikt)
     implementation(libs.logback)
     implementation(libs.ktor.server.core)
@@ -59,35 +58,6 @@ dependencies {
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.kotlinx.coroutines.test)
-}
-
-/**
- * Генератор контрактов веб-клиента. Отдельный source set: в jar сервера не попадает,
- * видит код сервера и его зависимости.
- */
-val contracts: SourceSet by sourceSets.creating {
-    compileClasspath += sourceSets.main.get().output
-    runtimeClasspath += sourceSets.main.get().output
-}
-
-configurations[contracts.implementationConfigurationName].extendsFrom(configurations.implementation.get())
-configurations[contracts.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
-
-dependencies {
-    "contractsImplementation"(libs.ktor.server.testHost)
-    testImplementation(contracts.output)
-}
-
-/** Генерирует `contracts.ts` CRM (`web/`) и кабинета клиента (`cabinet/`) из маршрутов сервера и схем `shared`. */
-tasks.register<JavaExec>("generateWebContracts") {
-    group = "build"
-    description = "Генерирует контракты API CRM и кабинета (web/ и cabinet/src/api/generated/contracts.ts)"
-    classpath = contracts.runtimeClasspath
-    mainClass.set("org.athletica.crm.contracts.GenerateWebContractsKt")
-    args(
-        rootProject.file("web/src/api/generated/contracts.ts").absolutePath,
-        rootProject.file("cabinet/src/api/generated/contracts.ts").absolutePath,
-    )
 }
 
 tasks.named<Jar>("shadowJar") {

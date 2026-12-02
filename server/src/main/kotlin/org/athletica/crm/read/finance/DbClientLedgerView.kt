@@ -1,7 +1,7 @@
 package org.athletica.crm.read.finance
 
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.finance.ClientLedgerResponse
+import org.athletica.crm.api.generated.models.ClientLedgerResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.errors.CommonDomainError

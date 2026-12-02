@@ -1,7 +1,7 @@
 package org.athletica.crm.read.clientapp
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.clientapp.ClientAppScheduleResponse
+import org.athletica.crm.api.generated.models.ClientAppScheduleResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant

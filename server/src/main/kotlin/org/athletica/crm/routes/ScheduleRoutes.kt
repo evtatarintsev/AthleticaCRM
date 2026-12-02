@@ -2,8 +2,8 @@ package org.athletica.crm.routes
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
-import org.athletica.crm.api.schemas.schedule.ScheduleListRequest
-import org.athletica.crm.api.schemas.schedule.ScheduleListResponse
+import org.athletica.crm.api.generated.models.ScheduleListRequest
+import org.athletica.crm.api.generated.models.ScheduleListResponse
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages

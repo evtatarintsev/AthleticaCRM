@@ -13,7 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clients.ClientListRequest
+import org.athletica.crm.api.generated.models.ClientListRequest
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.OrgId

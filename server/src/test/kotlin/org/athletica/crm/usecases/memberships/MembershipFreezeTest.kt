@@ -4,8 +4,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.memberships.MembershipFrozenEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipUnfrozenEventSchema
+import org.athletica.crm.api.generated.models.MembershipEventSchemaFrozen
+import org.athletica.crm.api.generated.models.MembershipEventSchemaUnfrozen
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.errors.AppError
@@ -181,8 +181,8 @@ class MembershipFreezeTest {
 
             val events = fixture.tx { context(fixture.ctx) { DbMembershipHistoryView().byMembership(id) } }.entries.map { it.event }
 
-            assertEquals(MembershipUnfrozenEventSchema(UnfreezeReason.CANCELLED, date(10), date(20), date(30)), events[0])
-            assertEquals(MembershipFrozenEventSchema(date(10), date(20), "отпуск", date(11, 12)), events[1])
+            assertEquals(MembershipEventSchemaUnfrozen(UnfreezeReason.CANCELLED, date(10), date(20), date(30)), events[0])
+            assertEquals(MembershipEventSchemaFrozen(date(10), date(20), "отпуск", date(11, 12)), events[1])
         }
 
     @Test

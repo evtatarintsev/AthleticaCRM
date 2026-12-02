@@ -1,11 +1,11 @@
 package org.athletica.crm.routes
 
 import io.ktor.server.routing.route
-import org.athletica.crm.api.schemas.halls.CreateHallRequest
-import org.athletica.crm.api.schemas.halls.DeleteHallRequest
-import org.athletica.crm.api.schemas.halls.HallDetailResponse
-import org.athletica.crm.api.schemas.halls.HallListResponse
-import org.athletica.crm.api.schemas.halls.UpdateHallRequest
+import org.athletica.crm.api.generated.models.CreateHallRequest
+import org.athletica.crm.api.generated.models.DeleteHallRequest
+import org.athletica.crm.api.generated.models.HallDetailResponse
+import org.athletica.crm.api.generated.models.HallListResponse
+import org.athletica.crm.api.generated.models.UpdateHallRequest
 import org.athletica.crm.domain.hall.Halls
 import org.athletica.crm.storage.Database
 

@@ -4,10 +4,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.messaging.ConversationResponse
-import org.athletica.crm.api.schemas.messaging.DeliveryStateSchema
-import org.athletica.crm.api.schemas.messaging.OutboundMessageSchema
-import org.athletica.crm.api.schemas.messaging.SendMessageRequest
+import org.athletica.crm.api.generated.models.ConversationResponse
+import org.athletica.crm.api.generated.models.DeliveryStateSchema
+import org.athletica.crm.api.generated.models.MessageSchemaOutbound
+import org.athletica.crm.api.generated.models.SendMessageRequest
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.ChannelBindingId
@@ -163,7 +163,7 @@ class SendMessageTest {
 
             val response = result
             assertEquals(1, response.messages.size)
-            val message = assertIs<OutboundMessageSchema>(response.messages.first())
+            val message = assertIs<MessageSchemaOutbound>(response.messages.first())
             assertEquals(DeliveryStateSchema.PENDING, message.deliveries.first().state)
             assertEquals("PENDING", deliveryState())
         }

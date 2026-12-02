@@ -1,6 +1,6 @@
 package org.athletica.crm.read.finance
 
-import org.athletica.crm.api.schemas.memberships.MembershipSaleSchema
+import org.athletica.crm.api.generated.models.MembershipSaleSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.MembershipId

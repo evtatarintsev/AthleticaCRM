@@ -16,8 +16,8 @@ import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.ErrorResponse
-import org.athletica.crm.api.schemas.groups.GroupDetailResponse
+import org.athletica.crm.api.generated.models.ErrorResponse
+import org.athletica.crm.api.generated.models.GroupDetailResponse
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser

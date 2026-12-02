@@ -1,6 +1,6 @@
 package org.athletica.crm.read.employees
 
-import org.athletica.crm.api.schemas.employees.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.EmployeeDetailResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.storage.Transaction

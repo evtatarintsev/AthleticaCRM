@@ -7,8 +7,8 @@ import io.ktor.http.content.forEachPart
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.cacheControl
 import io.ktor.utils.io.toByteArray
-import org.athletica.crm.api.schemas.upload.UploadInfoRequest
-import org.athletica.crm.api.schemas.upload.UploadResponse
+import org.athletica.crm.api.generated.models.UploadInfoRequest
+import org.athletica.crm.api.generated.models.UploadResponse
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.i18n.Messages

@@ -3,7 +3,7 @@ package org.athletica.crm.usecases.clientapp
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clientappadmin.ClientAppInvitePreviewResponse
+import org.athletica.crm.api.generated.models.ClientAppInvitePreviewResponse
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.clientapp.ClientAppAccessStatus

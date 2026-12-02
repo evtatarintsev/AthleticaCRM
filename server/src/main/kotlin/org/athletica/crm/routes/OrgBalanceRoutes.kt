@@ -1,7 +1,7 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.orgbalance.OrgBalanceDetailResponse
-import org.athletica.crm.api.schemas.orgbalance.OrgBalanceJournalEntry
+import org.athletica.crm.api.generated.models.OrgBalanceDetailResponse
+import org.athletica.crm.api.generated.models.OrgBalanceJournalEntry
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.orgbalance.OrgBalanceEntry
 import org.athletica.crm.domain.orgbalance.OrgBalances

@@ -1,31 +1,31 @@
 package org.athletica.crm.routes
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.export.ExportFormat
-import org.athletica.crm.api.schemas.finance.AdjustAdvanceRequest
-import org.athletica.crm.api.schemas.finance.ArchiveCashAccountRequest
-import org.athletica.crm.api.schemas.finance.ArchiveCashArticleRequest
-import org.athletica.crm.api.schemas.finance.CancelSaleRequest
-import org.athletica.crm.api.schemas.finance.CashAccountBalancesResponse
-import org.athletica.crm.api.schemas.finance.CashArticlesResponse
-import org.athletica.crm.api.schemas.finance.CashFlowReportRequest
-import org.athletica.crm.api.schemas.finance.CashFlowReportResponse
-import org.athletica.crm.api.schemas.finance.CashJournalRequest
-import org.athletica.crm.api.schemas.finance.CashJournalResponse
-import org.athletica.crm.api.schemas.finance.CashOperationRequest
-import org.athletica.crm.api.schemas.finance.ClientLedgerRequest
-import org.athletica.crm.api.schemas.finance.ClientLedgerResponse
-import org.athletica.crm.api.schemas.finance.CreateSaleRequest
-import org.athletica.crm.api.schemas.finance.PaySaleRequest
-import org.athletica.crm.api.schemas.finance.PayoutAdvanceRequest
-import org.athletica.crm.api.schemas.finance.ReturnSaleRequest
-import org.athletica.crm.api.schemas.finance.ReverseTransactionRequest
-import org.athletica.crm.api.schemas.finance.SaleDetailResponse
-import org.athletica.crm.api.schemas.finance.SaleRequest
-import org.athletica.crm.api.schemas.finance.SaveCashAccountRequest
-import org.athletica.crm.api.schemas.finance.SaveCashArticleRequest
-import org.athletica.crm.api.schemas.finance.TopUpAdvanceRequest
-import org.athletica.crm.api.schemas.finance.TransferCashRequest
+import org.athletica.crm.api.exportFormat
+import org.athletica.crm.api.generated.models.AdjustAdvanceRequest
+import org.athletica.crm.api.generated.models.ArchiveCashAccountRequest
+import org.athletica.crm.api.generated.models.ArchiveCashArticleRequest
+import org.athletica.crm.api.generated.models.CancelSaleRequest
+import org.athletica.crm.api.generated.models.CashAccountBalancesResponse
+import org.athletica.crm.api.generated.models.CashArticlesResponse
+import org.athletica.crm.api.generated.models.CashFlowReportRequest
+import org.athletica.crm.api.generated.models.CashFlowReportResponse
+import org.athletica.crm.api.generated.models.CashJournalRequest
+import org.athletica.crm.api.generated.models.CashJournalResponse
+import org.athletica.crm.api.generated.models.CashOperationRequest
+import org.athletica.crm.api.generated.models.ClientLedgerRequest
+import org.athletica.crm.api.generated.models.ClientLedgerResponse
+import org.athletica.crm.api.generated.models.CreateSaleRequest
+import org.athletica.crm.api.generated.models.PaySaleRequest
+import org.athletica.crm.api.generated.models.PayoutAdvanceRequest
+import org.athletica.crm.api.generated.models.ReturnSaleRequest
+import org.athletica.crm.api.generated.models.ReverseTransactionRequest
+import org.athletica.crm.api.generated.models.SaleDetailResponse
+import org.athletica.crm.api.generated.models.SaleRequest
+import org.athletica.crm.api.generated.models.SaveCashAccountRequest
+import org.athletica.crm.api.generated.models.SaveCashArticleRequest
+import org.athletica.crm.api.generated.models.TopUpAdvanceRequest
+import org.athletica.crm.api.generated.models.TransferCashRequest
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
@@ -124,7 +124,7 @@ fun RouteWithContext.financeRoutes(
             val result = db.transaction { views.cashJournal.page(r.toQuery(calendar.today(), Int.MAX_VALUE, 0)) }
             call.exportFile(
                 "cash-journal",
-                ExportFormat.byExtension(call.request.queryParameters["format"]),
+                exportFormat(call.request.queryParameters["format"]),
                 ExportTable(
                     listOf("Date", "Kind", "Cash account", "Article", "Amount", "Client", "Sale", "Counterparty", "Comment", "Author", "Reversed", "Reversal reason", "Reversed by"),
                     result.entries.map {
@@ -152,7 +152,7 @@ fun RouteWithContext.financeRoutes(
             val noMonths = result.months.map { ExportCell.Empty }
             call.exportFile(
                 "cash-flow",
-                ExportFormat.byExtension(call.request.queryParameters["format"]),
+                exportFormat(call.request.queryParameters["format"]),
                 ExportTable(
                     listOf("Article", "Group") + result.months + "Total",
                     result.rows.map { listOf(ExportCell.Text(it.name), textCell(it.parentName)) + it.amounts.map(ExportCell::Amount) + ExportCell.Amount(it.total) } +

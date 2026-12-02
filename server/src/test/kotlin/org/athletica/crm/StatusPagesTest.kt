@@ -7,7 +7,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import org.athletica.crm.api.appJson
-import org.athletica.crm.api.schemas.ErrorResponse
+import org.athletica.crm.api.generated.models.ErrorResponse
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import kotlin.test.Test

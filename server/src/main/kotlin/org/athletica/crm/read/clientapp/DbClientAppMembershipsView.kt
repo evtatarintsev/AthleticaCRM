@@ -3,11 +3,11 @@ package org.athletica.crm.read.clientapp
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.appJson
-import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipDebitSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipFreezeSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipState
-import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipsResponse
+import org.athletica.crm.api.generated.models.ClientAppMembershipDebitSchema
+import org.athletica.crm.api.generated.models.ClientAppMembershipFreezeSchema
+import org.athletica.crm.api.generated.models.ClientAppMembershipSchema
+import org.athletica.crm.api.generated.models.ClientAppMembershipState
+import org.athletica.crm.api.generated.models.ClientAppMembershipsResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.entityids.toMembershipId

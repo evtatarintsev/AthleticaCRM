@@ -1,9 +1,9 @@
 package org.athletica.crm.core.medicalcertificates
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.medicalcertificates.ExpiredMedicalCertificateState
-import org.athletica.crm.api.schemas.medicalcertificates.MissingMedicalCertificateState
-import org.athletica.crm.api.schemas.medicalcertificates.ValidMedicalCertificateState
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaExpired
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaMissing
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaValid
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -13,23 +13,23 @@ class MedicalCertificateRuleTest {
 
     @Test
     fun `без срока справки нет`() {
-        assertEquals(MissingMedicalCertificateState, MedicalCertificateRule.state(null, today))
+        assertEquals(MedicalCertificateStateSchemaMissing, MedicalCertificateRule.state(null, today))
     }
 
     @Test
     fun `последний день — действительна и скоро закончится`() {
-        assertEquals(ValidMedicalCertificateState(today, true), MedicalCertificateRule.state(today, today))
+        assertEquals(MedicalCertificateStateSchemaValid(today, true), MedicalCertificateRule.state(today, today))
     }
 
     @Test
     fun `вчера — просрочена`() {
         val yesterday = LocalDate(2026, 11, 28)
-        assertEquals(ExpiredMedicalCertificateState(yesterday), MedicalCertificateRule.state(yesterday, today))
+        assertEquals(MedicalCertificateStateSchemaExpired(yesterday), MedicalCertificateRule.state(yesterday, today))
     }
 
     @Test
     fun `граница скоро — 14 дней без признака, 13 с признаком`() {
-        assertEquals(ValidMedicalCertificateState(LocalDate(2026, 12, 13), false), MedicalCertificateRule.state(LocalDate(2026, 12, 13), today))
-        assertEquals(ValidMedicalCertificateState(LocalDate(2026, 12, 12), true), MedicalCertificateRule.state(LocalDate(2026, 12, 12), today))
+        assertEquals(MedicalCertificateStateSchemaValid(LocalDate(2026, 12, 13), false), MedicalCertificateRule.state(LocalDate(2026, 12, 13), today))
+        assertEquals(MedicalCertificateStateSchemaValid(LocalDate(2026, 12, 12), true), MedicalCertificateRule.state(LocalDate(2026, 12, 12), today))
     }
 }

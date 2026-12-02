@@ -2,7 +2,7 @@ package org.athletica.crm.usecases.finance
 
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.finance.PaymentInput
+import org.athletica.crm.api.generated.models.PaymentInput
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.audit.AuditActionType
 import org.athletica.crm.core.entityids.CashAccountId

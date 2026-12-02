@@ -1,7 +1,7 @@
 package org.athletica.crm.read.clientapp
 
-import org.athletica.crm.api.schemas.clientapp.ClientAppSessionSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppSessionsResponse
+import org.athletica.crm.api.generated.models.ClientAppSessionSchema
+import org.athletica.crm.api.generated.models.ClientAppSessionsResponse
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.entityids.toClientAppSessionId
 import org.athletica.crm.read.auth.userAgentInfo

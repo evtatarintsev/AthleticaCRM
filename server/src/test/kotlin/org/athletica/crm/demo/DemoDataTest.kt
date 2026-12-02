@@ -160,7 +160,7 @@ class DemoDataTest {
     @Test
     fun `есть клиент без групп и клиент во всех группах своего филиала`() =
         runTest(timeout = 10.minutes) {
-            asOwner { assertTrue(views.clientList.page(ClientListQuery(today = filled.today, noGroup = true)).total > 0u) }
+            asOwner { assertTrue(views.clientList.page(ClientListQuery(today = filled.today, noGroup = true)).total > 0) }
             val inAllGroups =
                 num(
                     """
@@ -188,7 +188,7 @@ class DemoDataTest {
             val saleId = TestPostgres.db.sql("SELECT id FROM sales WHERE org_id = :org LIMIT 1").bind("org", filled.orgId).firstOrNull { it.asUuid("id").toSaleId() }
             checkNotNull(saleId)
             asOwner {
-                assertTrue(views.clientList.page(ClientListQuery(today = today)).total > 0u, "клиенты")
+                assertTrue(views.clientList.page(ClientListQuery(today = today)).total > 0, "клиенты")
                 val groups = views.groupList.list(GroupListQuery()).groups
                 assertTrue(groups.isNotEmpty(), "группы")
                 groups.forEach { views.groupDetail.byId(it.id) }
@@ -322,8 +322,8 @@ class DemoDataTest {
         runTest(timeout = 10.minutes) {
             asOwner {
                 fun query(status: TaskStatus) = TaskListQuery(false, setOf(status), null, null, null, null, 50, 0)
-                assertTrue(views.taskList.page(query(TaskStatus.PENDING)).total > 0u)
-                assertTrue(views.taskList.page(query(TaskStatus.COMPLETED)).total > 0u)
+                assertTrue(views.taskList.page(query(TaskStatus.PENDING)).total > 0)
+                assertTrue(views.taskList.page(query(TaskStatus.COMPLETED)).total > 0)
             }
         }
 

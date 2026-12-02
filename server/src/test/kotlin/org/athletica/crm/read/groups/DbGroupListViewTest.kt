@@ -5,8 +5,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toKotlinLocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.groups.GroupListResponse
-import org.athletica.crm.api.schemas.groups.GroupSelectItem
+import org.athletica.crm.api.generated.models.GroupListResponse
+import org.athletica.crm.api.generated.models.GroupSelectItem
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
@@ -191,7 +191,7 @@ class DbGroupListViewTest {
             val result = list(orgId)
 
             assertEquals(2, result.groups.size)
-            assertEquals(2u, result.total)
+            assertEquals(2, result.total)
         }
 
     @Test
@@ -286,7 +286,7 @@ class DbGroupListViewTest {
             val filtered = list(orgId, name = "Бокс")
 
             assertEquals(1, filtered.groups.size)
-            assertEquals(3u, filtered.total)
+            assertEquals(3, filtered.total)
         }
 
     @Test
@@ -298,8 +298,8 @@ class DbGroupListViewTest {
             insertGroup(orgA, "A-2")
             insertGroup(orgB, "B-1")
 
-            assertEquals(2u, list(orgA).total)
-            assertEquals(1u, list(orgB).total)
+            assertEquals(2, list(orgA).total)
+            assertEquals(1, list(orgB).total)
         }
 
     @Test

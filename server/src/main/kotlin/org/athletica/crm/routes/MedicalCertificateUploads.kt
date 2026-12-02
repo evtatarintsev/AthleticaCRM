@@ -6,8 +6,8 @@ import io.ktor.server.request.receiveMultipart
 import io.ktor.server.routing.RoutingCall
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.readByteArray
-import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateSchema
-import org.athletica.crm.api.schemas.upload.UploadResponse
+import org.athletica.crm.api.generated.models.MedicalCertificateSchema
+import org.athletica.crm.api.generated.models.UploadResponse
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.ClientId

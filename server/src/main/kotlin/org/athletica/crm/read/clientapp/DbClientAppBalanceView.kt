@@ -1,7 +1,7 @@
 package org.athletica.crm.read.clientapp
 
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.clientapp.ClientAppBalanceResponse
+import org.athletica.crm.api.generated.models.ClientAppBalanceResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.read.finance.moneyJsonSql

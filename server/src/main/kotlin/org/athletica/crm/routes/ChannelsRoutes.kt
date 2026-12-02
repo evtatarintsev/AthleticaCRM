@@ -1,12 +1,16 @@
 package org.athletica.crm.routes
 
 import io.ktor.server.routing.route
-import org.athletica.crm.api.schemas.channels.ChannelListResponse
-import org.athletica.crm.api.schemas.channels.CreateChannelIntegrationRequest
-import org.athletica.crm.api.schemas.channels.DeleteChannelIntegrationRequest
-import org.athletica.crm.api.schemas.channels.NewChannelConfig
-import org.athletica.crm.api.schemas.channels.SetChannelEnabledRequest
-import org.athletica.crm.api.schemas.channels.UpdateChannelIntegrationRequest
+import org.athletica.crm.api.generated.models.ChannelListResponse
+import org.athletica.crm.api.generated.models.CreateChannelIntegrationRequest
+import org.athletica.crm.api.generated.models.DeleteChannelIntegrationRequest
+import org.athletica.crm.api.generated.models.NewChannelConfig
+import org.athletica.crm.api.generated.models.NewChannelConfigSmsAeroSms
+import org.athletica.crm.api.generated.models.NewChannelConfigSmscSms
+import org.athletica.crm.api.generated.models.NewChannelConfigTelegramBot
+import org.athletica.crm.api.generated.models.NewChannelConfigTwilioSms
+import org.athletica.crm.api.generated.models.SetChannelEnabledRequest
+import org.athletica.crm.api.generated.models.UpdateChannelIntegrationRequest
 import org.athletica.crm.core.messaging.ChannelConfig
 import org.athletica.crm.domain.channels.ChannelConfigVerifier
 import org.athletica.crm.domain.channels.ChannelIntegrations
@@ -61,8 +65,8 @@ fun RouteWithContext.channelsRoutes(
 /** Доменный конфиг нового канала; имя Telegram-бота заполнит проверка у провайдера. */
 private fun NewChannelConfig.toChannelConfig(): ChannelConfig =
     when (this) {
-        is NewChannelConfig.SmscSms -> ChannelConfig.SmscSms(login = login, password = password)
-        is NewChannelConfig.SmsAeroSms -> ChannelConfig.SmsAeroSms(email = email, apiKey = apiKey, sign = sign)
-        is NewChannelConfig.TelegramBot -> ChannelConfig.TelegramBot(botToken = botToken)
-        is NewChannelConfig.TwilioSms -> ChannelConfig.TwilioSms(accountSid = accountSid, authToken = authToken, from = from)
+        is NewChannelConfigSmscSms -> ChannelConfig.SmscSms(login = login, password = password)
+        is NewChannelConfigSmsAeroSms -> ChannelConfig.SmsAeroSms(email = email, apiKey = apiKey, sign = sign)
+        is NewChannelConfigTelegramBot -> ChannelConfig.TelegramBot(botToken = botToken)
+        is NewChannelConfigTwilioSms -> ChannelConfig.TwilioSms(accountSid = accountSid, authToken = authToken, from = from)
     }

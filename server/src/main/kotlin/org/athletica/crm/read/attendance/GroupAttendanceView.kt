@@ -1,7 +1,7 @@
 package org.athletica.crm.read.attendance
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.attendance.GroupAttendanceResponse
+import org.athletica.crm.api.generated.models.GroupAttendanceResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.storage.Transaction

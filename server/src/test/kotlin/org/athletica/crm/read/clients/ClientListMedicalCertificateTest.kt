@@ -3,11 +3,11 @@ package org.athletica.crm.read.clients
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clients.ClientListItem
-import org.athletica.crm.api.schemas.medicalcertificates.ExpiredMedicalCertificateState
-import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateFilter
-import org.athletica.crm.api.schemas.medicalcertificates.MissingMedicalCertificateState
-import org.athletica.crm.api.schemas.medicalcertificates.ValidMedicalCertificateState
+import org.athletica.crm.api.generated.models.ClientListItem
+import org.athletica.crm.api.generated.models.MedicalCertificateFilter
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaExpired
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaMissing
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchemaValid
 import org.athletica.crm.clientapp.ClientAppFixture
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
@@ -77,11 +77,11 @@ class ClientListMedicalCertificateTest {
             assertEquals(listOf("f-проверка"), names(MedicalCertificateFilter.PENDING))
 
             val rows = page().associateBy { it.name }
-            assertEquals(ExpiredMedicalCertificateState(LocalDate(2026, 11, 28)), rows.getValue("a-28.11").medicalCertificate)
-            assertEquals(ValidMedicalCertificateState(LocalDate(2026, 11, 29), true), rows.getValue("b-29.11").medicalCertificate)
-            assertEquals(ValidMedicalCertificateState(LocalDate(2026, 12, 12), true), rows.getValue("c-12.12").medicalCertificate)
-            assertEquals(ValidMedicalCertificateState(LocalDate(2026, 12, 13), false), rows.getValue("d-13.12").medicalCertificate)
-            assertEquals(MissingMedicalCertificateState, rows.getValue("e-нет").medicalCertificate)
+            assertEquals(MedicalCertificateStateSchemaExpired(LocalDate(2026, 11, 28)), rows.getValue("a-28.11").medicalCertificate)
+            assertEquals(MedicalCertificateStateSchemaValid(LocalDate(2026, 11, 29), true), rows.getValue("b-29.11").medicalCertificate)
+            assertEquals(MedicalCertificateStateSchemaValid(LocalDate(2026, 12, 12), true), rows.getValue("c-12.12").medicalCertificate)
+            assertEquals(MedicalCertificateStateSchemaValid(LocalDate(2026, 12, 13), false), rows.getValue("d-13.12").medicalCertificate)
+            assertEquals(MedicalCertificateStateSchemaMissing, rows.getValue("e-нет").medicalCertificate)
             assertEquals(true, rows.getValue("f-проверка").medicalCertificatePending)
         }
 

@@ -1,0 +1,5 @@
+{
+  "path-prefix": "/api/",
+  "header": ["generated, do not edit"],
+  "files": { "Crm": "web/contracts.ts", "Cabinet": "cabinet/contracts.ts" }
+}

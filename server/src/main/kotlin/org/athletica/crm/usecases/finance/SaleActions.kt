@@ -1,6 +1,6 @@
 package org.athletica.crm.usecases.finance
 
-import org.athletica.crm.api.schemas.finance.CreateSaleRequest
+import org.athletica.crm.api.generated.models.CreateSaleRequest
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.CashAccountId
 import org.athletica.crm.core.entityids.SaleId

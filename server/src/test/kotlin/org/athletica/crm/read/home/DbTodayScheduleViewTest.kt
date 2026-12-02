@@ -6,7 +6,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toJavaLocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.home.TodaySessionsResponse
+import org.athletica.crm.api.generated.models.TodaySessionsResponse
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId

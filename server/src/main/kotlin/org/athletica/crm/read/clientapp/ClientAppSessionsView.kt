@@ -1,6 +1,6 @@
 package org.athletica.crm.read.clientapp
 
-import org.athletica.crm.api.schemas.clientapp.ClientAppSessionsResponse
+import org.athletica.crm.api.generated.models.ClientAppSessionsResponse
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Duration

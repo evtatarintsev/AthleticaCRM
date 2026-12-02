@@ -6,19 +6,19 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.athletica.crm.api.schemas.memberships.MembershipActivatedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipCloseNotifiedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipClosedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipDebitReversedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipDebitedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipExtendedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipFrozenEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipHistoryEntrySchema
-import org.athletica.crm.api.schemas.memberships.MembershipHistoryResponse
-import org.athletica.crm.api.schemas.memberships.MembershipIssuedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipRevokedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipUnfrozenEventSchema
+import org.athletica.crm.api.generated.models.MembershipEventSchema
+import org.athletica.crm.api.generated.models.MembershipEventSchemaActivated
+import org.athletica.crm.api.generated.models.MembershipEventSchemaCloseNotified
+import org.athletica.crm.api.generated.models.MembershipEventSchemaClosed
+import org.athletica.crm.api.generated.models.MembershipEventSchemaDebitReversed
+import org.athletica.crm.api.generated.models.MembershipEventSchemaDebited
+import org.athletica.crm.api.generated.models.MembershipEventSchemaExtended
+import org.athletica.crm.api.generated.models.MembershipEventSchemaFrozen
+import org.athletica.crm.api.generated.models.MembershipEventSchemaIssued
+import org.athletica.crm.api.generated.models.MembershipEventSchemaRevoked
+import org.athletica.crm.api.generated.models.MembershipEventSchemaUnfrozen
+import org.athletica.crm.api.generated.models.MembershipHistoryEntrySchema
+import org.athletica.crm.api.generated.models.MembershipHistoryResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.toEmployeeId
@@ -79,52 +79,52 @@ class DbMembershipHistoryView : MembershipHistoryView {
     private fun eventOf(kind: String, payload: JsonObject): MembershipEventSchema =
         when (kind) {
             "ISSUED" ->
-                MembershipIssuedEventSchema(
+                MembershipEventSchemaIssued(
                     activationMode = ActivationMode.valueOf(payload.string("activationMode")),
                     activateOn = payload.dateOrNull("activateOn"),
                     activationDeadline = payload.dateOrNull("activationDeadline"),
                     closeMode = CloseMode.valueOf(payload.string("closeMode")),
                 )
             "ACTIVATED" ->
-                MembershipActivatedEventSchema(
+                MembershipEventSchemaActivated(
                     reason = ActivationReason.valueOf(payload.string("reason")),
                     startDate = LocalDate.parse(payload.string("startDate")),
                     endDate = LocalDate.parse(payload.string("endDate")),
                 )
-            "CLOSE_NOTIFIED" -> MembershipCloseNotifiedEventSchema
+            "CLOSE_NOTIFIED" -> MembershipEventSchemaCloseNotified
             "CLOSED" ->
-                MembershipClosedEventSchema(
+                MembershipEventSchemaClosed(
                     reason = CloseReason.valueOf(payload.string("reason")),
                     closedOn = LocalDate.parse(payload.string("closedOn")),
                 )
-            "REVOKED" -> MembershipRevokedEventSchema
+            "REVOKED" -> MembershipEventSchemaRevoked
             "DEBITED" ->
-                MembershipDebitedEventSchema(
+                MembershipEventSchemaDebited(
                     sessionId = Uuid.parse(payload.string("sessionId")).toSessionId(),
                     sessionDate = LocalDate.parse(payload.string("sessionDate")),
                     debtRepayment = payload.string("kind") == "DEBT",
                 )
             "DEBIT_REVERSED" ->
-                MembershipDebitReversedEventSchema(
+                MembershipEventSchemaDebitReversed(
                     sessionId = Uuid.parse(payload.string("sessionId")).toSessionId(),
                     sessionDate = LocalDate.parse(payload.string("sessionDate")),
                 )
             "FROZEN" ->
-                MembershipFrozenEventSchema(
+                MembershipEventSchemaFrozen(
                     startDate = LocalDate.parse(payload.string("startDate")),
                     endDate = LocalDate.parse(payload.string("endDate")),
                     reason = payload.string("reason"),
                     membershipEndDate = LocalDate.parse(payload.string("membershipEndDate")),
                 )
             "UNFROZEN" ->
-                MembershipUnfrozenEventSchema(
+                MembershipEventSchemaUnfrozen(
                     reason = UnfreezeReason.valueOf(payload.string("reason")),
                     startDate = LocalDate.parse(payload.string("startDate")),
                     endDate = LocalDate.parse(payload.string("endDate")),
                     membershipEndDate = LocalDate.parse(payload.string("membershipEndDate")),
                 )
             "EXTENDED" ->
-                MembershipExtendedEventSchema(
+                MembershipEventSchemaExtended(
                     previousEndDate = LocalDate.parse(payload.string("previousEndDate")),
                     endDate = LocalDate.parse(payload.string("endDate")),
                     reason = payload.string("reason"),

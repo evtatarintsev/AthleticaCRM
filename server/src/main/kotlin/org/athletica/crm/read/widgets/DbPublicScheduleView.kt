@@ -3,9 +3,9 @@ package org.athletica.crm.read.widgets
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.schedule.ScheduleCoachSchema
-import org.athletica.crm.api.schemas.widgets.PublicScheduleResponse
-import org.athletica.crm.api.schemas.widgets.PublicScheduleSessionSchema
+import org.athletica.crm.api.generated.models.PublicScheduleResponse
+import org.athletica.crm.api.generated.models.PublicScheduleSessionSchema
+import org.athletica.crm.api.generated.models.ScheduleCoachSchema
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.read.SessionSql

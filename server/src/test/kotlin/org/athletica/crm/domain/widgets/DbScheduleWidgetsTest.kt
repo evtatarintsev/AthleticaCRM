@@ -4,8 +4,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.widgets.CreateScheduleWidgetRequest
-import org.athletica.crm.api.schemas.widgets.EditScheduleWidgetRequest
+import org.athletica.crm.api.generated.models.CreateScheduleWidgetRequest
+import org.athletica.crm.api.generated.models.EditScheduleWidgetRequest
 import org.athletica.crm.core.audit.AuditActionType
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.ScheduleWidgetId

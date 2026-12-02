@@ -3,8 +3,8 @@ package org.athletica.crm.read.clients
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clients.ClientListResponse
-import org.athletica.crm.api.schemas.clients.ClientState
+import org.athletica.crm.api.generated.models.ClientListResponse
+import org.athletica.crm.api.generated.models.ClientState
 import org.athletica.crm.core.DateRange
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.Lang
@@ -207,7 +207,7 @@ class DbClientListViewTest {
             val orgId = insertOrg()
             val result = page(orgId, ClientListQuery(today = orgToday))
             assertTrue(result.clients.isEmpty())
-            assertEquals(0u, result.total)
+            assertEquals(0, result.total)
         }
 
     @Test
@@ -218,7 +218,7 @@ class DbClientListViewTest {
             insertClient(orgId, "Борис")
             val result = page(orgId, ClientListQuery(today = orgToday))
             assertEquals(2, result.clients.size)
-            assertEquals(2u, result.total)
+            assertEquals(2, result.total)
         }
 
     @Test
@@ -372,7 +372,7 @@ class DbClientListViewTest {
                 )
             val first = page(orgId, query)
             assertEquals(listOf(today, annas.first()), first.clients.map { it.id })
-            assertEquals(5u, first.total)
+            assertEquals(5, first.total)
             val all = (0..4 step 2).flatMap { page(orgId, query.copy(offset = it)).clients }.map { it.id }
             assertEquals(listOf(today) + annas + listOf(boris, january), all)
             assertEquals(
@@ -460,11 +460,11 @@ class DbClientListViewTest {
 
             val firstPage = page(orgId, ClientListQuery(today = orgToday, sort = listOf(ClientSortCriterion(ClientSortColumn.NAME)), limit = 2, offset = 0))
             assertEquals(listOf("A", "B"), firstPage.clients.map { it.name })
-            assertEquals(5u, firstPage.total)
+            assertEquals(5, firstPage.total)
 
             val secondPage = page(orgId, ClientListQuery(today = orgToday, sort = listOf(ClientSortCriterion(ClientSortColumn.NAME)), limit = 2, offset = 2))
             assertEquals(listOf("C", "D"), secondPage.clients.map { it.name })
-            assertEquals(5u, secondPage.total)
+            assertEquals(5, secondPage.total)
         }
 
     @Test
@@ -474,7 +474,7 @@ class DbClientListViewTest {
             listOf("A", "B", "C").forEach { insertClient(orgId, it) }
             val result = page(orgId, ClientListQuery(today = orgToday, limit = 10, offset = 100))
             assertTrue(result.clients.isEmpty())
-            assertEquals(3u, result.total)
+            assertEquals(3, result.total)
         }
 
     @Test
@@ -486,7 +486,7 @@ class DbClientListViewTest {
             val result = page(orgId, ClientListQuery(today = orgToday, limit = null))
 
             assertEquals(listOf("A", "B", "C", "D", "E"), result.clients.map { it.name })
-            assertEquals(5u, result.total)
+            assertEquals(5, result.total)
         }
 
     @Test
@@ -583,7 +583,7 @@ class DbClientListViewTest {
             val result = page(orgId, ClientListQuery(today = orgToday, birthday = DateRange(LocalDate(2026, 6, 19), LocalDate(2026, 6, 19))))
             assertEquals(1, result.clients.size)
             assertEquals("Именинник", result.clients.single().name)
-            assertEquals(1u, result.total)
+            assertEquals(1, result.total)
         }
 
     @Test
@@ -596,7 +596,7 @@ class DbClientListViewTest {
             insertClient(orgId, "Без ДР", birthday = null)
             val result = page(orgId, ClientListQuery(today = orgToday, birthday = DateRange(LocalDate(2026, 6, 19), LocalDate(2026, 6, 25))))
             assertEquals(2, result.clients.size)
-            assertEquals(2u, result.total)
+            assertEquals(2, result.total)
             assertTrue(result.clients.any { it.name == "Начало недели" })
             assertTrue(result.clients.any { it.name == "Конец недели" })
         }
@@ -608,7 +608,7 @@ class DbClientListViewTest {
             insertClient(orgId, "Без ДР", birthday = null)
             val result = page(orgId, ClientListQuery(today = orgToday, birthday = DateRange(LocalDate(2026, 6, 19), LocalDate(2026, 6, 19))))
             assertEquals(0, result.clients.size)
-            assertEquals(0u, result.total)
+            assertEquals(0, result.total)
         }
 
     @Test

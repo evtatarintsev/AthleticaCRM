@@ -1,11 +1,11 @@
 package org.athletica.crm.routes
 
 import io.ktor.server.routing.route
-import org.athletica.crm.api.schemas.disciplines.CreateDisciplineRequest
-import org.athletica.crm.api.schemas.disciplines.DeleteDisciplineRequest
-import org.athletica.crm.api.schemas.disciplines.DisciplineDetailResponse
-import org.athletica.crm.api.schemas.disciplines.DisciplineListResponse
-import org.athletica.crm.api.schemas.disciplines.UpdateDisciplineRequest
+import org.athletica.crm.api.generated.models.CreateDisciplineRequest
+import org.athletica.crm.api.generated.models.DeleteDisciplineRequest
+import org.athletica.crm.api.generated.models.DisciplineDetailResponse
+import org.athletica.crm.api.generated.models.DisciplineListResponse
+import org.athletica.crm.api.generated.models.UpdateDisciplineRequest
 import org.athletica.crm.domain.discipline.Disciplines
 import org.athletica.crm.storage.Database
 

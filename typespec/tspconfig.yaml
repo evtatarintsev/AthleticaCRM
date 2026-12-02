@@ -1,0 +1,24 @@
+# Настройки эмиттеров спеки API. Какие эмиттеры запускать, выбирает задача (`--emit`), см. README.md.
+output-dir: "{project-root}/tsp-output"
+options:
+  typespec-ktor-emitter:
+    package: org.athletica.crm.api.generated
+    # пути — от корня репозитория. Модели коммитятся в исходники server; интерфейсы и роуты
+    # пока не подключены и пишутся в tsp-output (не коммитится)
+    emitter-output-dir: "{project-root}/.."
+    models-dir: server/src/main/kotlin/org/athletica/crm/api/generated/models
+    server-dir: typespec/tsp-output/typespec-ktor-emitter/server
+    # сервер отвечает call.respond(Unit): 200 и {}; клиенты тело не читают
+    void-status: 200
+    void-body: unit
+  typespec-zod-emitter:
+    # пути в files — от корня репозитория
+    emitter-output-dir: "{project-root}/.."
+    path-prefix: "/api/"
+    header:
+      - "Сгенерировано эмиттером typespec-zod-emitter из спеки typespec/main.tsp."
+      - "Не редактировать вручную: после изменения спеки выполните `npm run contracts`."
+    # операции namespace Crm — веб-клиент CRM, Cabinet — кабинет клиента
+    files:
+      Crm: web/src/api/generated/contracts.ts
+      Cabinet: cabinet/src/api/generated/contracts.ts

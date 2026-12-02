@@ -1,13 +1,13 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.notifications.ClientNotificationSubjectSchema
-import org.athletica.crm.api.schemas.notifications.GroupNotificationSubjectSchema
-import org.athletica.crm.api.schemas.notifications.MarkNotificationsReadRequest
-import org.athletica.crm.api.schemas.notifications.NoneNotificationSubjectSchema
-import org.athletica.crm.api.schemas.notifications.NotificationItem
-import org.athletica.crm.api.schemas.notifications.NotificationSubjectSchema
-import org.athletica.crm.api.schemas.notifications.NotificationsRequest
-import org.athletica.crm.api.schemas.notifications.NotificationsResponse
+import org.athletica.crm.api.generated.models.MarkNotificationsReadRequest
+import org.athletica.crm.api.generated.models.NotificationItem
+import org.athletica.crm.api.generated.models.NotificationSubjectSchema
+import org.athletica.crm.api.generated.models.NotificationSubjectSchemaClient
+import org.athletica.crm.api.generated.models.NotificationSubjectSchemaGroup
+import org.athletica.crm.api.generated.models.NotificationSubjectSchemaNone
+import org.athletica.crm.api.generated.models.NotificationsRequest
+import org.athletica.crm.api.generated.models.NotificationsResponse
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.toNotificationId
 import org.athletica.crm.domain.notifications.Notification
@@ -63,7 +63,7 @@ private fun Notification.toItem() =
 /** Преобразует объект уведомления в схему ответа. */
 private fun NotificationSubject.toSchema(): NotificationSubjectSchema =
     when (this) {
-        is NotificationSubject.None -> NoneNotificationSubjectSchema
-        is NotificationSubject.Group -> GroupNotificationSubjectSchema(id)
-        is NotificationSubject.Client -> ClientNotificationSubjectSchema(id)
+        is NotificationSubject.None -> NotificationSubjectSchemaNone
+        is NotificationSubject.Group -> NotificationSubjectSchemaGroup(id)
+        is NotificationSubject.Client -> NotificationSubjectSchemaClient(id)
     }

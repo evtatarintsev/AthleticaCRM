@@ -1,7 +1,7 @@
 package org.athletica.crm.read.clientapp
 
-import org.athletica.crm.api.schemas.clientapp.ClientAppInvitationSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppInvitationsResponse
+import org.athletica.crm.api.generated.models.ClientAppInvitationSchema
+import org.athletica.crm.api.generated.models.ClientAppInvitationsResponse
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.entityids.toOrgId
 import org.athletica.crm.storage.Transaction

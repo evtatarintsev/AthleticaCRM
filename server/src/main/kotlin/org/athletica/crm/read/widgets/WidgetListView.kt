@@ -1,7 +1,7 @@
 package org.athletica.crm.read.widgets
 
-import org.athletica.crm.api.schemas.widgets.ScheduleWidgetDetailResponse
-import org.athletica.crm.api.schemas.widgets.ScheduleWidgetListResponse
+import org.athletica.crm.api.generated.models.ScheduleWidgetDetailResponse
+import org.athletica.crm.api.generated.models.ScheduleWidgetListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ScheduleWidgetId
 import org.athletica.crm.storage.Transaction

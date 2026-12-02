@@ -3,7 +3,7 @@ package org.athletica.crm.read.tasks
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.tasks.TaskListResponse
+import org.athletica.crm.api.generated.models.TaskListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
@@ -135,7 +135,7 @@ class DbTaskListViewTest {
             val result = page()
 
             assertEquals(2, result.tasks.size)
-            assertEquals(2u, result.total)
+            assertEquals(2, result.total)
         }
 
     @Test
@@ -200,7 +200,7 @@ class DbTaskListViewTest {
             val result = page(query = query(limit = 2))
 
             assertEquals(2, result.tasks.size)
-            assertEquals(5u, result.total)
+            assertEquals(5, result.total)
         }
 
     @Test

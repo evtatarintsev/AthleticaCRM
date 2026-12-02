@@ -1,7 +1,7 @@
 package org.athletica.crm.read.clients
 
 import io.r2dbc.spi.Row
-import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateStateSchema
+import org.athletica.crm.api.generated.models.MedicalCertificateStateSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.toUploadId

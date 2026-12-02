@@ -1,28 +1,28 @@
 package org.athletica.crm.routes
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.memberships.ActiveMembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.CloseMembershipRequest
-import org.athletica.crm.api.schemas.memberships.ClosedMembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.ExtendMembershipRequest
-import org.athletica.crm.api.schemas.memberships.FreezeMembershipRequest
-import org.athletica.crm.api.schemas.memberships.InactiveMembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.IssueMembershipRequest
-import org.athletica.crm.api.schemas.memberships.MembershipFreezeSchema
-import org.athletica.crm.api.schemas.memberships.MembershipGroupSchema
-import org.athletica.crm.api.schemas.memberships.MembershipHistoryRequest
-import org.athletica.crm.api.schemas.memberships.MembershipHistoryResponse
-import org.athletica.crm.api.schemas.memberships.MembershipListRequest
-import org.athletica.crm.api.schemas.memberships.MembershipListResponse
-import org.athletica.crm.api.schemas.memberships.MembershipSaleSchema
-import org.athletica.crm.api.schemas.memberships.MembershipSchema
-import org.athletica.crm.api.schemas.memberships.MembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.RepayDebtRequest
-import org.athletica.crm.api.schemas.memberships.RevokeMembershipRequest
-import org.athletica.crm.api.schemas.memberships.RevokedMembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.UnfreezeMembershipRequest
-import org.athletica.crm.api.schemas.memberships.UnpaidSessionsRequest
-import org.athletica.crm.api.schemas.memberships.UnpaidSessionsResponse
+import org.athletica.crm.api.generated.models.CloseMembershipRequest
+import org.athletica.crm.api.generated.models.ExtendMembershipRequest
+import org.athletica.crm.api.generated.models.FreezeMembershipRequest
+import org.athletica.crm.api.generated.models.IssueMembershipRequest
+import org.athletica.crm.api.generated.models.MembershipFreezeSchema
+import org.athletica.crm.api.generated.models.MembershipGroupSchema
+import org.athletica.crm.api.generated.models.MembershipHistoryRequest
+import org.athletica.crm.api.generated.models.MembershipHistoryResponse
+import org.athletica.crm.api.generated.models.MembershipListRequest
+import org.athletica.crm.api.generated.models.MembershipListResponse
+import org.athletica.crm.api.generated.models.MembershipSaleSchema
+import org.athletica.crm.api.generated.models.MembershipSchema
+import org.athletica.crm.api.generated.models.MembershipStateSchema
+import org.athletica.crm.api.generated.models.MembershipStateSchemaActive
+import org.athletica.crm.api.generated.models.MembershipStateSchemaClosed
+import org.athletica.crm.api.generated.models.MembershipStateSchemaInactive
+import org.athletica.crm.api.generated.models.MembershipStateSchemaRevoked
+import org.athletica.crm.api.generated.models.RepayDebtRequest
+import org.athletica.crm.api.generated.models.RevokeMembershipRequest
+import org.athletica.crm.api.generated.models.UnfreezeMembershipRequest
+import org.athletica.crm.api.generated.models.UnpaidSessionsRequest
+import org.athletica.crm.api.generated.models.UnpaidSessionsResponse
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.SaleId
 import org.athletica.crm.core.errors.CommonDomainError
@@ -169,10 +169,10 @@ private fun Membership.toSchema(today: LocalDate, sale: MembershipSaleSchema): M
 /** Состояние абонемента для ответа; для активного — свойства на дату [today]. */
 private fun Membership.stateSchema(today: LocalDate): MembershipStateSchema =
     when (this) {
-        is InactiveMembership -> InactiveMembershipStateSchema(activateOn = (activation as? Activation.OnDate)?.date)
+        is InactiveMembership -> MembershipStateSchemaInactive(activateOn = (activation as? Activation.OnDate)?.date)
         is ActiveMembership -> {
             val status = statusAt(today)
-            ActiveMembershipStateSchema(
+            MembershipStateSchemaActive(
                 startDate = startDate,
                 endDate = endDate,
                 termPosition = status.termPosition,
@@ -184,6 +184,6 @@ private fun Membership.stateSchema(today: LocalDate): MembershipStateSchema =
                     },
             )
         }
-        is ClosedMembership -> ClosedMembershipStateSchema(startDate, endDate, closedOn, closeReason)
-        is RevokedMembership -> RevokedMembershipStateSchema(startDate, endDate)
+        is ClosedMembership -> MembershipStateSchemaClosed(startDate, endDate, closedOn, closeReason)
+        is RevokedMembership -> MembershipStateSchemaRevoked(startDate, endDate)
     }

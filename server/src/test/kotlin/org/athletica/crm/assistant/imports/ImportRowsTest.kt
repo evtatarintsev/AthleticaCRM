@@ -1,10 +1,10 @@
 package org.athletica.crm.assistant.imports
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.assistant.AssistantImportRow
-import org.athletica.crm.api.schemas.assistant.AssistantImportRowError
-import org.athletica.crm.api.schemas.assistant.AssistantImportRowStatus
-import org.athletica.crm.api.schemas.assistant.AssistantImportWarning
+import org.athletica.crm.api.generated.models.AssistantImportRow
+import org.athletica.crm.api.generated.models.AssistantImportRowError
+import org.athletica.crm.api.generated.models.AssistantImportRowStatus
+import org.athletica.crm.api.generated.models.AssistantImportWarning
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.contacts.ContactType
 import org.athletica.crm.core.customfields.CustomFieldDefinition

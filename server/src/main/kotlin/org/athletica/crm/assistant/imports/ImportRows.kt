@@ -2,12 +2,12 @@ package org.athletica.crm.assistant.imports
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import org.athletica.crm.api.schemas.assistant.AssistantClientPayload
-import org.athletica.crm.api.schemas.assistant.AssistantImportRow
-import org.athletica.crm.api.schemas.assistant.AssistantImportRowError
-import org.athletica.crm.api.schemas.assistant.AssistantImportRowStatus
-import org.athletica.crm.api.schemas.assistant.AssistantImportWarning
-import org.athletica.crm.api.schemas.clients.ClientContactInput
+import org.athletica.crm.api.generated.models.AssistantClientPayload
+import org.athletica.crm.api.generated.models.AssistantImportRow
+import org.athletica.crm.api.generated.models.AssistantImportRowError
+import org.athletica.crm.api.generated.models.AssistantImportRowStatus
+import org.athletica.crm.api.generated.models.AssistantImportWarning
+import org.athletica.crm.api.generated.models.ClientContactInput
 import org.athletica.crm.assistant.assistantError
 import org.athletica.crm.assistant.tools.isValidContact
 import org.athletica.crm.assistant.tools.validateContacts

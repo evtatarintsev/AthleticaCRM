@@ -1,7 +1,7 @@
 package org.athletica.crm.read.widgets
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.widgets.PublicScheduleResponse
+import org.athletica.crm.api.generated.models.PublicScheduleResponse
 import org.athletica.crm.core.Lang
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant

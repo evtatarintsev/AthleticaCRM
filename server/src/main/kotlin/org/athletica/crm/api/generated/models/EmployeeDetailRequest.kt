@@ -1,0 +1,10 @@
+package org.athletica.crm.api.generated.models
+
+import kotlinx.serialization.*
+import org.athletica.crm.core.entityids.EmployeeId
+
+@Serializable
+data class EmployeeDetailRequest(
+    @SerialName("id")
+    val id: EmployeeId,
+)

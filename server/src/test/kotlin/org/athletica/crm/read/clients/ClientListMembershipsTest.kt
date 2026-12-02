@@ -4,10 +4,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clients.ActiveClientListMembershipState
-import org.athletica.crm.api.schemas.clients.ClientListItem
-import org.athletica.crm.api.schemas.clients.ClientListResponse
-import org.athletica.crm.api.schemas.clients.InactiveClientListMembershipState
+import org.athletica.crm.api.generated.models.ClientListItem
+import org.athletica.crm.api.generated.models.ClientListMembershipStateActive
+import org.athletica.crm.api.generated.models.ClientListMembershipStateInactive
+import org.athletica.crm.api.generated.models.ClientListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.ClientId
@@ -251,7 +251,7 @@ class ClientListMembershipsTest {
             val mini = memberships.first()
             assertEquals(12, mini.sessionsTotal)
             assertEquals(8, mini.sessionsRemaining)
-            val state = assertIs<ActiveClientListMembershipState>(mini.state)
+            val state = assertIs<ClientListMembershipStateActive>(mini.state)
             assertEquals(TermPosition.IN_TERM, state.termPosition)
             assertEquals(LocalDate(2026, 12, 3), state.endDate)
             assertTrue(state.endingSoon.isEmpty())
@@ -269,7 +269,7 @@ class ClientListMembershipsTest {
             inactive(item.id, "Мини 8", Activation.OnDate(LocalDate(2026, 12, 1)))
             val membership = single().memberships.single()
             assertEquals("Мини 8", membership.name)
-            val state = assertIs<InactiveClientListMembershipState>(membership.state)
+            val state = assertIs<ClientListMembershipStateInactive>(membership.state)
             assertEquals(ActivationMode.ON_DATE, state.activationMode)
             assertEquals(LocalDate(2026, 12, 1), state.activateOn)
         }
@@ -294,10 +294,10 @@ class ClientListMembershipsTest {
 
             val memberships = single().memberships
             assertEquals(listOf("Текущий", "Истёкший", "Следующий"), memberships.map { it.name })
-            val expired = assertIs<ActiveClientListMembershipState>(memberships[1].state)
+            val expired = assertIs<ClientListMembershipStateActive>(memberships[1].state)
             assertEquals(TermPosition.EXPIRED, expired.termPosition)
             assertTrue(expired.closePending)
-            val next = assertIs<InactiveClientListMembershipState>(memberships[2].state)
+            val next = assertIs<ClientListMembershipStateInactive>(memberships[2].state)
             assertEquals(ActivationMode.ON_FIRST_VISIT, next.activationMode)
             assertEquals(null, next.activateOn)
         }
@@ -309,7 +309,7 @@ class ClientListMembershipsTest {
             active(anna, "Мини 8", LocalDate(2026, 11, 1), LocalDate(2026, 12, 20), remaining = 1)
             active(anna, "Юниор 8", LocalDate(2026, 10, 23), LocalDate(2026, 11, 22), remaining = 1)
 
-            val (byBoth, bySessions) = single().memberships.map { assertIs<ActiveClientListMembershipState>(it.state) }
+            val (byBoth, bySessions) = single().memberships.map { assertIs<ClientListMembershipStateActive>(it.state) }
             assertEquals(listOf(EndingSoonReason.BY_DATE, EndingSoonReason.BY_SESSIONS), byBoth.endingSoon)
             assertEquals(listOf(EndingSoonReason.BY_SESSIONS), bySessions.endingSoon)
         }
@@ -320,7 +320,7 @@ class ClientListMembershipsTest {
             val anna = client()
             active(anna, "Мини 8", LocalDate(2026, 12, 1), LocalDate(2026, 12, 31))
 
-            val state = assertIs<ActiveClientListMembershipState>(single().memberships.single().state)
+            val state = assertIs<ClientListMembershipStateActive>(single().memberships.single().state)
             assertEquals(TermPosition.NOT_STARTED, state.termPosition)
             assertTrue(state.endingSoon.isEmpty())
             assertEquals(false, state.closePending)
@@ -394,8 +394,8 @@ class ClientListMembershipsTest {
 
             val first = page(limit = 50, offset = 0)
             val last = page(limit = 50, offset = 100)
-            assertEquals(120u, first.total)
-            assertEquals(120u, last.total)
+            assertEquals(120, first.total)
+            assertEquals(120, last.total)
             assertEquals(50, first.clients.size)
             assertEquals(20, last.clients.size)
             listOf(first.clients.first(), last.clients.last()).forEach {

@@ -2,10 +2,10 @@ package org.athletica.crm.read.groups
 
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.groups.GroupClientAttention
-import org.athletica.crm.api.schemas.groups.GroupRosterClient
-import org.athletica.crm.api.schemas.groups.GroupRosterMembership
-import org.athletica.crm.api.schemas.groups.GroupRosterResponse
+import org.athletica.crm.api.generated.models.GroupClientAttention
+import org.athletica.crm.api.generated.models.GroupRosterClient
+import org.athletica.crm.api.generated.models.GroupRosterMembership
+import org.athletica.crm.api.generated.models.GroupRosterResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toMembershipId

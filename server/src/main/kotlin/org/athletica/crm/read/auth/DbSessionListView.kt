@@ -1,7 +1,7 @@
 package org.athletica.crm.read.auth
 
-import org.athletica.crm.api.schemas.auth.SessionItem
-import org.athletica.crm.api.schemas.auth.SessionListResponse
+import org.athletica.crm.api.generated.models.SessionItem
+import org.athletica.crm.api.generated.models.SessionListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toAuthSessionId
 import org.athletica.crm.core.errors.CommonDomainError

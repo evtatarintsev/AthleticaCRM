@@ -1,8 +1,8 @@
 package org.athletica.crm.read.clients
 
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.clients.ClientListResponse
-import org.athletica.crm.api.schemas.medicalcertificates.MedicalCertificateFilter
+import org.athletica.crm.api.generated.models.ClientListResponse
+import org.athletica.crm.api.generated.models.MedicalCertificateFilter
 import org.athletica.crm.core.DateRange
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Gender

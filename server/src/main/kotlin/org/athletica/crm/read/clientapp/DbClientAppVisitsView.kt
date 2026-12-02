@@ -4,8 +4,8 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import org.athletica.crm.api.schemas.clientapp.ClientAppVisitSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppVisitsResponse
+import org.athletica.crm.api.generated.models.ClientAppVisitSchema
+import org.athletica.crm.api.generated.models.ClientAppVisitsResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.attendance.AttendancePresence

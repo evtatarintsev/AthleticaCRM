@@ -4,8 +4,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.messaging.ChannelProviderSchema
-import org.athletica.crm.api.schemas.messaging.ClientChannelSchema
+import org.athletica.crm.api.generated.models.ChannelProviderSchema
+import org.athletica.crm.api.generated.models.ClientChannelSchema
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.ChannelBindingId

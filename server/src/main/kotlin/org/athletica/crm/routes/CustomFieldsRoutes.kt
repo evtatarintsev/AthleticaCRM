@@ -1,7 +1,7 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.customfields.CustomFieldsListRequest
-import org.athletica.crm.api.schemas.customfields.SaveCustomFieldsRequest
+import org.athletica.crm.api.generated.models.CustomFieldsListRequest
+import org.athletica.crm.api.generated.models.SaveCustomFieldsRequest
 import org.athletica.crm.core.customfields.CustomFieldDefinition
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
 import org.athletica.crm.storage.Database

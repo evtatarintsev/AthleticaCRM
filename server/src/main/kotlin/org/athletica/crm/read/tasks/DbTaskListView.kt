@@ -1,8 +1,8 @@
 package org.athletica.crm.read.tasks
 
 import io.r2dbc.spi.Row
-import org.athletica.crm.api.schemas.tasks.TaskListItemSchema
-import org.athletica.crm.api.schemas.tasks.TaskListResponse
+import org.athletica.crm.api.generated.models.TaskListItemSchema
+import org.athletica.crm.api.generated.models.TaskListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toEmployeeId
@@ -28,9 +28,9 @@ class DbTaskListView : TaskListView {
         val total =
             buildQuery(query, "COUNT(*) AS cnt", paginate = false)
                 .firstOrNull { row -> row.asLong("cnt") }
-                ?.toUInt() ?: 0u
-        if (total == 0u) {
-            return TaskListResponse(emptyList(), 0u)
+                ?.toInt() ?: 0
+        if (total == 0) {
+            return TaskListResponse(emptyList(), 0)
         }
 
         val tasks =

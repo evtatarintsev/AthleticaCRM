@@ -1,7 +1,7 @@
 package org.athletica.crm.read.reports
 
-import org.athletica.crm.api.schemas.reports.ReportFilter
-import org.athletica.crm.api.schemas.reports.ReportsTableRow
+import org.athletica.crm.api.generated.models.ReportFilter
+import org.athletica.crm.api.generated.models.ReportsTableRow
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.reports.ReportPeriods

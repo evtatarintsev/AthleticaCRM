@@ -1,11 +1,11 @@
 package org.athletica.crm.routes
 
 import io.ktor.server.routing.RoutingCall
-import org.athletica.crm.api.schemas.sessions.CreateSessionRequest
-import org.athletica.crm.api.schemas.sessions.RescheduleSessionRequest
-import org.athletica.crm.api.schemas.sessions.SessionDetailRequest
-import org.athletica.crm.api.schemas.sessions.SessionDetailResponse
-import org.athletica.crm.api.schemas.sessions.SetSessionEmployeesRequest
+import org.athletica.crm.api.generated.models.CreateSessionRequest
+import org.athletica.crm.api.generated.models.RescheduleSessionRequest
+import org.athletica.crm.api.generated.models.SessionDetailRequest
+import org.athletica.crm.api.generated.models.SessionDetailResponse
+import org.athletica.crm.api.generated.models.SetSessionEmployeesRequest
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toSessionId
 import org.athletica.crm.domain.employees.Employees

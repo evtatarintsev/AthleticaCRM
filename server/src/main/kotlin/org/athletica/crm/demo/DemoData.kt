@@ -10,8 +10,8 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
-import org.athletica.crm.api.schemas.finance.CashPaymentInput
-import org.athletica.crm.api.schemas.finance.PaymentInput
+import org.athletica.crm.api.generated.models.CashPaymentInput
+import org.athletica.crm.api.generated.models.PaymentInput
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.EmployeeRequestContext

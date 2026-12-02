@@ -1,11 +1,11 @@
 package org.athletica.crm.routes
 
 import io.ktor.server.routing.route
-import org.athletica.crm.api.schemas.leadSources.CreateLeadSourceRequest
-import org.athletica.crm.api.schemas.leadSources.DeleteLeadSourceRequest
-import org.athletica.crm.api.schemas.leadSources.LeadSourceDetailResponse
-import org.athletica.crm.api.schemas.leadSources.LeadSourceListResponse
-import org.athletica.crm.api.schemas.leadSources.UpdateLeadSourceRequest
+import org.athletica.crm.api.generated.models.CreateLeadSourceRequest
+import org.athletica.crm.api.generated.models.DeleteLeadSourceRequest
+import org.athletica.crm.api.generated.models.LeadSourceDetailResponse
+import org.athletica.crm.api.generated.models.LeadSourceListResponse
+import org.athletica.crm.api.generated.models.UpdateLeadSourceRequest
 import org.athletica.crm.domain.leadSource.LeadSourceDescription
 import org.athletica.crm.domain.leadSource.LeadSources
 import org.athletica.crm.storage.Database

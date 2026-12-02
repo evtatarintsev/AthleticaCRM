@@ -3,8 +3,8 @@ package org.athletica.crm.domain.clientapp
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.attendance.JournalAbsenceNoticeSchema
-import org.athletica.crm.api.schemas.attendance.JournalParticipantSchema
+import org.athletica.crm.api.generated.models.JournalAbsenceNoticeSchema
+import org.athletica.crm.api.generated.models.JournalParticipantSchema
 import org.athletica.crm.attendance.plusDays
 import org.athletica.crm.clientapp.CabinetAttendanceFixture
 import org.athletica.crm.core.ClientProfileContext

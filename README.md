@@ -83,12 +83,10 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
 ```bash
 git clean -fdX web cabinet/node_modules cabinet/dist nginx bin mobile .gradle build .kotlin
 ```
-Compose-проект теперь называется по каталогу `dev/`, поэтому окружение поднимается с новыми пустыми
-томами. Старые тома (проект назывался по каталогу чекаута) удаляются так:
-```bash
-docker compose -p <имя-каталога-чекаута> down -v
-```
-Сертификат перевыпускается командой из шага 3.
+Compose-проект по-прежнему называется по каталогу чекаута (`COMPOSE_PROJECT_NAME` из `[env]` в
+`mise.toml`), поэтому тома и данные сохраняются, а у каждого worktree своё окружение. Запускать
+compose нужно через `mise run compose` (или в шелле с `mise activate`): голый `docker compose` в `dev/`
+назовёт проект `dev`. Сертификат перевыпускается командой из шага 3.
 
 ---
 

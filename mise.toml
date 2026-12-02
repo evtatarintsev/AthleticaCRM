@@ -6,6 +6,8 @@ node = "24"
 
 [env]
 _.path = ["{{config_root}}/server/bin"]
+# dev-окружение (dev/docker-compose.yaml) — отдельный compose-проект на каждый чекаут и worktree
+COMPOSE_PROJECT_NAME = "{{ config_root | basename | lower }}"
 
 [tasks.build]
 description = "Сборка и проверки сервера, веб-клиента и кабинета клиента"

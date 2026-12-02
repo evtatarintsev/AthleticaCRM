@@ -10,7 +10,7 @@
 npm run dev        # dev-сервер на http://localhost:5174, /api → локальный Ktor (API_PROXY)
 npm run format
 npm run check      # typecheck + eslint + type-coverage + prettier --check + vitest
-npm run contracts  # перегенерировать src/api/generated/ из маршрутов /api/client-app/*
+npm run contracts  # перегенерировать src/api/generated/ из спеки typespec/ (namespace Cabinet)
 ```
 
 Локальный хост `clients.athletica.crm` разрешён в `vite.config.ts` (как `app.athletica.crm` у CRM).

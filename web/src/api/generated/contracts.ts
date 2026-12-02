@@ -1,5 +1,5 @@
-// Сгенерировано задачей :server:generateWebContracts из маршрутов сервера и схем shared.
-// Не редактировать вручную: после изменения схем выполните `npm run contracts`.
+// Сгенерировано эмиттером typespec-zod-emitter из спеки typespec/main.tsp.
+// Не редактировать вручную: после изменения спеки выполните `npm run contracts`.
 
 import { z } from "zod";
 
@@ -133,9 +133,6 @@ export const AssistantBlockClientCreatedSchema = z
   .readonly();
 export type AssistantBlockClientCreated = z.output<typeof AssistantBlockClientCreatedSchema>;
 
-export const LocalDateSchema = z.iso.date().brand<"LocalDate">();
-export type LocalDate = z.output<typeof LocalDateSchema>;
-
 export const ContactTypeSchema = z.enum(["PHONE", "EMAIL", "TELEGRAM", "VK", "FACEBOOK"]);
 export type ContactType = z.output<typeof ContactTypeSchema>;
 
@@ -149,9 +146,6 @@ export const ClientContactInputSchema = z
   .readonly();
 export type ClientContactInput = z.output<typeof ClientContactInputSchema>;
 
-export const GenderSchema = z.enum(["MALE", "FEMALE"]);
-export type Gender = z.output<typeof GenderSchema>;
-
 export const CustomFieldKeySchema = z.string().regex(/^[a-z_]+$/).brand<"CustomFieldKey">();
 export type CustomFieldKey = z.output<typeof CustomFieldKeySchema>;
 
@@ -163,6 +157,9 @@ export const CustomFieldValueBoolSchema = z
   })
   .readonly();
 export type CustomFieldValueBool = z.output<typeof CustomFieldValueBoolSchema>;
+
+export const LocalDateSchema = z.iso.date().brand<"LocalDate">();
+export type LocalDate = z.output<typeof LocalDateSchema>;
 
 export const CustomFieldValueDateSchema = z
   .object({
@@ -202,6 +199,9 @@ export type CustomFieldValueText = z.output<typeof CustomFieldValueTextSchema>;
 
 export const CustomFieldValueSchema = z.discriminatedUnion("type", [CustomFieldValueBoolSchema, CustomFieldValueDateSchema, CustomFieldValueNumberSchema, CustomFieldValueSelectSchema, CustomFieldValueTextSchema]);
 export type CustomFieldValue = z.output<typeof CustomFieldValueSchema>;
+
+export const GenderSchema = z.enum(["MALE", "FEMALE"]);
+export type Gender = z.output<typeof GenderSchema>;
 
 export const AssistantClientPayloadSchema = z
   .object({
@@ -419,13 +419,6 @@ export type AttendanceControlSettingsResponse = z.output<typeof AttendanceContro
 export const AttendanceLabelIdSchema = z.uuid().brand<"AttendanceLabelId">();
 export type AttendanceLabelId = z.output<typeof AttendanceLabelIdSchema>;
 
-export const AttendanceLabelListRequestSchema = z
-  .object({
-    includeArchived: z.boolean().optional(),
-  })
-  .readonly();
-export type AttendanceLabelListRequest = z.output<typeof AttendanceLabelListRequestSchema>;
-
 export const AttendanceLabelScopeSchema = z.enum(["PRESENT", "ABSENT", "ANY"]);
 export type AttendanceLabelScope = z.output<typeof AttendanceLabelScopeSchema>;
 
@@ -509,22 +502,6 @@ export const AuditLogItemSchema = z
   .readonly();
 export type AuditLogItem = z.output<typeof AuditLogItemSchema>;
 
-export const UserIdSchema = z.uuid().brand<"UserId">();
-export type UserId = z.output<typeof UserIdSchema>;
-
-export const AuditLogListRequestSchema = z
-  .object({
-    page: z.int32().optional(),
-    pageSize: z.int32().optional(),
-    actionType: z.string().nullable().optional(),
-    userId: UserIdSchema.nullable().optional(),
-    entityType: z.string().nullable().optional(),
-    from: z.string().nullable().optional(),
-    to: z.string().nullable().optional(),
-  })
-  .readonly();
-export type AuditLogListRequest = z.output<typeof AuditLogListRequestSchema>;
-
 export const AuditLogListResponseSchema = z
   .object({
     items: z.array(AuditLogItemSchema).readonly(),
@@ -534,6 +511,9 @@ export const AuditLogListResponseSchema = z
   })
   .readonly();
 export type AuditLogListResponse = z.output<typeof AuditLogListResponseSchema>;
+
+export const UserIdSchema = z.uuid().brand<"UserId">();
+export type UserId = z.output<typeof UserIdSchema>;
 
 export const AuditLogUserSchema = z
   .object({
@@ -620,7 +600,7 @@ export type BlockEmployeeRequest = z.output<typeof BlockEmployeeRequestSchema>;
 export const BranchCreateRequestSchema = z
   .object({
     id: BranchIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
   })
   .readonly();
 export type BranchCreateRequest = z.output<typeof BranchCreateRequestSchema>;
@@ -635,7 +615,7 @@ export type BranchListResponse = z.output<typeof BranchListResponseSchema>;
 export const BranchUpdateRequestSchema = z
   .object({
     id: BranchIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
   })
   .readonly();
 export type BranchUpdateRequest = z.output<typeof BranchUpdateRequestSchema>;
@@ -739,6 +719,12 @@ export const CashFlowReportResponseSchema = z
   .readonly();
 export type CashFlowReportResponse = z.output<typeof CashFlowReportResponseSchema>;
 
+export const LedgerKindSchema = z.enum(["SALE", "SALE_RETURN", "PAYMENT", "PAYOUT", "ADJUSTMENT", "INCOME", "EXPENSE", "TRANSFER", "OPENING", "REVERSAL"]);
+export type LedgerKind = z.output<typeof LedgerKindSchema>;
+
+export const LedgerTransactionIdSchema = z.uuid().brand<"LedgerTransactionId">();
+export type LedgerTransactionId = z.output<typeof LedgerTransactionIdSchema>;
+
 export const PerformedBySchema = z
   .object({
     id: z.uuid(),
@@ -746,12 +732,6 @@ export const PerformedBySchema = z
   })
   .readonly();
 export type PerformedBy = z.output<typeof PerformedBySchema>;
-
-export const LedgerTransactionIdSchema = z.uuid().brand<"LedgerTransactionId">();
-export type LedgerTransactionId = z.output<typeof LedgerTransactionIdSchema>;
-
-export const LedgerKindSchema = z.enum(["SALE", "SALE_RETURN", "PAYMENT", "PAYOUT", "ADJUSTMENT", "INCOME", "EXPENSE", "TRANSFER", "OPENING", "REVERSAL"]);
-export type LedgerKind = z.output<typeof LedgerKindSchema>;
 
 export const CashJournalEntrySchema = z
   .object({
@@ -1042,15 +1022,6 @@ export const ClientAttendanceItemSchemaSchema = z
   .readonly();
 export type ClientAttendanceItemSchema = z.output<typeof ClientAttendanceItemSchemaSchema>;
 
-export const ClientAttendanceRequestSchema = z
-  .object({
-    clientId: ClientIdSchema,
-    from: LocalDateSchema,
-    to: LocalDateSchema,
-  })
-  .readonly();
-export type ClientAttendanceRequest = z.output<typeof ClientAttendanceRequestSchema>;
-
 export const ClientAttendanceResponseSchema = z
   .object({
     items: z.array(ClientAttendanceItemSchemaSchema).readonly(),
@@ -1093,13 +1064,6 @@ export const ClientChannelSchemaSchema = z
   .readonly();
 export type ClientChannelSchema = z.output<typeof ClientChannelSchemaSchema>;
 
-export const ClientChannelsRequestSchema = z
-  .object({
-    clientId: ClientIdSchema,
-  })
-  .readonly();
-export type ClientChannelsRequest = z.output<typeof ClientChannelsRequestSchema>;
-
 export const ClientChannelsResponseSchema = z
   .object({
     channels: z.array(ClientChannelSchemaSchema).readonly(),
@@ -1126,13 +1090,6 @@ export const ClientDebtSchemaSchema = z
   .readonly();
 export type ClientDebtSchema = z.output<typeof ClientDebtSchemaSchema>;
 
-export const ClientDetailRequestSchema = z
-  .object({
-    id: ClientIdSchema,
-  })
-  .readonly();
-export type ClientDetailRequest = z.output<typeof ClientDetailRequestSchema>;
-
 export const ClientDocSchema = z
   .object({
     id: ClientDocIdSchema,
@@ -1153,6 +1110,9 @@ export type ClientGroup = z.output<typeof ClientGroupSchema>;
 
 export const ClientStateSchema = z.enum(["ACTIVE", "ARCHIVED"]);
 export type ClientState = z.output<typeof ClientStateSchema>;
+
+export const LeadSourceIdSchema = z.uuid().brand<"LeadSourceId">();
+export type LeadSourceId = z.output<typeof LeadSourceIdSchema>;
 
 export const MedicalCertificateStateSchemaExpiredSchema = z
   .object({
@@ -1200,9 +1160,6 @@ export const MedicalCertificateSchemaSchema = z
   })
   .readonly();
 export type MedicalCertificateSchema = z.output<typeof MedicalCertificateSchemaSchema>;
-
-export const LeadSourceIdSchema = z.uuid().brand<"LeadSourceId">();
-export type LeadSourceId = z.output<typeof LeadSourceIdSchema>;
 
 export const ClientDetailResponseSchema = z
   .object({
@@ -1295,7 +1252,7 @@ export type ColumnMapping = z.output<typeof ColumnMappingSchema>;
 export const LeadSourceActionCreateNewSchema = z
   .object({
     type: z.literal("create_new"),
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
   })
   .readonly();
 export type LeadSourceActionCreateNew = z.output<typeof LeadSourceActionCreateNewSchema>;
@@ -1493,9 +1450,6 @@ export const ClientSortSchema = z
   .readonly();
 export type ClientSort = z.output<typeof ClientSortSchema>;
 
-export const MedicalCertificateFilterSchema = z.enum(["MISSING", "EXPIRING", "EXPIRED", "PENDING"]);
-export type MedicalCertificateFilter = z.output<typeof MedicalCertificateFilterSchema>;
-
 export const DateRangeSchema = z
   .object({
     from: LocalDateSchema,
@@ -1503,6 +1457,9 @@ export const DateRangeSchema = z
   })
   .readonly();
 export type DateRange = z.output<typeof DateRangeSchema>;
+
+export const MedicalCertificateFilterSchema = z.enum(["MISSING", "EXPIRING", "EXPIRED", "PENDING"]);
+export type MedicalCertificateFilter = z.output<typeof MedicalCertificateFilterSchema>;
 
 export const ClientListRequestSchema = z
   .object({
@@ -1545,13 +1502,6 @@ export const ClientNoteSchemaSchema = z
   .readonly();
 export type ClientNoteSchema = z.output<typeof ClientNoteSchemaSchema>;
 
-export const ClientNotesListRequestSchema = z
-  .object({
-    clientId: ClientIdSchema,
-  })
-  .readonly();
-export type ClientNotesListRequest = z.output<typeof ClientNotesListRequestSchema>;
-
 export const ClientNotesListResponseSchema = z
   .object({
     notes: z.array(ClientNoteSchemaSchema).readonly(),
@@ -1566,9 +1516,6 @@ export const ClientUnpaidSessionsRequestSchema = z
   .readonly();
 export type ClientUnpaidSessionsRequest = z.output<typeof ClientUnpaidSessionsRequestSchema>;
 
-export const JsonValueSchema = z.json();
-export type JsonValue = z.output<typeof JsonValueSchema>;
-
 export const SortStateSchemaSchema = z
   .object({
     columnId: z.string(),
@@ -1581,7 +1528,7 @@ export const SavedViewSchemaSchema = z
   .object({
     id: z.string(),
     name: z.string(),
-    filterJson: JsonValueSchema,
+    filterJson: z.json(),
     sort: SortStateSchemaSchema.nullable(),
   })
   .readonly();
@@ -1600,7 +1547,7 @@ export const SavedViewSchemaInputSchema = z
   .object({
     id: z.string(),
     name: z.string(),
-    filterJson: JsonValueSchema,
+    filterJson: z.json(),
     sort: SortStateSchemaSchema.nullable().optional(),
   })
   .readonly();
@@ -1659,13 +1606,6 @@ export const ConfirmMedicalCertificateRequestSchema = z
   })
   .readonly();
 export type ConfirmMedicalCertificateRequest = z.output<typeof ConfirmMedicalCertificateRequestSchema>;
-
-export const ConversationRequestSchema = z
-  .object({
-    clientId: ClientIdSchema,
-  })
-  .readonly();
-export type ConversationRequest = z.output<typeof ConversationRequestSchema>;
 
 export const MessageIdSchema = z.uuid().brand<"MessageId">();
 export type MessageId = z.output<typeof MessageIdSchema>;
@@ -1768,7 +1708,7 @@ export type NewChannelConfig = z.output<typeof NewChannelConfigSchema>;
 export const CreateChannelIntegrationRequestSchema = z
   .object({
     id: ChannelIntegrationIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     config: NewChannelConfigSchema,
   })
   .readonly();
@@ -1777,7 +1717,7 @@ export type CreateChannelIntegrationRequest = z.output<typeof CreateChannelInteg
 export const CreateClientRequestSchema = z
   .object({
     id: ClientIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     avatarId: UploadIdSchema.nullable().optional(),
     birthday: LocalDateSchema.nullable().optional(),
     gender: GenderSchema,
@@ -1794,7 +1734,7 @@ export type DisciplineId = z.output<typeof DisciplineIdSchema>;
 export const CreateDisciplineRequestSchema = z
   .object({
     id: DisciplineIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
   })
   .readonly();
 export type CreateDisciplineRequest = z.output<typeof CreateDisciplineRequestSchema>;
@@ -1802,7 +1742,7 @@ export type CreateDisciplineRequest = z.output<typeof CreateDisciplineRequestSch
 export const CreateEmployeeRequestSchema = z
   .object({
     id: EmployeeIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     phoneNo: z.string().nullable().optional(),
     email: z.string().nullable().optional(),
     avatarId: UploadIdSchema.nullable().optional(),
@@ -1821,7 +1761,7 @@ export type HallId = z.output<typeof HallIdSchema>;
 export const CreateHallRequestSchema = z
   .object({
     id: HallIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
   })
   .readonly();
 export type CreateHallRequest = z.output<typeof CreateHallRequestSchema>;
@@ -1829,7 +1769,7 @@ export type CreateHallRequest = z.output<typeof CreateHallRequestSchema>;
 export const CreateLeadSourceRequestSchema = z
   .object({
     id: LeadSourceIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     description: z.string().optional(),
   })
   .readonly();
@@ -1838,7 +1778,7 @@ export type CreateLeadSourceRequest = z.output<typeof CreateLeadSourceRequestSch
 export const CreateRoleRequestSchema = z
   .object({
     id: z.uuid(),
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     permissions: z.array(UserPermissionSchema).readonly(),
   })
   .readonly();
@@ -1878,7 +1818,7 @@ export type ScheduleWidgetId = z.output<typeof ScheduleWidgetIdSchema>;
 export const CreateScheduleWidgetRequestSchema = z
   .object({
     id: ScheduleWidgetIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     enabled: z.boolean().optional(),
     horizon: z.int32().min(7).max(90).optional(),
     showCoaches: z.boolean().optional(),
@@ -1909,9 +1849,9 @@ export type DurationUnit = z.output<typeof DurationUnitSchema>;
 export const CreateTariffPlanRequestSchema = z
   .object({
     id: TariffPlanIdSchema,
-    name: z.string().trim().min(1),
-    sessions: z.int32().positive().nullable(),
-    durationValue: z.int32().positive(),
+    name: z.string().min(1),
+    sessions: z.int32().min(1).nullable(),
+    durationValue: z.int32().min(1),
     durationUnit: DurationUnitSchema,
     price: MoneySchema,
   })
@@ -1921,7 +1861,7 @@ export type CreateTariffPlanRequest = z.output<typeof CreateTariffPlanRequestSch
 export const CreateTaskRequestSchema = z
   .object({
     id: TaskIdSchema,
-    title: z.string().trim().min(1),
+    title: z.string().min(1),
     description: z.string(),
     clientId: ClientIdSchema.nullable(),
     dueDate: InstantSchema.nullable(),
@@ -2138,13 +2078,6 @@ export type CustomFieldDefinitionUrlInput = z.output<typeof CustomFieldDefinitio
 
 export const CustomFieldDefinitionInputSchema = z.discriminatedUnion("fieldType", [CustomFieldDefinitionBooleanInputSchema, CustomFieldDefinitionDateInputSchema, CustomFieldDefinitionEmailInputSchema, CustomFieldDefinitionNumberInputSchema, CustomFieldDefinitionPhoneInputSchema, CustomFieldDefinitionSelectInputSchema, CustomFieldDefinitionTextInputSchema, CustomFieldDefinitionUrlInputSchema]);
 export type CustomFieldDefinitionInput = z.output<typeof CustomFieldDefinitionInputSchema>;
-
-export const CustomFieldsListRequestSchema = z
-  .object({
-    entityType: z.string(),
-  })
-  .readonly();
-export type CustomFieldsListRequest = z.output<typeof CustomFieldsListRequestSchema>;
 
 export const DashboardWidgetIdSchema = z.uuid().brand<"DashboardWidgetId">();
 export type DashboardWidgetId = z.output<typeof DashboardWidgetIdSchema>;
@@ -2435,7 +2368,7 @@ export type EditClientNoteRequest = z.output<typeof EditClientNoteRequestSchema>
 export const EditClientRequestSchema = z
   .object({
     id: ClientIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     avatarId: UploadIdSchema.nullable().optional(),
     birthday: LocalDateSchema.nullable().optional(),
     gender: GenderSchema,
@@ -2449,7 +2382,7 @@ export type EditClientRequest = z.output<typeof EditClientRequestSchema>;
 export const EditGroupRequestSchema = z
   .object({
     id: GroupIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     disciplineIds: z.array(DisciplineIdSchema).readonly().optional(),
     employeeIds: z.array(EmployeeIdSchema).readonly().optional(),
     shownInWidgets: z.boolean(),
@@ -2460,7 +2393,7 @@ export type EditGroupRequest = z.output<typeof EditGroupRequestSchema>;
 export const EditScheduleWidgetRequestSchema = z
   .object({
     id: ScheduleWidgetIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     enabled: z.boolean(),
     horizon: z.int32().min(7).max(90),
     showCoaches: z.boolean(),
@@ -2473,13 +2406,6 @@ export type EditScheduleWidgetRequest = z.output<typeof EditScheduleWidgetReques
 
 export const EmployeeAccessStatusSchema = z.enum(["NO_ACCESS", "INVITED", "ACTIVE", "BLOCKED"]);
 export type EmployeeAccessStatus = z.output<typeof EmployeeAccessStatusSchema>;
-
-export const EmployeeDetailRequestSchema = z
-  .object({
-    id: EmployeeIdSchema,
-  })
-  .readonly();
-export type EmployeeDetailRequest = z.output<typeof EmployeeDetailRequestSchema>;
 
 export const EmployeeRoleSchema = z
   .object({
@@ -2535,13 +2461,6 @@ export const EmployeeListResponseSchema = z
   .readonly();
 export type EmployeeListResponse = z.output<typeof EmployeeListResponseSchema>;
 
-export const EmployeeSessionsRequestSchema = z
-  .object({
-    employeeId: EmployeeIdSchema,
-  })
-  .readonly();
-export type EmployeeSessionsRequest = z.output<typeof EmployeeSessionsRequestSchema>;
-
 export const FieldErrorSchema = z
   .object({
     name: z.string(),
@@ -2591,15 +2510,6 @@ export type FreezeMembershipRequest = z.output<typeof FreezeMembershipRequestSch
 export const FreezeStatusSchema = z.enum(["SCHEDULED", "ACTIVE"]);
 export type FreezeStatus = z.output<typeof FreezeStatusSchema>;
 
-export const GroupAttendanceRequestSchema = z
-  .object({
-    groupId: GroupIdSchema,
-    from: LocalDateSchema,
-    to: LocalDateSchema,
-  })
-  .readonly();
-export type GroupAttendanceRequest = z.output<typeof GroupAttendanceRequestSchema>;
-
 export const GroupAttendanceRowSchemaSchema = z
   .object({
     clientId: ClientIdSchema,
@@ -2625,20 +2535,13 @@ export type GroupClientAttention = z.output<typeof GroupClientAttentionSchema>;
 export const GroupCreateRequestSchema = z
   .object({
     id: GroupIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     disciplineIds: z.array(DisciplineIdSchema).readonly().optional(),
     employeeIds: z.array(EmployeeIdSchema).readonly().optional(),
     shownInWidgets: z.boolean().optional(),
   })
   .readonly();
 export type GroupCreateRequest = z.output<typeof GroupCreateRequestSchema>;
-
-export const GroupDetailRequestSchema = z
-  .object({
-    id: GroupIdSchema,
-  })
-  .readonly();
-export type GroupDetailRequest = z.output<typeof GroupDetailRequestSchema>;
 
 export const GroupDisciplineSchema = z
   .object({
@@ -2747,13 +2650,6 @@ export const GroupRosterClientSchema = z
   .readonly();
 export type GroupRosterClient = z.output<typeof GroupRosterClientSchema>;
 
-export const GroupRosterRequestSchema = z
-  .object({
-    groupId: GroupIdSchema,
-  })
-  .readonly();
-export type GroupRosterRequest = z.output<typeof GroupRosterRequestSchema>;
-
 export const GroupRosterResponseSchema = z
   .object({
     clients: z.array(GroupRosterClientSchema).readonly(),
@@ -2812,15 +2708,6 @@ export const GroupSessionSchemaSchema = z
   })
   .readonly();
 export type GroupSessionSchema = z.output<typeof GroupSessionSchemaSchema>;
-
-export const GroupSessionsRequestSchema = z
-  .object({
-    groupId: GroupIdSchema,
-    from: LocalDateSchema,
-    to: LocalDateSchema,
-  })
-  .readonly();
-export type GroupSessionsRequest = z.output<typeof GroupSessionsRequestSchema>;
 
 export const GroupSessionsResponseSchema = z
   .object({
@@ -2894,15 +2781,6 @@ export type InboxItemSchemaUnresolved = z.output<typeof InboxItemSchemaUnresolve
 export const InboxItemSchemaSchema = z.discriminatedUnion("type", [InboxItemSchemaClientSchema, InboxItemSchemaUnresolvedSchema]);
 export type InboxItemSchema = z.output<typeof InboxItemSchemaSchema>;
 
-export const InboxListRequestSchema = z
-  .object({
-    filter: InboxFilterSchemaSchema.optional(),
-    limit: z.int32().optional(),
-    offset: z.int32().optional(),
-  })
-  .readonly();
-export type InboxListRequest = z.output<typeof InboxListRequestSchema>;
-
 export const InboxListResponseSchema = z
   .object({
     items: z.array(InboxItemSchemaSchema).readonly(),
@@ -2925,9 +2803,9 @@ export const IssueMembershipRequestSchema = z
     clientId: ClientIdSchema,
     tariffPlanId: TariffPlanIdSchema.nullable(),
     name: z.string(),
-    sessions: z.int32().positive().nullable(),
+    sessions: z.int32().min(1).nullable(),
     groupIds: z.array(GroupIdSchema).readonly(),
-    durationValue: z.int32().positive(),
+    durationValue: z.int32().min(1),
     durationUnit: DurationUnitSchema,
     price: MoneySchema,
     activationMode: ActivationModeSchema,
@@ -3325,13 +3203,6 @@ export const NotificationItemSchema = z
   .readonly();
 export type NotificationItem = z.output<typeof NotificationItemSchema>;
 
-export const NotificationsRequestSchema = z
-  .object({
-    isRead: z.boolean().nullable().optional(),
-  })
-  .readonly();
-export type NotificationsRequest = z.output<typeof NotificationsRequestSchema>;
-
 export const NotificationsResponseSchema = z
   .object({
     notifications: z.array(NotificationItemSchema).readonly(),
@@ -3443,15 +3314,6 @@ export const PayoutAdvanceRequestSchema = z
   })
   .readonly();
 export type PayoutAdvanceRequest = z.output<typeof PayoutAdvanceRequestSchema>;
-
-export const PublicScheduleRequestSchema = z
-  .object({
-    key: z.string(),
-    from: LocalDateSchema.nullable().optional(),
-    to: LocalDateSchema.nullable().optional(),
-  })
-  .readonly();
-export type PublicScheduleRequest = z.output<typeof PublicScheduleRequestSchema>;
 
 export const PublicScheduleSessionSchemaSchema = z
   .object({
@@ -3880,26 +3742,12 @@ export const SendMessageRequestSchema = z
   .readonly();
 export type SendMessageRequest = z.output<typeof SendMessageRequestSchema>;
 
-export const SessionDebitPreviewRequestSchema = z
-  .object({
-    sessionId: SessionIdSchema,
-  })
-  .readonly();
-export type SessionDebitPreviewRequest = z.output<typeof SessionDebitPreviewRequestSchema>;
-
 export const SessionDebitPreviewResponseSchema = z
   .object({
     participants: z.array(ParticipantDebitSchemaSchema).readonly(),
   })
   .readonly();
 export type SessionDebitPreviewResponse = z.output<typeof SessionDebitPreviewResponseSchema>;
-
-export const SessionDetailRequestSchema = z
-  .object({
-    id: SessionIdSchema,
-  })
-  .readonly();
-export type SessionDetailRequest = z.output<typeof SessionDetailRequestSchema>;
 
 export const SessionDetailResponseSchema = z
   .object({
@@ -3933,13 +3781,6 @@ export const SessionItemSchema = z
   })
   .readonly();
 export type SessionItem = z.output<typeof SessionItemSchema>;
-
-export const SessionJournalRequestSchema = z
-  .object({
-    sessionId: SessionIdSchema,
-  })
-  .readonly();
-export type SessionJournalRequest = z.output<typeof SessionJournalRequestSchema>;
 
 export const SessionJournalResponseSchema = z
   .object({
@@ -4023,8 +3864,8 @@ export type SetSessionEmployeesRequest = z.output<typeof SetSessionEmployeesRequ
 
 export const SignUpRequestSchema = z
   .object({
-    companyName: z.string().trim().min(1),
-    userName: z.string().trim().min(1),
+    companyName: z.string().min(1),
+    userName: z.string().min(1),
     login: z.string(),
     password: z.string(),
     timezone: z.string(),
@@ -4239,14 +4080,6 @@ export const TriageChatMessagesResponseSchema = z
   .readonly();
 export type TriageChatMessagesResponse = z.output<typeof TriageChatMessagesResponseSchema>;
 
-export const TriageChatRequestSchema = z
-  .object({
-    integrationId: ChannelIntegrationIdSchema,
-    address: z.string(),
-  })
-  .readonly();
-export type TriageChatRequest = z.output<typeof TriageChatRequestSchema>;
-
 export const UnassignTaskRequestSchema = z
   .object({
     taskIds: z.array(TaskIdSchema).readonly(),
@@ -4272,13 +4105,6 @@ export const UnclosedSessionItemSchema = z
   })
   .readonly();
 export type UnclosedSessionItem = z.output<typeof UnclosedSessionItemSchema>;
-
-export const UnclosedSessionsRequestSchema = z
-  .object({
-    limit: z.int32().optional(),
-  })
-  .readonly();
-export type UnclosedSessionsRequest = z.output<typeof UnclosedSessionsRequestSchema>;
 
 export const UnclosedSessionsResponseSchema = z
   .object({
@@ -4340,7 +4166,7 @@ export type UpdateAttendanceLabelRequest = z.output<typeof UpdateAttendanceLabel
 export const UpdateChannelIntegrationRequestSchema = z
   .object({
     id: ChannelIntegrationIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     config: ChannelConfigChangeSchema,
   })
   .readonly();
@@ -4359,7 +4185,7 @@ export type UpdateClientCardSectionsRequest = z.output<typeof UpdateClientCardSe
 export const UpdateDisciplineRequestSchema = z
   .object({
     id: DisciplineIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
   })
   .readonly();
 export type UpdateDisciplineRequest = z.output<typeof UpdateDisciplineRequestSchema>;
@@ -4367,7 +4193,7 @@ export type UpdateDisciplineRequest = z.output<typeof UpdateDisciplineRequestSch
 export const UpdateEmployeeRequestSchema = z
   .object({
     id: EmployeeIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     phoneNo: z.string().nullable().optional(),
     email: z.string().nullable().optional(),
     avatarId: UploadIdSchema.nullable().optional(),
@@ -4383,7 +4209,7 @@ export type UpdateEmployeeRequest = z.output<typeof UpdateEmployeeRequestSchema>
 export const UpdateHallRequestSchema = z
   .object({
     id: HallIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
   })
   .readonly();
 export type UpdateHallRequest = z.output<typeof UpdateHallRequestSchema>;
@@ -4391,7 +4217,7 @@ export type UpdateHallRequest = z.output<typeof UpdateHallRequestSchema>;
 export const UpdateLeadSourceRequestSchema = z
   .object({
     id: LeadSourceIdSchema,
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     description: z.string().optional(),
   })
   .readonly();
@@ -4399,7 +4225,7 @@ export type UpdateLeadSourceRequest = z.output<typeof UpdateLeadSourceRequestSch
 
 export const UpdateMeRequestSchema = z
   .object({
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     avatarId: UploadIdSchema.nullable().optional(),
   })
   .readonly();
@@ -4414,7 +4240,7 @@ export type UpdateMedicalCertificateSettingsRequest = z.output<typeof UpdateMedi
 
 export const UpdateOrgSettingsRequestSchema = z
   .object({
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     timezone: z.string(),
   })
   .readonly();
@@ -4423,7 +4249,7 @@ export type UpdateOrgSettingsRequest = z.output<typeof UpdateOrgSettingsRequestS
 export const UpdateRoleRequestSchema = z
   .object({
     id: z.uuid(),
-    name: z.string().trim().min(1),
+    name: z.string().min(1),
     permissions: z.array(UserPermissionSchema).readonly(),
   })
   .readonly();
@@ -4432,9 +4258,9 @@ export type UpdateRoleRequest = z.output<typeof UpdateRoleRequestSchema>;
 export const UpdateTariffPlanRequestSchema = z
   .object({
     id: TariffPlanIdSchema,
-    name: z.string().trim().min(1),
-    sessions: z.int32().positive().nullable(),
-    durationValue: z.int32().positive(),
+    name: z.string().min(1),
+    sessions: z.int32().min(1).nullable(),
+    durationValue: z.int32().min(1),
     durationUnit: DurationUnitSchema,
     price: MoneySchema,
   })
@@ -4444,7 +4270,7 @@ export type UpdateTariffPlanRequest = z.output<typeof UpdateTariffPlanRequestSch
 export const UpdateTaskRequestSchema = z
   .object({
     id: TaskIdSchema,
-    title: z.string().trim().min(1),
+    title: z.string().min(1),
     description: z.string(),
     clientId: ClientIdSchema.nullable(),
     dueDate: InstantSchema.nullable(),
@@ -4460,13 +4286,6 @@ export const UpdateTaskStatusRequestSchema = z
   })
   .readonly();
 export type UpdateTaskStatusRequest = z.output<typeof UpdateTaskStatusRequestSchema>;
-
-export const UploadInfoRequestSchema = z
-  .object({
-    id: UploadIdSchema,
-  })
-  .readonly();
-export type UploadInfoRequest = z.output<typeof UploadInfoRequestSchema>;
 
 export const YookassaAmountSchema = z
   .object({
@@ -4494,7 +4313,7 @@ export const YookassaWebhookSchema = z
   .readonly();
 export type YookassaWebhook = z.output<typeof YookassaWebhookSchema>;
 
-/** Все эндпоинты API: путь без `/api/` → метод, формат запроса и ответа. */
+/** Все эндпоинты API: путь без префикса → метод, формат запроса и ответа. */
 export const endpoints = {
   "assistant/dialogs/create": {
     method: "POST",
@@ -4569,7 +4388,7 @@ export const endpoints = {
   "attendance-labels/list": {
     method: "GET",
     in: "query",
-    request: AttendanceLabelListRequestSchema,
+    request: z.object({ includeArchived: z.boolean().optional() }).readonly(),
     out: "json",
     response: AttendanceLabelListResponseSchema,
   },
@@ -4590,21 +4409,21 @@ export const endpoints = {
   "attendance/client": {
     method: "GET",
     in: "query",
-    request: ClientAttendanceRequestSchema,
+    request: z.object({ clientId: ClientIdSchema, from: LocalDateSchema, to: LocalDateSchema }).readonly(),
     out: "json",
     response: ClientAttendanceResponseSchema,
   },
   "attendance/group": {
     method: "GET",
     in: "query",
-    request: GroupAttendanceRequestSchema,
+    request: z.object({ groupId: GroupIdSchema, from: LocalDateSchema, to: LocalDateSchema }).readonly(),
     out: "json",
     response: GroupAttendanceResponseSchema,
   },
   "audit/log": {
     method: "GET",
     in: "query",
-    request: AuditLogListRequestSchema,
+    request: z.object({ page: z.int32().optional(), pageSize: z.int32().optional(), actionType: z.string().nullable().optional(), userId: UserIdSchema.nullable().optional(), entityType: z.string().nullable().optional(), from: z.string().nullable().optional(), to: z.string().nullable().optional() }).readonly(),
     out: "json",
     response: AuditLogListResponseSchema,
   },
@@ -4814,7 +4633,7 @@ export const endpoints = {
   "client-app-admin/client": {
     method: "GET",
     in: "query",
-    request: ClientAppClientRequestSchema,
+    request: z.object({ clientId: ClientIdSchema }).readonly(),
     out: "json",
     response: ClientAppClientAccessResponseSchema,
   },
@@ -4891,7 +4710,7 @@ export const endpoints = {
   "clients/detail": {
     method: "GET",
     in: "query",
-    request: ClientDetailRequestSchema,
+    request: z.object({ id: ClientIdSchema }).readonly(),
     out: "json",
     response: ClientDetailResponseSchema,
   },
@@ -5003,7 +4822,7 @@ export const endpoints = {
   "clients/notes/list": {
     method: "GET",
     in: "query",
-    request: ClientNotesListRequestSchema,
+    request: z.object({ clientId: ClientIdSchema }).readonly(),
     out: "json",
     response: ClientNotesListResponseSchema,
   },
@@ -5031,7 +4850,7 @@ export const endpoints = {
   "custom-fields/list": {
     method: "GET",
     in: "query",
-    request: CustomFieldsListRequestSchema,
+    request: z.object({ entityType: z.string() }).readonly(),
     out: "json",
     response: z.array(CustomFieldDefinitionSchema).readonly(),
   },
@@ -5101,7 +4920,7 @@ export const endpoints = {
   "employees/detail": {
     method: "GET",
     in: "query",
-    request: EmployeeDetailRequestSchema,
+    request: z.object({ id: EmployeeIdSchema }).readonly(),
     out: "json",
     response: EmployeeDetailResponseSchema,
   },
@@ -5143,7 +4962,7 @@ export const endpoints = {
   "employees/sessions": {
     method: "GET",
     in: "query",
-    request: EmployeeSessionsRequestSchema,
+    request: z.object({ employeeId: EmployeeIdSchema }).readonly(),
     out: "json",
     response: SessionListResponseSchema,
   },
@@ -5318,7 +5137,7 @@ export const endpoints = {
   "groups/detail": {
     method: "GET",
     in: "query",
-    request: GroupDetailRequestSchema,
+    request: z.object({ id: GroupIdSchema }).readonly(),
     out: "json",
     response: GroupDetailResponseSchema,
   },
@@ -5346,14 +5165,14 @@ export const endpoints = {
   "groups/roster": {
     method: "GET",
     in: "query",
-    request: GroupRosterRequestSchema,
+    request: z.object({ groupId: GroupIdSchema }).readonly(),
     out: "json",
     response: GroupRosterResponseSchema,
   },
   "groups/sessions": {
     method: "GET",
     in: "query",
-    request: GroupSessionsRequestSchema,
+    request: z.object({ groupId: GroupIdSchema, from: LocalDateSchema, to: LocalDateSchema }).readonly(),
     out: "json",
     response: GroupSessionsResponseSchema,
   },
@@ -5416,7 +5235,7 @@ export const endpoints = {
   "home/unclosed-sessions": {
     method: "GET",
     in: "query",
-    request: UnclosedSessionsRequestSchema,
+    request: z.object({ limit: z.int32().optional() }).readonly(),
     out: "json",
     response: UnclosedSessionsResponseSchema,
   },
@@ -5521,14 +5340,14 @@ export const endpoints = {
   "messaging/channels": {
     method: "GET",
     in: "query",
-    request: ClientChannelsRequestSchema,
+    request: z.object({ clientId: ClientIdSchema }).readonly(),
     out: "json",
     response: ClientChannelsResponseSchema,
   },
   "messaging/conversation": {
     method: "GET",
     in: "query",
-    request: ConversationRequestSchema,
+    request: z.object({ clientId: ClientIdSchema }).readonly(),
     out: "json",
     response: ConversationResponseSchema,
   },
@@ -5549,7 +5368,7 @@ export const endpoints = {
   "messaging/inbox/list": {
     method: "GET",
     in: "query",
-    request: InboxListRequestSchema,
+    request: z.object({ filter: InboxFilterSchemaSchema.optional(), limit: z.int32().optional(), offset: z.int32().optional() }).readonly(),
     out: "json",
     response: InboxListResponseSchema,
   },
@@ -5570,14 +5389,14 @@ export const endpoints = {
   "messaging/triage/chat": {
     method: "GET",
     in: "query",
-    request: TriageChatRequestSchema,
+    request: z.object({ integrationId: ChannelIntegrationIdSchema, address: z.string() }).readonly(),
     out: "json",
     response: TriageChatMessagesResponseSchema,
   },
   "notifications": {
     method: "GET",
     in: "query",
-    request: NotificationsRequestSchema,
+    request: z.object({ isRead: z.boolean().nullable().optional() }).readonly(),
     out: "json",
     response: NotificationsResponseSchema,
   },
@@ -5668,7 +5487,7 @@ export const endpoints = {
   "public/schedule-widget": {
     method: "GET",
     in: "query",
-    request: PublicScheduleRequestSchema,
+    request: z.object({ key: z.string(), from: LocalDateSchema.nullable().optional(), to: LocalDateSchema.nullable().optional() }).readonly(),
     out: "json",
     response: PublicScheduleResponseSchema,
   },
@@ -5738,7 +5557,7 @@ export const endpoints = {
   "schedule-widgets/detail": {
     method: "GET",
     in: "query",
-    request: ScheduleWidgetIdRequestSchema,
+    request: z.object({ id: ScheduleWidgetIdSchema }).readonly(),
     out: "json",
     response: ScheduleWidgetDetailResponseSchema,
   },
@@ -5787,21 +5606,21 @@ export const endpoints = {
   "sessions/debit-preview": {
     method: "GET",
     in: "query",
-    request: SessionDebitPreviewRequestSchema,
+    request: z.object({ sessionId: SessionIdSchema }).readonly(),
     out: "json",
     response: SessionDebitPreviewResponseSchema,
   },
   "sessions/detail": {
     method: "GET",
     in: "query",
-    request: SessionDetailRequestSchema,
+    request: z.object({ id: SessionIdSchema }).readonly(),
     out: "json",
     response: SessionDetailResponseSchema,
   },
   "sessions/journal": {
     method: "GET",
     in: "query",
-    request: SessionJournalRequestSchema,
+    request: z.object({ sessionId: SessionIdSchema }).readonly(),
     out: "json",
     response: SessionJournalResponseSchema,
   },
@@ -5962,7 +5781,7 @@ export const endpoints = {
   "upload/info": {
     method: "GET",
     in: "query",
-    request: UploadInfoRequestSchema,
+    request: z.object({ id: UploadIdSchema }).readonly(),
     out: "json",
     response: UploadResponseSchema,
   },

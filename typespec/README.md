@@ -3,9 +3,9 @@
 Спека HTTP API на [TypeSpec](https://typespec.io) и собственные эмиттеры, которые генерируют
 по ней код сервера и клиентов. Цель — spec-first: роуты и схемы описываются здесь, а не в Kotlin.
 
-Переход идёт по шагам: сейчас генерация пишет в `typespec/tsp-output/` (не коммитится) и в сборку
-проекта не подключена; сервер по-прежнему работает на `RouteWithContext`, а контракты веб-клиента
-собирает `:server:generateWebContracts`.
+Переход идёт по шагам: zod-контракты `web/` и `cabinet/` уже генерируются из спеки; Kotlin-код
+пишется в `typespec/tsp-output/` (не коммитится) и в сборку не подключён — сервер по-прежнему
+работает на `RouteWithContext`.
 
 ## Структура
 
@@ -15,6 +15,7 @@
 | `bindings/kotlin.tsp` | Привязки `@@kotlinType`: типы спеки, которые уже есть в Kotlin (`shared`), не генерируются |
 | `tspconfig.yaml` | Опции эмиттеров; какой эмиттер запускать, выбирает команда (`--emit`) |
 | `emitters/ktor/` | Эмиттер Kotlin/Ktor: модели, интерфейсы `<Сущность>Api` и `Route.athleticaRoutes()` |
+| `emitters/zod/` | Эмиттер TypeScript: zod-схемы и манифест `endpoints` — `contracts.ts` веб-клиента и кабинета |
 
 Эмиттеры — npm workspaces; у каждого свои golden-тесты (`test/cases/<кейс>/main.tsp` → `expected/`).
 
@@ -22,6 +23,7 @@
 
 ```bash
 mise run generate:server   # Kotlin: модели (shared) + интерфейсы и роуты (server)
+mise run generate:clients  # zod: web/ и cabinet/src/api/generated/contracts.ts (= npm run contracts)
 mise run generate          # все цели
 mise run typespec-test     # golden-тесты эмиттеров
 ```
@@ -29,8 +31,23 @@ mise run typespec-test     # golden-тесты эмиттеров
 Обновить golden-файлы после намеренного изменения вывода эмиттера:
 
 ```bash
-cd typespec/emitters/ktor && npm run build && UPDATE=1 node --test dist/test/*.test.js
+cd typespec/emitters/<эмиттер> && npm run build && UPDATE=1 node --test dist/test/*.test.js
 ```
+
+## Контракты фронтендов (zod)
+
+Операции namespace `Crm` попадают в `web/src/api/generated/contracts.ts`, `Cabinet` — в
+`cabinet/src/api/generated/contracts.ts` (опция `files` в `tspconfig.yaml`). В файл идут только
+типы, достижимые из его операций.
+
+- Поле `x?: T` — поле со значением по умолчанию: в запросе необязательно (`.optional()`), в ответе
+  обязательно. Тип с такими полями, который встречается и в запросе, и в ответе, получает вторую
+  схему `XxxInput` для запросов.
+- Scalar спеки — номинальный тип: своя схема с брендом (`ClientId`, `LocalDate`). Без бренда,
+  выражением на месте, печатаются scalar'ы с ограничениями длины или диапазона (`NonBlankName`)
+  и формат над стандартным scalar'ом (`Uuid`). Поэтому id объявляются как `scalar XxxId extends Uuid`.
+- Query-параметры операции собираются в безымянный `z.object` в `endpoints`; path-параметры
+  в схему запроса не входят.
 
 ## Привязка к существующим типам
 
@@ -47,6 +64,6 @@ cd typespec/emitters/ktor && npm run build && UPDATE=1 node --test dist/test/*.t
 ## Известные ограничения
 
 - Пока сервер не генерируется из спеки, она поддерживается вручную: после изменения схем в `shared`
-  или маршрутов сверить её с `web/` и `cabinet/src/api/generated/contracts.ts`.
+  или маршрутов поправить спеку. Расхождение спеки с сервером ничто не проверяет — его покажут
+  только упавшие запросы фронтендов и e2e.
 - Дефолты полей (`= emptyList()`) в спеке не выражены: такие поля генерируются как `T? = null`.
-- Эмиттера TypeScript (zod-схемы и манифест `endpoints` для `web/` и `cabinet/`) пока нет.

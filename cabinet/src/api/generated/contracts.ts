@@ -1,5 +1,5 @@
-// Сгенерировано задачей :server:generateWebContracts из маршрутов сервера и схем shared.
-// Не редактировать вручную: после изменения схем выполните `npm run contracts`.
+// Сгенерировано эмиттером typespec-zod-emitter из спеки typespec/main.tsp.
+// Не редактировать вручную: после изменения спеки выполните `npm run contracts`.
 
 import { z } from "zod";
 
@@ -24,14 +24,14 @@ export const ClientAppAbsenceNoticeRequestSchema = z
   .readonly();
 export type ClientAppAbsenceNoticeRequest = z.output<typeof ClientAppAbsenceNoticeRequestSchema>;
 
-export const LocalDateSchema = z.iso.date().brand<"LocalDate">();
-export type LocalDate = z.output<typeof LocalDateSchema>;
+export const LedgerKindSchema = z.enum(["SALE", "SALE_RETURN", "PAYMENT", "PAYOUT", "ADJUSTMENT", "INCOME", "EXPENSE", "TRANSFER", "OPENING", "REVERSAL"]);
+export type LedgerKind = z.output<typeof LedgerKindSchema>;
 
 export const LedgerTransactionIdSchema = z.uuid().brand<"LedgerTransactionId">();
 export type LedgerTransactionId = z.output<typeof LedgerTransactionIdSchema>;
 
-export const LedgerKindSchema = z.enum(["SALE", "SALE_RETURN", "PAYMENT", "PAYOUT", "ADJUSTMENT", "INCOME", "EXPENSE", "TRANSFER", "OPENING", "REVERSAL"]);
-export type LedgerKind = z.output<typeof LedgerKindSchema>;
+export const LocalDateSchema = z.iso.date().brand<"LocalDate">();
+export type LocalDate = z.output<typeof LocalDateSchema>;
 
 export const CurrencySchema = z.enum(["RUB", "USD", "EUR", "KZT", "BYN", "UAH"]);
 export type Currency = z.output<typeof CurrencySchema>;
@@ -191,11 +191,11 @@ export type ClientAppMembershipFreezeSchema = z.output<typeof ClientAppMembershi
 export const ClientAppMembershipStateSchema = z.enum(["INACTIVE", "ACTIVE", "CLOSED", "REVOKED"]);
 export type ClientAppMembershipState = z.output<typeof ClientAppMembershipStateSchema>;
 
-export const MembershipIdSchema = z.uuid().brand<"MembershipId">();
-export type MembershipId = z.output<typeof MembershipIdSchema>;
-
 export const EndingSoonReasonSchema = z.enum(["BY_DATE", "BY_SESSIONS"]);
 export type EndingSoonReason = z.output<typeof EndingSoonReasonSchema>;
+
+export const MembershipIdSchema = z.uuid().brand<"MembershipId">();
+export type MembershipId = z.output<typeof MembershipIdSchema>;
 
 export const ClientAppMembershipSchemaSchema = z
   .object({
@@ -233,14 +233,6 @@ export const ClientAppMovedFromSchemaSchema = z
   })
   .readonly();
 export type ClientAppMovedFromSchema = z.output<typeof ClientAppMovedFromSchemaSchema>;
-
-export const ClientAppProfileRequestSchema = z
-  .object({
-    orgId: OrgIdSchema,
-    clientId: ClientIdSchema,
-  })
-  .readonly();
-export type ClientAppProfileRequest = z.output<typeof ClientAppProfileRequestSchema>;
 
 export const ClientAppProfileSchemaSchema = z
   .object({
@@ -301,15 +293,6 @@ export const ClientAppRequestCodeResponseSchema = z
   })
   .readonly();
 export type ClientAppRequestCodeResponse = z.output<typeof ClientAppRequestCodeResponseSchema>;
-
-export const ClientAppScheduleRequestSchema = z
-  .object({
-    orgId: OrgIdSchema,
-    clientId: ClientIdSchema,
-    weekOf: LocalDateSchema.nullable().optional(),
-  })
-  .readonly();
-export type ClientAppScheduleRequest = z.output<typeof ClientAppScheduleRequestSchema>;
 
 export const SessionStatusSchema = z.enum(["SCHEDULED", "COMPLETED", "CANCELLED"]);
 export type SessionStatus = z.output<typeof SessionStatusSchema>;
@@ -395,15 +378,6 @@ export const ClientAppVisitSchemaSchema = z
   .readonly();
 export type ClientAppVisitSchema = z.output<typeof ClientAppVisitSchemaSchema>;
 
-export const ClientAppVisitsRequestSchema = z
-  .object({
-    orgId: OrgIdSchema,
-    clientId: ClientIdSchema,
-    monthOf: LocalDateSchema.nullable().optional(),
-  })
-  .readonly();
-export type ClientAppVisitsRequest = z.output<typeof ClientAppVisitsRequestSchema>;
-
 export const ClientAppVisitsResponseSchema = z
   .object({
     monthStart: LocalDateSchema,
@@ -432,7 +406,7 @@ export const ErrorResponseSchema = z
   .readonly();
 export type ErrorResponse = z.output<typeof ErrorResponseSchema>;
 
-/** Все эндпоинты API: путь без `/api/` → метод, формат запроса и ответа. */
+/** Все эндпоинты API: путь без префикса → метод, формат запроса и ответа. */
 export const endpoints = {
   "client-app/absence-notices/cancel": {
     method: "POST",
@@ -507,7 +481,7 @@ export const endpoints = {
   "client-app/balance": {
     method: "GET",
     in: "query",
-    request: ClientAppProfileRequestSchema,
+    request: z.object({ orgId: OrgIdSchema, clientId: ClientIdSchema }).readonly(),
     out: "json",
     response: ClientAppBalanceResponseSchema,
   },
@@ -521,7 +495,7 @@ export const endpoints = {
   "client-app/home": {
     method: "GET",
     in: "query",
-    request: ClientAppProfileRequestSchema,
+    request: z.object({ orgId: OrgIdSchema, clientId: ClientIdSchema }).readonly(),
     out: "json",
     response: ClientAppHomeResponseSchema,
   },
@@ -535,7 +509,7 @@ export const endpoints = {
   "client-app/medical-certificate": {
     method: "GET",
     in: "query",
-    request: ClientAppProfileRequestSchema,
+    request: z.object({ orgId: OrgIdSchema, clientId: ClientIdSchema }).readonly(),
     out: "json",
     response: ClientAppMedicalCertificateResponseSchema,
   },
@@ -549,7 +523,7 @@ export const endpoints = {
   "client-app/memberships": {
     method: "GET",
     in: "query",
-    request: ClientAppProfileRequestSchema,
+    request: z.object({ orgId: OrgIdSchema, clientId: ClientIdSchema }).readonly(),
     out: "json",
     response: ClientAppMembershipsResponseSchema,
   },
@@ -577,7 +551,7 @@ export const endpoints = {
   "client-app/schedule": {
     method: "GET",
     in: "query",
-    request: ClientAppScheduleRequestSchema,
+    request: z.object({ orgId: OrgIdSchema, clientId: ClientIdSchema, weekOf: LocalDateSchema.nullable().optional() }).readonly(),
     out: "json",
     response: ClientAppScheduleResponseSchema,
   },
@@ -605,7 +579,7 @@ export const endpoints = {
   "client-app/visits": {
     method: "GET",
     in: "query",
-    request: ClientAppVisitsRequestSchema,
+    request: z.object({ orgId: OrgIdSchema, clientId: ClientIdSchema, monthOf: LocalDateSchema.nullable().optional() }).readonly(),
     out: "json",
     response: ClientAppVisitsResponseSchema,
   },

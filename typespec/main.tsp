@@ -29,14 +29,14 @@ enum ActivationMode { IMMEDIATE, ON_DATE, ON_FIRST_VISIT }
 
 enum ActivationReason { ON_ISSUE, ON_DATE, ON_DEADLINE, FIRST_VISIT }
 
-@format("uuid") scalar ClientId extends string;
+scalar ClientId extends Uuid;
 
 model AddClientNoteRequest {
   clientId: ClientId;
   text: ClientNoteText;
 }
 
-@format("uuid") scalar GroupId extends string;
+scalar GroupId extends Uuid;
 
 model AddClientToGroupsRequest {
   clientId: ClientId;
@@ -61,14 +61,14 @@ model AdjustAdvanceRequest {
   comment: string;
 }
 
-@format("uuid") scalar CashAccountId extends string;
+scalar CashAccountId extends Uuid;
 
 model ArchiveCashAccountRequest {
   id: CashAccountId;
   archived: boolean;
 }
 
-@format("uuid") scalar CashArticleId extends string;
+scalar CashArticleId extends Uuid;
 
 model ArchiveCashArticleRequest {
   id: CashArticleId;
@@ -79,14 +79,14 @@ model ArchiveClientRequest {
   clientIds: ClientId[];
 }
 
-@format("uuid") scalar TariffPlanId extends string;
+scalar TariffPlanId extends Uuid;
 
 model ArchiveTariffPlanRequest {
   id: TariffPlanId;
   archived: boolean;
 }
 
-@format("uuid") scalar ChannelIntegrationId extends string;
+scalar ChannelIntegrationId extends Uuid;
 
 model AssignChatRequest {
   integrationId: ChannelIntegrationId;
@@ -94,9 +94,9 @@ model AssignChatRequest {
   clientId: ClientId;
 }
 
-@format("uuid") scalar EmployeeId extends string;
+scalar EmployeeId extends Uuid;
 
-@format("uuid") scalar TaskId extends string;
+scalar TaskId extends Uuid;
 
 model AssignTaskRequest {
   taskIds: TaskId[];
@@ -270,7 +270,7 @@ model AssistantImportConfirmResponse {
   created: int32;
 }
 
-@format("uuid") scalar UploadId extends string;
+scalar UploadId extends Uuid;
 
 model AssistantSendRequest {
   dialogId: Uuid;
@@ -296,7 +296,7 @@ model AssistantStatusResponse {
   permitted: boolean;
 }
 
-@format("uuid") scalar ClientDocId extends string;
+scalar ClientDocId extends Uuid;
 
 model AttachClientDocRequest {
   docId: ClientDocId;
@@ -315,7 +315,7 @@ model AttendanceControlSettingsResponse {
   overdueTaskDelayMinutes: int32;
 }
 
-@format("uuid") scalar AttendanceLabelId extends string;
+scalar AttendanceLabelId extends Uuid;
 
 model AttendanceLabelListRequest {
   includeArchived?: boolean;
@@ -341,7 +341,7 @@ model AttendanceLabelRequest {
 
 enum AttendancePresence { PRESENT, ABSENT }
 
-@format("uuid") scalar SessionId extends string;
+scalar SessionId extends Uuid;
 
 model AttendanceMarkSchema {
   sessionId: SessionId;
@@ -379,7 +379,7 @@ model AuditLogItem {
   createdAt: string;
 }
 
-@format("uuid") scalar UserId extends string;
+scalar UserId extends Uuid;
 
 model AuditLogListRequest {
   page?: int32;
@@ -412,7 +412,7 @@ model AuthBranchesRequest {
   password: string;
 }
 
-@format("uuid") scalar BranchId extends string;
+scalar BranchId extends Uuid;
 
 model BranchDetailResponse {
   id: BranchId;
@@ -444,7 +444,7 @@ model AuthMeResponse {
   demo: boolean;
 }
 
-@format("uuid") scalar AuthSessionId extends string;
+scalar AuthSessionId extends Uuid;
 
 enum BirthdayWindow { TODAY, TOMORROW, WEEK }
 
@@ -470,7 +470,7 @@ model BulkUpdateTasksResponse {
   updated: int32;
 }
 
-@format("uuid") scalar SaleId extends string;
+scalar SaleId extends Uuid;
 
 model CancelSaleRequest {
   saleId: SaleId;
@@ -540,7 +540,7 @@ model PerformedBy {
   name: string;
 }
 
-@format("uuid") scalar LedgerTransactionId extends string;
+scalar LedgerTransactionId extends Uuid;
 
 enum LedgerKind { SALE, SALE_RETURN, PAYMENT, PAYOUT, ADJUSTMENT, INCOME, EXPENSE, TRANSFER, OPENING, REVERSAL }
 
@@ -691,7 +691,7 @@ model ChannelListResponse {
 
 enum ChannelProviderSchema { smsc_sms, sms_aero_sms, telegram_bot, twilio_sms }
 
-@format("uuid") scalar OrgId extends string;
+scalar OrgId extends Uuid;
 
 model ClientAppAbsenceNoticeRequest {
   orgId: OrgId;
@@ -792,7 +792,7 @@ model ClientAppMembershipFreezeSchema {
 
 enum ClientAppMembershipState { INACTIVE, ACTIVE, CLOSED, REVOKED }
 
-@format("uuid") scalar MembershipId extends string;
+scalar MembershipId extends Uuid;
 
 enum EndingSoonReason { BY_DATE, BY_SESSIONS }
 
@@ -899,7 +899,7 @@ model ClientAppScheduleResponse {
   next: ClientAppScheduleSessionSchema | null;
 }
 
-@format("uuid") scalar ClientAppSessionId extends string;
+scalar ClientAppSessionId extends Uuid;
 
 model ClientAppSessionSchema {
   id: ClientAppSessionId;
@@ -984,7 +984,7 @@ model ClientCardSectionsResponse {
   documents: boolean;
 }
 
-@format("uuid") scalar ClientContactId extends string;
+scalar ClientContactId extends Uuid;
 
 model ClientContactSchema {
   id: ClientContactId;
@@ -1041,7 +1041,7 @@ model ClientGroup {
 
 enum ClientState { ACTIVE, ARCHIVED }
 
-@format("uuid") scalar LeadSourceId extends string;
+scalar LeadSourceId extends Uuid;
 
 @discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
 union MedicalCertificateStateSchema {
@@ -1328,7 +1328,7 @@ model ClientListResponse {
   total: int32;
 }
 
-@format("uuid") scalar ClientNoteId extends string;
+scalar ClientNoteId extends Uuid;
 
 model ClientNoteSchema {
   id: ClientNoteId;
@@ -1409,7 +1409,7 @@ model ConversationRequest {
   clientId: ClientId;
 }
 
-@format("uuid") scalar MessageId extends string;
+scalar MessageId extends Uuid;
 
 model MessageSchemaInbound {
   type: "inbound";
@@ -1503,7 +1503,7 @@ model CreateClientRequest {
   contacts?: ClientContactInputInput[];
 }
 
-@format("uuid") scalar DisciplineId extends string;
+scalar DisciplineId extends Uuid;
 
 model CreateDisciplineRequest {
   id: DisciplineId;
@@ -1523,7 +1523,7 @@ model CreateEmployeeRequest {
   branchIds?: BranchId[];
 }
 
-@format("uuid") scalar HallId extends string;
+scalar HallId extends Uuid;
 
 model CreateHallRequest {
   id: HallId;
@@ -1561,7 +1561,7 @@ model CreateSaleRequest {
   payment?: PaymentInput | null;
 }
 
-@format("uuid") scalar ScheduleWidgetId extends string;
+scalar ScheduleWidgetId extends Uuid;
 
 model CreateScheduleWidgetRequest {
   id: ScheduleWidgetId;
@@ -1788,7 +1788,7 @@ model CustomFieldsListRequest {
   entityType: string;
 }
 
-@format("uuid") scalar DashboardWidgetId extends string;
+scalar DashboardWidgetId extends Uuid;
 
 model DashboardWidgetBirthdays {
   type: "birthdays";
@@ -2278,7 +2278,7 @@ model HallListResponse {
   halls: HallDetailResponse[];
 }
 
-@format("uuid") scalar InboundReceiptId extends string;
+scalar InboundReceiptId extends Uuid;
 
 model InboxCounterResponse {
   count: int32;
@@ -2884,7 +2884,7 @@ model SaleCashPartSchema {
   amount: Money;
 }
 
-@format("uuid") scalar SaleItemId extends string;
+scalar SaleItemId extends Uuid;
 
 enum SaleItemKind { MEMBERSHIP, SERVICE }
 

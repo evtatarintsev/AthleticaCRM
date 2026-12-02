@@ -37,10 +37,11 @@ mise run typespec-test   # golden-тесты эмиттеров
 mise run generate        # спека компилируется, код генерируется
 ```
 
-When changing request/response schemas in `shared` or routes in `server`, regenerate
-the web client contracts and commit `web/src/api/generated/` (CI job `contracts` fails otherwise):
+When changing request/response schemas in `shared` or routes in `server`, update the spec
+`typespec/main.tsp` to match, regenerate the client contracts and commit `web/src/api/generated/`
+and `cabinet/src/api/generated/` (CI job `contracts` fails otherwise):
 ```bash
-cd web && npm run contracts
+cd web && npm run contracts   # = mise run generate:clients
 ```
 
 ### Environment Variables
@@ -618,9 +619,9 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
   и с записью в `web/README.md` («Исключения из строгих правил»).
 - Данные извне (ответы API, `JSON.parse`, `localStorage`, search-параметры) декодируются zod-схемой,
   а не приводятся к типу. Ответы API декодирует `api/client.ts` сгенерированными схемами.
-- Схемы API не пишутся руками: они генерируются из Kotlin (`npm run contracts`) в
-  `web/src/api/generated/contracts.ts`. Файл не редактируется, после изменения схем в `shared`
-  или маршрутов на сервере — перегенерировать и закоммитить.
+- Схемы API не пишутся руками: zod-эмиттер генерирует их из спеки `typespec/main.tsp`
+  (`npm run contracts`) в `web/src/api/generated/contracts.ts`. Файл не редактируется: после изменения
+  схем в `shared` или маршрутов на сервере — поправить спеку, перегенерировать и закоммитить.
 - Варианты объединений разбираются исчерпывающим `switch` без `default`
   (`switch-exhaustiveness-check`); `ApiError` — только так.
 - Ошибки API — значения `ApiResult`, не исключения; в исключение `ApiResult` превращается только

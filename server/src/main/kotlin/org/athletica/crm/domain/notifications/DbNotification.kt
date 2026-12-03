@@ -36,8 +36,9 @@ data class DbNotification(
         }
 
         tr
-            .sql("INSERT INTO notifications (id, org_id, content) VALUES (:id, :orgId, :content::jsonb)")
+            .sql("INSERT INTO notifications (id, org_id, content, created_at) VALUES (:id, :orgId, :content::jsonb, :createdAt)")
             .bind("id", id)
+            .bind("createdAt", createdAt)
             .bind("orgId", ctx.orgId)
             .bind("content", Json.encodeToString(content))
             .execute()

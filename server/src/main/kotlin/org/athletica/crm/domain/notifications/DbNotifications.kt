@@ -71,7 +71,7 @@ class DbNotifications(private val clock: Clock) : Notifications {
             .sql(
                 """
                 UPDATE notification_recipients nr
-                SET is_read = true, read_at = now()
+                SET is_read = true, read_at = :now
                 WHERE nr.notification_id = ANY(:ids)
                   AND nr.employee_id = :employeeId
                   AND EXISTS (
@@ -83,6 +83,7 @@ class DbNotifications(private val clock: Clock) : Notifications {
             .bind("ids", ids)
             .bind("employeeId", ctx.employee.id)
             .bind("orgId", ctx.orgId)
+            .bind("now", clock.now())
             .execute()
     }
 
@@ -92,7 +93,7 @@ class DbNotifications(private val clock: Clock) : Notifications {
             .sql(
                 """
                 UPDATE notification_recipients nr
-                SET is_read = true, read_at = now()
+                SET is_read = true, read_at = :now
                 WHERE nr.employee_id = :employeeId
                   AND nr.is_read = false
                   AND EXISTS (
@@ -103,6 +104,7 @@ class DbNotifications(private val clock: Clock) : Notifications {
             )
             .bind("employeeId", ctx.employee.id)
             .bind("orgId", ctx.orgId)
+            .bind("now", clock.now())
             .execute()
     }
 }

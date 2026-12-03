@@ -37,7 +37,7 @@ import kotlin.uuid.Uuid
  * явный состав тренеров без признака замены и принадлежность зала филиалу группы.
  */
 class CreateSessionTest {
-    private val sessions = DbSessions(DomainEventBus())
+    private val sessions = DbSessions(DomainEventBus(), Clock.System)
     private val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System)
     private val fixture = ScheduleFixture()
     private val date = LocalDate(2026, 10, 22)

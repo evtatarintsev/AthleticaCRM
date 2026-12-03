@@ -363,7 +363,7 @@ fun Application.configureServer() {
                 ),
                 employee,
             )
-            groupsRoutes(groupsApi(di.groups, di.employees, di.groupSchedule, di.notifications, di.views), employee)
+            groupsRoutes(groupsApi(di.groups, di.employees, di.groupSchedule, di.notifications, di.views, di.orgCalendar), employee)
             sessionsRoutes(sessionsApi(di.sessions, di.employees, di.views), employee)
             attendanceLabelsRoutes(attendanceLabelsApi(di.attendanceLabels), employee)
             attendanceRoutes(attendanceApi(di.sessionJournals, di.sessions, di.views), employee)

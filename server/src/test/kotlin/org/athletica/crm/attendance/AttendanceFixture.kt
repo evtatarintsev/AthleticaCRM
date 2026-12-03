@@ -26,6 +26,7 @@ import org.athletica.crm.schedule.ScheduleFixture
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
 import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 
 /**
  * Помощники DB-тестов журнала посещаемости: организация с автором запросов, залом и группой,
@@ -51,13 +52,13 @@ class AttendanceFixture {
         private set
 
     /** Метки журнала: справочник организации. */
-    val labels = DbAttendanceLabels()
+    val labels = DbAttendanceLabels(Clock.System)
 
     /** Занятия с публикацией событий в outbox. */
-    val sessions = DbSessions(DomainEventBus())
+    val sessions = DbSessions(DomainEventBus(), Clock.System)
 
     /** Журналы занятий с публикацией событий в outbox. */
-    val journals = DbSessionJournals(labels, DomainEventBus())
+    val journals = DbSessionJournals(labels, DomainEventBus(), Clock.System)
 
     /** Создаёт организацию с автором запросов, залом и группой. */
     suspend fun setUp() {

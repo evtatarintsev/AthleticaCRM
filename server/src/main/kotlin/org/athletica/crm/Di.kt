@@ -279,9 +279,9 @@ data class Di(
         }
     val disciplines: Disciplines = AuditDisciplines(DbDisciplines(), audit)
     val tariffPlans: TariffPlans = AuditTariffPlans(DbTariffPlans(), audit)
-    val memberships: Memberships = AuditMemberships(DbMemberships(), audit)
+    val memberships: Memberships = AuditMemberships(DbMemberships(clock), audit)
     val orgCalendar: OrgCalendar = DbOrgCalendar(clock)
-    val ledger: Ledger = Ledger(orgCalendar)
+    val ledger: Ledger = Ledger(orgCalendar, clock)
     val cashAccounts: CashAccounts = CashAccounts(ledger, orgCalendar)
     val cashArticles: CashArticles = CashArticles()
     val sales: Sales = Sales(ledger, orgCalendar)
@@ -292,10 +292,10 @@ data class Di(
     val bus: DomainEventBus = DomainEventBus()
     val scheduleSync: ScheduleSync = DbScheduleSync(orgCalendar)
     val groups: Groups = AuditGroups(DbGroups(scheduleSync), audit)
-    val enrollments: Enrollments = AuditEnrollments(DbEnrollments(), audit)
-    val sessions: Sessions = AuditSessions(DbSessions(bus), audit)
-    val attendanceLabels: AttendanceLabels = AuditAttendanceLabels(DbAttendanceLabels(), audit)
-    val sessionJournals: SessionJournals = DbSessionJournals(attendanceLabels, bus)
+    val enrollments: Enrollments = AuditEnrollments(DbEnrollments(clock), audit)
+    val sessions: Sessions = AuditSessions(DbSessions(bus, clock), audit)
+    val attendanceLabels: AttendanceLabels = AuditAttendanceLabels(DbAttendanceLabels(clock), audit)
+    val sessionJournals: SessionJournals = DbSessionJournals(attendanceLabels, bus, clock)
     val groupSchedule: GroupSchedule = DbGroupSchedule(orgCalendar, scheduleSync)
     val halls: Halls = AuditHalls(DbHalls(), audit)
     val scheduleWidgets: ScheduleWidgets = AuditScheduleWidgets(DbScheduleWidgets(), audit)
@@ -428,7 +428,7 @@ fun Application.di(): Di {
         customFieldDefinitions = AuditCustomFieldDefinitions(DbCustomFieldDefinitions(), audit),
         userDisplaySettings = DbUserDisplaySettings(),
         yookassaConfig = ykConfig,
-        payments = DbPayments(),
+        payments = DbPayments(clock),
         paymentGateway = YookassaPaymentGateway(YookassaApi(createYookassaHttpClient(CIO), ykConfig)),
         telegramApi = TelegramBotApi(telegramClients),
         telegramGatewayApi = TelegramGatewayApi(telegramClients),

@@ -22,6 +22,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 /** DB-тесты «Не придём»: предупреждение в журнале занятия и правила приёма. */
 class DbClientAppAbsenceNoticesTest {
@@ -47,7 +48,7 @@ class DbClientAppAbsenceNoticesTest {
     private suspend fun participant(
         sessionId: SessionId,
         clientId: ClientId,
-    ): JournalParticipantSchema = attendance.inContext { DbSessionJournalView().journal(sessionId) }.participants.single { it.clientId == clientId }
+    ): JournalParticipantSchema = attendance.inContext { DbSessionJournalView().journal(sessionId, Clock.System.now()) }.participants.single { it.clientId == clientId }
 
     /** Число предупреждений в базе. */
     private suspend fun noticeCount(): Long = TestPostgres.db.sql("SELECT count(*) AS n FROM client_app_absence_notices").firstOrNull { it.asLong("n") } ?: 0

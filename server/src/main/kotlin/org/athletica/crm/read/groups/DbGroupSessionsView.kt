@@ -28,6 +28,7 @@ class DbGroupSessionsView : GroupSessionsView {
             .bind("branchId", ctx.branchId)
             .bind("from", query.from)
             .bind("to", query.to)
+            .bind("now", query.now)
             .firstOrNull { row -> row.toResponse() }
             ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
 
@@ -73,14 +74,14 @@ class DbGroupSessionsView : GroupSessionsView {
                    FROM sessions s
                    JOIN halls h ON h.id = s.hall_id
                   WHERE s.group_id = g.id AND s.org_id = g.org_id AND s.status <> 'cancelled'
-                    AND $STARTS_AT <= now()
+                    AND $STARTS_AT <= :now
                   ORDER BY s.date DESC, s.start_time DESC, s.id DESC
                   LIMIT 1) AS last,
                 (SELECT $SESSION_JSON
                    FROM sessions s
                    JOIN halls h ON h.id = s.hall_id
                   WHERE s.group_id = g.id AND s.org_id = g.org_id AND s.status = 'scheduled'
-                    AND $STARTS_AT > now()
+                    AND $STARTS_AT > :now
                   ORDER BY s.date, s.start_time, s.id
                   LIMIT 1) AS next
             FROM groups g

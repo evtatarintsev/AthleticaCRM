@@ -20,9 +20,13 @@ import org.athletica.crm.storage.asMoney
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
+import kotlin.time.Clock
 
-/** Запись главной книги: счета создаются лениво, остатки вычисляются по проводкам. */
-class Ledger(private val calendar: OrgCalendar) {
+/**
+ * Запись главной книги: счета создаются лениво, остатки вычисляются по проводкам.
+ * Момент записи операции (`created_at`, правило «отменить можно в день создания») — по [clock].
+ */
+class Ledger(private val calendar: OrgCalendar, private val clock: Clock) {
     /**
      * Счёт главной книги владельца [owner] в организации из [ctx]; создаётся при первом обращении.
      * Владелец другой организации даёт ошибку, а не чужой счёт.
@@ -223,12 +227,13 @@ class Ledger(private val calendar: OrgCalendar) {
         val id = LedgerTransactionId.new()
         tr.sql(
             """
-            INSERT INTO ledger_transactions (id, org_id, kind, occurred_on, sale_id, reverses_id, comment, created_by, counterparty_employee_id, counterparty_text, advance_used)
-            VALUES (:id, :org, :kind, :on, :sale, :reverses, :comment, :actor, :employee, :text, :advanceUsed)
+            INSERT INTO ledger_transactions (id, org_id, kind, occurred_on, sale_id, reverses_id, comment, created_by, counterparty_employee_id, counterparty_text, advance_used, created_at)
+            VALUES (:id, :org, :kind, :on, :sale, :reverses, :comment, :actor, :employee, :text, :advanceUsed, :createdAt)
             """.trimIndent(),
         ).bind("id", id).bind("org", ctx.orgId).bind("kind", if (reversesId == null) entry.kind.name.lowercase() else "reversal")
             .bind("on", occurredOn).bind("sale", saleId).bind("reverses", reversesId).bind("comment", comment)
             .bind("advanceUsed", advanceUsed ?: Money.zero(ctx.currency)).bind("actor", ctx.actingEmployeeId).bind("employee", counterpartyEmployeeId).bind("text", counterpartyText)
+            .bind("createdAt", clock.now())
             .onViolation("ledger_transactions_reverses_id_key") { ledgerError("LEDGER_ALREADY_REVERSED") }.execute()
         entry.postings.forEach { p ->
             tr.sql("INSERT INTO ledger_postings (transaction_id, account_id, amount, article_id) VALUES (:id, :account, :amount, :article)")

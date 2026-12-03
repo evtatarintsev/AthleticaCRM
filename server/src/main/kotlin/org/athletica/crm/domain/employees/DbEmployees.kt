@@ -69,10 +69,11 @@ class DbEmployees(
                 is EmployeeBranchAccess.Selected -> false to resolveEmployeeBranchIds(availableBranches.ids)
             }
 
+        val joinedAt = clock.now()
         tr.sql(
             """
-            INSERT INTO employees (id, org_id, name, avatar_id, phone_no, email, all_branches_access)
-            VALUES (:id, :orgId, :name, :avatarId, :phoneNo, :email, :allBranchesAccess)
+            INSERT INTO employees (id, org_id, name, avatar_id, phone_no, email, all_branches_access, joined_at)
+            VALUES (:id, :orgId, :name, :avatarId, :phoneNo, :email, :allBranchesAccess, :joinedAt)
             """.trimIndent(),
         )
             .bind("id", id)
@@ -82,6 +83,7 @@ class DbEmployees(
             .bind("phoneNo", phoneNo)
             .bind("email", email)
             .bind("allBranchesAccess", allBranchesAccess)
+            .bind("joinedAt", joinedAt)
             .onViolation("employees_avatar_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) }
             .onViolation("employees_pkey") { CommonDomainError("EMPLOYEE_ALREADY_EXISTS", Messages.EmployeeAlreadyExists.localize()) }
             .execute()
@@ -112,7 +114,7 @@ class DbEmployees(
         return DbEmployee(
             id = id, access = EmployeeAccess.NoLogin,
             name = name.value, avatarId = avatarId, isOwner = false,
-            joinedAt = clock.now(), phoneNo = phoneNo, email = email,
+            joinedAt = joinedAt, phoneNo = phoneNo, email = email,
             users = users,
             permissionSettings = permissionSettings,
             roleCatalog = roles,

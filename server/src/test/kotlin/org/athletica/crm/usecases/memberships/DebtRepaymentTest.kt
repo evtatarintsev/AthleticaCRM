@@ -214,6 +214,7 @@ class DebtRepaymentTest {
             val real = DbParticipations()
             val manual =
                 DbMemberships(
+                    Clock.System,
                     object : Participations {
                         context(ctx: RequestContext, tr: Transaction)
                         override suspend fun lock(sessionId: SessionId, clientId: ClientId): Participation? {

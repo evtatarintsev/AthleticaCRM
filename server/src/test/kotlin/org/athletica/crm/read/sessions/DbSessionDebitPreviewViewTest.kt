@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** DB-тесты превью списаний для проведённого и запланированного занятия. */
 class DbSessionDebitPreviewViewTest {
@@ -32,7 +33,7 @@ class DbSessionDebitPreviewViewTest {
         }
     }
 
-    private suspend fun stateOf(session: org.athletica.crm.core.entityids.SessionId, client: org.athletica.crm.core.entityids.ClientId) = fixture.tx { context(fixture.ctx) { view.preview(session) } }.participants.single { it.clientId == client }.debit
+    private suspend fun stateOf(session: org.athletica.crm.core.entityids.SessionId, client: org.athletica.crm.core.entityids.ClientId) = fixture.tx { context(fixture.ctx) { view.preview(session, Clock.System.now()) } }.participants.single { it.clientId == client }.debit
 
     @Test
     fun `проведённое занятие показывает фактическое списание и отсутствие`() =

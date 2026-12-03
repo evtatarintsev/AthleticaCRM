@@ -124,12 +124,13 @@ class DbDeliveries(private val clock: Clock) : Deliveries {
         tr.sql(
             """
             UPDATE message_deliveries
-            SET state = 'SENT', provider_message_ref = :ref, sent_at = now(), error_code = NULL, error_message = NULL
+            SET state = 'SENT', provider_message_ref = :ref, sent_at = :now, error_code = NULL, error_message = NULL
             WHERE id = :id AND state = 'PENDING'
             """.trimIndent(),
         )
             .bind("id", id)
             .bind("ref", ref.value)
+            .bind("now", clock.now())
             .execute()
             .let { requirePending(it) }
     }

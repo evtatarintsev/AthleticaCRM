@@ -1,6 +1,7 @@
 package org.athletica.crm.read.groups
 
 import io.r2dbc.spi.Row
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.api.generated.models.GroupDetailResponse
 import org.athletica.crm.api.generated.models.GroupDiscipline
@@ -23,11 +24,12 @@ import org.athletica.crm.storage.asUuid
  */
 class DbGroupDetailView : GroupDetailView {
     context(ctx: EmployeeRequestContext, tr: Transaction)
-    override suspend fun byId(id: GroupId): GroupDetailResponse =
+    override suspend fun byId(id: GroupId, today: LocalDate): GroupDetailResponse =
         tr
             .sql(SQL)
             .bind("id", id)
             .bind("orgId", ctx.orgId)
+            .bind("today", today)
             .firstOrNull { row -> row.toDetailResponse() }
             ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
 

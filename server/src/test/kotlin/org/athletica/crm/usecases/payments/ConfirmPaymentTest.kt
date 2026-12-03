@@ -13,10 +13,11 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 
 /** Тесты сценария [confirmPayment]: атомарность подтверждения и зачисления, повторное уведомление. */
 class ConfirmPaymentTest {
-    private val payments = DbPayments()
+    private val payments = DbPayments(Clock.System)
     private val orgBalances = DbOrgBalances()
 
     @Before

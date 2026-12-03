@@ -34,7 +34,7 @@ suspend fun setClientAdvance(orgId: OrgId, clientId: ClientId, amount: Money) {
 fun systemCalendar(): OrgCalendar = DbOrgCalendar(Clock.System)
 
 /** Главная книга на системных часах. */
-fun testLedger(): Ledger = Ledger(systemCalendar())
+fun testLedger(): Ledger = Ledger(systemCalendar(), Clock.System)
 
 /** Продажи на системных часах. */
 fun testSales(): Sales = Sales(testLedger(), systemCalendar())

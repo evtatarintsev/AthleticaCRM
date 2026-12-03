@@ -17,6 +17,7 @@ import org.athletica.crm.security.ClientAppJwtConfig
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.infra.yookassa.YookassaConfig
+import kotlin.time.Clock
 
 /** Ключ подписи токенов в тестах — общий для CRM и кабинета, как в проде: контуры различает аудитория. */
 private const val TEST_JWT_SECRET = "test-secret-key-for-unit-tests"
@@ -34,7 +35,7 @@ val testJwtConfig =
  * [emailDispatcher] и [testHooksToken] (пусто — тестовых маршрутов нет).
  */
 fun testDi(
-    payments: Payments = DbPayments(),
+    payments: Payments = DbPayments(Clock.System),
     emailDispatcher: EmailDispatcher = FakeEmailDispatcher(),
     testHooksToken: String = "",
 ): Di {

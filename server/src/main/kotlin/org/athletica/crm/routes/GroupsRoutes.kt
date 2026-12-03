@@ -21,6 +21,7 @@ import org.athletica.crm.domain.groups.GroupSchedule
 import org.athletica.crm.domain.groups.Groups
 import org.athletica.crm.domain.groups.NewSlot
 import org.athletica.crm.domain.notifications.Notifications
+import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.groups.GroupListQuery
 import org.athletica.crm.read.groups.GroupRosterQuery
@@ -30,7 +31,7 @@ import org.athletica.crm.usecases.groups.setGroupSchedule
 import kotlin.time.Clock
 import org.athletica.crm.api.generated.models.ScheduleSlot as ScheduleSlotSchema
 
-/** Реализация [GroupsApi]: группы — список, карточка, занятия, состав, расписание, дисциплины и тренеры. */
+/** Реализация [GroupsApi]: группы — список, карточка, занятия, состав, расписание, дисциплины и тренеры; «сегодня» — из [calendar]. */
 context(db: Database, clock: Clock)
 fun groupsApi(
     groups: Groups,
@@ -38,13 +39,14 @@ fun groupsApi(
     schedule: GroupSchedule,
     notifications: Notifications,
     views: ReadViews,
+    calendar: OrgCalendar,
 ): GroupsApi =
     object : GroupsApi {
         context(ctx: EmployeeRequestContext)
-        override suspend fun list(call: RoutingCall, body: GroupListRequest): GroupListResponse = db.transaction { views.groupList.list(body.toQuery()) }
+        override suspend fun list(call: RoutingCall, body: GroupListRequest): GroupListResponse = db.transaction { views.groupList.list(body.toQuery(calendar.today())) }
 
         context(ctx: EmployeeRequestContext)
-        override suspend fun detail(call: RoutingCall, id: GroupId): GroupDetailResponse = db.transaction { views.groupDetail.byId(id) }
+        override suspend fun detail(call: RoutingCall, id: GroupId): GroupDetailResponse = db.transaction { views.groupDetail.byId(id, calendar.today()) }
 
         context(ctx: EmployeeRequestContext)
         override suspend fun sessions(
@@ -54,7 +56,7 @@ fun groupsApi(
             to: LocalDate,
         ): GroupSessionsResponse {
             checkSchedulePeriod(from, to)
-            val query = GroupSessionsQuery(groupId = groupId, from = from, to = to)
+            val query = GroupSessionsQuery(groupId = groupId, from = from, to = to, now = clock.now())
             return db.transaction { views.groupSessions.list(query) }
         }
 
@@ -78,7 +80,7 @@ fun groupsApi(
                         employees.byIds(body.employeeIds),
                         body.shownInWidgets,
                     )
-                views.groupDetail.byId(group.id)
+                views.groupDetail.byId(group.id, calendar.today())
             }
 
         context(ctx: EmployeeRequestContext)
@@ -92,7 +94,7 @@ fun groupsApi(
                         employees.byIds(body.employeeIds),
                     ).withShownInWidgets(body.shownInWidgets)
                     .save()
-                views.groupDetail.byId(body.id)
+                views.groupDetail.byId(body.id, calendar.today())
             }
 
         context(ctx: EmployeeRequestContext)
@@ -107,7 +109,7 @@ fun groupsApi(
                     body.effectiveFrom,
                     body.slots.map { it.toNewSlot() },
                 )
-                views.groupDetail.byId(body.groupId)
+                views.groupDetail.byId(body.groupId, calendar.today())
             }
 
         context(ctx: EmployeeRequestContext)
@@ -131,12 +133,13 @@ fun groupsApi(
         }
     }
 
-/** Преобразует запрос списка групп в параметры выборки. */
-private fun GroupListRequest.toQuery() =
+/** Преобразует запрос списка групп в параметры выборки на дату [today]. */
+private fun GroupListRequest.toQuery(today: LocalDate) =
     GroupListQuery(
         nameQuery = name,
         disciplineIds = disciplineIds,
         employeeIds = employeeIds,
+        today = today,
     )
 
 /** Преобразует слот из запроса в доменное правило расписания; период действия задаёт домен. */

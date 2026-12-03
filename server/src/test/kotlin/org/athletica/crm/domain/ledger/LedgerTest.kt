@@ -18,6 +18,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 
 class LedgerTest {
     private val org = OrgId.new()
@@ -30,6 +31,7 @@ class LedgerTest {
                 context(ctx: RequestContext, tr: Transaction)
                 override suspend fun today() = today
             },
+            Clock.System,
         )
 
     @Before

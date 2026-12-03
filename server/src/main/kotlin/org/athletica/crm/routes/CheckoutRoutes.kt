@@ -24,8 +24,8 @@ private val webhookJson = Json { ignoreUnknownKeys = true }
 
 /**
  * Маршруты webhook-уведомлений от платёжных шлюзов (ЮKassa — `POST /api/checkout/yookassa`).
- * ВАЖНО: регистрировать внутри `route("/api")`, но ВНЕ блока `authenticate("auth-jwt")` —
- * вызываются ЮKassa напрямую, без JWT.
+ * Не входят в спеку API: это контракт шлюза, подпись проверяется по сырому телу до его разбора.
+ * Регистрировать внутри `route("/api")` без аутентификации — вызываются ЮKassa напрямую.
  */
 fun Route.checkoutRoutes(
     db: Database,
@@ -75,7 +75,7 @@ fun Route.checkoutRoutes(
         }
 
         call.respond(HttpStatusCode.OK)
-    }.contract(postContract<YookassaWebhook, Unit>())
+    }
 }
 
 /** Верифицирует HMAC-SHA256 подпись webhook ЮKassa. */

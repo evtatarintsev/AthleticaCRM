@@ -1,20 +1,21 @@
 package org.athletica.crm.routes
 
+import io.ktor.server.routing.RoutingCall
+import kotlinx.datetime.LocalDate
+import org.athletica.crm.api.generated.GroupsApi
 import org.athletica.crm.api.generated.models.EditGroupRequest
 import org.athletica.crm.api.generated.models.GroupCreateRequest
-import org.athletica.crm.api.generated.models.GroupDetailRequest
 import org.athletica.crm.api.generated.models.GroupDetailResponse
 import org.athletica.crm.api.generated.models.GroupListRequest
 import org.athletica.crm.api.generated.models.GroupListResponse
-import org.athletica.crm.api.generated.models.GroupRosterRequest
 import org.athletica.crm.api.generated.models.GroupRosterResponse
 import org.athletica.crm.api.generated.models.GroupSelectItem
-import org.athletica.crm.api.generated.models.GroupSessionsRequest
 import org.athletica.crm.api.generated.models.GroupSessionsResponse
 import org.athletica.crm.api.generated.models.SetGroupDisciplinesRequest
 import org.athletica.crm.api.generated.models.SetGroupEmployeesRequest
 import org.athletica.crm.api.generated.models.SetGroupScheduleRequest
-import org.athletica.crm.core.RequestContext
+import org.athletica.crm.core.EmployeeRequestContext
+import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.domain.employees.Employees
 import org.athletica.crm.domain.groups.GroupSchedule
 import org.athletica.crm.domain.groups.Groups
@@ -29,114 +30,106 @@ import org.athletica.crm.usecases.groups.setGroupSchedule
 import kotlin.time.Clock
 import org.athletica.crm.api.generated.models.ScheduleSlot as ScheduleSlotSchema
 
-/**
- * Регистрирует маршруты для работы с группами.
- * Требует контекстного параметра [Database].
- */
+/** Реализация [GroupsApi]: группы — список, карточка, занятия, состав, расписание, дисциплины и тренеры. */
 context(db: Database)
-fun RouteWithContext.groupsRoutes(
+fun groupsApi(
     groups: Groups,
     employees: Employees,
     schedule: GroupSchedule,
     notifications: Notifications,
     views: ReadViews,
-) {
-    route("/groups") {
-        post<GroupListRequest, GroupListResponse>("/list") { request ->
-            db.transaction {
-                views.groupList.list(request.toQuery())
-            }
+): GroupsApi =
+    object : GroupsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall, body: GroupListRequest): GroupListResponse = db.transaction { views.groupList.list(body.toQuery()) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun detail(call: RoutingCall, id: GroupId): GroupDetailResponse = db.transaction { views.groupDetail.byId(id) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun sessions(
+            call: RoutingCall,
+            groupId: GroupId,
+            from: LocalDate,
+            to: LocalDate,
+        ): GroupSessionsResponse {
+            checkSchedulePeriod(from, to)
+            val query = GroupSessionsQuery(groupId = groupId, from = from, to = to)
+            return db.transaction { views.groupSessions.list(query) }
         }
 
-        get<GroupDetailRequest, GroupDetailResponse>("/detail") { request ->
-            db.transaction {
-                views.groupDetail.byId(request.id)
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun roster(call: RoutingCall, groupId: GroupId): GroupRosterResponse {
+            val query = GroupRosterQuery(groupId = groupId, now = Clock.System.now())
+            return db.transaction { views.groupRoster.list(query) }
         }
 
-        get<GroupSessionsRequest, GroupSessionsResponse>("/sessions") { request ->
-            val query = request.toQuery()
-            db.transaction {
-                views.groupSessions.list(query)
-            }
-        }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun listForSelect(call: RoutingCall): List<GroupSelectItem> = db.transaction { views.groupList.forSelect() }
 
-        get<GroupRosterRequest, GroupRosterResponse>("/roster") { request ->
-            val query = GroupRosterQuery(groupId = request.groupId, now = Clock.System.now())
-            db.transaction {
-                views.groupRoster.list(query)
-            }
-        }
-
-        get<Unit, List<GroupSelectItem>>("/list-for-select") {
-            db.transaction {
-                views.groupList.forSelect()
-            }
-        }
-
-        post<GroupCreateRequest, GroupDetailResponse>("/create") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun create(call: RoutingCall, body: GroupCreateRequest): GroupDetailResponse =
             db.transaction {
                 val group =
                     groups.new(
-                        request.id,
-                        request.name,
-                        request.disciplineIds,
-                        employees.byIds(request.employeeIds),
-                        request.shownInWidgets,
+                        body.id,
+                        body.name,
+                        body.disciplineIds,
+                        employees.byIds(body.employeeIds),
+                        body.shownInWidgets,
                     )
                 views.groupDetail.byId(group.id)
             }
-        }
 
-        post<EditGroupRequest, GroupDetailResponse>("/edit") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun edit(call: RoutingCall, body: EditGroupRequest): GroupDetailResponse =
             db.transaction {
                 groups
-                    .byId(request.id)
+                    .byId(body.id)
                     .withNew(
-                        request.name,
-                        request.disciplineIds,
-                        employees.byIds(request.employeeIds),
-                    )
-                    .withShownInWidgets(request.shownInWidgets)
+                        body.name,
+                        body.disciplineIds,
+                        employees.byIds(body.employeeIds),
+                    ).withShownInWidgets(body.shownInWidgets)
                     .save()
-                views.groupDetail.byId(request.id)
+                views.groupDetail.byId(body.id)
             }
-        }
 
-        post<SetGroupScheduleRequest, GroupDetailResponse>("/set-schedule") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun setSchedule(call: RoutingCall, body: SetGroupScheduleRequest): GroupDetailResponse =
             db.transaction {
                 setGroupSchedule(
                     schedule,
                     groups,
                     employees,
                     notifications,
-                    request.groupId,
-                    request.effectiveFrom,
-                    request.slots.map { it.toNewSlot() },
+                    body.groupId,
+                    body.effectiveFrom,
+                    body.slots.map { it.toNewSlot() },
                 )
-                views.groupDetail.byId(request.groupId)
+                views.groupDetail.byId(body.groupId)
             }
-        }
 
-        post<SetGroupDisciplinesRequest, Unit>("/set-disciplines") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun setDisciplines(call: RoutingCall, body: SetGroupDisciplinesRequest) {
             db.transaction {
                 groups
-                    .byId(request.groupId)
-                    .withNewDisciplines(request.disciplineIds)
+                    .byId(body.groupId)
+                    .withNewDisciplines(body.disciplineIds)
                     .save()
             }
         }
 
-        post<SetGroupEmployeesRequest, Unit>("/set-employees") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun setEmployees(call: RoutingCall, body: SetGroupEmployeesRequest) {
             db.transaction {
                 groups
-                    .byId(request.groupId)
-                    .withNewEmployees(employees.byIds(request.employeeIds))
+                    .byId(body.groupId)
+                    .withNewEmployees(employees.byIds(body.employeeIds))
                     .save()
             }
         }
     }
-}
 
 /** Преобразует запрос списка групп в параметры выборки. */
 private fun GroupListRequest.toQuery() =
@@ -148,10 +141,3 @@ private fun GroupListRequest.toQuery() =
 
 /** Преобразует слот из запроса в доменное правило расписания; период действия задаёт домен. */
 fun ScheduleSlotSchema.toNewSlot() = NewSlot(dayOfWeek, startAt, endAt, hallId)
-
-/** Преобразует запрос занятий группы в параметры выборки, проверив границы периода. */
-context(ctx: RequestContext)
-private fun GroupSessionsRequest.toQuery(): GroupSessionsQuery {
-    checkSchedulePeriod(from, to)
-    return GroupSessionsQuery(groupId = groupId, from = from, to = to)
-}

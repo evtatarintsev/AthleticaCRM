@@ -317,10 +317,6 @@ model AttendanceControlSettingsResponse {
 
 scalar AttendanceLabelId extends Uuid;
 
-model AttendanceLabelListRequest {
-  includeArchived?: boolean = false;
-}
-
 enum AttendanceLabelScope { PRESENT, ABSENT, ANY }
 
 model AttendanceLabelSchema {
@@ -380,16 +376,6 @@ model AuditLogItem {
 }
 
 scalar UserId extends Uuid;
-
-model AuditLogListRequest {
-  page?: int32 = 0;
-  pageSize?: int32 = 50;
-  actionType?: string | null = null;
-  userId?: UserId | null = null;
-  entityType?: string | null = null;
-  from?: string | null = null;
-  to?: string | null = null;
-}
 
 model AuditLogListResponse {
   items: AuditLogItem[];
@@ -826,11 +812,6 @@ model ClientAppPhoneRequest {
   phone: string;
 }
 
-model ClientAppProfileRequest {
-  orgId: OrgId;
-  clientId: ClientId;
-}
-
 model ClientAppProfileSchema {
   orgId: OrgId;
   orgName: string;
@@ -868,12 +849,6 @@ model ClientAppRequestCodeResponse {
   sent: boolean;
   retryAfterSeconds: int64;
   termsVersion: string;
-}
-
-model ClientAppScheduleRequest {
-  orgId: OrgId;
-  clientId: ClientId;
-  weekOf?: LocalDate | null = null;
 }
 
 enum SessionStatus { SCHEDULED, COMPLETED, CANCELLED }
@@ -939,12 +914,6 @@ model ClientAppVisitSchema {
   presence: AttendancePresence;
 }
 
-model ClientAppVisitsRequest {
-  orgId: OrgId;
-  clientId: ClientId;
-  monthOf?: LocalDate | null = null;
-}
-
 model ClientAppVisitsResponse {
   monthStart: LocalDate;
   visits: ClientAppVisitSchema[];
@@ -965,12 +934,6 @@ model ClientAttendanceItemSchema {
   startTime: LocalTime;
   presence: AttendancePresence;
   labels: AttendanceLabelSchema[];
-}
-
-model ClientAttendanceRequest {
-  clientId: ClientId;
-  from: LocalDate;
-  to: LocalDate;
 }
 
 model ClientAttendanceResponse {
@@ -1002,10 +965,6 @@ model ClientChannelSchema {
   contacts: ClientContactSchema[];
 }
 
-model ClientChannelsRequest {
-  clientId: ClientId;
-}
-
 model ClientChannelsResponse {
   channels: ClientChannelSchema[];
 }
@@ -1014,10 +973,6 @@ model ClientDebtSchema {
   saleId: SaleId;
   soldOn: LocalDate;
   debt: Money;
-}
-
-model ClientDetailRequest {
-  id: ClientId;
 }
 
 model ClientDoc {
@@ -1331,10 +1286,6 @@ model ClientNoteSchema {
   updatedAt: Instant | null;
 }
 
-model ClientNotesListRequest {
-  clientId: ClientId;
-}
-
 model ClientNotesListResponse {
   notes: ClientNoteSchema[];
 }
@@ -1383,10 +1334,6 @@ enum EmailConfirmationStatus { CONFIRMED: "confirmed", ALREADY_CONFIRMED: "alrea
 
 model ConfirmEmailResponse {
   status: EmailConfirmationStatus;
-}
-
-model ConversationRequest {
-  clientId: ClientId;
 }
 
 scalar MessageId extends Uuid;
@@ -1675,10 +1622,6 @@ union CustomFieldDefinition {
   url: CustomFieldDefinitionUrl,
 }
 
-model CustomFieldsListRequest {
-  entityType: string;
-}
-
 scalar DashboardWidgetId extends Uuid;
 
 model DashboardWidgetBirthdays {
@@ -1844,10 +1787,6 @@ model EditScheduleWidgetRequest {
 
 enum EmployeeAccessStatus { NO_ACCESS, INVITED, ACTIVE, BLOCKED }
 
-model EmployeeDetailRequest {
-  id: EmployeeId;
-}
-
 model EmployeeRole {
   id: Uuid;
   name: string;
@@ -1890,10 +1829,6 @@ model EmployeeListResponse {
   total: int32;
 }
 
-model EmployeeSessionsRequest {
-  employeeId: EmployeeId;
-}
-
 model FieldError {
   name: string;
   error: string;
@@ -1929,12 +1864,6 @@ model FreezeMembershipRequest {
 
 enum FreezeStatus { SCHEDULED, ACTIVE }
 
-model GroupAttendanceRequest {
-  groupId: GroupId;
-  from: LocalDate;
-  to: LocalDate;
-}
-
 model GroupAttendanceRowSchema {
   clientId: ClientId;
   name: string;
@@ -1956,10 +1885,6 @@ model GroupCreateRequest {
   disciplineIds?: DisciplineId[] = #[];
   employeeIds?: EmployeeId[] = #[];
   shownInWidgets?: boolean = true;
-}
-
-model GroupDetailRequest {
-  id: GroupId;
 }
 
 model GroupDiscipline {
@@ -2039,10 +1964,6 @@ model GroupRosterClient {
   attention: GroupClientAttention | null;
 }
 
-model GroupRosterRequest {
-  groupId: GroupId;
-}
-
 model GroupRosterResponse {
   clients: GroupRosterClient[];
 }
@@ -2079,12 +2000,6 @@ model GroupSessionSchema {
   rescheduledFrom: LocalDate | null;
   isManual: boolean;
   attendance: GroupSessionAttendanceSchema | null;
-}
-
-model GroupSessionsRequest {
-  groupId: GroupId;
-  from: LocalDate;
-  to: LocalDate;
 }
 
 model GroupSessionsResponse {
@@ -2139,12 +2054,6 @@ model InboxItemSchemaUnresolved {
 union InboxItemSchema {
   client: InboxItemSchemaClient,
   unresolved: InboxItemSchemaUnresolved,
-}
-
-model InboxListRequest {
-  filter?: InboxFilterSchema = InboxFilterSchema.ALL;
-  limit?: int32 = 50;
-  offset?: int32 = 0;
 }
 
 model InboxListResponse {
@@ -2457,10 +2366,6 @@ model NotificationItem {
   createdAt: Instant;
 }
 
-model NotificationsRequest {
-  isRead?: boolean | null = null;
-}
-
 model NotificationsResponse {
   notifications: NotificationItem[];
   unreadCount: int32;
@@ -2539,12 +2444,6 @@ model PayoutAdvanceRequest {
   amount: Money;
   occurredOn: LocalDate;
   comment?: string | null = null;
-}
-
-model PublicScheduleRequest {
-  key: string;
-  from?: LocalDate | null = null;
-  to?: LocalDate | null = null;
 }
 
 model PublicScheduleSessionSchema {
@@ -2851,16 +2750,8 @@ model SendMessageRequest {
   contactId?: ClientContactId | null = null;
 }
 
-model SessionDebitPreviewRequest {
-  sessionId: SessionId;
-}
-
 model SessionDebitPreviewResponse {
   participants: ParticipantDebitSchema[];
-}
-
-model SessionDetailRequest {
-  id: SessionId;
 }
 
 model SessionDetailResponse {
@@ -2888,10 +2779,6 @@ model SessionItem {
   createdAt: Instant;
   lastSeenAt: Instant;
   current: boolean;
-}
-
-model SessionJournalRequest {
-  sessionId: SessionId;
 }
 
 model SessionJournalResponse {
@@ -3098,11 +2985,6 @@ model TriageChatMessagesResponse {
   messages: TriageMessageSchema[];
 }
 
-model TriageChatRequest {
-  integrationId: ChannelIntegrationId;
-  address: string;
-}
-
 model UnassignTaskRequest {
   taskIds: TaskId[];
 }
@@ -3118,10 +3000,6 @@ model UnclosedSessionItem {
   startTime: LocalTime;
   endTime: LocalTime;
   hallName: string;
-}
-
-model UnclosedSessionsRequest {
-  limit?: int32 = 10;
 }
 
 model UnclosedSessionsResponse {
@@ -3245,10 +3123,6 @@ model UpdateTaskStatusRequest {
   status: TaskStatus;
 }
 
-model UploadInfoRequest {
-  id: UploadId;
-}
-
 model YookassaAmount {
   value: string;
   currency: string;
@@ -3266,7 +3140,15 @@ model YookassaWebhook {
   object: YookassaWebhookPayment;
 }
 
+/** Операции CRM; по умолчанию требуют токен сотрудника. */
+@useAuth(EmployeeJwt)
 namespace Crm {
+  /**
+   * Access токен сотрудника: cookie веб-клиента или `Authorization: Bearer`.
+   * Имя модели — имя провайдера аутентификации Ktor.
+   */
+  model EmployeeJwt is BearerAuth;
+
   interface Assistant {
     @route("/assistant/dialogs/create") @post dialogsCreate(): AssistantDialogResponse | BadRequest;
     @route("/assistant/dialogs/current") @get dialogsCurrent(): AssistantDialogResponse | BadRequest;
@@ -3293,29 +3175,29 @@ namespace Crm {
   interface AttendanceLabels {
     @route("/attendance-labels/archive") @post archive(@bodyRoot body: AttendanceLabelRequest): void | BadRequest;
     @route("/attendance-labels/create") @post create(@bodyRoot body: CreateAttendanceLabelRequest): void | BadRequest;
-    @route("/attendance-labels/list") @get list(@query includeArchived?: boolean): AttendanceLabelListResponse | BadRequest;
+    @route("/attendance-labels/list") @get list(@query includeArchived?: boolean = false): AttendanceLabelListResponse | BadRequest;
     @route("/attendance-labels/restore") @post restore(@bodyRoot body: AttendanceLabelRequest): void | BadRequest;
     @route("/attendance-labels/update") @post update(@bodyRoot body: UpdateAttendanceLabelRequest): void | BadRequest;
   }
 
   interface Audit {
-    @route("/audit/log") @get log(@query page?: int32, @query pageSize?: int32, @query actionType?: string | null, @query userId?: UserId | null, @query entityType?: string | null, @query from?: string | null, @query to?: string | null): AuditLogListResponse | BadRequest;
+    @route("/audit/log") @get log(@query page?: int32 = 0, @query pageSize?: int32 = 50, @query actionType?: string | null, @query userId?: UserId | null, @query entityType?: string | null, @query from?: string | null, @query to?: string | null): AuditLogListResponse | BadRequest;
     @route("/audit/log/users") @get logUsers(): AuditLogUsersResponse | BadRequest;
   }
 
   interface Auth {
-    @route("/auth/branches") @post branches(@bodyRoot body: AuthBranchesRequest): AuthBranchesResponse | BadRequest;
-    @route("/auth/confirm-email") @post confirmEmail(@bodyRoot body: ConfirmEmailRequest): ConfirmEmailResponse | BadRequest;
-    @route("/auth/forgot-password") @post forgotPassword(@bodyRoot body: ForgotPasswordRequest): void | BadRequest;
-    @route("/auth/login") @post login(@bodyRoot body: LoginRequest): LoginResponse | BadRequest;
+    @route("/auth/branches") @useAuth(NoAuth) @post branches(@bodyRoot body: AuthBranchesRequest): AuthBranchesResponse | BadRequest;
+    @route("/auth/confirm-email") @useAuth(NoAuth) @post confirmEmail(@bodyRoot body: ConfirmEmailRequest): ConfirmEmailResponse | BadRequest;
+    @route("/auth/forgot-password") @useAuth(NoAuth) @post forgotPassword(@bodyRoot body: ForgotPasswordRequest): void | BadRequest;
+    @route("/auth/login") @useAuth(NoAuth) @post login(@bodyRoot body: LoginRequest): LoginResponse | BadRequest;
     @route("/auth/logout") @post logout(): void | BadRequest;
     @route("/auth/my-branches") @get myBranches(): AuthBranchesResponse | BadRequest;
-    @route("/auth/refresh-token") @post refreshToken(): LoginResponse | BadRequest;
-    @route("/auth/reset-password") @post resetPassword(@bodyRoot body: ResetPasswordRequest): void | BadRequest;
+    @route("/auth/refresh-token") @useAuth(NoAuth) @post refreshToken(): LoginResponse | BadRequest;
+    @route("/auth/reset-password") @useAuth(NoAuth) @post resetPassword(@bodyRoot body: ResetPasswordRequest): void | BadRequest;
     @route("/auth/sessions") @get sessions(): SessionListResponse | BadRequest;
     @route("/auth/sessions/terminate") @post sessionsTerminate(@bodyRoot body: TerminateSessionRequest): void | BadRequest;
     @route("/auth/sessions/terminate-others") @post sessionsTerminateOthers(): void | BadRequest;
-    @route("/auth/sign-up") @post signUp(@bodyRoot body: SignUpRequest): LoginResponse | BadRequest;
+    @route("/auth/sign-up") @useAuth(NoAuth) @post signUp(@bodyRoot body: SignUpRequest): LoginResponse | BadRequest;
     @route("/auth/switch-branch") @post switchBranch(@bodyRoot body: SwitchBranchRequest): LoginResponse | BadRequest;
   }
 
@@ -3346,9 +3228,6 @@ namespace Crm {
     @route("/channels/update") @post update(@bodyRoot body: UpdateChannelIntegrationRequest): void | BadRequest;
   }
 
-  interface Checkout {
-    @route("/checkout/yookassa") @post yookassa(@bodyRoot body: YookassaWebhook): void | BadRequest;
-  }
 
   interface ClientAppAdmin {
     @route("/client-app-admin/bulk-invite") @post bulkInvite(@bodyRoot body: ClientAppBulkInviteRequest): ClientAppBulkInviteResponse | BadRequest;
@@ -3462,7 +3341,7 @@ namespace Crm {
 
   interface Home {
     @route("/home/today-sessions") @get todaySessions(): TodaySessionsResponse | BadRequest;
-    @route("/home/unclosed-sessions") @get unclosedSessions(@query limit?: int32): UnclosedSessionsResponse | BadRequest;
+    @route("/home/unclosed-sessions") @get unclosedSessions(@query limit?: int32 = 10): UnclosedSessionsResponse | BadRequest;
   }
 
   interface LeadSources {
@@ -3490,7 +3369,7 @@ namespace Crm {
     @route("/messaging/conversation") @get conversation(@query clientId: ClientId): ConversationResponse | BadRequest;
     @route("/messaging/conversation/read") @post conversationRead(@bodyRoot body: MarkConversationReadRequest): void | BadRequest;
     @route("/messaging/inbox/counter") @get inboxCounter(): InboxCounterResponse | BadRequest;
-    @route("/messaging/inbox/list") @get inboxList(@query filter?: InboxFilterSchema, @query limit?: int32, @query offset?: int32): InboxListResponse | BadRequest;
+    @route("/messaging/inbox/list") @get inboxList(@query filter?: InboxFilterSchema = InboxFilterSchema.ALL, @query limit?: int32 = 50, @query offset?: int32 = 0): InboxListResponse | BadRequest;
     @route("/messaging/send") @post send(@bodyRoot body: SendMessageRequest): ConversationResponse | BadRequest;
     @route("/messaging/triage/assign") @post triageAssign(@bodyRoot body: AssignChatRequest): void | BadRequest;
     @route("/messaging/triage/chat") @get triageChat(@query integrationId: ChannelIntegrationId, @query address: string): TriageChatMessagesResponse | BadRequest;
@@ -3529,7 +3408,7 @@ namespace Crm {
   }
 
   interface PublicSchedule {
-    @route("/public/schedule-widget") @get scheduleWidget(@query key: string, @query from?: LocalDate | null, @query to?: LocalDate | null): PublicScheduleResponse | BadRequest;
+    @route("/public/schedule-widget") @useAuth(NoAuth) @get scheduleWidget(@query key: string, @query from?: LocalDate | null, @query to?: LocalDate | null): PublicScheduleResponse | BadRequest;
   }
 
   interface Reports {
@@ -3568,8 +3447,8 @@ namespace Crm {
     @route("/sessions/create") @post create(@bodyRoot body: CreateSessionRequest): SessionDetailResponse | BadRequest;
     @route("/sessions/detail") @get detail(@query id: SessionId): SessionDetailResponse | BadRequest;
     @route("/sessions/set-employees") @post setEmployees(@bodyRoot body: SetSessionEmployeesRequest): SessionDetailResponse | BadRequest;
-    @route("/sessions/{id}/cancel") @post cancel(@path id: string): void | BadRequest;
-    @route("/sessions/{id}/reschedule") @post reschedule(@path id: string, @bodyRoot body: RescheduleSessionRequest): SessionDetailResponse | BadRequest;
+    @route("/sessions/{id}/cancel") @post cancel(@path id: SessionId): void | BadRequest;
+    @route("/sessions/{id}/reschedule") @post reschedule(@path id: SessionId, @bodyRoot body: RescheduleSessionRequest): SessionDetailResponse | BadRequest;
   }
 
   interface SportCatalog {
@@ -3601,7 +3480,15 @@ namespace Crm {
   }
 }
 
+/** Операции кабинета клиента; по умолчанию требуют токен клиента. */
+@useAuth(ClientJwt)
 namespace Cabinet {
+  /**
+   * Access токен кабинета клиента: cookie веб-кабинета или `Authorization: Bearer` мобильного приложения.
+   * Имя модели — имя провайдера аутентификации Ktor.
+   */
+  model ClientJwt is BearerAuth;
+
   interface ClientApp {
     @route("/client-app/absence-notices/cancel") @post absenceNoticesCancel(@bodyRoot body: ClientAppAbsenceNoticeRequest): void | BadRequest;
     @route("/client-app/absence-notices/create") @post absenceNoticesCreate(@bodyRoot body: ClientAppAbsenceNoticeRequest): void | BadRequest;
@@ -3613,7 +3500,7 @@ namespace Cabinet {
     @route("/client-app/medical-certificate/upload") @post medicalCertificateUpload(@header contentType: "multipart/form-data", @multipartBody body: Record<HttpPart<File | string>>): void | BadRequest;
     @route("/client-app/memberships") @get memberships(@query orgId: OrgId, @query clientId: ClientId): ClientAppMembershipsResponse | BadRequest;
     @route("/client-app/not-me") @post notMe(@bodyRoot body: ClientAppInvitationRequest): void | BadRequest;
-    @route("/client-app/privacy-policy") @get privacyPolicy(): ClientAppDocumentResponse | BadRequest;
+    @route("/client-app/privacy-policy") @useAuth(NoAuth) @get privacyPolicy(): ClientAppDocumentResponse | BadRequest;
     @route("/client-app/profiles") @get profiles(): ClientAppProfilesResponse | BadRequest;
     @route("/client-app/schedule") @get schedule(@query orgId: OrgId, @query clientId: ClientId, @query weekOf?: LocalDate | null): ClientAppScheduleResponse | BadRequest;
     @route("/client-app/visits") @get visits(@query orgId: OrgId, @query clientId: ClientId, @query monthOf?: LocalDate | null): ClientAppVisitsResponse | BadRequest;
@@ -3621,13 +3508,13 @@ namespace Cabinet {
 
   interface ClientAppAuth {
     @route("/client-app/account/delete") @post accountDelete(): void | BadRequest;
-    @route("/client-app/auth/login") @post login(@bodyRoot body: ClientAppLoginRequest): void | BadRequest;
+    @route("/client-app/auth/login") @useAuth(NoAuth) @post login(@bodyRoot body: ClientAppLoginRequest): void | BadRequest;
     @route("/client-app/auth/logout") @post logout(): void | BadRequest;
-    @route("/client-app/auth/mobile/login") @post mobileLogin(@bodyRoot body: ClientAppLoginRequest): ClientAppTokensResponse | BadRequest;
-    @route("/client-app/auth/mobile/refresh") @post mobileRefresh(@bodyRoot body: ClientAppRefreshRequest): ClientAppTokensResponse | BadRequest;
-    @route("/client-app/auth/refresh") @post refresh(): void | BadRequest;
-    @route("/client-app/auth/request-call") @post requestCall(@bodyRoot body: ClientAppRequestCallRequest): ClientAppRequestCallResponse | BadRequest;
-    @route("/client-app/auth/request-code") @post requestCode(@bodyRoot body: ClientAppRequestCodeRequest): ClientAppRequestCodeResponse | BadRequest;
+    @route("/client-app/auth/mobile/login") @useAuth(NoAuth) @post mobileLogin(@bodyRoot body: ClientAppLoginRequest): ClientAppTokensResponse | BadRequest;
+    @route("/client-app/auth/mobile/refresh") @useAuth(NoAuth) @post mobileRefresh(@bodyRoot body: ClientAppRefreshRequest): ClientAppTokensResponse | BadRequest;
+    @route("/client-app/auth/refresh") @useAuth(NoAuth) @post refresh(): void | BadRequest;
+    @route("/client-app/auth/request-call") @useAuth(NoAuth) @post requestCall(@bodyRoot body: ClientAppRequestCallRequest): ClientAppRequestCallResponse | BadRequest;
+    @route("/client-app/auth/request-code") @useAuth(NoAuth) @post requestCode(@bodyRoot body: ClientAppRequestCodeRequest): ClientAppRequestCodeResponse | BadRequest;
     @route("/client-app/sessions") @get sessions(): ClientAppSessionsResponse | BadRequest;
     @route("/client-app/sessions/terminate") @post sessionsTerminate(@bodyRoot body: ClientAppTerminateSessionRequest): void | BadRequest;
     @route("/client-app/sessions/terminate-others") @post sessionsTerminateOthers(): void | BadRequest;

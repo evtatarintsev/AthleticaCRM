@@ -3,15 +3,15 @@
 Спека HTTP API на [TypeSpec](https://typespec.io) и собственные эмиттеры, которые генерируют
 по ней код сервера и клиентов. Цель — spec-first: роуты и схемы описываются здесь, а не в Kotlin.
 
-Переход идёт по шагам: zod-контракты `crm/web/` и `cabinet/web/` и Kotlin-модели сервера
-(`server/src/main/kotlin/org/athletica/crm/api/generated/models`) уже генерируются из спеки. Интерфейсы
-и роуты Ktor пишутся в `typespec/tsp-output/` (не коммитится) и в сборку не подключены — сервер
-по-прежнему работает на `RouteWithContext`, но принимает и отдаёт сгенерированные модели.
+Из спеки генерируются zod-контракты `crm/web/` и `cabinet/web/`, Kotlin-модели сервера
+(`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и роуты Ktor: на каждый `interface`
+спеки — `XxxApi.kt` с интерфейсом и функцией `Route.xxxRoutes(api, …)` в `server/.../api/generated`.
+Сервер только реализует интерфейсы (`routes/*Routes.kt`) и подключает роуты в `Application.kt`.
+Вне спеки — только вебхук ЮKassa: его подпись проверяется по сырому телу до разбора.
 
 Сгенерированный код хранится в репозитории для всех целей: изменение спеки видно в диффе PR
 вместе с его последствиями, а Gradle, Docker и фронтенды собираются без Node и TypeSpec. CI
-(job `contracts`) перегенерирует код и падает, если он отличается от закоммиченного. Когда сервер
-перейдёт на спеку, интерфейсы и роуты тоже переедут из `tsp-output/` в исходники `server`.
+(job `contracts`) перегенерирует код и падает, если он отличается от закоммиченного.
 
 ## Структура
 
@@ -20,7 +20,7 @@
 | `main.tsp` | Спека: модели, scalar'ы и операции, сгруппированные в `interface` по сущностям |
 | `bindings/kotlin.tsp` | Привязки `@@kotlinType`: типы спеки, которые уже есть в Kotlin (`server/.../core`), не генерируются |
 | `tspconfig.yaml` | Опции эмиттеров; какой эмиттер запускать, выбирает команда (`--emit`) |
-| `emitters/ktor/` | Эмиттер Kotlin/Ktor: модели, интерфейсы `<Сущность>Api` и `Route.athleticaRoutes()` |
+| `emitters/ktor/` | Эмиттер Kotlin/Ktor: модели, интерфейсы `<Сущность>Api` и `Route.<сущность>Routes()` на каждый `interface` |
 | `emitters/zod/` | Эмиттер TypeScript: zod-схемы и манифест `endpoints` — `contracts.ts` веб-клиента и кабинета |
 
 Эмиттеры — npm workspaces; у каждого свои golden-тесты (`test/cases/<кейс>/main.tsp` → `expected/`).
@@ -28,7 +28,7 @@
 ## Команды
 
 ```bash
-mise run generate:server   # Kotlin: модели (server/.../api/generated) + интерфейсы и роуты (tsp-output)
+mise run generate:server   # Kotlin: модели, интерфейсы и роуты (server/.../api/generated)
 mise run generate:clients  # zod: crm/web/ и cabinet/web/src/api/generated/contracts.ts (= npm run contracts)
 mise run generate          # все цели
 mise run typespec-test     # golden-тесты эмиттеров
@@ -74,9 +74,19 @@ smart constructor'ом: `horizon?: WidgetHorizon = 30` → `WidgetHorizon.from(3
 Такой тип не генерируется; код ссылается на указанный класс, а query/path/header-параметры
 разбираются его сериализатором. У привязанного union не генерируются и варианты.
 
+## Аутентификация
+
+`@useAuth(Схема)` на операции, interface или namespace оборачивает сгенерированный роут в
+`authenticate("Схема")`: имя модели схемы (`model ClientJwt is BearerAuth`) — имя провайдера Ktor.
+Namespace `Crm` и `Cabinet` закрыты по умолчанию (`EmployeeJwt`, `ClientJwt`), публичные операции
+помечены `@useAuth(NoAuth)`. Необязательная аутентификация (`A | NoAuth`) пока не поддерживается.
+
+Опция `auth-contexts` в `tspconfig.yaml` сопоставляет схеме тип контекста: методы её операций получают
+`context(ctx: EmployeeRequestContext)` (или `ClientAccountContext`), а `Route.xxxRoutes(api, employeeJwt)`
+принимает функцию, которая строит контекст из запроса.
+
 ## Известные ограничения
 
-- Пока роуты сервера не генерируются из спеки, пути и методы поддерживаются вручную: расхождение
-  маршрута сервера со спекой ничто не проверяет — его покажут только упавшие запросы фронтендов и e2e.
-  Схемы расходиться не могут: сервер работает на сгенерированных моделях.
+- Реализация интерфейса, которую забыли подключить в `Application.kt`, компилятором не ловится:
+  маршрут просто отвечает 404.
 - Mobile пока не собирается: ему нужны свои модели из спеки (namespace `Cabinet`).

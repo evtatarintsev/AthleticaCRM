@@ -3,11 +3,14 @@ output-dir: "{project-root}/tsp-output"
 options:
   typespec-ktor-emitter:
     package: org.athletica.crm.api.generated
-    # пути — от корня репозитория. Модели коммитятся в исходники server; интерфейсы и роуты
-    # пока не подключены и пишутся в tsp-output (не коммитится)
+    # пути — от корня репозитория; модели, интерфейсы и роуты коммитятся в исходники server
     emitter-output-dir: "{project-root}/.."
     models-dir: server/src/main/kotlin/org/athletica/crm/api/generated/models
-    server-dir: typespec/tsp-output/typespec-ktor-emitter/server
+    server-dir: server/src/main/kotlin/org/athletica/crm/api/generated
+    # операции под схемой аутентификации выполняются в контексте, который строит приложение
+    auth-contexts:
+      EmployeeJwt: org.athletica.crm.core.EmployeeRequestContext
+      ClientJwt: org.athletica.crm.core.ClientAccountContext
     # сервер отвечает call.respond(Unit): 200 и {}; клиенты тело не читают
     void-status: 200
     void-body: unit

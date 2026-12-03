@@ -1,16 +1,17 @@
 package org.athletica.crm.routes
 
+import io.ktor.server.routing.RoutingCall
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.ClientField
 import org.athletica.crm.api.exportFormat
 import org.athletica.crm.api.field
+import org.athletica.crm.api.generated.ClientsApi
 import org.athletica.crm.api.generated.models.AddClientToGroupsRequest
 import org.athletica.crm.api.generated.models.AddClientsToGroupRequest
 import org.athletica.crm.api.generated.models.ArchiveClientRequest
 import org.athletica.crm.api.generated.models.AttachClientDocRequest
 import org.athletica.crm.api.generated.models.ClientContactInput
 import org.athletica.crm.api.generated.models.ClientContactSchema
-import org.athletica.crm.api.generated.models.ClientDetailRequest
 import org.athletica.crm.api.generated.models.ClientDetailResponse
 import org.athletica.crm.api.generated.models.ClientDoc
 import org.athletica.crm.api.generated.models.ClientExportRequest
@@ -56,7 +57,6 @@ import org.athletica.crm.domain.clients.clientDoc
 import org.athletica.crm.domain.clients.restore
 import org.athletica.crm.domain.customfields.CLIENT_CUSTOM_FIELD_ENTITY_TYPE
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
-import org.athletica.crm.domain.employees.Employees
 import org.athletica.crm.domain.enrollments.Enrollments
 import org.athletica.crm.domain.enrollments.addToGroups
 import org.athletica.crm.domain.org.OrgCalendar
@@ -75,160 +75,155 @@ import org.athletica.crm.storage.Transaction
 import org.athletica.crm.usecases.medicalcertificates.MedicalCertificateActions
 import kotlin.time.Clock
 
-/**
- * Регистрирует маршруты для работы с клиентами:
- * Требует контекстных параметров [Database] и [AuditLog].
- */
+/** Реализация [ClientsApi]: клиенты — список и выгрузка, карточка, группы, документы, медсправка, архив. */
 context(db: Database)
-fun RouteWithContext.clientsRoutes(
+fun clientsApi(
     clients: Clients,
     views: ReadViews,
-    employees: Employees,
     enrollments: Enrollments,
     definitions: CustomFieldDefinitions,
     contacts: ClientContacts,
     calendar: OrgCalendar,
     certificates: MedicalCertificateActions,
     minio: MinioService,
-) {
-    post<ClientUnpaidSessionsRequest, UnpaidSessionsResponse>("/clients/unpaid-sessions") { request ->
-        db.transaction { views.unpaidSessions.byClient(request.clientId) }
-    }
+): ClientsApi =
+    object : ClientsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun unpaidSessions(call: RoutingCall, body: ClientUnpaidSessionsRequest): UnpaidSessionsResponse = db.transaction { views.unpaidSessions.byClient(body.clientId) }
 
-    post<ClientListRequest, ClientListResponse>("/clients/list") { request ->
-        db.transaction {
-            views.clientList.page(request.toQuery(calendar.today()))
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall, body: ClientListRequest): ClientListResponse = db.transaction { views.clientList.page(body.toQuery(calendar.today())) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun export(call: RoutingCall, body: ClientExportRequest): ByteArray {
+            val (items, customDefs) =
+                db.transaction {
+                    val items = views.clientList.page(ClientListQuery(today = calendar.today(), withMemberships = false, limit = null)).clients
+                    Pair(items, definitions.all(CLIENT_CUSTOM_FIELD_ENTITY_TYPE))
+                }
+            return call.exportFile("clients", exportFormat(call.request.queryParameters["format"]), clientsTable(items, body.fields, customDefs))
         }
-    }
 
-    post<ClientExportRequest, ByteArray>("/clients/export") { request, call ->
-        val (items, customDefs) =
+        context(ctx: EmployeeRequestContext)
+        override suspend fun detail(call: RoutingCall, id: ClientId): ClientDetailResponse =
             db.transaction {
-                val items = views.clientList.page(ClientListQuery(today = calendar.today(), withMemberships = false, limit = null)).clients
-                Pair(items, definitions.all(CLIENT_CUSTOM_FIELD_ENTITY_TYPE))
+                val client = clients.byId(id)
+                client.detailResponse(views.clientBalance.byClient(client.id), contacts.byClient(client.id), views.certificateOf(client.id, minio))
             }
-        call.exportFile("clients", exportFormat(call.request.queryParameters["format"]), clientsTable(items, request.fields, customDefs))
-    }
 
-    get<ClientDetailRequest, ClientDetailResponse>("/clients/detail") { request ->
-        db.transaction {
-            val client = clients.byId(request.id)
-            client.detailResponse(views.clientBalance.byClient(client.id), contacts.byClient(client.id), views.certificateOf(client.id, minio))
+        context(ctx: EmployeeRequestContext)
+        override suspend fun create(call: RoutingCall, body: CreateClientRequest): ClientDetailResponse =
+            db.transaction {
+                val client =
+                    clients
+                        .new(
+                            body.id,
+                            body.name,
+                            body.avatarId,
+                            body.birthday,
+                            body.gender,
+                            body.leadSourceId,
+                            body.customFields,
+                        )
+                contacts.replace(client, body.contacts.toDomain(client.id))
+                val balance = views.clientBalance.byClient(client.id)
+                client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio))
+            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun edit(call: RoutingCall, body: EditClientRequest): ClientDetailResponse =
+            db.transaction {
+                val client =
+                    clients
+                        .activeById(body.id)
+                        .withNew(
+                            body.name,
+                            body.avatarId,
+                            body.birthday,
+                            body.gender,
+                            body.leadSourceId,
+                            body.customFields,
+                        ).apply { save() }
+                contacts.replace(client, body.contacts.toDomain(client.id))
+                val balance = views.clientBalance.byClient(client.id)
+                client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio))
+            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun addToGroup(call: RoutingCall, body: AddClientsToGroupRequest) {
+            db.transaction { enrollments.add(body.groupId, body.clientIds) }
         }
-    }
 
-    post<CreateClientRequest, ClientDetailResponse>("/clients/create") { request ->
-        db.transaction {
-            val client =
+        context(ctx: EmployeeRequestContext)
+        override suspend fun addToGroups(call: RoutingCall, body: AddClientToGroupsRequest) {
+            db.transaction { enrollments.addToGroups(body.clientId, body.groupIds) }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun removeFromGroup(call: RoutingCall, body: RemoveClientFromGroupRequest) {
+            db.transaction { enrollments.remove(body.groupId, body.clientIds) }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun docsAttach(call: RoutingCall, body: AttachClientDocRequest) {
+            db.transaction {
                 clients
-                    .new(
-                        request.id,
-                        request.name,
-                        request.avatarId,
-                        request.birthday,
-                        request.gender,
-                        request.leadSourceId,
-                        request.customFields,
-                    )
-            contacts.replace(client, request.contacts.toDomain(client.id))
-            val balance = views.clientBalance.byClient(client.id)
-            client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio))
+                    .activeById(body.clientId)
+                    .attachDoc(clientDoc(body.uploadId, ClientDocName.from(body.name), body.docId))
+                    .save()
+            }
         }
-    }
 
-    post<EditClientRequest, ClientDetailResponse>("/clients/edit") { request ->
-        db.transaction {
-            val client =
+        context(ctx: EmployeeRequestContext)
+        override suspend fun docsRename(call: RoutingCall, body: RenameClientDocRequest) {
+            db.transaction {
                 clients
-                    .activeById(request.id)
-                    .withNew(
-                        request.name,
-                        request.avatarId,
-                        request.birthday,
-                        request.gender,
-                        request.leadSourceId,
-                        request.customFields,
-                    )
-                    .apply { save() }
-            contacts.replace(client, request.contacts.toDomain(client.id))
-            val balance = views.clientBalance.byClient(client.id)
-            client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio))
+                    .activeById(body.clientId)
+                    .renameDoc(body.docId, ClientDocName.from(body.name))
+                    .save()
+            }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun docsDelete(call: RoutingCall, body: DeleteClientDocRequest) {
+            db.transaction {
+                clients
+                    .activeById(body.clientId)
+                    .deleteDoc(body.docId)
+                    .save()
+            }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun medicalCertificateSet(call: RoutingCall, body: SetMedicalCertificateRequest) {
+            certificates.set(body.clientId, body.validUntil, body.uploadId)
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun medicalCertificateClear(call: RoutingCall, body: MedicalCertificateClientRequest) {
+            certificates.clear(body.clientId)
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun medicalCertificateConfirm(call: RoutingCall, body: ConfirmMedicalCertificateRequest) {
+            certificates.confirm(body.clientId, body.validUntil)
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun medicalCertificateReject(call: RoutingCall, body: MedicalCertificateClientRequest) {
+            certificates.reject(body.clientId)
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun archive(call: RoutingCall, body: ArchiveClientRequest) {
+            db.transaction { body.clientIds.forEach { id -> clients.archive(id) } }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun restore(call: RoutingCall, body: RestoreClientRequest) {
+            db.transaction { body.clientIds.forEach { id -> clients.restore(id) } }
         }
     }
-
-    post<AddClientsToGroupRequest, Unit>("/clients/add-to-group") { request ->
-        db.transaction {
-            enrollments.add(request.groupId, request.clientIds)
-        }
-    }
-
-    post<AddClientToGroupsRequest, Unit>("/clients/add-to-groups") { request ->
-        db.transaction {
-            enrollments.addToGroups(request.clientId, request.groupIds)
-        }
-    }
-
-    post<RemoveClientFromGroupRequest, Unit>("/clients/remove-from-group") { request ->
-        db.transaction {
-            enrollments.remove(request.groupId, request.clientIds)
-        }
-    }
-
-    post<AttachClientDocRequest, Unit>("/clients/docs/attach") { request ->
-        db.transaction {
-            clients
-                .activeById(request.clientId)
-                .attachDoc(clientDoc(request.uploadId, ClientDocName.from(request.name), request.docId))
-                .save()
-        }
-    }
-
-    post<RenameClientDocRequest, Unit>("/clients/docs/rename") { request ->
-        db.transaction {
-            clients
-                .activeById(request.clientId)
-                .renameDoc(request.docId, ClientDocName.from(request.name))
-                .save()
-        }
-    }
-
-    post<DeleteClientDocRequest, Unit>("/clients/docs/delete") { request ->
-        db.transaction {
-            clients
-                .activeById(request.clientId)
-                .deleteDoc(request.docId)
-                .save()
-        }
-    }
-
-    post<SetMedicalCertificateRequest, Unit>("/clients/medical-certificate/set") { request ->
-        certificates.set(request.clientId, request.validUntil, request.uploadId)
-    }
-
-    post<MedicalCertificateClientRequest, Unit>("/clients/medical-certificate/clear") { request ->
-        certificates.clear(request.clientId)
-    }
-
-    post<ConfirmMedicalCertificateRequest, Unit>("/clients/medical-certificate/confirm") { request ->
-        certificates.confirm(request.clientId, request.validUntil)
-    }
-
-    post<MedicalCertificateClientRequest, Unit>("/clients/medical-certificate/reject") { request ->
-        certificates.reject(request.clientId)
-    }
-
-    post<ArchiveClientRequest, Unit>("/clients/archive") { request ->
-        db.transaction {
-            request.clientIds.forEach { id -> clients.archive(id) }
-        }
-    }
-
-    post<RestoreClientRequest, Unit>("/clients/restore") { request ->
-        db.transaction {
-            request.clientIds.forEach { id -> clients.restore(id) }
-        }
-    }
-}
 
 /** Справка клиента [id] для ответа карточки со ссылками от [minio]; `null` — настройка выключена. */
 context(ctx: EmployeeRequestContext, tr: Transaction)

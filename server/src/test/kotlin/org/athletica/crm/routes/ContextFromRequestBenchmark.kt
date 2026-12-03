@@ -91,7 +91,7 @@ class ContextFromRequestBenchmark {
             application {
                 context(di) { configureServer() }
                 routing {
-                    authenticate("auth-jwt") {
+                    authenticate(EMPLOYEE_JWT) {
                         get("/bench/context") {
                             val started = TimeSource.Monotonic.markNow()
                             call.contextFromRequest(di.database, di.employees, di.organizations, di.employeePresence, di.authSessions)

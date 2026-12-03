@@ -1,0 +1,73 @@
+{
+  "membership": {
+    "id": "<id:4>",
+    "name": "Месяц",
+    "tariffPlanId": null,
+    "sessionsTotal": 8,
+    "sessionsRemaining": 8,
+    "durationValue": 1,
+    "durationUnit": "MONTHS",
+    "price": {
+      "minorUnits": 300000,
+      "currency": "RUB"
+    },
+    "activationMode": "ON_DATE",
+    "activationDeadline": null,
+    "closeMode": "MANUAL",
+    "issuedOn": "2043-01-20",
+    "groups": [
+      {
+        "id": "<id:2>",
+        "name": "Взрослые"
+      }
+    ],
+    "state": {
+      "type": "active",
+      "startDate": "2043-01-31",
+      "endDate": "2043-02-28",
+      "termPosition": "IN_TERM",
+      "endingSoon": [],
+      "closePending": false,
+      "freeze": null
+    },
+    "sale": {
+      "saleId": "<id:5>",
+      "paid": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "debt": {
+        "minorUnits": 300000,
+        "currency": "RUB"
+      },
+      "paymentState": "UNPAID"
+    }
+  },
+  "history": [
+    {
+      "id": "<id:8>",
+      "occurredAt": "<ts>",
+      "actorId": null,
+      "actorName": null,
+      "event": {
+        "type": "activated",
+        "reason": "ON_DATE",
+        "startDate": "2043-01-31",
+        "endDate": "2043-02-28"
+      }
+    },
+    {
+      "id": "<id:9>",
+      "occurredAt": "<ts>",
+      "actorId": "<id:10>",
+      "actorName": "Владелец",
+      "event": {
+        "type": "issued",
+        "activationMode": "ON_DATE",
+        "activateOn": "2043-01-31",
+        "activationDeadline": null,
+        "closeMode": "MANUAL"
+      }
+    }
+  ]
+}

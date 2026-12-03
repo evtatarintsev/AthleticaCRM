@@ -1,0 +1,124 @@
+[
+  {
+    "id": "<id:1>",
+    "name": "Месяц",
+    "tariffPlanId": null,
+    "sessionsTotal": 8,
+    "sessionsRemaining": 8,
+    "durationValue": 1,
+    "durationUnit": "MONTHS",
+    "price": {
+      "minorUnits": 300000,
+      "currency": "RUB"
+    },
+    "activationMode": "ON_FIRST_VISIT",
+    "activationDeadline": "2043-02-05",
+    "closeMode": "MANUAL",
+    "issuedOn": "2043-01-20",
+    "groups": [
+      {
+        "id": "<id:2>",
+        "name": "Взрослые"
+      }
+    ],
+    "state": {
+      "type": "inactive",
+      "activateOn": null
+    },
+    "sale": {
+      "saleId": "<id:3>",
+      "paid": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "debt": {
+        "minorUnits": 300000,
+        "currency": "RUB"
+      },
+      "paymentState": "UNPAID"
+    }
+  },
+  {
+    "id": "<id:4>",
+    "name": "Месяц",
+    "tariffPlanId": null,
+    "sessionsTotal": 8,
+    "sessionsRemaining": 8,
+    "durationValue": 1,
+    "durationUnit": "MONTHS",
+    "price": {
+      "minorUnits": 300000,
+      "currency": "RUB"
+    },
+    "activationMode": "ON_DATE",
+    "activationDeadline": null,
+    "closeMode": "MANUAL",
+    "issuedOn": "2043-01-20",
+    "groups": [
+      {
+        "id": "<id:2>",
+        "name": "Взрослые"
+      }
+    ],
+    "state": {
+      "type": "inactive",
+      "activateOn": "2043-01-31"
+    },
+    "sale": {
+      "saleId": "<id:5>",
+      "paid": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "debt": {
+        "minorUnits": 300000,
+        "currency": "RUB"
+      },
+      "paymentState": "UNPAID"
+    }
+  },
+  {
+    "id": "<id:6>",
+    "name": "Месяц",
+    "tariffPlanId": null,
+    "sessionsTotal": 8,
+    "sessionsRemaining": 8,
+    "durationValue": 1,
+    "durationUnit": "MONTHS",
+    "price": {
+      "minorUnits": 300000,
+      "currency": "RUB"
+    },
+    "activationMode": "IMMEDIATE",
+    "activationDeadline": null,
+    "closeMode": "MANUAL",
+    "issuedOn": "2043-01-20",
+    "groups": [
+      {
+        "id": "<id:2>",
+        "name": "Взрослые"
+      }
+    ],
+    "state": {
+      "type": "active",
+      "startDate": "2043-01-20",
+      "endDate": "2043-02-19",
+      "termPosition": "IN_TERM",
+      "endingSoon": [],
+      "closePending": false,
+      "freeze": null
+    },
+    "sale": {
+      "saleId": "<id:7>",
+      "paid": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "debt": {
+        "minorUnits": 300000,
+        "currency": "RUB"
+      },
+      "paymentState": "UNPAID"
+    }
+  }
+]

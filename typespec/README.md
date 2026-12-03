@@ -22,6 +22,7 @@
 | `tspconfig.yaml` | Опции эмиттеров; какой эмиттер запускать, выбирает команда (`--emit`) |
 | `emitters/ktor/` | Эмиттер Kotlin/Ktor: модели, интерфейсы `<Сущность>Api` и `Route.<сущность>Routes()` на каждый `interface` |
 | `emitters/zod/` | Эмиттер TypeScript: zod-схемы и манифест `endpoints` — `contracts.ts` веб-клиента и кабинета |
+| `emitters/fuzz/` | Эмиттер OpenAPI для фаззера e2e: `e2e/openapi/openapi.json` без `@noFuzz`-операций, со связями по id |
 
 Эмиттеры — npm workspaces; у каждого свои golden-тесты (`test/cases/<кейс>/main.tsp` → `expected/`).
 
@@ -30,6 +31,7 @@
 ```bash
 mise run generate:server   # Kotlin: модели, интерфейсы и роуты (server/.../api/generated)
 mise run generate:clients  # zod: crm/web/ и cabinet/web/src/api/generated/contracts.ts (= npm run contracts)
+mise run generate:fuzz     # OpenAPI для фаззера: e2e/openapi/openapi.json
 mise run generate          # все цели
 mise run typespec-test     # golden-тесты эмиттеров
 ```
@@ -73,6 +75,26 @@ smart constructor'ом: `horizon?: WidgetHorizon = 30` → `WidgetHorizon.from(3
 
 Такой тип не генерируется; код ссылается на указанный класс, а query/path/header-параметры
 разбираются его сериализатором. У привязанного union не генерируются и варианты.
+
+## Документ для фаззера
+
+`emitters/fuzz` строит OpenAPI стандартным `@typespec/openapi3` и дописывает к нему две вещи:
+
+- операции с `@noFuzz("причина")` (на операции или на всём `interface`) из документа удаляются. Причина
+  обязательна: пустая строка — ошибка компиляции спеки;
+- к успешным ответам добавляются OpenAPI links «производитель → потребитель». Id сущности — scalar поверх
+  `@format("uuid")` (`scalar ClientId extends Uuid`). Производитель — операция, в ответе которой есть поле
+  такого типа (для массивов берётся первый элемент), потребитель — операция с полем этого типа на верхнем уровне
+  тела или в query. По links фаззер вызывает `clients/edit` с id клиента, созданного `clients/create`.
+  Связи руками не пишутся: новый тип id и новые операции получают их после перегенерации.
+
+```tsp
+using TypeSpec.Fuzz;
+
+@route("/auth/logout") @noFuzz("завершает сессию прогона") @post logout(): void | BadRequest;
+```
+
+Как документ прогоняется на стенде — `e2e/README.md`.
 
 ## Аутентификация
 

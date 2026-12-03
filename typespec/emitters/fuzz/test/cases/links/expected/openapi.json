@@ -1,0 +1,392 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "(title)",
+    "version": "0.0.0"
+  },
+  "tags": [],
+  "paths": {
+    "/api/clients/create": {
+      "post": {
+        "operationId": "Clients_create",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Client"
+                }
+              }
+            },
+            "links": {
+              "Clients_edit": {
+                "operationId": "Clients_edit",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "Clients_addToGroup": {
+                "operationId": "Clients_addToGroup",
+                "requestBody": {
+                  "clientId": "$response.body#/id",
+                  "groupId": "$response.body#/groupIds/0"
+                }
+              },
+              "Clients_detail": {
+                "operationId": "Clients_detail",
+                "parameters": {
+                  "query.id": "$response.body#/id"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditClientRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/list": {
+      "get": {
+        "operationId": "Clients_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientList"
+                }
+              }
+            },
+            "links": {
+              "Clients_create": {
+                "operationId": "Clients_create",
+                "requestBody": {
+                  "id": "$response.body#/items/0/id"
+                }
+              },
+              "Clients_edit": {
+                "operationId": "Clients_edit",
+                "requestBody": {
+                  "id": "$response.body#/items/0/id"
+                }
+              },
+              "Clients_addToGroup": {
+                "operationId": "Clients_addToGroup",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/id",
+                  "groupId": "$response.body#/items/0/groupIds/0"
+                }
+              },
+              "Clients_detail": {
+                "operationId": "Clients_detail",
+                "parameters": {
+                  "query.id": "$response.body#/items/0/id"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/edit": {
+      "post": {
+        "operationId": "Clients_edit",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Client"
+                }
+              }
+            },
+            "links": {
+              "Clients_create": {
+                "operationId": "Clients_create",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "Clients_addToGroup": {
+                "operationId": "Clients_addToGroup",
+                "requestBody": {
+                  "clientId": "$response.body#/id",
+                  "groupId": "$response.body#/groupIds/0"
+                }
+              },
+              "Clients_detail": {
+                "operationId": "Clients_detail",
+                "parameters": {
+                  "query.id": "$response.body#/id"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditClientRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/add-to-group": {
+      "post": {
+        "operationId": "Clients_addToGroup",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "There is no content to send for this request, but the headers may be useful. "
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddToGroupRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clients/detail": {
+      "get": {
+        "operationId": "Clients_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ClientId"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Client"
+                }
+              }
+            },
+            "links": {
+              "Clients_create": {
+                "operationId": "Clients_create",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "Clients_edit": {
+                "operationId": "Clients_edit",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "Clients_addToGroup": {
+                "operationId": "Clients_addToGroup",
+                "requestBody": {
+                  "clientId": "$response.body#/id",
+                  "groupId": "$response.body#/groupIds/0"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/halls/create": {
+      "post": {
+        "operationId": "Halls_create",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hall"
+                }
+              }
+            },
+            "links": {
+              "Halls_book": {
+                "operationId": "Halls_book",
+                "requestBody": {
+                  "hallId": "$response.body#/id"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/halls/book": {
+      "post": {
+        "operationId": "Halls_book",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "There is no content to send for this request, but the headers may be useful. "
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookHallRequest"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ClientId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "GroupId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "Client": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "groupIds"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ClientId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "groupIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupId"
+            }
+          }
+        }
+      },
+      "EditClientRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ClientId"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ClientList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Client"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AddToGroupRequest": {
+        "type": "object",
+        "required": [
+          "clientId",
+          "groupId"
+        ],
+        "properties": {
+          "clientId": {
+            "$ref": "#/components/schemas/ClientId"
+          },
+          "groupId": {
+            "$ref": "#/components/schemas/GroupId"
+          }
+        }
+      },
+      "HallId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "Hall": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/HallId"
+          }
+        }
+      },
+      "Uuid": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "BookHallRequest": {
+        "type": "object",
+        "required": [
+          "uuid"
+        ],
+        "properties": {
+          "hallId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HallId"
+              }
+            ],
+            "nullable": true
+          },
+          "uuid": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      }
+    }
+  }
+}

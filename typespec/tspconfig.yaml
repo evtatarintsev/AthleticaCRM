@@ -25,3 +25,10 @@ options:
     files:
       Crm: crm/web/src/api/generated/contracts.ts
       Cabinet: cabinet/web/src/api/generated/contracts.ts
+  typespec-fuzz-emitter:
+    # документ для фаззера e2e (Schemathesis): OpenAPI без @noFuzz-операций и со связями по id
+    emitter-output-dir: "{project-root}/.."
+    output-file: e2e/openapi/openapi.json
+    # как и у typespec-ktor-emitter: сервер отвечает на void 200 и {}
+    void-status: 200
+    void-body: unit

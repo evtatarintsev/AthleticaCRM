@@ -1,0 +1,12 @@
+{
+  "roles": [
+    {
+      "id": "<id:1>",
+      "name": "Старший администратор",
+      "permissions": [
+        "CAN_VIEW_FINANCE",
+        "CAN_VIEW_REPORTS"
+      ]
+    }
+  ]
+}

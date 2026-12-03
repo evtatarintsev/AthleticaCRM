@@ -1,7 +1,7 @@
 name: Web Contracts
 
 # Контракты API веб-клиента (crm/web/src/api/generated) и кабинета клиента (cabinet/web/src/api/generated)
-# и модели сервера (server/src/main/kotlin/org/athletica/crm/api/generated) генерируются из спеки
+# модели сервера (server/src/main/kotlin/org/athletica/crm/api/generated) и OpenAPI фаззера e2e (e2e/openapi) генерируются из спеки
 # typespec/main.tsp. Job перегенерирует их и падает, если результат отличается от закоммиченного.
 on:
   pull_request:
@@ -10,6 +10,7 @@ on:
       - "crm/web/src/api/generated/**"
       - "cabinet/web/src/api/generated/**"
       - "server/src/main/kotlin/org/athletica/crm/api/generated/**"
+      - "e2e/openapi/**"
       - ".github/workflows/contracts.yml"
 
 jobs:
@@ -24,12 +25,12 @@ jobs:
           cache: npm
           cache-dependency-path: typespec/package-lock.json
 
-      - run: npm ci && npm run generate:server && npm run generate:clients
+      - run: npm ci && npm run generate:server && npm run generate:clients && npm run generate:fuzz
         working-directory: typespec
 
       - name: Контракты актуальны
         run: |
-          for dir in crm/web/src/api/generated cabinet/web/src/api/generated server/src/main/kotlin/org/athletica/crm/api/generated; do
+          for dir in crm/web/src/api/generated cabinet/web/src/api/generated server/src/main/kotlin/org/athletica/crm/api/generated e2e/openapi; do
             if ! git diff --exit-code -- "$dir"; then
               echo "::error::Контракты устарели: выполните 'mise run generate' и закоммитьте $dir"
               exit 1

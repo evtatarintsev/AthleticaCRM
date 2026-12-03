@@ -1,8 +1,10 @@
 // Спека HTTP API Athletica — источник истины для кода сервера и клиентов, см. typespec/README.md.
 
 import "@typespec/http";
+import "typespec-fuzz-emitter";
 
 using Http;
+using TypeSpec.Fuzz;
 
 @service(#{ title: "Athletica CRM API" })
 @route("/api")
@@ -13,6 +15,22 @@ namespace Athletica;
 model BadRequest {
   @statusCode statusCode: 400;
   @bodyRoot body: ErrorResponse;
+}
+
+/** Лимит запросов nginx на входе в кабинет: HTTP 429 со страницей nginx. */
+@error
+model TooManyRequests {
+  @statusCode statusCode: 429;
+  @header contentType: "text/html";
+  @body body: string;
+}
+
+/** Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`. */
+@error
+model Unauthorized {
+  @statusCode statusCode: 401;
+  @header contentType: "text/plain";
+  @body body: string;
 }
 
 @maxLength(2000) scalar ClientNoteText extends string;
@@ -3149,40 +3167,41 @@ namespace Crm {
    */
   model EmployeeJwt is BearerAuth;
 
+  @noFuzz("AI-помощник выключен на стенде e2e")
   interface Assistant {
-    @route("/assistant/dialogs/create") @post dialogsCreate(): AssistantDialogResponse | BadRequest;
-    @route("/assistant/dialogs/current") @get dialogsCurrent(): AssistantDialogResponse | BadRequest;
-    @route("/assistant/drafts/confirm") @post draftsConfirm(@bodyRoot body: AssistantConfirmRequest): AssistantConfirmResponse | BadRequest;
-    @route("/assistant/imports/confirm") @post importsConfirm(@bodyRoot body: AssistantImportConfirmRequest): AssistantImportConfirmResponse | BadRequest;
-    @route("/assistant/messages/send") @post messagesSend(@bodyRoot body: AssistantSendRequest): AssistantDialogResponse | BadRequest;
-    @route("/assistant/settings") @get settings(): AssistantSettingsResponse | BadRequest;
-    @route("/assistant/settings/update") @post settingsUpdate(@bodyRoot body: AssistantSettingsRequest): AssistantSettingsResponse | BadRequest;
-    @route("/assistant/status") @get status(): AssistantStatusResponse | BadRequest;
+    @route("/assistant/dialogs/create") @post dialogsCreate(): AssistantDialogResponse | BadRequest | Unauthorized;
+    @route("/assistant/dialogs/current") @get dialogsCurrent(): AssistantDialogResponse | BadRequest | Unauthorized;
+    @route("/assistant/drafts/confirm") @post draftsConfirm(@bodyRoot body: AssistantConfirmRequest): AssistantConfirmResponse | BadRequest | Unauthorized;
+    @route("/assistant/imports/confirm") @post importsConfirm(@bodyRoot body: AssistantImportConfirmRequest): AssistantImportConfirmResponse | BadRequest | Unauthorized;
+    @route("/assistant/messages/send") @post messagesSend(@bodyRoot body: AssistantSendRequest): AssistantDialogResponse | BadRequest | Unauthorized;
+    @route("/assistant/settings") @get settings(): AssistantSettingsResponse | BadRequest | Unauthorized;
+    @route("/assistant/settings/update") @post settingsUpdate(@bodyRoot body: AssistantSettingsRequest): AssistantSettingsResponse | BadRequest | Unauthorized;
+    @route("/assistant/status") @get status(): AssistantStatusResponse | BadRequest | Unauthorized;
   }
 
   interface Attendance {
-    @route("/attendance/client") @get client(@query clientId: ClientId, @query from: LocalDate, @query to: LocalDate): ClientAttendanceResponse | BadRequest;
-    @route("/attendance/group") @get group(@query groupId: GroupId, @query from: LocalDate, @query to: LocalDate): GroupAttendanceResponse | BadRequest;
-    @route("/sessions/complete") @post complete(@bodyRoot body: CompleteSessionRequest): SessionJournalResponse | BadRequest;
-    @route("/sessions/debit-preview") @get debitPreview(@query sessionId: SessionId): SessionDebitPreviewResponse | BadRequest;
-    @route("/sessions/journal") @get journal(@query sessionId: SessionId): SessionJournalResponse | BadRequest;
-    @route("/sessions/journal/add-participant") @post journalAddParticipant(@bodyRoot body: JournalParticipantRequest): SessionJournalResponse | BadRequest;
-    @route("/sessions/journal/mark") @post journalMark(@bodyRoot body: MarkAttendanceRequest): SessionJournalResponse | BadRequest;
-    @route("/sessions/journal/mark-remaining-absent") @post journalMarkRemainingAbsent(@bodyRoot body: MarkRemainingAbsentRequest): SessionJournalResponse | BadRequest;
-    @route("/sessions/journal/remove-participant") @post journalRemoveParticipant(@bodyRoot body: JournalParticipantRequest): SessionJournalResponse | BadRequest;
+    @route("/attendance/client") @get client(@query clientId: ClientId, @query from: LocalDate, @query to: LocalDate): ClientAttendanceResponse | BadRequest | Unauthorized;
+    @route("/attendance/group") @get group(@query groupId: GroupId, @query from: LocalDate, @query to: LocalDate): GroupAttendanceResponse | BadRequest | Unauthorized;
+    @route("/sessions/complete") @post complete(@bodyRoot body: CompleteSessionRequest): SessionJournalResponse | BadRequest | Unauthorized;
+    @route("/sessions/debit-preview") @get debitPreview(@query sessionId: SessionId): SessionDebitPreviewResponse | BadRequest | Unauthorized;
+    @route("/sessions/journal") @get journal(@query sessionId: SessionId): SessionJournalResponse | BadRequest | Unauthorized;
+    @route("/sessions/journal/add-participant") @post journalAddParticipant(@bodyRoot body: JournalParticipantRequest): SessionJournalResponse | BadRequest | Unauthorized;
+    @route("/sessions/journal/mark") @post journalMark(@bodyRoot body: MarkAttendanceRequest): SessionJournalResponse | BadRequest | Unauthorized;
+    @route("/sessions/journal/mark-remaining-absent") @post journalMarkRemainingAbsent(@bodyRoot body: MarkRemainingAbsentRequest): SessionJournalResponse | BadRequest | Unauthorized;
+    @route("/sessions/journal/remove-participant") @post journalRemoveParticipant(@bodyRoot body: JournalParticipantRequest): SessionJournalResponse | BadRequest | Unauthorized;
   }
 
   interface AttendanceLabels {
-    @route("/attendance-labels/archive") @post archive(@bodyRoot body: AttendanceLabelRequest): void | BadRequest;
-    @route("/attendance-labels/create") @post create(@bodyRoot body: CreateAttendanceLabelRequest): void | BadRequest;
-    @route("/attendance-labels/list") @get list(@query includeArchived?: boolean = false): AttendanceLabelListResponse | BadRequest;
-    @route("/attendance-labels/restore") @post restore(@bodyRoot body: AttendanceLabelRequest): void | BadRequest;
-    @route("/attendance-labels/update") @post update(@bodyRoot body: UpdateAttendanceLabelRequest): void | BadRequest;
+    @route("/attendance-labels/archive") @post archive(@bodyRoot body: AttendanceLabelRequest): void | BadRequest | Unauthorized;
+    @route("/attendance-labels/create") @post create(@bodyRoot body: CreateAttendanceLabelRequest): void | BadRequest | Unauthorized;
+    @route("/attendance-labels/list") @get list(@query includeArchived?: boolean = false): AttendanceLabelListResponse | BadRequest | Unauthorized;
+    @route("/attendance-labels/restore") @post restore(@bodyRoot body: AttendanceLabelRequest): void | BadRequest | Unauthorized;
+    @route("/attendance-labels/update") @post update(@bodyRoot body: UpdateAttendanceLabelRequest): void | BadRequest | Unauthorized;
   }
 
   interface Audit {
-    @route("/audit/log") @get log(@query page?: int32 = 0, @query pageSize?: int32 = 50, @query actionType?: string | null, @query userId?: UserId | null, @query entityType?: string | null, @query from?: string | null, @query to?: string | null): AuditLogListResponse | BadRequest;
-    @route("/audit/log/users") @get logUsers(): AuditLogUsersResponse | BadRequest;
+    @route("/audit/log") @get log(@query page?: int32 = 0, @query pageSize?: int32 = 50, @query actionType?: string | null, @query userId?: UserId | null, @query entityType?: string | null, @query from?: string | null, @query to?: string | null): AuditLogListResponse | BadRequest | Unauthorized;
+    @route("/audit/log/users") @get logUsers(): AuditLogUsersResponse | BadRequest | Unauthorized;
   }
 
   interface Auth {
@@ -3190,221 +3209,221 @@ namespace Crm {
     @route("/auth/confirm-email") @useAuth(NoAuth) @post confirmEmail(@bodyRoot body: ConfirmEmailRequest): ConfirmEmailResponse | BadRequest;
     @route("/auth/forgot-password") @useAuth(NoAuth) @post forgotPassword(@bodyRoot body: ForgotPasswordRequest): void | BadRequest;
     @route("/auth/login") @useAuth(NoAuth) @post login(@bodyRoot body: LoginRequest): LoginResponse | BadRequest;
-    @route("/auth/logout") @post logout(): void | BadRequest;
-    @route("/auth/my-branches") @get myBranches(): AuthBranchesResponse | BadRequest;
+    @route("/auth/logout") @noFuzz("завершает сессию прогона") @post logout(): void | BadRequest | Unauthorized;
+    @route("/auth/my-branches") @get myBranches(): AuthBranchesResponse | BadRequest | Unauthorized;
     @route("/auth/refresh-token") @useAuth(NoAuth) @post refreshToken(): LoginResponse | BadRequest;
     @route("/auth/reset-password") @useAuth(NoAuth) @post resetPassword(@bodyRoot body: ResetPasswordRequest): void | BadRequest;
-    @route("/auth/sessions") @get sessions(): SessionListResponse | BadRequest;
-    @route("/auth/sessions/terminate") @post sessionsTerminate(@bodyRoot body: TerminateSessionRequest): void | BadRequest;
-    @route("/auth/sessions/terminate-others") @post sessionsTerminateOthers(): void | BadRequest;
+    @route("/auth/sessions") @get sessions(): SessionListResponse | BadRequest | Unauthorized;
+    @route("/auth/sessions/terminate") @noFuzz("может завершить сессию прогона") @post sessionsTerminate(@bodyRoot body: TerminateSessionRequest): void | BadRequest | Unauthorized;
+    @route("/auth/sessions/terminate-others") @noFuzz("завершает параллельные сессии прогона") @post sessionsTerminateOthers(): void | BadRequest | Unauthorized;
     @route("/auth/sign-up") @useAuth(NoAuth) @post signUp(@bodyRoot body: SignUpRequest): LoginResponse | BadRequest;
-    @route("/auth/switch-branch") @post switchBranch(@bodyRoot body: SwitchBranchRequest): LoginResponse | BadRequest;
+    @route("/auth/switch-branch") @noFuzz("меняет филиал сессии прогона") @post switchBranch(@bodyRoot body: SwitchBranchRequest): LoginResponse | BadRequest | Unauthorized;
   }
 
   interface Branches {
-    @route("/branches/create") @post create(@bodyRoot body: BranchCreateRequest): void | BadRequest;
-    @route("/branches/delete") @post delete(@bodyRoot body: DeleteBranchRequest): void | BadRequest;
-    @route("/branches/list") @get list(): BranchListResponse | BadRequest;
-    @route("/branches/update") @post update(@bodyRoot body: BranchUpdateRequest): void | BadRequest;
+    @route("/branches/create") @post create(@bodyRoot body: BranchCreateRequest): void | BadRequest | Unauthorized;
+    @route("/branches/delete") @noFuzz("может удалить текущий филиал сессии прогона") @post delete(@bodyRoot body: DeleteBranchRequest): void | BadRequest | Unauthorized;
+    @route("/branches/list") @get list(): BranchListResponse | BadRequest | Unauthorized;
+    @route("/branches/update") @post update(@bodyRoot body: BranchUpdateRequest): void | BadRequest | Unauthorized;
   }
 
   interface CashAccounts {
-    @route("/finance/cash-accounts") @post list(): CashAccountBalancesResponse | BadRequest;
-    @route("/finance/cash-accounts/archive") @post archive(@bodyRoot body: ArchiveCashAccountRequest): void | BadRequest;
-    @route("/finance/cash-accounts/save") @post save(@bodyRoot body: SaveCashAccountRequest): void | BadRequest;
+    @route("/finance/cash-accounts") @post list(): CashAccountBalancesResponse | BadRequest | Unauthorized;
+    @route("/finance/cash-accounts/archive") @post archive(@bodyRoot body: ArchiveCashAccountRequest): void | BadRequest | Unauthorized;
+    @route("/finance/cash-accounts/save") @post save(@bodyRoot body: SaveCashAccountRequest): void | BadRequest | Unauthorized;
   }
 
   interface CashArticles {
-    @route("/finance/cash-articles") @post list(): CashArticlesResponse | BadRequest;
-    @route("/finance/cash-articles/archive") @post archive(@bodyRoot body: ArchiveCashArticleRequest): void | BadRequest;
-    @route("/finance/cash-articles/save") @post save(@bodyRoot body: SaveCashArticleRequest): void | BadRequest;
+    @route("/finance/cash-articles") @post list(): CashArticlesResponse | BadRequest | Unauthorized;
+    @route("/finance/cash-articles/archive") @post archive(@bodyRoot body: ArchiveCashArticleRequest): void | BadRequest | Unauthorized;
+    @route("/finance/cash-articles/save") @post save(@bodyRoot body: SaveCashArticleRequest): void | BadRequest | Unauthorized;
   }
 
   interface Channels {
-    @route("/channels/create") @post create(@bodyRoot body: CreateChannelIntegrationRequest): void | BadRequest;
-    @route("/channels/delete") @post delete(@bodyRoot body: DeleteChannelIntegrationRequest): void | BadRequest;
-    @route("/channels/list") @get list(): ChannelListResponse | BadRequest;
-    @route("/channels/set-enabled") @post setEnabled(@bodyRoot body: SetChannelEnabledRequest): void | BadRequest;
-    @route("/channels/update") @post update(@bodyRoot body: UpdateChannelIntegrationRequest): void | BadRequest;
+    @route("/channels/create") @noFuzz("внешняя интеграция: проверка токена бота в Telegram") @post create(@bodyRoot body: CreateChannelIntegrationRequest): void | BadRequest | Unauthorized;
+    @route("/channels/delete") @post delete(@bodyRoot body: DeleteChannelIntegrationRequest): void | BadRequest | Unauthorized;
+    @route("/channels/list") @get list(): ChannelListResponse | BadRequest | Unauthorized;
+    @route("/channels/set-enabled") @post setEnabled(@bodyRoot body: SetChannelEnabledRequest): void | BadRequest | Unauthorized;
+    @route("/channels/update") @noFuzz("внешняя интеграция: проверка токена бота в Telegram") @post update(@bodyRoot body: UpdateChannelIntegrationRequest): void | BadRequest | Unauthorized;
   }
 
 
   interface ClientAppAdmin {
-    @route("/client-app-admin/bulk-invite") @post bulkInvite(@bodyRoot body: ClientAppBulkInviteRequest): ClientAppBulkInviteResponse | BadRequest;
-    @route("/client-app-admin/client") @get client(@query clientId: ClientId): ClientAppClientAccessResponse | BadRequest;
-    @route("/client-app-admin/disable") @post disable(@bodyRoot body: ClientAppPhoneRequest): void | BadRequest;
-    @route("/client-app-admin/invite") @post invite(@bodyRoot body: ClientAppClientRequest): ClientAppInviteResponse | BadRequest;
-    @route("/client-app-admin/invite-preview") @post invitePreview(@bodyRoot body: ClientAppBulkInviteRequest): ClientAppInvitePreviewResponse | BadRequest;
-    @route("/client-app-admin/remind") @post remind(@bodyRoot body: ClientAppPhoneRequest): ClientAppInviteResponse | BadRequest;
-    @route("/client-app-admin/set-enabled") @post setEnabled(@bodyRoot body: SetClientAppEnabledRequest): ClientAppSettingsResponse | BadRequest;
-    @route("/client-app-admin/settings") @get settings(): ClientAppSettingsResponse | BadRequest;
+    @route("/client-app-admin/bulk-invite") @noFuzz("отправляет приглашения клиентам по SMS или Telegram") @post bulkInvite(@bodyRoot body: ClientAppBulkInviteRequest): ClientAppBulkInviteResponse | BadRequest | Unauthorized;
+    @route("/client-app-admin/client") @get client(@query clientId: ClientId): ClientAppClientAccessResponse | BadRequest | Unauthorized;
+    @route("/client-app-admin/disable") @post disable(@bodyRoot body: ClientAppPhoneRequest): void | BadRequest | Unauthorized;
+    @route("/client-app-admin/invite") @noFuzz("отправляет приглашение клиенту по SMS или Telegram") @post invite(@bodyRoot body: ClientAppClientRequest): ClientAppInviteResponse | BadRequest | Unauthorized;
+    @route("/client-app-admin/invite-preview") @post invitePreview(@bodyRoot body: ClientAppBulkInviteRequest): ClientAppInvitePreviewResponse | BadRequest | Unauthorized;
+    @route("/client-app-admin/remind") @noFuzz("отправляет напоминание клиенту по SMS или Telegram") @post remind(@bodyRoot body: ClientAppPhoneRequest): ClientAppInviteResponse | BadRequest | Unauthorized;
+    @route("/client-app-admin/set-enabled") @post setEnabled(@bodyRoot body: SetClientAppEnabledRequest): ClientAppSettingsResponse | BadRequest | Unauthorized;
+    @route("/client-app-admin/settings") @get settings(): ClientAppSettingsResponse | BadRequest | Unauthorized;
   }
 
   interface ClientImport {
-    @route("/clients/import/commit") @post commit(@bodyRoot body: ClientImportCommitRequest): ClientImportCommitResponse | BadRequest;
-    @route("/clients/import/parse") @post parse(@bodyRoot body: ClientImportParseRequest): ClientImportParseResponse | BadRequest;
+    @route("/clients/import/commit") @post commit(@bodyRoot body: ClientImportCommitRequest): ClientImportCommitResponse | BadRequest | Unauthorized;
+    @route("/clients/import/parse") @post parse(@bodyRoot body: ClientImportParseRequest): ClientImportParseResponse | BadRequest | Unauthorized;
   }
 
   interface ClientNotes {
-    @route("/clients/notes/add") @post add(@bodyRoot body: AddClientNoteRequest): ClientNotesListResponse | BadRequest;
-    @route("/clients/notes/delete") @post delete(@bodyRoot body: DeleteClientNoteRequest): ClientNotesListResponse | BadRequest;
-    @route("/clients/notes/edit") @post edit(@bodyRoot body: EditClientNoteRequest): ClientNotesListResponse | BadRequest;
-    @route("/clients/notes/list") @get list(@query clientId: ClientId): ClientNotesListResponse | BadRequest;
+    @route("/clients/notes/add") @post add(@bodyRoot body: AddClientNoteRequest): ClientNotesListResponse | BadRequest | Unauthorized;
+    @route("/clients/notes/delete") @post delete(@bodyRoot body: DeleteClientNoteRequest): ClientNotesListResponse | BadRequest | Unauthorized;
+    @route("/clients/notes/edit") @post edit(@bodyRoot body: EditClientNoteRequest): ClientNotesListResponse | BadRequest | Unauthorized;
+    @route("/clients/notes/list") @get list(@query clientId: ClientId): ClientNotesListResponse | BadRequest | Unauthorized;
   }
 
   interface Clients {
-    @route("/clients/add-to-group") @post addToGroup(@bodyRoot body: AddClientsToGroupRequest): void | BadRequest;
-    @route("/clients/add-to-groups") @post addToGroups(@bodyRoot body: AddClientToGroupsRequest): void | BadRequest;
-    @route("/clients/archive") @post archive(@bodyRoot body: ArchiveClientRequest): void | BadRequest;
-    @route("/clients/create") @post create(@bodyRoot body: CreateClientRequest): ClientDetailResponse | BadRequest;
-    @route("/clients/detail") @get detail(@query id: ClientId): ClientDetailResponse | BadRequest;
-    @route("/clients/docs/attach") @post docsAttach(@bodyRoot body: AttachClientDocRequest): void | BadRequest;
-    @route("/clients/docs/delete") @post docsDelete(@bodyRoot body: DeleteClientDocRequest): void | BadRequest;
-    @route("/clients/docs/rename") @post docsRename(@bodyRoot body: RenameClientDocRequest): void | BadRequest;
-    @route("/clients/edit") @post edit(@bodyRoot body: EditClientRequest): ClientDetailResponse | BadRequest;
-    @route("/clients/export") @post export(@bodyRoot body: ClientExportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest;
-    @route("/clients/list") @post list(@bodyRoot body: ClientListRequest): ClientListResponse | BadRequest;
-    @route("/clients/medical-certificate/clear") @post medicalCertificateClear(@bodyRoot body: MedicalCertificateClientRequest): void | BadRequest;
-    @route("/clients/medical-certificate/confirm") @post medicalCertificateConfirm(@bodyRoot body: ConfirmMedicalCertificateRequest): void | BadRequest;
-    @route("/clients/medical-certificate/reject") @post medicalCertificateReject(@bodyRoot body: MedicalCertificateClientRequest): void | BadRequest;
-    @route("/clients/medical-certificate/set") @post medicalCertificateSet(@bodyRoot body: SetMedicalCertificateRequest): void | BadRequest;
-    @route("/clients/remove-from-group") @post removeFromGroup(@bodyRoot body: RemoveClientFromGroupRequest): void | BadRequest;
-    @route("/clients/restore") @post restore(@bodyRoot body: RestoreClientRequest): void | BadRequest;
-    @route("/clients/unpaid-sessions") @post unpaidSessions(@bodyRoot body: ClientUnpaidSessionsRequest): UnpaidSessionsResponse | BadRequest;
+    @route("/clients/add-to-group") @post addToGroup(@bodyRoot body: AddClientsToGroupRequest): void | BadRequest | Unauthorized;
+    @route("/clients/add-to-groups") @post addToGroups(@bodyRoot body: AddClientToGroupsRequest): void | BadRequest | Unauthorized;
+    @route("/clients/archive") @post archive(@bodyRoot body: ArchiveClientRequest): void | BadRequest | Unauthorized;
+    @route("/clients/create") @post create(@bodyRoot body: CreateClientRequest): ClientDetailResponse | BadRequest | Unauthorized;
+    @route("/clients/detail") @get detail(@query id: ClientId): ClientDetailResponse | BadRequest | Unauthorized;
+    @route("/clients/docs/attach") @post docsAttach(@bodyRoot body: AttachClientDocRequest): void | BadRequest | Unauthorized;
+    @route("/clients/docs/delete") @post docsDelete(@bodyRoot body: DeleteClientDocRequest): void | BadRequest | Unauthorized;
+    @route("/clients/docs/rename") @post docsRename(@bodyRoot body: RenameClientDocRequest): void | BadRequest | Unauthorized;
+    @route("/clients/edit") @post edit(@bodyRoot body: EditClientRequest): ClientDetailResponse | BadRequest | Unauthorized;
+    @route("/clients/export") @post export(@bodyRoot body: ClientExportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest | Unauthorized;
+    @route("/clients/list") @post list(@bodyRoot body: ClientListRequest): ClientListResponse | BadRequest | Unauthorized;
+    @route("/clients/medical-certificate/clear") @post medicalCertificateClear(@bodyRoot body: MedicalCertificateClientRequest): void | BadRequest | Unauthorized;
+    @route("/clients/medical-certificate/confirm") @post medicalCertificateConfirm(@bodyRoot body: ConfirmMedicalCertificateRequest): void | BadRequest | Unauthorized;
+    @route("/clients/medical-certificate/reject") @post medicalCertificateReject(@bodyRoot body: MedicalCertificateClientRequest): void | BadRequest | Unauthorized;
+    @route("/clients/medical-certificate/set") @post medicalCertificateSet(@bodyRoot body: SetMedicalCertificateRequest): void | BadRequest | Unauthorized;
+    @route("/clients/remove-from-group") @post removeFromGroup(@bodyRoot body: RemoveClientFromGroupRequest): void | BadRequest | Unauthorized;
+    @route("/clients/restore") @post restore(@bodyRoot body: RestoreClientRequest): void | BadRequest | Unauthorized;
+    @route("/clients/unpaid-sessions") @post unpaidSessions(@bodyRoot body: ClientUnpaidSessionsRequest): UnpaidSessionsResponse | BadRequest | Unauthorized;
   }
 
   interface CustomFields {
-    @route("/custom-fields/list") @get list(@query entityType: string): CustomFieldDefinition[] | BadRequest;
-    @route("/custom-fields/save") @post save(@bodyRoot body: SaveCustomFieldsRequest): CustomFieldDefinition[] | BadRequest;
+    @route("/custom-fields/list") @get list(@query entityType: string): CustomFieldDefinition[] | BadRequest | Unauthorized;
+    @route("/custom-fields/save") @post save(@bodyRoot body: SaveCustomFieldsRequest): CustomFieldDefinition[] | BadRequest | Unauthorized;
   }
 
   interface Disciplines {
-    @route("/disciplines/create") @post create(@bodyRoot body: CreateDisciplineRequest): void | BadRequest;
-    @route("/disciplines/delete") @post delete(@bodyRoot body: DeleteDisciplineRequest): void | BadRequest;
-    @route("/disciplines/list") @get list(): DisciplineListResponse | BadRequest;
-    @route("/disciplines/update") @post update(@bodyRoot body: UpdateDisciplineRequest): void | BadRequest;
+    @route("/disciplines/create") @post create(@bodyRoot body: CreateDisciplineRequest): void | BadRequest | Unauthorized;
+    @route("/disciplines/delete") @post delete(@bodyRoot body: DeleteDisciplineRequest): void | BadRequest | Unauthorized;
+    @route("/disciplines/list") @get list(): DisciplineListResponse | BadRequest | Unauthorized;
+    @route("/disciplines/update") @post update(@bodyRoot body: UpdateDisciplineRequest): void | BadRequest | Unauthorized;
   }
 
   interface UserDisplaySettings {
-    @route("/display-settings") @get get(): DisplaySettings | BadRequest;
-    @route("/display-settings/update") @post update(@bodyRoot body: DisplaySettings): DisplaySettings | BadRequest;
+    @route("/display-settings") @get get(): DisplaySettings | BadRequest | Unauthorized;
+    @route("/display-settings/update") @post update(@bodyRoot body: DisplaySettings): DisplaySettings | BadRequest | Unauthorized;
   }
 
   interface Employees {
-    @route("/employees/block") @post block(@bodyRoot body: BlockEmployeeRequest): void | BadRequest;
-    @route("/employees/create") @post create(@bodyRoot body: CreateEmployeeRequest): EmployeeListItem | BadRequest;
-    @route("/employees/detail") @get detail(@query id: EmployeeId): EmployeeDetailResponse | BadRequest;
-    @route("/employees/list") @get list(): EmployeeListResponse | BadRequest;
-    @route("/employees/send-access") @post sendAccess(@bodyRoot body: SendEmployeeAccessRequest): void | BadRequest;
-    @route("/employees/sessions") @get sessions(@query employeeId: EmployeeId): SessionListResponse | BadRequest;
-    @route("/employees/sessions/terminate") @post sessionsTerminate(@bodyRoot body: TerminateEmployeeSessionRequest): void | BadRequest;
-    @route("/employees/unblock") @post unblock(@bodyRoot body: UnblockEmployeeRequest): void | BadRequest;
-    @route("/employees/update") @post update(@bodyRoot body: UpdateEmployeeRequest): void | BadRequest;
+    @route("/employees/block") @noFuzz("может заблокировать владельца, от имени которого идёт прогон") @post block(@bodyRoot body: BlockEmployeeRequest): void | BadRequest | Unauthorized;
+    @route("/employees/create") @post create(@bodyRoot body: CreateEmployeeRequest): EmployeeListItem | BadRequest | Unauthorized;
+    @route("/employees/detail") @get detail(@query id: EmployeeId): EmployeeDetailResponse | BadRequest | Unauthorized;
+    @route("/employees/list") @get list(): EmployeeListResponse | BadRequest | Unauthorized;
+    @route("/employees/send-access") @post sendAccess(@bodyRoot body: SendEmployeeAccessRequest): void | BadRequest | Unauthorized;
+    @route("/employees/sessions") @get sessions(@query employeeId: EmployeeId): SessionListResponse | BadRequest | Unauthorized;
+    @route("/employees/sessions/terminate") @noFuzz("может завершить сессию прогона") @post sessionsTerminate(@bodyRoot body: TerminateEmployeeSessionRequest): void | BadRequest | Unauthorized;
+    @route("/employees/unblock") @post unblock(@bodyRoot body: UnblockEmployeeRequest): void | BadRequest | Unauthorized;
+    @route("/employees/update") @noFuzz("может отнять у владельца доступ к филиалу, под которым входит прогон") @post update(@bodyRoot body: UpdateEmployeeRequest): void | BadRequest | Unauthorized;
   }
 
   interface Finance {
-    @route("/finance/advance/adjust") @post advanceAdjust(@bodyRoot body: AdjustAdvanceRequest): void | BadRequest;
-    @route("/finance/advance/payout") @post advancePayout(@bodyRoot body: PayoutAdvanceRequest): void | BadRequest;
-    @route("/finance/advance/top-up") @post advanceTopUp(@bodyRoot body: TopUpAdvanceRequest): void | BadRequest;
-    @route("/finance/cash-flow") @post cashFlow(@bodyRoot body: CashFlowReportRequest): CashFlowReportResponse | BadRequest;
-    @route("/finance/cash-flow/export") @post cashFlowExport(@bodyRoot body: CashFlowReportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest;
-    @route("/finance/client-ledger") @post clientLedger(@bodyRoot body: ClientLedgerRequest): ClientLedgerResponse | BadRequest;
-    @route("/finance/client-payment-options") @post clientPaymentOptions(@bodyRoot body: ClientLedgerRequest): ClientLedgerResponse | BadRequest;
-    @route("/finance/expense") @post expense(@bodyRoot body: CashOperationRequest): void | BadRequest;
-    @route("/finance/income") @post income(@bodyRoot body: CashOperationRequest): void | BadRequest;
-    @route("/finance/journal") @post journal(@bodyRoot body: CashJournalRequest): CashJournalResponse | BadRequest;
-    @route("/finance/journal/export") @post journalExport(@bodyRoot body: CashJournalRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest;
-    @route("/finance/operations/reverse") @post operationsReverse(@bodyRoot body: ReverseTransactionRequest): void | BadRequest;
-    @route("/finance/payments/reverse") @post paymentsReverse(@bodyRoot body: ReverseTransactionRequest): void | BadRequest;
-    @route("/finance/transfer") @post transfer(@bodyRoot body: TransferCashRequest): void | BadRequest;
+    @route("/finance/advance/adjust") @post advanceAdjust(@bodyRoot body: AdjustAdvanceRequest): void | BadRequest | Unauthorized;
+    @route("/finance/advance/payout") @post advancePayout(@bodyRoot body: PayoutAdvanceRequest): void | BadRequest | Unauthorized;
+    @route("/finance/advance/top-up") @post advanceTopUp(@bodyRoot body: TopUpAdvanceRequest): void | BadRequest | Unauthorized;
+    @route("/finance/cash-flow") @post cashFlow(@bodyRoot body: CashFlowReportRequest): CashFlowReportResponse | BadRequest | Unauthorized;
+    @route("/finance/cash-flow/export") @post cashFlowExport(@bodyRoot body: CashFlowReportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest | Unauthorized;
+    @route("/finance/client-ledger") @post clientLedger(@bodyRoot body: ClientLedgerRequest): ClientLedgerResponse | BadRequest | Unauthorized;
+    @route("/finance/client-payment-options") @post clientPaymentOptions(@bodyRoot body: ClientLedgerRequest): ClientLedgerResponse | BadRequest | Unauthorized;
+    @route("/finance/expense") @post expense(@bodyRoot body: CashOperationRequest): void | BadRequest | Unauthorized;
+    @route("/finance/income") @post income(@bodyRoot body: CashOperationRequest): void | BadRequest | Unauthorized;
+    @route("/finance/journal") @post journal(@bodyRoot body: CashJournalRequest): CashJournalResponse | BadRequest | Unauthorized;
+    @route("/finance/journal/export") @post journalExport(@bodyRoot body: CashJournalRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest | Unauthorized;
+    @route("/finance/operations/reverse") @post operationsReverse(@bodyRoot body: ReverseTransactionRequest): void | BadRequest | Unauthorized;
+    @route("/finance/payments/reverse") @post paymentsReverse(@bodyRoot body: ReverseTransactionRequest): void | BadRequest | Unauthorized;
+    @route("/finance/transfer") @post transfer(@bodyRoot body: TransferCashRequest): void | BadRequest | Unauthorized;
   }
 
   interface Groups {
-    @route("/groups/create") @post create(@bodyRoot body: GroupCreateRequest): GroupDetailResponse | BadRequest;
-    @route("/groups/detail") @get detail(@query id: GroupId): GroupDetailResponse | BadRequest;
-    @route("/groups/edit") @post edit(@bodyRoot body: EditGroupRequest): GroupDetailResponse | BadRequest;
-    @route("/groups/list") @post list(@bodyRoot body: GroupListRequest): GroupListResponse | BadRequest;
-    @route("/groups/list-for-select") @get listForSelect(): GroupSelectItem[] | BadRequest;
-    @route("/groups/roster") @get roster(@query groupId: GroupId): GroupRosterResponse | BadRequest;
-    @route("/groups/sessions") @get sessions(@query groupId: GroupId, @query from: LocalDate, @query to: LocalDate): GroupSessionsResponse | BadRequest;
-    @route("/groups/set-disciplines") @post setDisciplines(@bodyRoot body: SetGroupDisciplinesRequest): void | BadRequest;
-    @route("/groups/set-employees") @post setEmployees(@bodyRoot body: SetGroupEmployeesRequest): void | BadRequest;
-    @route("/groups/set-schedule") @post setSchedule(@bodyRoot body: SetGroupScheduleRequest): GroupDetailResponse | BadRequest;
+    @route("/groups/create") @post create(@bodyRoot body: GroupCreateRequest): GroupDetailResponse | BadRequest | Unauthorized;
+    @route("/groups/detail") @get detail(@query id: GroupId): GroupDetailResponse | BadRequest | Unauthorized;
+    @route("/groups/edit") @post edit(@bodyRoot body: EditGroupRequest): GroupDetailResponse | BadRequest | Unauthorized;
+    @route("/groups/list") @post list(@bodyRoot body: GroupListRequest): GroupListResponse | BadRequest | Unauthorized;
+    @route("/groups/list-for-select") @get listForSelect(): GroupSelectItem[] | BadRequest | Unauthorized;
+    @route("/groups/roster") @get roster(@query groupId: GroupId): GroupRosterResponse | BadRequest | Unauthorized;
+    @route("/groups/sessions") @get sessions(@query groupId: GroupId, @query from: LocalDate, @query to: LocalDate): GroupSessionsResponse | BadRequest | Unauthorized;
+    @route("/groups/set-disciplines") @post setDisciplines(@bodyRoot body: SetGroupDisciplinesRequest): void | BadRequest | Unauthorized;
+    @route("/groups/set-employees") @post setEmployees(@bodyRoot body: SetGroupEmployeesRequest): void | BadRequest | Unauthorized;
+    @route("/groups/set-schedule") @post setSchedule(@bodyRoot body: SetGroupScheduleRequest): GroupDetailResponse | BadRequest | Unauthorized;
   }
 
   interface Halls {
-    @route("/halls/create") @post create(@bodyRoot body: CreateHallRequest): void | BadRequest;
-    @route("/halls/delete") @post delete(@bodyRoot body: DeleteHallRequest): void | BadRequest;
-    @route("/halls/list") @get list(): HallListResponse | BadRequest;
-    @route("/halls/update") @post update(@bodyRoot body: UpdateHallRequest): void | BadRequest;
+    @route("/halls/create") @post create(@bodyRoot body: CreateHallRequest): void | BadRequest | Unauthorized;
+    @route("/halls/delete") @post delete(@bodyRoot body: DeleteHallRequest): void | BadRequest | Unauthorized;
+    @route("/halls/list") @get list(): HallListResponse | BadRequest | Unauthorized;
+    @route("/halls/update") @post update(@bodyRoot body: UpdateHallRequest): void | BadRequest | Unauthorized;
   }
 
   interface Home {
-    @route("/home/today-sessions") @get todaySessions(): TodaySessionsResponse | BadRequest;
-    @route("/home/unclosed-sessions") @get unclosedSessions(@query limit?: int32 = 10): UnclosedSessionsResponse | BadRequest;
+    @route("/home/today-sessions") @get todaySessions(): TodaySessionsResponse | BadRequest | Unauthorized;
+    @route("/home/unclosed-sessions") @get unclosedSessions(@query limit?: int32 = 10): UnclosedSessionsResponse | BadRequest | Unauthorized;
   }
 
   interface LeadSources {
-    @route("/lead-sources/create") @post create(@bodyRoot body: CreateLeadSourceRequest): void | BadRequest;
-    @route("/lead-sources/delete") @post delete(@bodyRoot body: DeleteLeadSourceRequest): void | BadRequest;
-    @route("/lead-sources/list") @get list(): LeadSourceListResponse | BadRequest;
-    @route("/lead-sources/update") @post update(@bodyRoot body: UpdateLeadSourceRequest): void | BadRequest;
+    @route("/lead-sources/create") @post create(@bodyRoot body: CreateLeadSourceRequest): void | BadRequest | Unauthorized;
+    @route("/lead-sources/delete") @post delete(@bodyRoot body: DeleteLeadSourceRequest): void | BadRequest | Unauthorized;
+    @route("/lead-sources/list") @get list(): LeadSourceListResponse | BadRequest | Unauthorized;
+    @route("/lead-sources/update") @post update(@bodyRoot body: UpdateLeadSourceRequest): void | BadRequest | Unauthorized;
   }
 
   interface Memberships {
-    @route("/memberships/close") @post close(@bodyRoot body: CloseMembershipRequest): void | BadRequest;
-    @route("/memberships/extend") @post extend(@bodyRoot body: ExtendMembershipRequest): void | BadRequest;
-    @route("/memberships/freeze") @post freeze(@bodyRoot body: FreezeMembershipRequest): void | BadRequest;
-    @route("/memberships/history") @post history(@bodyRoot body: MembershipHistoryRequest): MembershipHistoryResponse | BadRequest;
-    @route("/memberships/issue") @post issue(@bodyRoot body: IssueMembershipRequest): void | BadRequest;
-    @route("/memberships/list") @post list(@bodyRoot body: MembershipListRequest): MembershipListResponse | BadRequest;
-    @route("/memberships/repay-debt") @post repayDebt(@bodyRoot body: RepayDebtRequest): void | BadRequest;
-    @route("/memberships/revoke") @post revoke(@bodyRoot body: RevokeMembershipRequest): void | BadRequest;
-    @route("/memberships/unfreeze") @post unfreeze(@bodyRoot body: UnfreezeMembershipRequest): void | BadRequest;
-    @route("/memberships/unpaid-sessions") @post unpaidSessions(@bodyRoot body: UnpaidSessionsRequest): UnpaidSessionsResponse | BadRequest;
+    @route("/memberships/close") @post close(@bodyRoot body: CloseMembershipRequest): void | BadRequest | Unauthorized;
+    @route("/memberships/extend") @post extend(@bodyRoot body: ExtendMembershipRequest): void | BadRequest | Unauthorized;
+    @route("/memberships/freeze") @post freeze(@bodyRoot body: FreezeMembershipRequest): void | BadRequest | Unauthorized;
+    @route("/memberships/history") @post history(@bodyRoot body: MembershipHistoryRequest): MembershipHistoryResponse | BadRequest | Unauthorized;
+    @route("/memberships/issue") @post issue(@bodyRoot body: IssueMembershipRequest): void | BadRequest | Unauthorized;
+    @route("/memberships/list") @post list(@bodyRoot body: MembershipListRequest): MembershipListResponse | BadRequest | Unauthorized;
+    @route("/memberships/repay-debt") @post repayDebt(@bodyRoot body: RepayDebtRequest): void | BadRequest | Unauthorized;
+    @route("/memberships/revoke") @post revoke(@bodyRoot body: RevokeMembershipRequest): void | BadRequest | Unauthorized;
+    @route("/memberships/unfreeze") @post unfreeze(@bodyRoot body: UnfreezeMembershipRequest): void | BadRequest | Unauthorized;
+    @route("/memberships/unpaid-sessions") @post unpaidSessions(@bodyRoot body: UnpaidSessionsRequest): UnpaidSessionsResponse | BadRequest | Unauthorized;
   }
 
   interface Messaging {
-    @route("/messaging/channels") @get channels(@query clientId: ClientId): ClientChannelsResponse | BadRequest;
-    @route("/messaging/conversation") @get conversation(@query clientId: ClientId): ConversationResponse | BadRequest;
-    @route("/messaging/conversation/read") @post conversationRead(@bodyRoot body: MarkConversationReadRequest): void | BadRequest;
-    @route("/messaging/inbox/counter") @get inboxCounter(): InboxCounterResponse | BadRequest;
-    @route("/messaging/inbox/list") @get inboxList(@query filter?: InboxFilterSchema = InboxFilterSchema.ALL, @query limit?: int32 = 50, @query offset?: int32 = 0): InboxListResponse | BadRequest;
-    @route("/messaging/send") @post send(@bodyRoot body: SendMessageRequest): ConversationResponse | BadRequest;
-    @route("/messaging/triage/assign") @post triageAssign(@bodyRoot body: AssignChatRequest): void | BadRequest;
-    @route("/messaging/triage/chat") @get triageChat(@query integrationId: ChannelIntegrationId, @query address: string): TriageChatMessagesResponse | BadRequest;
+    @route("/messaging/channels") @get channels(@query clientId: ClientId): ClientChannelsResponse | BadRequest | Unauthorized;
+    @route("/messaging/conversation") @get conversation(@query clientId: ClientId): ConversationResponse | BadRequest | Unauthorized;
+    @route("/messaging/conversation/read") @post conversationRead(@bodyRoot body: MarkConversationReadRequest): void | BadRequest | Unauthorized;
+    @route("/messaging/inbox/counter") @get inboxCounter(): InboxCounterResponse | BadRequest | Unauthorized;
+    @route("/messaging/inbox/list") @get inboxList(@query filter?: InboxFilterSchema = InboxFilterSchema.ALL, @query limit?: int32 = 50, @query offset?: int32 = 0): InboxListResponse | BadRequest | Unauthorized;
+    @route("/messaging/send") @post send(@bodyRoot body: SendMessageRequest): ConversationResponse | BadRequest | Unauthorized;
+    @route("/messaging/triage/assign") @post triageAssign(@bodyRoot body: AssignChatRequest): void | BadRequest | Unauthorized;
+    @route("/messaging/triage/chat") @get triageChat(@query integrationId: ChannelIntegrationId, @query address: string): TriageChatMessagesResponse | BadRequest | Unauthorized;
   }
 
   interface Notifications {
-    @route("/notifications") @get list(@query isRead?: boolean | null): NotificationsResponse | BadRequest;
-    @route("/notifications/mark-all-read") @post markAllRead(): void | BadRequest;
-    @route("/notifications/mark-as-read") @post markAsRead(@bodyRoot body: MarkNotificationsReadRequest): void | BadRequest;
+    @route("/notifications") @get list(@query isRead?: boolean | null): NotificationsResponse | BadRequest | Unauthorized;
+    @route("/notifications/mark-all-read") @post markAllRead(): void | BadRequest | Unauthorized;
+    @route("/notifications/mark-as-read") @post markAsRead(@bodyRoot body: MarkNotificationsReadRequest): void | BadRequest | Unauthorized;
   }
 
   interface Org {
-    @route("/org/attendance-control") @get attendanceControl(): AttendanceControlSettingsResponse | BadRequest;
-    @route("/org/attendance-control/update") @post attendanceControlUpdate(@bodyRoot body: UpdateAttendanceControlSettingsRequest): AttendanceControlSettingsResponse | BadRequest;
-    @route("/org/client-card") @get clientCard(): ClientCardSectionsResponse | BadRequest;
-    @route("/org/client-card/update") @post clientCardUpdate(@bodyRoot body: UpdateClientCardSectionsRequest): ClientCardSectionsResponse | BadRequest;
-    @route("/org/medical-certificates") @get medicalCertificates(): MedicalCertificateSettingsResponse | BadRequest;
-    @route("/org/medical-certificates/update") @post medicalCertificatesUpdate(@bodyRoot body: UpdateMedicalCertificateSettingsRequest): MedicalCertificateSettingsResponse | BadRequest;
-    @route("/org/settings") @get settings(): OrgSettingsResponse | BadRequest;
-    @route("/org/settings/update") @post settingsUpdate(@bodyRoot body: UpdateOrgSettingsRequest): OrgSettingsResponse | BadRequest;
+    @route("/org/attendance-control") @get attendanceControl(): AttendanceControlSettingsResponse | BadRequest | Unauthorized;
+    @route("/org/attendance-control/update") @post attendanceControlUpdate(@bodyRoot body: UpdateAttendanceControlSettingsRequest): AttendanceControlSettingsResponse | BadRequest | Unauthorized;
+    @route("/org/client-card") @get clientCard(): ClientCardSectionsResponse | BadRequest | Unauthorized;
+    @route("/org/client-card/update") @post clientCardUpdate(@bodyRoot body: UpdateClientCardSectionsRequest): ClientCardSectionsResponse | BadRequest | Unauthorized;
+    @route("/org/medical-certificates") @get medicalCertificates(): MedicalCertificateSettingsResponse | BadRequest | Unauthorized;
+    @route("/org/medical-certificates/update") @post medicalCertificatesUpdate(@bodyRoot body: UpdateMedicalCertificateSettingsRequest): MedicalCertificateSettingsResponse | BadRequest | Unauthorized;
+    @route("/org/settings") @get settings(): OrgSettingsResponse | BadRequest | Unauthorized;
+    @route("/org/settings/update") @post settingsUpdate(@bodyRoot body: UpdateOrgSettingsRequest): OrgSettingsResponse | BadRequest | Unauthorized;
   }
 
   interface OrgBalance {
-    @route("/org-balance/detail") @get detail(): OrgBalanceDetailResponse | BadRequest;
+    @route("/org-balance/detail") @get detail(): OrgBalanceDetailResponse | BadRequest | Unauthorized;
   }
 
   interface Payments {
-    @route("/payments/initiate") @post initiate(@bodyRoot body: InitiatePaymentRequest): PaymentUrlResponse | BadRequest;
+    @route("/payments/initiate") @noFuzz("внешняя интеграция: ЮKassa") @post initiate(@bodyRoot body: InitiatePaymentRequest): PaymentUrlResponse | BadRequest | Unauthorized;
   }
 
   interface Profile {
-    @route("/auth/me") @get get(): AuthMeResponse | BadRequest;
-    @route("/auth/me/change-password") @post changePassword(@bodyRoot body: ChangePasswordRequest): void | BadRequest;
-    @route("/auth/me/resend-email-confirmation") @post resendEmailConfirmation(): ResendEmailConfirmationResponse | BadRequest;
-    @route("/auth/me/update") @post update(@bodyRoot body: UpdateMeRequest): void | BadRequest;
+    @route("/auth/me") @get get(): AuthMeResponse | BadRequest | Unauthorized;
+    @route("/auth/me/change-password") @noFuzz("меняет пароль, по которому прогон обновляет токен") @post changePassword(@bodyRoot body: ChangePasswordRequest): void | BadRequest | Unauthorized;
+    @route("/auth/me/resend-email-confirmation") @post resendEmailConfirmation(): ResendEmailConfirmationResponse | BadRequest | Unauthorized;
+    @route("/auth/me/update") @post update(@bodyRoot body: UpdateMeRequest): void | BadRequest | Unauthorized;
   }
 
   interface PublicSchedule {
@@ -3412,71 +3431,71 @@ namespace Crm {
   }
 
   interface Reports {
-    @route("/reports/table") @post table(@bodyRoot body: ReportFilter): ReportsTableResponse | BadRequest;
-    @route("/reports/table/export") @post tableExport(@bodyRoot body: ReportsTableExportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest;
+    @route("/reports/table") @post table(@bodyRoot body: ReportFilter): ReportsTableResponse | BadRequest | Unauthorized;
+    @route("/reports/table/export") @post tableExport(@bodyRoot body: ReportsTableExportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest | Unauthorized;
   }
 
   interface Roles {
-    @route("/employees/roles") @get list(): RoleListResponse | BadRequest;
-    @route("/employees/roles/create") @post create(@bodyRoot body: CreateRoleRequest): RoleItem | BadRequest;
-    @route("/employees/roles/update") @post update(@bodyRoot body: UpdateRoleRequest): RoleItem | BadRequest;
+    @route("/employees/roles") @get list(): RoleListResponse | BadRequest | Unauthorized;
+    @route("/employees/roles/create") @post create(@bodyRoot body: CreateRoleRequest): RoleItem | BadRequest | Unauthorized;
+    @route("/employees/roles/update") @post update(@bodyRoot body: UpdateRoleRequest): RoleItem | BadRequest | Unauthorized;
   }
 
   interface Sales {
-    @route("/sales/cancel") @post cancel(@bodyRoot body: CancelSaleRequest): void | BadRequest;
-    @route("/sales/create") @post create(@bodyRoot body: CreateSaleRequest): void | BadRequest;
-    @route("/sales/detail") @post detail(@bodyRoot body: SaleRequest): SaleDetailResponse | BadRequest;
-    @route("/sales/pay") @post pay(@bodyRoot body: PaySaleRequest): void | BadRequest;
-    @route("/sales/return") @post `return`(@bodyRoot body: ReturnSaleRequest): void | BadRequest;
+    @route("/sales/cancel") @post cancel(@bodyRoot body: CancelSaleRequest): void | BadRequest | Unauthorized;
+    @route("/sales/create") @post create(@bodyRoot body: CreateSaleRequest): void | BadRequest | Unauthorized;
+    @route("/sales/detail") @post detail(@bodyRoot body: SaleRequest): SaleDetailResponse | BadRequest | Unauthorized;
+    @route("/sales/pay") @post pay(@bodyRoot body: PaySaleRequest): void | BadRequest | Unauthorized;
+    @route("/sales/return") @post `return`(@bodyRoot body: ReturnSaleRequest): void | BadRequest | Unauthorized;
   }
 
   interface Schedule {
-    @route("/schedule/list") @post list(@bodyRoot body: ScheduleListRequest): ScheduleListResponse | BadRequest;
+    @route("/schedule/list") @post list(@bodyRoot body: ScheduleListRequest): ScheduleListResponse | BadRequest | Unauthorized;
   }
 
   interface ScheduleWidgets {
-    @route("/schedule-widgets/create") @post create(@bodyRoot body: CreateScheduleWidgetRequest): ScheduleWidgetDetailResponse | BadRequest;
-    @route("/schedule-widgets/delete") @post delete(@bodyRoot body: ScheduleWidgetIdRequest): void | BadRequest;
-    @route("/schedule-widgets/detail") @get detail(@query id: ScheduleWidgetId): ScheduleWidgetDetailResponse | BadRequest;
-    @route("/schedule-widgets/edit") @post edit(@bodyRoot body: EditScheduleWidgetRequest): ScheduleWidgetDetailResponse | BadRequest;
-    @route("/schedule-widgets/list") @get list(): ScheduleWidgetListResponse | BadRequest;
-    @route("/schedule-widgets/regenerate-key") @post regenerateKey(@bodyRoot body: ScheduleWidgetIdRequest): ScheduleWidgetDetailResponse | BadRequest;
+    @route("/schedule-widgets/create") @post create(@bodyRoot body: CreateScheduleWidgetRequest): ScheduleWidgetDetailResponse | BadRequest | Unauthorized;
+    @route("/schedule-widgets/delete") @post delete(@bodyRoot body: ScheduleWidgetIdRequest): void | BadRequest | Unauthorized;
+    @route("/schedule-widgets/detail") @get detail(@query id: ScheduleWidgetId): ScheduleWidgetDetailResponse | BadRequest | Unauthorized;
+    @route("/schedule-widgets/edit") @post edit(@bodyRoot body: EditScheduleWidgetRequest): ScheduleWidgetDetailResponse | BadRequest | Unauthorized;
+    @route("/schedule-widgets/list") @get list(): ScheduleWidgetListResponse | BadRequest | Unauthorized;
+    @route("/schedule-widgets/regenerate-key") @post regenerateKey(@bodyRoot body: ScheduleWidgetIdRequest): ScheduleWidgetDetailResponse | BadRequest | Unauthorized;
   }
 
   interface Sessions {
-    @route("/sessions/create") @post create(@bodyRoot body: CreateSessionRequest): SessionDetailResponse | BadRequest;
-    @route("/sessions/detail") @get detail(@query id: SessionId): SessionDetailResponse | BadRequest;
-    @route("/sessions/set-employees") @post setEmployees(@bodyRoot body: SetSessionEmployeesRequest): SessionDetailResponse | BadRequest;
-    @route("/sessions/{id}/cancel") @post cancel(@path id: SessionId): void | BadRequest;
-    @route("/sessions/{id}/reschedule") @post reschedule(@path id: SessionId, @bodyRoot body: RescheduleSessionRequest): SessionDetailResponse | BadRequest;
+    @route("/sessions/create") @post create(@bodyRoot body: CreateSessionRequest): SessionDetailResponse | BadRequest | Unauthorized;
+    @route("/sessions/detail") @get detail(@query id: SessionId): SessionDetailResponse | BadRequest | Unauthorized;
+    @route("/sessions/set-employees") @post setEmployees(@bodyRoot body: SetSessionEmployeesRequest): SessionDetailResponse | BadRequest | Unauthorized;
+    @route("/sessions/{id}/cancel") @post cancel(@path id: SessionId): void | BadRequest | Unauthorized;
+    @route("/sessions/{id}/reschedule") @post reschedule(@path id: SessionId, @bodyRoot body: RescheduleSessionRequest): SessionDetailResponse | BadRequest | Unauthorized;
   }
 
   interface SportCatalog {
-    @route("/sport-catalog/list") @get list(): SportCatalogResponse | BadRequest;
+    @route("/sport-catalog/list") @get list(): SportCatalogResponse | BadRequest | Unauthorized;
   }
 
   interface Tariffs {
-    @route("/tariffs/archive") @post archive(@bodyRoot body: ArchiveTariffPlanRequest): void | BadRequest;
-    @route("/tariffs/create") @post create(@bodyRoot body: CreateTariffPlanRequest): void | BadRequest;
-    @route("/tariffs/list") @post list(@bodyRoot body: TariffPlanListRequest): TariffPlanListResponse | BadRequest;
-    @route("/tariffs/update") @post update(@bodyRoot body: UpdateTariffPlanRequest): void | BadRequest;
+    @route("/tariffs/archive") @post archive(@bodyRoot body: ArchiveTariffPlanRequest): void | BadRequest | Unauthorized;
+    @route("/tariffs/create") @post create(@bodyRoot body: CreateTariffPlanRequest): void | BadRequest | Unauthorized;
+    @route("/tariffs/list") @post list(@bodyRoot body: TariffPlanListRequest): TariffPlanListResponse | BadRequest | Unauthorized;
+    @route("/tariffs/update") @post update(@bodyRoot body: UpdateTariffPlanRequest): void | BadRequest | Unauthorized;
   }
 
   interface Tasks {
-    @route("/tasks/assign") @post assign(@bodyRoot body: AssignTaskRequest): BulkUpdateTasksResponse | BadRequest;
-    @route("/tasks/attach") @post attach(@bodyRoot body: AttachTaskUploadRequest): TaskDetailResponse | BadRequest;
-    @route("/tasks/create") @post create(@bodyRoot body: CreateTaskRequest): TaskDetailResponse | BadRequest;
-    @route("/tasks/detach") @post detach(@bodyRoot body: DetachTaskUploadRequest): TaskDetailResponse | BadRequest;
-    @route("/tasks/detail") @post detail(@bodyRoot body: TaskDetailRequest): TaskDetailResponse | BadRequest;
-    @route("/tasks/list") @post list(@bodyRoot body: TaskListRequest): TaskListResponse | BadRequest;
-    @route("/tasks/status") @post status(@bodyRoot body: UpdateTaskStatusRequest): BulkUpdateTasksResponse | BadRequest;
-    @route("/tasks/unassign") @post unassign(@bodyRoot body: UnassignTaskRequest): BulkUpdateTasksResponse | BadRequest;
-    @route("/tasks/update") @post update(@bodyRoot body: UpdateTaskRequest): TaskDetailResponse | BadRequest;
+    @route("/tasks/assign") @post assign(@bodyRoot body: AssignTaskRequest): BulkUpdateTasksResponse | BadRequest | Unauthorized;
+    @route("/tasks/attach") @post attach(@bodyRoot body: AttachTaskUploadRequest): TaskDetailResponse | BadRequest | Unauthorized;
+    @route("/tasks/create") @post create(@bodyRoot body: CreateTaskRequest): TaskDetailResponse | BadRequest | Unauthorized;
+    @route("/tasks/detach") @post detach(@bodyRoot body: DetachTaskUploadRequest): TaskDetailResponse | BadRequest | Unauthorized;
+    @route("/tasks/detail") @post detail(@bodyRoot body: TaskDetailRequest): TaskDetailResponse | BadRequest | Unauthorized;
+    @route("/tasks/list") @post list(@bodyRoot body: TaskListRequest): TaskListResponse | BadRequest | Unauthorized;
+    @route("/tasks/status") @post status(@bodyRoot body: UpdateTaskStatusRequest): BulkUpdateTasksResponse | BadRequest | Unauthorized;
+    @route("/tasks/unassign") @post unassign(@bodyRoot body: UnassignTaskRequest): BulkUpdateTasksResponse | BadRequest | Unauthorized;
+    @route("/tasks/update") @post update(@bodyRoot body: UpdateTaskRequest): TaskDetailResponse | BadRequest | Unauthorized;
   }
 
   interface Uploads {
-    @route("/upload") @post upload(@header contentType: "multipart/form-data", @multipartBody body: { file: HttpPart<File> }): UploadResponse | BadRequest;
-    @route("/upload/info") @get info(@query id: UploadId): UploadResponse | BadRequest;
+    @route("/upload") @post upload(@header contentType: "multipart/form-data", @multipartBody body: { file: HttpPart<File> }): UploadResponse | BadRequest | Unauthorized;
+    @route("/upload/info") @get info(@query id: UploadId): UploadResponse | BadRequest | Unauthorized;
   }
 }
 
@@ -3490,33 +3509,33 @@ namespace Cabinet {
   model ClientJwt is BearerAuth;
 
   interface ClientApp {
-    @route("/client-app/absence-notices/cancel") @post absenceNoticesCancel(@bodyRoot body: ClientAppAbsenceNoticeRequest): void | BadRequest;
-    @route("/client-app/absence-notices/create") @post absenceNoticesCreate(@bodyRoot body: ClientAppAbsenceNoticeRequest): void | BadRequest;
-    @route("/client-app/balance") @get balance(@query orgId: OrgId, @query clientId: ClientId): ClientAppBalanceResponse | BadRequest;
-    @route("/client-app/connect") @post connect(@bodyRoot body: ClientAppInvitationRequest): void | BadRequest;
-    @route("/client-app/home") @get home(@query orgId: OrgId, @query clientId: ClientId): ClientAppHomeResponse | BadRequest;
-    @route("/client-app/invitations") @get invitations(): ClientAppInvitationsResponse | BadRequest;
-    @route("/client-app/medical-certificate") @get medicalCertificate(@query orgId: OrgId, @query clientId: ClientId): ClientAppMedicalCertificateResponse | BadRequest;
-    @route("/client-app/medical-certificate/upload") @post medicalCertificateUpload(@header contentType: "multipart/form-data", @multipartBody body: { orgId: HttpPart<OrgId>; clientId: HttpPart<ClientId>; file: HttpPart<File> }): void | BadRequest;
-    @route("/client-app/memberships") @get memberships(@query orgId: OrgId, @query clientId: ClientId): ClientAppMembershipsResponse | BadRequest;
-    @route("/client-app/not-me") @post notMe(@bodyRoot body: ClientAppInvitationRequest): void | BadRequest;
+    @route("/client-app/absence-notices/cancel") @post absenceNoticesCancel(@bodyRoot body: ClientAppAbsenceNoticeRequest): void | BadRequest | Unauthorized;
+    @route("/client-app/absence-notices/create") @post absenceNoticesCreate(@bodyRoot body: ClientAppAbsenceNoticeRequest): void | BadRequest | Unauthorized;
+    @route("/client-app/balance") @get balance(@query orgId: OrgId, @query clientId: ClientId): ClientAppBalanceResponse | BadRequest | Unauthorized;
+    @route("/client-app/connect") @post connect(@bodyRoot body: ClientAppInvitationRequest): void | BadRequest | Unauthorized;
+    @route("/client-app/home") @get home(@query orgId: OrgId, @query clientId: ClientId): ClientAppHomeResponse | BadRequest | Unauthorized;
+    @route("/client-app/invitations") @get invitations(): ClientAppInvitationsResponse | BadRequest | Unauthorized;
+    @route("/client-app/medical-certificate") @get medicalCertificate(@query orgId: OrgId, @query clientId: ClientId): ClientAppMedicalCertificateResponse | BadRequest | Unauthorized;
+    @route("/client-app/medical-certificate/upload") @post medicalCertificateUpload(@header contentType: "multipart/form-data", @multipartBody body: { orgId: HttpPart<OrgId>; clientId: HttpPart<ClientId>; file: HttpPart<File> }): void | BadRequest | Unauthorized;
+    @route("/client-app/memberships") @get memberships(@query orgId: OrgId, @query clientId: ClientId): ClientAppMembershipsResponse | BadRequest | Unauthorized;
+    @route("/client-app/not-me") @post notMe(@bodyRoot body: ClientAppInvitationRequest): void | BadRequest | Unauthorized;
     @route("/client-app/privacy-policy") @useAuth(NoAuth) @get privacyPolicy(): ClientAppDocumentResponse | BadRequest;
-    @route("/client-app/profiles") @get profiles(): ClientAppProfilesResponse | BadRequest;
-    @route("/client-app/schedule") @get schedule(@query orgId: OrgId, @query clientId: ClientId, @query weekOf?: LocalDate | null): ClientAppScheduleResponse | BadRequest;
-    @route("/client-app/visits") @get visits(@query orgId: OrgId, @query clientId: ClientId, @query monthOf?: LocalDate | null): ClientAppVisitsResponse | BadRequest;
+    @route("/client-app/profiles") @get profiles(): ClientAppProfilesResponse | BadRequest | Unauthorized;
+    @route("/client-app/schedule") @get schedule(@query orgId: OrgId, @query clientId: ClientId, @query weekOf?: LocalDate | null): ClientAppScheduleResponse | BadRequest | Unauthorized;
+    @route("/client-app/visits") @get visits(@query orgId: OrgId, @query clientId: ClientId, @query monthOf?: LocalDate | null): ClientAppVisitsResponse | BadRequest | Unauthorized;
   }
 
   interface ClientAppAuth {
-    @route("/client-app/account/delete") @post accountDelete(): void | BadRequest;
-    @route("/client-app/auth/login") @useAuth(NoAuth) @post login(@bodyRoot body: ClientAppLoginRequest): void | BadRequest;
-    @route("/client-app/auth/logout") @post logout(): void | BadRequest;
-    @route("/client-app/auth/mobile/login") @useAuth(NoAuth) @post mobileLogin(@bodyRoot body: ClientAppLoginRequest): ClientAppTokensResponse | BadRequest;
-    @route("/client-app/auth/mobile/refresh") @useAuth(NoAuth) @post mobileRefresh(@bodyRoot body: ClientAppRefreshRequest): ClientAppTokensResponse | BadRequest;
-    @route("/client-app/auth/refresh") @useAuth(NoAuth) @post refresh(): void | BadRequest;
-    @route("/client-app/auth/request-call") @useAuth(NoAuth) @post requestCall(@bodyRoot body: ClientAppRequestCallRequest): ClientAppRequestCallResponse | BadRequest;
-    @route("/client-app/auth/request-code") @useAuth(NoAuth) @post requestCode(@bodyRoot body: ClientAppRequestCodeRequest): ClientAppRequestCodeResponse | BadRequest;
-    @route("/client-app/sessions") @get sessions(): ClientAppSessionsResponse | BadRequest;
-    @route("/client-app/sessions/terminate") @post sessionsTerminate(@bodyRoot body: ClientAppTerminateSessionRequest): void | BadRequest;
-    @route("/client-app/sessions/terminate-others") @post sessionsTerminateOthers(): void | BadRequest;
+    @route("/client-app/account/delete") @noFuzz("удаляет аккаунт клиента, от имени которого идёт прогон") @post accountDelete(): void | BadRequest | Unauthorized;
+    @route("/client-app/auth/login") @useAuth(NoAuth) @post login(@bodyRoot body: ClientAppLoginRequest): void | BadRequest | TooManyRequests;
+    @route("/client-app/auth/logout") @noFuzz("завершает сессию прогона") @post logout(): void | BadRequest | Unauthorized;
+    @route("/client-app/auth/mobile/login") @useAuth(NoAuth) @post mobileLogin(@bodyRoot body: ClientAppLoginRequest): ClientAppTokensResponse | BadRequest | TooManyRequests;
+    @route("/client-app/auth/mobile/refresh") @useAuth(NoAuth) @post mobileRefresh(@bodyRoot body: ClientAppRefreshRequest): ClientAppTokensResponse | BadRequest | Unauthorized;
+    @route("/client-app/auth/refresh") @useAuth(NoAuth) @post refresh(): void | BadRequest | Unauthorized;
+    @route("/client-app/auth/request-call") @useAuth(NoAuth) @post requestCall(@bodyRoot body: ClientAppRequestCallRequest): ClientAppRequestCallResponse | BadRequest | TooManyRequests;
+    @route("/client-app/auth/request-code") @noFuzz("внешняя интеграция: отправка кода по SMS") @useAuth(NoAuth) @post requestCode(@bodyRoot body: ClientAppRequestCodeRequest): ClientAppRequestCodeResponse | BadRequest | TooManyRequests;
+    @route("/client-app/sessions") @get sessions(): ClientAppSessionsResponse | BadRequest | Unauthorized;
+    @route("/client-app/sessions/terminate") @noFuzz("может завершить сессию прогона") @post sessionsTerminate(@bodyRoot body: ClientAppTerminateSessionRequest): void | BadRequest | Unauthorized;
+    @route("/client-app/sessions/terminate-others") @noFuzz("завершает параллельные сессии прогона") @post sessionsTerminateOthers(): void | BadRequest | Unauthorized;
   }
 }

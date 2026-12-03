@@ -1,0 +1,40 @@
+# Фаззер e2e (Schemathesis): прогон операций e2e/openapi/openapi.json на стенде, см. e2e/README.md.
+base-url = "https://app.e2e.test"
+# самоподписанный сертификат стенда
+tls-verify = false
+# воспроизводимость: фиксированный seed даёт те же входы при каждом прогоне; run.sh --explore передаёт случайный
+seed = 20261203
+continue-on-failure = true
+
+[generation]
+max-examples = 20
+
+[phases.stateful]
+max-steps = 10
+
+# Проверяем соответствие спеке, а не бизнес-правила: 400 на валидное по схеме тело (positive_data_acceptance)
+# и прочие эвристики Schemathesis выключены.
+[checks]
+enabled = false
+
+[checks.not_a_server_error]
+enabled = true
+
+[checks.status_code_conformance]
+enabled = true
+
+[checks.content_type_conformance]
+enabled = true
+
+[checks.response_schema_conformance]
+enabled = true
+
+# Аутентификация — e2e/fuzz/hooks.py (SCHEMATHESIS_HOOKS): секция [auth] здесь отключила бы провайдеры хуков.
+
+# Рабочий каталог фаззера — e2e/fuzz-report (stand/docker-compose.e2e.yaml): кэш найденных падений
+# пишется туда, run.sh очищает его перед прогоном, чтобы прогоны не зависели друг от друга. Каталог отчёта
+# контура (crm/, cabinet/) задаёт run.sh: index.html с curl для каждого падения, JUnit и VCR-кассета.
+[reports]
+html = { enabled = true }
+junit = { enabled = true }
+vcr = { enabled = true }

@@ -8,5 +8,5 @@
       "zod": ["./node_modules/zod"]
     }
   },
-  "include": ["*.ts", "support", "tests"]
+  "include": ["*.ts", "support", "tests", "fuzz"]
 }

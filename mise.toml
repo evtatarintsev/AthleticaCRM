@@ -36,10 +36,15 @@ description = "Сгенерировать zod-контракты из спеки
 dir = "typespec"
 run = ["npm ci", "npm run generate:clients"]
 
+[tasks."generate:fuzz"]
+description = "Сгенерировать OpenAPI для фаззера e2e из спеки typespec/: e2e/openapi/openapi.json"
+dir = "typespec"
+run = ["npm ci", "npm run generate:fuzz"]
+
 [tasks.generate]
 description = "Сгенерировать код из спеки typespec/ для всех целей"
-# по очереди: обе задачи делают npm ci в typespec/
-run = [{ task = "generate:server" }, { task = "generate:clients" }]
+# по очереди: все задачи делают npm ci в typespec/
+run = [{ task = "generate:server" }, { task = "generate:clients" }, { task = "generate:fuzz" }]
 
 [tasks.typespec-test]
 description = "Golden-тесты эмиттеров спеки (typespec/emitters)"
@@ -76,6 +81,10 @@ run = "docker compose up -d"
 description = "Сервер, фронтенд и кабинет клиента разом (параллельно, Ctrl+C останавливает всё)"
 depends = ["server", "web", "cabinet"]
 
+[tasks.loc]
+description = "Подсчёт строк кода (cloc): сервер, веб-клиент, кабинет клиента"
+run = "cloc server/src crm/web/src cabinet/web/src"
+
 [tasks.e2e]
-description = "E2E-тесты на полном стенде: mise run e2e [-- --keep] [-- аргументы playwright]"
+description = "E2E на полном стенде (Playwright и фаззер API): mise run e2e [-- --keep] [--only-ui|--only-fuzz] [--explore] [аргументы playwright]"
 run = "e2e/stand/run.sh"

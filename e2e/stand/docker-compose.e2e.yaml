@@ -62,9 +62,39 @@ services:
       - ../crm/web/src:/work/crm/web/src:ro
       - ../crm/web/tsconfig.base.json:/work/crm/web/tsconfig.base.json:ro
       - ../cabinet/web/src/i18n:/work/cabinet/web/src/i18n:ro
+      # схемы ответов кабинета для подготовки фаззера (e2e/fuzz/prepare.spec.ts)
+      - ../cabinet/web/src/api/generated:/work/cabinet/web/src/api/generated:ro
       # Импорт zod из crm/web/src/api/generated разрешается вверх по дереву до /work/node_modules.
       - ../e2e/node_modules:/work/node_modules:ro
     depends_on:
       - nginx
       - mailpit
     entrypoint: ["npx", "playwright", "test"]
+
+  schemathesis:
+    # Фаззер: прогон операций e2e/openapi/openapi.json (генерируется из спеки typespec/) на стенде.
+    # Версия совпадает с проверенной при настройке e2e/fuzz/schemathesis.toml; меняются вместе.
+    image: schemathesis/schemathesis:4.34.4
+    profiles: ["test"]
+    # рабочий каталог — каталог отчёта: туда же Schemathesis кладёт кэш и schema-coverage.html
+    working_dir: /work/e2e/fuzz-report
+    env_file:
+      # учётные данные прогона пишет e2e/fuzz/prepare.spec.ts
+      - path: ../e2e/fuzz/.run/fuzz.env
+        required: false
+    environment:
+      # хук аутентификации кабинета клиента (e2e/fuzz/hooks.py)
+      PYTHONPATH: /work/e2e/fuzz
+      SCHEMATHESIS_HOOKS: hooks
+    volumes:
+      - ../e2e:/work/e2e
+    depends_on:
+      - nginx
+    entrypoint:
+      [
+        "st",
+        "--config-file",
+        "/work/e2e/fuzz/schemathesis.toml",
+        "run",
+        "/work/e2e/openapi/openapi.json",
+      ]

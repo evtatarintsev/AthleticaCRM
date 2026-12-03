@@ -17,6 +17,7 @@ import org.athletica.crm.storage.asLong
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Clock
 
 /** Тесты доменной сущности уведомлений [DbNotifications] / [DbNotification]. */
 class NotificationsTest {
@@ -25,7 +26,7 @@ class NotificationsTest {
     private val emp2 = EmployeeId.new()
     private val stranger = EmployeeId.new()
 
-    private val notifications = DbNotifications()
+    private val notifications = DbNotifications(Clock.System)
 
     private val groupId = GroupId.new()
 

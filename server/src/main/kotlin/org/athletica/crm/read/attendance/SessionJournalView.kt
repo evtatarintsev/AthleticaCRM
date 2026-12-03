@@ -4,6 +4,7 @@ import org.athletica.crm.api.generated.models.SessionJournalResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.storage.Transaction
+import kotlin.time.Instant
 
 /**
  * Read-проекция карточки занятия с журналом посещаемости: данные занятия и его состав
@@ -13,7 +14,10 @@ import org.athletica.crm.storage.Transaction
  * записью в группу; проведённого и отменённого — только строки журнала.
  */
 interface SessionJournalView {
-    /** Журнал занятия [sessionId]; ошибка `SESSION_NOT_FOUND`, если занятия нет в организации. */
+    /**
+     * Журнал занятия [sessionId] на момент [now] (началось ли занятие); ошибка `SESSION_NOT_FOUND`,
+     * если занятия нет в организации.
+     */
     context(ctx: EmployeeRequestContext, tr: Transaction)
-    suspend fun journal(sessionId: SessionId): SessionJournalResponse
+    suspend fun journal(sessionId: SessionId, now: Instant): SessionJournalResponse
 }

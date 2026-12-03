@@ -15,9 +15,10 @@ import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asInstantOrNull
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
-/** Реализация [Enrollments] с доступом к PostgreSQL через R2DBC. */
-class DbEnrollments : Enrollments {
+/** Реализация [Enrollments] с доступом к PostgreSQL через R2DBC; моменты записи в группу и выхода из неё — по [clock]. */
+class DbEnrollments(private val clock: Clock) : Enrollments {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun add(groupId: GroupId, clientIds: List<ClientId>) {
         verifyGroupOwnership(groupId)
@@ -26,13 +27,14 @@ class DbEnrollments : Enrollments {
             tr
                 .sql(
                     """
-                    INSERT INTO enrollments (group_id, client_id)
-                    VALUES (:groupId, :clientId)
+                    INSERT INTO enrollments (group_id, client_id, enrolled_at)
+                    VALUES (:groupId, :clientId, :now)
                     ON CONFLICT (client_id, group_id) WHERE left_at IS NULL DO NOTHING
                     """.trimIndent(),
                 )
                 .bind("groupId", groupId)
                 .bind("clientId", clientId)
+                .bind("now", clock.now())
                 .onViolation("enrollments_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
                 .execute()
         }
@@ -47,12 +49,13 @@ class DbEnrollments : Enrollments {
                 .sql(
                     """
                     UPDATE enrollments
-                    SET left_at = now()
+                    SET left_at = :now
                     WHERE group_id = :groupId AND client_id = :clientId AND left_at IS NULL
                     """.trimIndent(),
                 )
                 .bind("groupId", groupId)
                 .bind("clientId", clientId)
+                .bind("now", clock.now())
                 .execute()
         }
     }

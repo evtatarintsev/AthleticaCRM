@@ -25,7 +25,7 @@ class DbMedicalCertificateSettings : MedicalCertificateSettings {
         tr.sql(
             """
             INSERT INTO medical_certificate_settings (org_id, enabled, updated_at)
-            VALUES (:orgId, :enabled, now())
+            VALUES (:orgId, :enabled, DEFAULT)
             ON CONFLICT (org_id) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at
             """.trimIndent(),
         )

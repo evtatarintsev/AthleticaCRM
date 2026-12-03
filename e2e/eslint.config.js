@@ -7,7 +7,15 @@ import tseslint from "typescript-eslint";
  * без плагинов React. Директивы `eslint-disable` в исходниках не действуют.
  */
 export default tseslint.config(
-  { ignores: ["node_modules", "playwright-report", "test-results", "fuzz-report"] },
+  {
+    ignores: [
+      "node_modules",
+      "playwright-report",
+      "playwright-report-time",
+      "test-results",
+      "fuzz-report",
+    ],
+  },
   {
     linterOptions: {
       noInlineConfig: true,

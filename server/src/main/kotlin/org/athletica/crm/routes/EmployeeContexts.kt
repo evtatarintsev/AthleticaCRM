@@ -54,7 +54,7 @@ fun RoutingCall.langFromRequest(): Lang {
  * IP-адрес клиента — из `X-Forwarded-For` или прямого подключения.
  * Заблокированный сотрудник получает [EmployeeBlocked], а токен завершённой сессии из [sessions] или
  * несуществующего сотрудника — [SessionRevoked] (оба HTTP 401); активность сотрудника отмечается в [presence] в транзакции
- * контекста, независимо от исхода самого запроса.
+ * контекста моментом [clock], независимо от исхода самого запроса.
  */
 suspend fun RoutingCall.contextFromRequest(
     db: Database,
@@ -62,6 +62,7 @@ suspend fun RoutingCall.contextFromRequest(
     organizations: Organizations,
     presence: EmployeePresence,
     sessions: AuthSessions,
+    clock: Clock,
 ): EmployeeRequestContext {
     val principal = principal<JWTPrincipal>()!!
     val userId = principal.payload.claimAsUuid(JwtConfig.CLAIM_USER_ID).toUserId()
@@ -80,7 +81,7 @@ suspend fun RoutingCall.contextFromRequest(
                     }
                 ensure(employee.access !is EmployeeAccess.Blocked) { EmployeeBlocked() }
                 sessions.requireActive(sessionId, userId)
-                presence.touch(employeeId, Clock.System.now())
+                presence.touch(employeeId, clock.now())
                 organizations.current().currency to employee
             }
         }

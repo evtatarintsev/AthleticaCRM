@@ -1,0 +1,19 @@
+{
+  "accounts": [
+    {
+      "id": "<id:1>",
+      "name": "Сейф офиса",
+      "kind": "CASH",
+      "branchId": null,
+      "archived": true,
+      "balance": {
+        "minorUnits": 250000,
+        "currency": "RUB"
+      }
+    }
+  ],
+  "total": {
+    "minorUnits": 250000,
+    "currency": "RUB"
+  }
+}

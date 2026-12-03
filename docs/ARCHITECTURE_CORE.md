@@ -433,7 +433,7 @@ Response:
   `TelegramVerificationCodeSender` и Telegram Gateway платформы (токен из конфигурации). В режиме
   разработки вместо него `LoggingVerificationCodeSender` пишет код в лог.
 - Звонок: `request-call` синхронно запускает проверку `CallCheck` (`infra/smsru`, sms.ru `callcheck`; на стенде
-  и локально — `FakeCallCheck`), а `login` без кода опрашивает её статус не чаще раза в 2 с и входит
+  e2e — заглушка sms.ru в WireMock), а `login` без кода опрашивает её статус не чаще раза в 2 с и входит
   под блокировкой строки попытки.
 - Оплата — `VerificationBilling`: плательщик — организация в рублях с включённым кабинетом, доступом номера
   и балансом выше минус порога долга, с самым свежим приглашением. Списание — `OrgBalance.charge`

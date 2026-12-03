@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** Тесты настройки и агрегата справки поверх PostgreSQL. */
 class DbMedicalCertificatesTest {
@@ -72,7 +73,7 @@ class DbMedicalCertificatesTest {
                 run {
                     val clientId = ClientAppFixture.client(orgId, "+7 900 000-00-01", status = null)
                     val upload = MedicalCertificateFixture.upload(orgId, ClientAppFixture.account("+7 900 000-00-01"))
-                    val doc = clientDoc(upload, ClientDocName.from("Медицинская справка", ctx.lang))
+                    val doc = clientDoc(upload, ClientDocName.from("Медицинская справка", ctx.lang), Clock.System.now())
                     TestPostgres.db.transaction {
                         context(ctx) {
                             clients.activeById(clientId).attachDoc(doc).save()

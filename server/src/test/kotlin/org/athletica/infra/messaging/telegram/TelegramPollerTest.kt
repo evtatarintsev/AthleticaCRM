@@ -29,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 /** Тесты поллера одной интеграции [TelegramPoller] с фейковым Bot API и TestPostgres. */
@@ -72,7 +73,7 @@ class TelegramPollerTest {
         }
     }
 
-    private fun stores(chats: ChannelChats = DbChannelChats()) = InboundStores(DbChannelBindings(), DbInboundReceipts(), DbConversations(), chats, DbClientContacts())
+    private fun stores(chats: ChannelChats = DbChannelChats()) = InboundStores(DbChannelBindings(), DbInboundReceipts(Clock.System), DbConversations(Clock.System), chats, DbClientContacts(Clock.System))
 
     /**
      * Поллер с Bot API, который на `getUpdates` отдаёт обновления из [updates] с `update_id >= offset`;

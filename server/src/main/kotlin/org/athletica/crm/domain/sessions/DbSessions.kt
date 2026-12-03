@@ -26,12 +26,13 @@ import org.athletica.crm.storage.asLocalTime
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asStringOrNull
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
 /**
  * Реализация [Sessions] с доступом к PostgreSQL через R2DBC.
- * [events] передаётся занятиям для публикации событий о проведении и отмене.
+ * [events] передаётся занятиям для публикации событий о проведении и отмене, [clock] — для моментов переходов.
  */
-class DbSessions(private val events: DomainEvents) : Sessions {
+class DbSessions(private val events: DomainEvents, private val clock: Clock) : Sessions {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun new(
         id: SessionId,
@@ -115,7 +116,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
         val sessionIds = rows.map { it.id }
         val employeeIdsBySession = loadEmployeeIds(sessionIds)
         return rows.map { row ->
-            row.toSession(employeeIdsBySession[row.id] ?: emptyList(), events)
+            row.toSession(employeeIdsBySession[row.id] ?: emptyList(), events, clock)
         }
     }
 
@@ -146,7 +147,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
         val sessionIds = rows.map { it.id }
         val employeeIdsBySession = loadEmployeeIds(sessionIds)
         return rows.map { row ->
-            row.toSession(employeeIdsBySession[row.id] ?: emptyList(), events)
+            row.toSession(employeeIdsBySession[row.id] ?: emptyList(), events, clock)
         }
     }
 
@@ -171,7 +172,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
             .firstOrNull { row -> row.toSessionRow() }
             ?.let { row ->
                 val employeeIdsBySession = loadEmployeeIds(listOf(id))
-                row.toSession(employeeIdsBySession[id] ?: emptyList(), events)
+                row.toSession(employeeIdsBySession[id] ?: emptyList(), events, clock)
             }
 
     context(ctx: RequestContext, tr: Transaction)
@@ -219,6 +220,7 @@ private fun io.r2dbc.spi.Row.toSessionRow(): SessionRow =
 private fun SessionRow.toSession(
     employeeIds: List<EmployeeId>,
     events: DomainEvents,
+    clock: Clock,
 ): Session {
     val data =
         StoredSessionData(
@@ -234,7 +236,7 @@ private fun SessionRow.toSession(
             isEmployeeAssignmentOverridden = isEmployeeAssignmentOverridden,
         )
     return when (status) {
-        SessionStatus.SCHEDULED -> DbScheduledSession(data, events)
+        SessionStatus.SCHEDULED -> DbScheduledSession(data, events, clock)
         SessionStatus.COMPLETED -> DbCompletedSession(data)
         SessionStatus.CANCELLED -> DbCancelledSession(data)
     }

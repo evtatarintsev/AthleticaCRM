@@ -74,9 +74,10 @@ import org.athletica.crm.storage.MinioService
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.usecases.medicalcertificates.MedicalCertificateActions
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** Реализация [ClientsApi]: клиенты — список и выгрузка, карточка, группы, документы, медсправка, архив. */
-context(db: Database)
+context(db: Database, clock: Clock)
 fun clientsApi(
     clients: Clients,
     views: ReadViews,
@@ -108,7 +109,7 @@ fun clientsApi(
         override suspend fun detail(call: RoutingCall, id: ClientId): ClientDetailResponse =
             db.transaction {
                 val client = clients.byId(id)
-                client.detailResponse(views.clientBalance.byClient(client.id), contacts.byClient(client.id), views.certificateOf(client.id, minio))
+                client.detailResponse(views.clientBalance.byClient(client.id), contacts.byClient(client.id), views.certificateOf(client.id, minio, clock.now()))
             }
 
         context(ctx: EmployeeRequestContext)
@@ -127,7 +128,7 @@ fun clientsApi(
                         )
                 contacts.replace(client, body.contacts.toDomain(client.id))
                 val balance = views.clientBalance.byClient(client.id)
-                client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio))
+                client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio, clock.now()))
             }
 
         context(ctx: EmployeeRequestContext)
@@ -146,7 +147,7 @@ fun clientsApi(
                         ).apply { save() }
                 contacts.replace(client, body.contacts.toDomain(client.id))
                 val balance = views.clientBalance.byClient(client.id)
-                client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio))
+                client.detailResponse(balance, contacts.byClient(client.id), views.certificateOf(client.id, minio, clock.now()))
             }
 
         context(ctx: EmployeeRequestContext)
@@ -169,7 +170,7 @@ fun clientsApi(
             db.transaction {
                 clients
                     .activeById(body.clientId)
-                    .attachDoc(clientDoc(body.uploadId, ClientDocName.from(body.name), body.docId))
+                    .attachDoc(clientDoc(body.uploadId, ClientDocName.from(body.name), clock.now(), body.docId))
                     .save()
             }
         }
@@ -225,9 +226,9 @@ fun clientsApi(
         }
     }
 
-/** Справка клиента [id] для ответа карточки со ссылками от [minio]; `null` — настройка выключена. */
+/** Справка клиента [id] на момент [now] для ответа карточки со ссылками от [minio]; `null` — настройка выключена. */
 context(ctx: EmployeeRequestContext, tr: Transaction)
-private suspend fun ReadViews.certificateOf(id: ClientId, minio: MinioService) = clientMedicalCertificate.byClient(id, Clock.System.now())?.toSchema(minio)
+private suspend fun ReadViews.certificateOf(id: ClientId, minio: MinioService, now: Instant) = clientMedicalCertificate.byClient(id, now)?.toSchema(minio)
 
 /** Ответ карточки клиента с балансом [balance], контактами [contacts] и справкой [medicalCertificate]. */
 fun Client.detailResponse(balance: Money, contacts: List<ClientContact>, medicalCertificate: MedicalCertificateSchema? = null) =

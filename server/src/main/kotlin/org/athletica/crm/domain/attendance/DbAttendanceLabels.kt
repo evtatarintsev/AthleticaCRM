@@ -12,9 +12,10 @@ import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
-/** R2DBC-реализация справочника меток посещаемости. */
-class DbAttendanceLabels : AttendanceLabels {
+/** R2DBC-реализация справочника меток посещаемости; момент архивации — по [clock]. */
+class DbAttendanceLabels(private val clock: Clock) : AttendanceLabels {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(includeArchived: Boolean): List<AttendanceLabel> =
         tr
@@ -37,7 +38,7 @@ class DbAttendanceLabels : AttendanceLabels {
                 .sql("SELECT COALESCE(MAX(position), 0) + 1 AS next FROM attendance_labels WHERE org_id = :orgId")
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { it.asInt("next") } ?: 1
-        return DbAttendanceLabel(id = id, name = name.trim(), scope = scope, position = position, isArchived = false)
+        return DbAttendanceLabel(id = id, name = name.trim(), scope = scope, position = position, isArchived = false, clock = clock)
     }
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
@@ -68,6 +69,7 @@ class DbAttendanceLabels : AttendanceLabels {
             scope = attendanceLabelScopeOf(asString("scope")),
             position = asInt("position"),
             isArchived = asBoolean("is_archived"),
+            clock = clock,
         )
 
     private companion object {

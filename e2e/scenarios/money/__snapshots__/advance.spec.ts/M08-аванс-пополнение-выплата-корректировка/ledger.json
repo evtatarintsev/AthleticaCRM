@@ -1,0 +1,92 @@
+{
+  "balance": {
+    "minorUnits": 50000,
+    "currency": "RUB"
+  },
+  "advance": {
+    "minorUnits": 50000,
+    "currency": "RUB"
+  },
+  "debt": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "entries": [
+    {
+      "id": "<id:1>",
+      "kind": "ADJUSTMENT",
+      "occurredOn": "2026-12-03",
+      "createdAt": "<ts>",
+      "amount": {
+        "minorUnits": -20000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": 50000,
+        "currency": "RUB"
+      },
+      "fromAdvance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:2>",
+        "name": "Владелец"
+      },
+      "comment": "Списание за потерянный ключ",
+      "saleId": null,
+      "reversed": false
+    },
+    {
+      "id": "<id:3>",
+      "kind": "PAYOUT",
+      "occurredOn": "2026-01-15",
+      "createdAt": "<ts>",
+      "amount": {
+        "minorUnits": -30000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": 70000,
+        "currency": "RUB"
+      },
+      "fromAdvance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:2>",
+        "name": "Владелец"
+      },
+      "comment": null,
+      "saleId": null,
+      "reversed": false
+    },
+    {
+      "id": "<id:4>",
+      "kind": "PAYMENT",
+      "occurredOn": "2026-01-15",
+      "createdAt": "<ts>",
+      "amount": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      },
+      "fromAdvance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:2>",
+        "name": "Владелец"
+      },
+      "comment": null,
+      "saleId": null,
+      "reversed": false
+    }
+  ],
+  "salesWithDebt": []
+}

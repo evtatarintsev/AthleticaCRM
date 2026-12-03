@@ -1,0 +1,76 @@
+{
+  "id": "<id:1>",
+  "clientId": "<id:2>",
+  "soldOn": "2026-01-15",
+  "performedBy": {
+    "id": "<id:3>",
+    "name": "Владелец"
+  },
+  "items": [
+    {
+      "id": "<id:4>",
+      "kind": "SERVICE",
+      "name": "Разовое занятие",
+      "quantity": 1,
+      "unitPrice": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      },
+      "amount": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      }
+    }
+  ],
+  "total": {
+    "minorUnits": 100000,
+    "currency": "RUB"
+  },
+  "paid": {
+    "minorUnits": 30000,
+    "currency": "RUB"
+  },
+  "returned": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "debt": {
+    "minorUnits": 70000,
+    "currency": "RUB"
+  },
+  "paymentState": "PARTIAL",
+  "cancelledAt": null,
+  "cancelReason": null,
+  "operations": [
+    {
+      "id": "<id:5>",
+      "kind": "PAYMENT",
+      "occurredOn": "2026-01-15",
+      "amount": {
+        "minorUnits": 30000,
+        "currency": "RUB"
+      },
+      "cash": [
+        {
+          "cashAccountId": "<id:6>",
+          "cashAccountName": "Касса",
+          "amount": {
+            "minorUnits": 30000,
+            "currency": "RUB"
+          }
+        }
+      ],
+      "fromAdvance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:3>",
+        "name": "Владелец"
+      },
+      "comment": null,
+      "reversed": false,
+      "canReverse": true
+    }
+  ]
+}

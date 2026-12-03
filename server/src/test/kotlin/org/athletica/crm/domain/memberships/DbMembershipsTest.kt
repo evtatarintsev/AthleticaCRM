@@ -16,6 +16,7 @@ import org.athletica.crm.core.subscription.UnfreezeReason
 import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.storage.asString
 import org.athletica.crm.testPositiveInt
+import org.athletica.crm.testSales
 import org.athletica.crm.usecases.memberships.closeMembership
 import org.athletica.crm.usecases.memberships.revokeMembership
 import org.junit.Before
@@ -210,6 +211,7 @@ class DbMembershipsTest {
                             Activation.Immediate,
                             CloseMode.ON_LAST_SESSION,
                             LocalDate(2026, 10, 16),
+                            sales = testSales(),
                         )
                     }
                 }
@@ -266,6 +268,7 @@ class DbMembershipsTest {
                 Activation.Immediate,
                 CloseMode.MANUAL,
                 LocalDate(2026, 10, 16),
+                sales = testSales(),
             )
         }
 

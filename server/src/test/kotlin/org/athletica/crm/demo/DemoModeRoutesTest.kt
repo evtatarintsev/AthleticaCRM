@@ -26,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** Регистрация и `/auth/me` в демо-режиме и без него. */
 class DemoModeRoutesTest {
@@ -61,7 +62,7 @@ class DemoModeRoutesTest {
 
     @Test
     fun `в демо-режиме регистрация наполняет организацию и me сообщает признак демо`() =
-        withApp(testDi().copy(demoData = DemoData())) { client ->
+        withApp(testDi().copy(demoData = DemoData(Clock.System))) { client ->
             val signup = signUp(client)
             assertEquals(HttpStatusCode.OK, signup.status, signup.bodyAsText())
             assertTrue(demoFlag(client, signup))
@@ -85,7 +86,7 @@ class DemoModeRoutesTest {
 
     @Test
     fun `ошибка наполнения отклоняет регистрацию целиком`() =
-        withApp(testDi().copy(demoData = DemoData(tasks = DemoFixture.failingTasks))) { client ->
+        withApp(testDi().copy(demoData = DemoData(Clock.System, tasks = DemoFixture.failingTasks))) { client ->
             val signup = signUp(client)
             assertNotEquals(HttpStatusCode.OK, signup.status)
             assertEquals(0, num("SELECT count(*) AS n FROM organizations"))

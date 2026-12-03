@@ -138,6 +138,7 @@ import org.athletica.crm.routes.sessionsApi
 import org.athletica.crm.routes.sportCatalogApi
 import org.athletica.crm.routes.tariffsApi
 import org.athletica.crm.routes.tasks.tasksApi
+import org.athletica.crm.routes.testHooksRoutes
 import org.athletica.crm.routes.uploadsApi
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.storage.InvalidValue
@@ -175,14 +176,17 @@ fun Application.module() {
         launch {
             di.eventWorker.run()
         }
-        launch {
-            di.membershipScheduler.run()
-        }
-        launch {
-            di.overdueJournalScheduler.run()
-        }
-        launch {
-            syncSchedulesDaily(di)
+        // с тестовыми хуками периодические задачи запускает стенд (`/api/test/jobs/run`), а не таймер
+        if (di.testHooksToken.isBlank()) {
+            launch {
+                di.membershipScheduler.run()
+            }
+            launch {
+                di.overdueJournalScheduler.run()
+            }
+            launch {
+                syncSchedulesDaily(di)
+            }
         }
         launch {
             di.messageDispatcher.dispatchPending()
@@ -276,14 +280,18 @@ fun Application.configureServer() {
         }
     }
     val employee: suspend (RoutingCall) -> EmployeeRequestContext = {
-        it.contextFromRequest(di.database, di.employees, di.organizations, di.employeePresence, di.authSessions)
+        it.contextFromRequest(di.database, di.employees, di.organizations, di.employeePresence, di.authSessions, di.clock)
     }
     val clientAccount: suspend (RoutingCall) -> ClientAccountContext = { it.clientAccountContext() }
-    context(di.database, di.audit) {
+    context(di.database, di.audit, di.clock) {
         routing {
             // Webhook ЮKassa — вне спеки и без аутентификации: вызывается платёжным шлюзом напрямую
             route("/api") {
                 checkoutRoutes(di.database, di.payments, di.orgBalances, di.yookassaConfig)
+            }
+            // тестовые хуки стенда e2e — вне спеки, только при заданном токене
+            if (di.testHooksToken.isNotBlank()) {
+                testHooksRoutes(di.testHooksToken)
             }
 
             // маршруты спеки typespec/main.tsp: префикс /api и аутентификация генерируются вместе с ними
@@ -297,6 +305,7 @@ fun Application.configureServer() {
                     di.medicalCertificateActions,
                     di.minio,
                     di.clientAppConfig,
+                    di.clock,
                 ),
                 clientAccount,
             )
@@ -357,7 +366,7 @@ fun Application.configureServer() {
                 ),
                 employee,
             )
-            groupsRoutes(groupsApi(di.groups, di.employees, di.groupSchedule, di.notifications, di.views), employee)
+            groupsRoutes(groupsApi(di.groups, di.employees, di.groupSchedule, di.notifications, di.views, di.orgCalendar), employee)
             sessionsRoutes(sessionsApi(di.sessions, di.employees, di.views), employee)
             attendanceLabelsRoutes(attendanceLabelsApi(di.attendanceLabels), employee)
             attendanceRoutes(attendanceApi(di.sessionJournals, di.sessions, di.views), employee)
@@ -368,7 +377,7 @@ fun Application.configureServer() {
             branchesRoutes(branchesApi(di.branches), employee)
             hallsRoutes(hallsApi(di.halls), employee)
             scheduleWidgetsRoutes(scheduleWidgetsApi(di.scheduleWidgets, di.views), employee)
-            homeRoutes(homeApi(di.views), employee)
+            homeRoutes(homeApi(di.views, di.orgCalendar), employee)
             scheduleRoutes(scheduleApi(di.views), employee)
             disciplinesRoutes(disciplinesApi(di.disciplines), employee)
             sportCatalogRoutes(sportCatalogApi(), employee)
@@ -420,33 +429,41 @@ private const val DB_LOGIN_TIMEOUT_SECONDS = 5
 fun runMigrations(dbConfig: DatabaseConfig) = runMigrations(dbConfig.url, dbConfig.user, dbConfig.password)
 
 /**
- * Ежедневно сверяет занятия всех организаций с расписанием.
+ * Ежедневно сверяет занятия всех организаций с расписанием ([syncAllSchedules]).
  * Запускается в фоне при старте приложения и повторяется каждые 24 часа.
  * Сверка приводит занятия в соответствие независимо от того, выполнялась ли она при изменении.
  */
 private suspend fun syncSchedulesDaily(di: Di) {
     while (true) {
         try {
-            val orgIds =
-                di.database.transaction {
-                    sql("SELECT DISTINCT org_id FROM groups")
-                        .list { row -> row.asUuid("org_id") }
-                }
-            orgIds.forEach { orgUuid ->
-                try {
-                    di.database.transaction {
-                        context(SystemContexts.forOrg(OrgId(orgUuid))) {
-                            di.scheduleSync.sync()
-                        }
-                    }
-                } catch (e: Exception) {
-                    logger.error("Failed to sync schedule for org $orgUuid", e)
-                }
-            }
+            di.syncAllSchedules()
         } catch (e: Exception) {
             logger.error("syncSchedulesDaily error", e)
         }
         delay(24.hours)
+    }
+}
+
+/**
+ * Один проход сверки занятий с расписанием по всем организациям с группами; ошибка одной
+ * организации пишется в лог и не останавливает остальные.
+ */
+suspend fun Di.syncAllSchedules() {
+    val orgIds =
+        database.transaction {
+            sql("SELECT DISTINCT org_id FROM groups")
+                .list { row -> row.asUuid("org_id") }
+        }
+    orgIds.forEach { orgUuid ->
+        try {
+            database.transaction {
+                context(SystemContexts.forOrg(OrgId(orgUuid))) {
+                    scheduleSync.sync()
+                }
+            }
+        } catch (e: Exception) {
+            logger.error("Failed to sync schedule for org $orgUuid", e)
+        }
     }
 }
 

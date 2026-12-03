@@ -24,6 +24,7 @@ import org.athletica.crm.employeeContext
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
 import org.athletica.crm.testPositiveInt
+import org.athletica.crm.testSales
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -49,7 +50,7 @@ class MembershipFixture(
     val system: SystemRequestContext = SystemRequestContext(orgId = orgId, currency = currency)
 
     /** Хранилище абонементов с аудитом, как в приложении. */
-    val memberships: Memberships = AuditMemberships(DbMemberships(), PostgresAuditLog())
+    val memberships: Memberships = AuditMemberships(DbMemberships(Clock.System), PostgresAuditLog())
 
     /** Подменяемые часы: «сейчас» задаётся через [at]. */
     val clock = MutableClock(Instant.parse("2026-10-16T09:00:00Z"))
@@ -149,6 +150,7 @@ class MembershipFixture(
                 activation,
                 closeMode,
                 issuedOn,
+                sales = testSales(),
             )
         }
 

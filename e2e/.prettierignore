@@ -1,8 +1,11 @@
 node_modules
 playwright-report
+playwright-report-time
 test-results
 stand/.letsencrypt
 # генерируется из спеки typespec/ (mise run generate)
 openapi
 fuzz/.run
 fuzz-report
+# снимки API-сценариев пишет Playwright (support/snap.ts), форматирование их ломает
+**/__snapshots__

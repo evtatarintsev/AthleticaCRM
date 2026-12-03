@@ -39,6 +39,8 @@ import kotlin.uuid.Uuid
 
 class FakeEmailDispatcher : EmailDispatcher {
     override suspend fun dispatchPending() {}
+
+    override suspend fun pollOnce(): Int = 0
 }
 
 /** Интеграционные тесты сервера с изолированной БД в Docker-контейнере. */

@@ -4,7 +4,6 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.storage.QueryBuilder
 import org.athletica.crm.storage.Transaction
@@ -17,7 +16,7 @@ private const val HORIZON_MONTHS = 3
  * Цикла по группам и датам нет: `schedule_slots` содержит период действия каждой версии,
  * поэтому «какие занятия должны существовать» полностью выразимо запросом.
  */
-class DbScheduleSync(private val calendar: OrgCalendar = DbOrgCalendar()) : ScheduleSync {
+class DbScheduleSync(private val calendar: OrgCalendar) : ScheduleSync {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun sync(today: LocalDate?) {
         val date = today ?: calendar.today()

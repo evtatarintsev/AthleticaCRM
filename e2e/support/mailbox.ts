@@ -15,12 +15,14 @@ const MessageSchema = z.object({ Text: z.string() });
 /**
  * Ждёт письмо на адрес [to], текст которого совпадает с [pattern], и возвращает первую группу
  * совпадения (или всё совпадение, если групп нет). Письма уходят фоновой рассылкой раз в
- * несколько секунд, поэтому ожидание — опросом.
+ * несколько секунд, поэтому ожидание — опросом не дольше [timeout] мс; после `drain()`
+ * (`support/hooks.ts`) письмо уже доставлено, и сценарию хватает короткого [timeout].
  */
 export async function mailFor(
   request: APIRequestContext,
   to: string,
   pattern: RegExp,
+  timeout = 45_000,
 ): Promise<string> {
   let found = "";
   await expect
@@ -29,7 +31,7 @@ export async function mailFor(
         found = await firstMatch(request, to, pattern);
         return found;
       },
-      { message: `письмо на ${to} с ${String(pattern)}`, timeout: 45_000, intervals: [1_000] },
+      { message: `письмо на ${to} с ${String(pattern)}`, timeout, intervals: [1_000] },
     )
     .not.toBe("");
   return found;

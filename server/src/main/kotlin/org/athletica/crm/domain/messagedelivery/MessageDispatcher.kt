@@ -45,10 +45,11 @@ class MessageDispatcher(
         }
     }
 
-    /** Обрабатывает одну порцию доставок из очереди. Выделено для прямого вызова в тестах. */
-    suspend fun pollOnce() {
+    /** Обрабатывает одну порцию доставок из очереди и возвращает её размер. */
+    suspend fun pollOnce(): Int {
         val pending = db.transaction { deliveries.pending(20) }
         pending.forEach { id -> dispatch(id) }
+        return pending.size
     }
 
     /**

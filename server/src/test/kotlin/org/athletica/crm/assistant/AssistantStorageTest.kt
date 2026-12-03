@@ -61,7 +61,7 @@ class AssistantStorageTest {
                         storage.finish(dialog.id, message, "Уточните данные", emptyList(), "[]")
                     }
                 }
-                val restored = context(owner) { di.database.transaction { AssistantStorage(DbOrgCalendar()).current() } }
+                val restored = context(owner) { di.database.transaction { AssistantStorage(DbOrgCalendar(Clock.System), Clock.System).current() } }
                 assertEquals(dialog.id, restored.id)
                 assertEquals(listOf("Иван", "Уточните данные"), restored.messages.map { it.text })
                 assertFailsWith<AppError> { context(other) { di.database.transaction { storage.dialog(dialog.id) } } }

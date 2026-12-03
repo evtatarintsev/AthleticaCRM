@@ -184,7 +184,7 @@ class DebitCandidateScenariosTest {
 
             val freezeOf = { session: SessionId ->
                 runBlocking {
-                    val state = fixture.tx { context(fixture.ctx) { preview.preview(session) } }.participants.single().debit
+                    val state = fixture.tx { context(fixture.ctx) { preview.preview(session, Clock.System.now()) } }.participants.single().debit
                     assertIs<ParticipantDebitStateSchemaWillDebit>(state).freeze
                 }
             }
@@ -220,7 +220,7 @@ class DebitCandidateScenariosTest {
                     val session = debits.session(sessionDate, status = "scheduled")
                     debits.mark(session, client, null)
                     val state =
-                        fixture.tx { context(fixture.ctx) { preview.preview(session) } }
+                        fixture.tx { context(fixture.ctx) { preview.preview(session, Clock.System.now()) } }
                             .participants
                             .single { it.clientId == client }
                             .debit

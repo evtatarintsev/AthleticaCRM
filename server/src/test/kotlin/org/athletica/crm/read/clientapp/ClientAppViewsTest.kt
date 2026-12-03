@@ -219,7 +219,7 @@ class ClientAppViewsTest {
                 }
 
             val now = Clock.System.now()
-            TestPostgres.db.transaction { context(ctx) { context(ClientProfileContexts.profile(volna, volnaIvan)) { DbClientAppAccesses().touch(now) } } }
+            TestPostgres.db.transaction { context(ctx) { context(ClientProfileContexts.profile(volna, volnaIvan)) { DbClientAppAccesses(Clock.System).touch(now) } } }
 
             assertNotNull(lastSeen(volnaIvan))
             assertNull(lastSeen(dynamoIvan))
@@ -235,7 +235,7 @@ class ClientAppViewsTest {
                 }
             val start = Clock.System.now()
 
-            suspend fun touch(at: Instant) = TestPostgres.db.transaction { context(ctx) { context(ClientProfileContexts.profile(dynamo, ivan)) { DbClientAppAccesses().touch(at) } } }
+            suspend fun touch(at: Instant) = TestPostgres.db.transaction { context(ctx) { context(ClientProfileContexts.profile(dynamo, ivan)) { DbClientAppAccesses(Clock.System).touch(at) } } }
 
             touch(start)
             touch(start + 4.minutes)

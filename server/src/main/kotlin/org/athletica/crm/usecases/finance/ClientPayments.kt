@@ -33,7 +33,6 @@ import org.athletica.crm.domain.ledger.LedgerEntries
 import org.athletica.crm.domain.ledger.LedgerOwner
 import org.athletica.crm.domain.ledger.LedgerPosting
 import org.athletica.crm.domain.ledger.ledgerError
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.domain.sales.ActiveSale
 import org.athletica.crm.domain.sales.Sales
@@ -45,12 +44,12 @@ import org.athletica.crm.storage.asUuidOrNull
 
 /** Команды оплаты, аванса и выплат: проверки остатков выполняются под блокировкой счетов. */
 class ClientPayments(
-    private val ledger: Ledger = Ledger(),
-    private val cashAccounts: CashAccounts = CashAccounts(),
+    private val ledger: Ledger,
+    private val cashAccounts: CashAccounts,
     private val articles: CashArticles = CashArticles(),
-    private val sales: Sales = Sales(),
+    private val sales: Sales,
     private val clients: Clients = DbClients(),
-    private val calendar: OrgCalendar = DbOrgCalendar(),
+    private val calendar: OrgCalendar,
     private val audit: AuditLog = PostgresAuditLog(),
 ) {
     /**

@@ -12,7 +12,6 @@ import org.athletica.crm.core.entityids.toHallId
 import org.athletica.crm.core.entityids.toSlotId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.time.Validity
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.domain.sessions.DbScheduleSync
 import org.athletica.crm.domain.sessions.ScheduleSync
@@ -27,7 +26,7 @@ import org.athletica.crm.storage.stored
 
 /** Реализация [GroupSchedule] поверх PostgreSQL: версии слотов в `schedule_slots.validity`. */
 class DbGroupSchedule(
-    private val calendar: OrgCalendar = DbOrgCalendar(),
+    private val calendar: OrgCalendar,
     private val sync: ScheduleSync = DbScheduleSync(calendar),
 ) : GroupSchedule {
     context(ctx: RequestContext, tr: Transaction)

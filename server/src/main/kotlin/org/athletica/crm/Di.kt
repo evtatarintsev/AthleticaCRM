@@ -19,6 +19,7 @@ import org.athletica.crm.assistant.storage.AssistantStorage
 import org.athletica.crm.assistant.tools.ClientDrafts
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
+import org.athletica.crm.core.time.TestClock
 import org.athletica.crm.demo.DemoAuth
 import org.athletica.crm.demo.DemoData
 import org.athletica.crm.domain.attendance.AttendanceLabels
@@ -70,7 +71,6 @@ import org.athletica.crm.domain.clientapp.auth.DbClientAppAccounts
 import org.athletica.crm.domain.clientapp.auth.DbClientAppCodes
 import org.athletica.crm.domain.clientapp.auth.DbClientAppSessions
 import org.athletica.crm.domain.clientapp.codes.CallCheck
-import org.athletica.crm.domain.clientapp.codes.FakeCallCheck
 import org.athletica.crm.domain.clientapp.codes.LoggingVerificationCodeSender
 import org.athletica.crm.domain.clientapp.codes.TelegramVerificationCodeSender
 import org.athletica.crm.domain.clientapp.codes.VerificationCodeSender
@@ -207,6 +207,7 @@ import org.athletica.infra.yookassa.YookassaConfig
 import org.athletica.infra.yookassa.YookassaPaymentGateway
 import org.athletica.infra.yookassa.createYookassaHttpClient
 import java.math.BigDecimal
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
@@ -219,17 +220,21 @@ data class Di(
     val audit: AuditLog,
     val jwtConfig: JwtConfig,
     val orgEmails: OrgEmails,
+    /**
+     * Бизнес-часы: всё «сейчас» и «сегодня» продукта (на стенде e2e с хуками — `TestClock`).
+     * Сроки токенов и сессий идут по системному времени (`JwtConfig.now()`).
+     */
+    val clock: Clock = Clock.System,
     val emailDispatcher: EmailDispatcher,
     val orgBalances: OrgBalances,
     val organizations: Organizations,
-    val clientPayments: ClientPayments,
     val clients: Clients,
-    val clientNotes: ClientNotes = DbClientNotes(),
+    val clientNotes: ClientNotes = DbClientNotes(clock),
     val branches: Branches,
     val customFieldDefinitions: CustomFieldDefinitions,
     val userDisplaySettings: UserDisplaySettings = DbUserDisplaySettings(),
-    val tasks: Tasks = DbTasks(),
-    val notifications: Notifications = DbNotifications(),
+    val tasks: Tasks = DbTasks(clock),
+    val notifications: Notifications = DbNotifications(clock),
     val yookassaConfig: YookassaConfig,
     val payments: Payments,
     val paymentGateway: PaymentGateway,
@@ -243,7 +248,7 @@ data class Di(
     val authSessions: AuthSessions = DbAuthSessions(),
     val employees: Employees =
         AuditEmployees(
-            EmailEmployees(DbEmployees(DbUsers(passwordHasher), roles, authSessions), orgEmails),
+            EmailEmployees(DbEmployees(DbUsers(passwordHasher), roles, clock, authSessions), orgEmails),
             audit,
         ),
     /** Наполнитель демо-режима; `null` — демо-режим выключен и регистрация не наполняет организацию. */
@@ -252,14 +257,16 @@ data class Di(
     val telegramGatewayToken: String = "",
     /** Отправитель кодов входа в кабинет; `null` — Telegram Gateway платформы. */
     val verificationCodeSender: VerificationCodeSender? = null,
-    /** Проверка входа звонком; по умолчанию — подделка без обращения к sms.ru. */
-    val callCheck: CallCheck = FakeCallCheck(),
+    /** Проверка входа звонком. */
+    val callCheck: CallCheck,
     /** Цены подтверждения входа и порог долга. */
     val verificationPrices: VerificationPrices = VerificationPrices(Money.zero(Currency.RUB), Money.zero(Currency.RUB), Money(500_00, Currency.RUB)),
     /** Настройки кабинета клиента. */
     val clientAppConfig: ClientAppConfig = ClientAppConfig("http://localhost:5174", "dev", secureCookies = false),
     /** Токены кабинета клиента. */
     val clientAppJwtConfig: ClientAppJwtConfig = ClientAppJwtConfig("dev-jwt-secret", accessTokenTtlMinutes = 15, refreshTokenTtlDays = 60),
+    /** Токен тестовых хуков стенда e2e (маршруты `/api/test/…`); пусто — маршрутов нет. */
+    val testHooksToken: String = "",
 ) {
     /** Фоновые задачи вне запроса (доставка кодов кабинета); отменяется при остановке приложения. */
     val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -268,32 +275,33 @@ data class Di(
     val passwordResets = PasswordResets(orgEmails, authSessions, emailVerifications, audit, passwordHasher, emailVerificationConfig)
     val auth: Auth =
         AuditAuth(DbAuth(passwordHasher, employees, organizations, branches, userDisplaySettings, emailVerifications, authSessions), audit).let { auth ->
-            demoData?.let { DemoAuth(auth, it, employees) } ?: auth
+            demoData?.let { DemoAuth(auth, it, employees, DbOrgCalendar(clock)) } ?: auth
         }
     val disciplines: Disciplines = AuditDisciplines(DbDisciplines(), audit)
     val tariffPlans: TariffPlans = AuditTariffPlans(DbTariffPlans(), audit)
-    val memberships: Memberships = AuditMemberships(DbMemberships(), audit)
-    val orgCalendar: OrgCalendar = DbOrgCalendar()
-    val ledger: Ledger = Ledger(orgCalendar)
+    val memberships: Memberships = AuditMemberships(DbMemberships(clock), audit)
+    val orgCalendar: OrgCalendar = DbOrgCalendar(clock)
+    val ledger: Ledger = Ledger(orgCalendar, clock)
     val cashAccounts: CashAccounts = CashAccounts(ledger, orgCalendar)
     val cashArticles: CashArticles = CashArticles()
     val sales: Sales = Sales(ledger, orgCalendar)
+    val clientPayments: ClientPayments = ClientPayments(ledger, cashAccounts, cashArticles, sales, calendar = orgCalendar, audit = audit)
     val saleActions: SaleActions = SaleActions(memberships, ledger, sales, clientPayments, cashAccounts, orgCalendar)
     val cashOperations: CashOperations = CashOperations(ledger, cashAccounts, cashArticles)
     val leadSources: LeadSources = AuditLeadSources(DbLeadSources(), audit)
     val bus: DomainEventBus = DomainEventBus()
     val scheduleSync: ScheduleSync = DbScheduleSync(orgCalendar)
     val groups: Groups = AuditGroups(DbGroups(scheduleSync), audit)
-    val enrollments: Enrollments = AuditEnrollments(DbEnrollments(), audit)
-    val sessions: Sessions = AuditSessions(DbSessions(bus), audit)
-    val attendanceLabels: AttendanceLabels = AuditAttendanceLabels(DbAttendanceLabels(), audit)
-    val sessionJournals: SessionJournals = DbSessionJournals(attendanceLabels, bus)
+    val enrollments: Enrollments = AuditEnrollments(DbEnrollments(clock), audit)
+    val sessions: Sessions = AuditSessions(DbSessions(bus, clock), audit)
+    val attendanceLabels: AttendanceLabels = AuditAttendanceLabels(DbAttendanceLabels(clock), audit)
+    val sessionJournals: SessionJournals = DbSessionJournals(attendanceLabels, bus, clock)
     val groupSchedule: GroupSchedule = DbGroupSchedule(orgCalendar, scheduleSync)
     val halls: Halls = AuditHalls(DbHalls(), audit)
     val scheduleWidgets: ScheduleWidgets = AuditScheduleWidgets(DbScheduleWidgets(), audit)
     val eventWorker: DomainEventWorker = DomainEventWorker(database, bus)
-    val clientContacts = DbClientContacts()
-    val assistantStorage = AssistantStorage(orgCalendar)
+    val clientContacts = DbClientContacts(clock)
+    val assistantStorage = AssistantStorage(orgCalendar, clock)
     val importDrafts = ImportDrafts(assistantStorage, clients, clientContacts, customFieldDefinitions)
     val assistant =
         AssistantService(
@@ -310,29 +318,29 @@ data class Di(
     val views = ReadViews()
     val participations: Participations = DbParticipations()
     val debitReconciliation: DebitReconciliation =
-        DebitReconciliation(database, memberships, participations, notifications, employees, orgCalendar, views.unpaidSessions, tasks)
+        DebitReconciliation(database, memberships, participations, notifications, employees, orgCalendar, views.unpaidSessions, tasks, clock)
     val membershipScheduler: MembershipScheduler =
-        MembershipScheduler(database, memberships, notifications, employees, orgCalendar, views.unpaidSessions, tasks)
+        MembershipScheduler(database, memberships, notifications, employees, orgCalendar, views.unpaidSessions, tasks, clock)
     val clientCardSections: ClientCardSectionSettings = DbClientCardSectionSettings()
     val attendanceControls: AttendanceControls = DbAttendanceControls()
     val medicalCertificateSettings: MedicalCertificateSettings = DbMedicalCertificateSettings()
     val medicalCertificates: MedicalCertificates = DbMedicalCertificates()
     val medicalCertificateActions =
-        MedicalCertificateActions(database, medicalCertificateSettings, medicalCertificates, clients, tasks, minio, audit)
-    val overdueJournalScheduler: OverdueJournalScheduler = OverdueJournalScheduler(database, tasks)
+        MedicalCertificateActions(database, medicalCertificateSettings, medicalCertificates, clients, tasks, minio, audit, clock)
+    val overdueJournalScheduler: OverdueJournalScheduler = OverdueJournalScheduler(database, tasks, clock)
     val channelBindings: ChannelBindings = DbChannelBindings()
-    val inboundReceipts: InboundReceipts = DbInboundReceipts()
+    val inboundReceipts: InboundReceipts = DbInboundReceipts(clock)
     val channelTransports: ChannelTransports = ProviderChannelTransports(telegramApi, smsAeroApi)
     val channelConfigVerifier: ChannelConfigVerifier = ProviderChannelConfigVerifier(telegramApi, smsAeroApi)
     val channelIntegrations: ChannelIntegrations =
         AuditChannelIntegrations(DbChannelIntegrations(channelTransports, clientContacts, channelBindings), audit)
     val telegramGateway: TelegramGateway = ProviderTelegramGateway(telegramGatewayApi, telegramGatewayToken)
-    val conversations = DbConversations()
+    val conversations = DbConversations(clock)
     val conversationReadStates: ConversationReadStates = DbConversationReadStates()
     val channelChats: ChannelChats = DbChannelChats()
     val inboundStores = InboundStores(channelBindings, inboundReceipts, conversations, channelChats, clientContacts)
-    val deliveries = DbDeliveries()
-    val clientAppAccesses: ClientAppAccesses = DbClientAppAccesses()
+    val deliveries = DbDeliveries(clock)
+    val clientAppAccesses: ClientAppAccesses = DbClientAppAccesses(clock)
     val clientAppAbsenceNotices: ClientAppAbsenceNotices = DbClientAppAbsenceNotices()
     val clientAppSessions: ClientAppSessions = DbClientAppSessions()
     val clientAppCodes: ClientAppCodes = DbClientAppCodes()
@@ -401,6 +409,9 @@ fun Application.di(): Di {
     val orgEmails = DbOrgEmails()
     val audit = PostgresAuditLog()
     val telegramClients = createTelegramHttpClients(telegramProxies())
+    val testHooksToken = environment.config.property("testHooks.token").getString()
+    val clock: Clock = if (testHooksToken.isBlank()) Clock.System else TestClock()
+    val config = environment.config
     return Di(
         dbConfig,
         db,
@@ -410,32 +421,30 @@ fun Application.di(): Di {
         audit,
         jwtConfig(),
         orgEmails,
+        clock = clock,
         emailDispatcher = DbEmailDispatcher(db, orgEmails, mb, checkEvery = 10.seconds),
         orgBalances = LocMemCachedOrgBalances(DbOrgBalances()),
         organizations = LocMemCachedOrganizations(DbOrganizations()),
-        clientPayments = ClientPayments(audit = audit),
         clients = AuditClients(DbClients(), audit),
         branches = AuditBranches(DbBranches(), audit),
         customFieldDefinitions = AuditCustomFieldDefinitions(DbCustomFieldDefinitions(), audit),
         userDisplaySettings = DbUserDisplaySettings(),
         yookassaConfig = ykConfig,
-        payments = DbPayments(),
+        payments = DbPayments(clock),
         paymentGateway = YookassaPaymentGateway(YookassaApi(createYookassaHttpClient(CIO), ykConfig)),
-        telegramApi = TelegramBotApi(telegramClients),
-        telegramGatewayApi = TelegramGatewayApi(telegramClients),
+        telegramApi = TelegramBotApi(telegramClients, config.property("telegram.apiUrl").getString()),
+        smsAeroApi = SmsAeroApi(createSmsAeroHttpClient(), config.property("smsAero.apiUrl").getString()),
+        telegramGatewayApi = TelegramGatewayApi(telegramClients, config.property("telegramGateway.apiUrl").getString()),
         assistantConnection = AssistantConnection.from(environment.config),
         photoRecognizer = PhotoRecognizer.from(environment.config),
         emailVerificationConfig = EmailVerificationConfig(environment.config.property("emailVerification.publicUrl").getString()),
-        demoData = if (environment.config.property("demo.enabled").getString().toBoolean()) DemoData(audit = audit) else null,
+        demoData = if (environment.config.property("demo.enabled").getString().toBoolean()) DemoData(clock, audit = audit) else null,
         telegramGatewayToken = environment.config.property("telegramGateway.token").getString(),
         verificationCodeSender = if (developmentMode) LoggingVerificationCodeSender() else null,
         callCheck =
-            if (environment.config.property("clientApp.verification.fakeCallCheck").getString().toBoolean()) {
-                FakeCallCheck()
-            } else {
-                val apiId = environment.config.property("smsRu.apiId").getString()
+            config.property("smsRu.apiId").getString().let { apiId ->
                 check(developmentMode || apiId.isNotBlank()) { "SMSRU_API_ID не задан: вход звонком в кабинет не будет работать" }
-                SmsRuCallCheck(SmsRuApi(createSmsRuHttpClient(), apiId))
+                SmsRuCallCheck(SmsRuApi(createSmsRuHttpClient(), apiId, config.property("smsRu.apiUrl").getString()))
             },
         verificationPrices = verificationPrices(),
         clientAppConfig =
@@ -450,6 +459,7 @@ fun Application.di(): Di {
                 accessTokenTtlMinutes = environment.config.property("clientApp.accessTokenTtlMinutes").getString().toLong(),
                 refreshTokenTtlDays = environment.config.property("clientApp.refreshTokenTtlDays").getString().toLong(),
             ),
+        testHooksToken = testHooksToken,
     )
 }
 

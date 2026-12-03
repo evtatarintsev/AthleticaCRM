@@ -33,13 +33,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** Тесты изменения канала [updateChannel]: слияние частичного изменения и проверка у провайдера. */
 class UpdateChannelTest {
     private val orgId = OrgId.new()
     private val context = employeeContext(orgId = orgId)
     private val channels =
-        DbChannelIntegrations(ProviderChannelTransports(telegramTestApi { error("Bot API не вызывается") }, smsAeroTestApi { error("SMS Aero не вызывается") }), DbClientContacts(), DbChannelBindings())
+        DbChannelIntegrations(ProviderChannelTransports(telegramTestApi { error("Bot API не вызывается") }, smsAeroTestApi { error("SMS Aero не вызывается") }), DbClientContacts(Clock.System), DbChannelBindings())
 
     /** Верификатор-заглушка: запоминает проверенные конфиги, Telegram-боту даёт имя `new_bot` или отказывает. */
     private class FakeVerifier(private val reject: Boolean = false) : ChannelConfigVerifier {

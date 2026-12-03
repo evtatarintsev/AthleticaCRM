@@ -1,0 +1,45 @@
+{
+  "id": "<id:3>",
+  "clientId": "<id:4>",
+  "soldOn": "2026-01-15",
+  "performedBy": {
+    "id": "<id:2>",
+    "name": "Владелец"
+  },
+  "items": [
+    {
+      "id": "<id:5>",
+      "kind": "SERVICE",
+      "name": "Разовое занятие",
+      "quantity": 1,
+      "unitPrice": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      },
+      "amount": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      }
+    }
+  ],
+  "total": {
+    "minorUnits": 100000,
+    "currency": "RUB"
+  },
+  "paid": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "returned": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "debt": {
+    "minorUnits": 100000,
+    "currency": "RUB"
+  },
+  "paymentState": "UNPAID",
+  "cancelledAt": null,
+  "cancelReason": null,
+  "operations": []
+}

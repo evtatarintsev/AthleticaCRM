@@ -20,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** Тесты read-проекции расписания: скоуп по филиалу, фильтры, названия и отсутствие записи. */
@@ -341,7 +342,7 @@ class DbScheduleViewTest {
             assertFalse(plain.isManual)
             assertFalse(plain.coachesOverridden)
 
-            val groupRows = fixture.inContext { DbGroupSessionsView().list(GroupSessionsQuery(group, monday, sunday)) }.sessions
+            val groupRows = fixture.inContext { DbGroupSessionsView().list(GroupSessionsQuery(group, monday, sunday, Clock.System.now())) }.sessions
             assertEquals(
                 groupRows.associate { it.id to Triple(it.coachesOverridden, it.rescheduledFrom, it.isManual) },
                 rows.mapValues { (_, it) -> Triple(it.coachesOverridden, it.rescheduledFrom, it.isManual) },

@@ -24,6 +24,7 @@ import org.athletica.crm.storage.asStringOrNull
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
 import org.athletica.crm.storage.sql.MembershipCandidateSql
+import kotlin.time.Instant
 
 /**
  * Реализация [SessionDebitPreviewView] одним SQL: состав занятия (отметки журнала и, для
@@ -33,7 +34,7 @@ import org.athletica.crm.storage.sql.MembershipCandidateSql
  */
 class DbSessionDebitPreviewView : SessionDebitPreviewView {
     context(ctx: EmployeeRequestContext, tr: Transaction)
-    override suspend fun preview(sessionId: SessionId): SessionDebitPreviewResponse {
+    override suspend fun preview(sessionId: SessionId, now: Instant): SessionDebitPreviewResponse {
         tr
             .sql("SELECT 1 FROM sessions WHERE id = :sessionId AND org_id = :orgId")
             .bind("sessionId", sessionId)
@@ -45,6 +46,7 @@ class DbSessionDebitPreviewView : SessionDebitPreviewView {
                 .sql(SQL)
                 .bind("sessionId", sessionId)
                 .bind("orgId", ctx.orgId)
+                .bind("now", now)
                 .list { it.toParticipant() }
         return SessionDebitPreviewResponse(participants)
     }
@@ -93,7 +95,7 @@ class DbSessionDebitPreviewView : SessionDebitPreviewView {
             """
             WITH s AS (
                 SELECT s.id, s.org_id, s.group_id, s.date, s.status::text AS status,
-                       (now() AT TIME ZONE o.timezone)::date AS today
+                       (CAST(:now AS TIMESTAMPTZ) AT TIME ZONE o.timezone)::date AS today
                   FROM sessions s
                   JOIN organizations o ON o.id = s.org_id
                  WHERE s.id = :sessionId AND s.org_id = :orgId

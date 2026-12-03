@@ -121,8 +121,8 @@ internal data class DbMedicalCertificate(
     override suspend fun save() {
         tr.sql(
             """
-            INSERT INTO client_medical_certificates (client_id, org_id, valid_until, doc_id, pending_upload_id, updated_at)
-            SELECT c.id, c.org_id, :validUntil, :docId, :pendingUploadId, now()
+            INSERT INTO client_medical_certificates (client_id, org_id, valid_until, doc_id, pending_upload_id)
+            SELECT c.id, c.org_id, :validUntil, :docId, :pendingUploadId
             FROM clients c WHERE c.id = :clientId AND c.org_id = :orgId
             ON CONFLICT (client_id) DO UPDATE
             SET valid_until = EXCLUDED.valid_until, doc_id = EXCLUDED.doc_id,

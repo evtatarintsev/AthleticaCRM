@@ -17,7 +17,7 @@ import org.athletica.crm.storage.asUuid
 import kotlin.time.Clock
 
 /** Реализация репозитория контактов клиентов на PostgreSQL через R2DBC. */
-class DbClientContacts : ClientContacts {
+class DbClientContacts(private val clock: Clock) : ClientContacts {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun byClient(clientId: ClientId): List<ClientContact> =
         tr.sql(
@@ -99,7 +99,7 @@ class DbClientContacts : ClientContacts {
               )
             """.trimIndent(),
         )
-            .bind("at", Clock.System.now())
+            .bind("at", clock.now())
             .bind("orgId", ctx.orgId)
             .bind("clientId", clientId)
             .execute()

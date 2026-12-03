@@ -35,6 +35,7 @@ class DbGroupListView : GroupListView {
                     """.trimIndent(),
                 )
                 .bindScope()
+                .bind("today", query.today)
                 .bindFilters(query)
                 .list { row -> row.toListItem() }
 
@@ -127,7 +128,7 @@ class DbGroupListView : GroupListView {
                     ) ORDER BY ss.day_of_week, ss.start_time), '[]'::jsonb)
                FROM schedule_slots ss
                LEFT JOIN halls h ON h.id = ss.hall_id
-              WHERE ss.group_id = g.id AND ss.validity @> CURRENT_DATE)
+              WHERE ss.group_id = g.id AND ss.validity @> CAST(:today AS DATE))
             """.trimIndent()
 
         /**
@@ -141,7 +142,7 @@ class DbGroupListView : GroupListView {
                         UNION ALL
                         SELECT upper(ss.validity) FROM schedule_slots ss WHERE ss.group_id = g.id
                     ) changes
-              WHERE d > CURRENT_DATE)
+              WHERE d > CAST(:today AS DATE))
             """.trimIndent()
 
         /** Тренеры группы, отсортированные по имени. */

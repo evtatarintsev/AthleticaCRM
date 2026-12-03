@@ -62,7 +62,7 @@ class EmailVerificationsTest {
 
     private fun service(
         emails: OrgEmails = DbOrgEmails(),
-        notifications: Notifications = DbNotifications(),
+        notifications: Notifications = DbNotifications(Clock.System),
         audit: AuditLog = PostgresAuditLog(),
         clock: Clock = Clock.System,
     ) = EmailVerifications(emails, notifications, audit, config, clock)
@@ -195,7 +195,7 @@ class EmailVerificationsTest {
                     assertFalse(audit.first.contains(token))
                     assertEquals("192.0.2.1", audit.second)
                     context(ctx(user)) {
-                        val notification = DbNotifications().of().single()
+                        val notification = DbNotifications(Clock.System).of().single()
                         assertContains(notification.body(Lang.EN), user.username)
                         assertEquals("Email confirmed", notification.title(Lang.EN))
                         assertEquals("Email подтверждён", notification.title(Lang.RU))
@@ -234,9 +234,9 @@ class EmailVerificationsTest {
                     override suspend fun log(event: AuditEvent): Unit = throw CommonDomainError("AUDIT_FAILED", "Audit failed")
                 }
             val badNotifications =
-                object : Notifications by DbNotifications() {
+                object : Notifications by DbNotifications(Clock.System) {
                     override fun new(content: NotificationContent, recipients: List<EmployeeId>): Notification =
-                        object : Notification by DbNotifications().new(content, recipients) {
+                        object : Notification by DbNotifications(Clock.System).new(content, recipients) {
                             context(ctx: RequestContext, tr: Transaction)
                             override suspend fun save(): Unit = throw CommonDomainError("NOTIFICATION_FAILED", "Notification failed")
                         }
@@ -261,10 +261,10 @@ class EmailVerificationsTest {
                 db.transaction {
                     sql("DELETE FROM user_email_verifications WHERE user_id = :userId").bind("userId", second.id).execute()
                     assertFalse(verification.pending(second.id))
-                    context(ctx(second)) { assertTrue(DbNotifications().of().isEmpty()) }
+                    context(ctx(second)) { assertTrue(DbNotifications(Clock.System).of().isEmpty()) }
                     verification.confirm(firstToken, Lang.EN, null)
-                    context(ctx(second)) { assertTrue(DbNotifications().of().isEmpty()) }
-                    context(ctx(first)) { assertEquals(1, DbNotifications().of().size) }
+                    context(ctx(second)) { assertTrue(DbNotifications(Clock.System).of().isEmpty()) }
+                    context(ctx(first)) { assertEquals(1, DbNotifications(Clock.System).of().size) }
                 }
             }
             assertFails { db.transaction { context(ctx(second)) { verification.resend() } } }

@@ -1,0 +1,34 @@
+{
+  "id": "<id:1>",
+  "employeeId": "<id:2>",
+  "username": "<email:1>",
+  "name": "Владелец",
+  "avatarId": null,
+  "orgInfo": {
+    "name": "Клуб",
+    "balance": {
+      "minorUnits": 0,
+      "currency": "RUB"
+    },
+    "timezone": "Europe/Moscow"
+  },
+  "currentBranch": {
+    "id": "<id:3>",
+    "name": "Основной"
+  },
+  "permissions": [
+    "CAN_MANAGE_ORG_BALANCE",
+    "CAN_VIEW_CLIENT_BALANCE",
+    "CAN_ACCEPT_PAYMENTS",
+    "CAN_MANAGE_FINANCE",
+    "CAN_VIEW_FINANCE",
+    "CAN_VIEW_REPORTS",
+    "CAN_VIEW_ALL_TASKS",
+    "CAN_MANAGE_TASKS",
+    "CAN_USE_ASSISTANT",
+    "CAN_MANAGE_WIDGETS",
+    "CAN_MANAGE_CLIENT_APP"
+  ],
+  "emailVerificationPending": true,
+  "demo": false
+}

@@ -48,7 +48,7 @@ class TaskOperationsTest {
     private val thirdEmployeeId = EmployeeId.new()
     private val branchId = BranchId.new()
 
-    private val tasks = DbTasks()
+    private val tasks = DbTasks(Clock.System)
 
     private fun ctx(
         id: EmployeeId = employeeId,

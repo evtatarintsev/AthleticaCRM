@@ -36,14 +36,14 @@ object DemoFixture {
     const val TIMEZONE = "Asia/Yekaterinburg"
 
     /** Сотрудники для сборки контекста владельца. */
-    private val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles())
+    private val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System)
 
     /** Обработчики событий и планировщик абонементов, как в запущенном сервере. */
     private val di by lazy { testDi() }
 
     /** Хранилище задач, отказывающее при создании задачи, — сбой посередине наполнения. */
     val failingTasks: Tasks =
-        object : Tasks by DbTasks() {
+        object : Tasks by DbTasks(Clock.System) {
             context(ctx: RequestContext, tr: Transaction)
             override suspend fun new(
                 id: TaskId,
@@ -80,7 +80,7 @@ object DemoFixture {
         seed: Int = 1,
         today: LocalDate = today(),
         history: DatePeriod = DatePeriod(months = profile.historyMonths),
-        demoData: DemoData = DemoData(),
+        demoData: DemoData = DemoData(Clock.System),
     ): DemoSummary =
         run {
             TestPostgres.db.transaction {

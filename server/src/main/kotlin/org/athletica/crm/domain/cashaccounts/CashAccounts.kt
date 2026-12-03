@@ -16,7 +16,6 @@ import org.athletica.crm.domain.ledger.Ledger
 import org.athletica.crm.domain.ledger.LedgerEntries
 import org.athletica.crm.domain.ledger.LedgerOwner
 import org.athletica.crm.domain.ledger.ledgerError
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.i18n.LocalizationKey
 import org.athletica.crm.storage.Transaction
@@ -39,7 +38,7 @@ data class CashAccount(
 )
 
 /** Каталог касс: все команды проверяют организацию и доступ к филиалу. */
-class CashAccounts(private val ledger: Ledger = Ledger(), private val calendar: OrgCalendar = DbOrgCalendar()) {
+class CashAccounts(private val ledger: Ledger, private val calendar: OrgCalendar) {
     /** Касса [id] организации; касса недоступного сотруднику филиала даёт ошибку. */
     context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun byId(id: CashAccountId): CashAccount {

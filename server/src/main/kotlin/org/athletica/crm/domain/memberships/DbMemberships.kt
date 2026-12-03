@@ -43,13 +43,14 @@ import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
 import org.athletica.crm.storage.sql.MembershipCandidateSql
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /**
  * R2DBC-реализация хранилища абонементов. Все запросы фильтруются по `org_id`.
  * Валюта цены берётся из контекста организации, отдельной колонки нет.
  */
-class DbMemberships(private val participations: Participations = DbParticipations()) : Memberships {
+class DbMemberships(private val clock: Clock, private val participations: Participations = DbParticipations()) : Memberships {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun issue(
         id: MembershipId,
@@ -264,6 +265,7 @@ class DbMemberships(private val participations: Participations = DbParticipation
                 closeMode = CloseMode.valueOf(asString("close_mode")),
                 issuedOn = asLocalDate("issued_on"),
                 issuedBy = asUuidOrNull("issued_by")?.toEmployeeId(),
+                clock = clock,
             )
         val remaining = asIntOrNull("sessions_remaining")
         val activation =

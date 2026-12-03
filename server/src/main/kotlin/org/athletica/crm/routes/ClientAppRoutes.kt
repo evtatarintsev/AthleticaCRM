@@ -39,7 +39,7 @@ import kotlin.time.Clock
  * расписание, посещения) и «Не придём» через [notices]. Запрос по профилю отвечает только по подключённому
  * доступу (`CLIENT_NOT_FOUND` иначе) и отмечает активность доступа в [accesses]. Медицинская справка: чтение
  * и загрузка фото через [certificates], ссылки на файлы подписывает [minio]. Политика обработки персональных
- * данных из [config] доступна без токена.
+ * данных из [config] доступна без токена. «Сейчас» для данных профиля — из [clock].
  */
 class ClientAppRoutes(
     private val db: Database,
@@ -50,6 +50,7 @@ class ClientAppRoutes(
     private val certificates: MedicalCertificateActions,
     private val minio: MinioService,
     private val config: ClientAppConfig,
+    private val clock: Clock,
 ) : ClientAppApi {
     context(ctx: ClientAccountContext)
     override suspend fun invitations(call: RoutingCall): ClientAppInvitationsResponse = db.transaction { views.clientAppInvitations.invitations() }
@@ -94,7 +95,7 @@ class ClientAppRoutes(
         call: RoutingCall,
         orgId: OrgId,
         clientId: ClientId,
-    ): ClientAppMembershipsResponse = profile(orgId, clientId) { views.clientAppMemberships.memberships(ClientAppMembershipsQuery(Clock.System.now())) }
+    ): ClientAppMembershipsResponse = profile(orgId, clientId) { views.clientAppMemberships.memberships(ClientAppMembershipsQuery(clock.now())) }
 
     context(ctx: ClientAccountContext)
     override suspend fun schedule(
@@ -102,7 +103,7 @@ class ClientAppRoutes(
         orgId: OrgId,
         clientId: ClientId,
         weekOf: LocalDate?,
-    ): ClientAppScheduleResponse = profile(orgId, clientId) { views.clientAppSchedule.schedule(ClientAppScheduleQuery(weekOf, Clock.System.now())) }
+    ): ClientAppScheduleResponse = profile(orgId, clientId) { views.clientAppSchedule.schedule(ClientAppScheduleQuery(weekOf, clock.now())) }
 
     context(ctx: ClientAccountContext)
     override suspend fun visits(
@@ -110,7 +111,7 @@ class ClientAppRoutes(
         orgId: OrgId,
         clientId: ClientId,
         monthOf: LocalDate?,
-    ): ClientAppVisitsResponse = profile(orgId, clientId) { views.clientAppVisits.visits(ClientAppVisitsQuery(monthOf, Clock.System.now())) }
+    ): ClientAppVisitsResponse = profile(orgId, clientId) { views.clientAppVisits.visits(ClientAppVisitsQuery(monthOf, clock.now())) }
 
     context(ctx: ClientAccountContext)
     override suspend fun medicalCertificate(
@@ -119,7 +120,7 @@ class ClientAppRoutes(
         clientId: ClientId,
     ): ClientAppMedicalCertificateResponse =
         profile(orgId, clientId) {
-            ClientAppMedicalCertificateResponse(views.clientAppMedicalCertificate.certificate(Clock.System.now())?.toSchema(minio))
+            ClientAppMedicalCertificateResponse(views.clientAppMedicalCertificate.certificate(clock.now())?.toSchema(minio))
         }
 
     context(ctx: ClientAccountContext)
@@ -128,7 +129,7 @@ class ClientAppRoutes(
         val profile = db.transaction { ClientProfileContexts.profile(upload.orgId, upload.clientId) }
         context(profile) {
             certificates.upload(upload.bytes, upload.originalName, upload.contentType)
-            db.transaction { accesses.touch(Clock.System.now()) }
+            db.transaction { accesses.touch(clock.now()) }
         }
     }
 
@@ -137,7 +138,7 @@ class ClientAppRoutes(
         call: RoutingCall,
         body: ClientAppAbsenceNoticeRequest,
     ) {
-        profile(body.orgId, body.clientId) { notices.notify(body.sessionId, Clock.System.now()) }
+        profile(body.orgId, body.clientId) { notices.notify(body.sessionId, clock.now()) }
     }
 
     context(ctx: ClientAccountContext)
@@ -145,7 +146,7 @@ class ClientAppRoutes(
         call: RoutingCall,
         body: ClientAppAbsenceNoticeRequest,
     ) {
-        profile(body.orgId, body.clientId) { notices.cancel(body.sessionId, Clock.System.now()) }
+        profile(body.orgId, body.clientId) { notices.cancel(body.sessionId, clock.now()) }
     }
 
     /**
@@ -163,7 +164,7 @@ class ClientAppRoutes(
                 val profile = ClientProfileContexts.profile(orgId, clientId)
                 profile to context(profile) { body() }
             }
-        context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
+        context(profile) { db.transaction { accesses.touch(clock.now()) } }
         return result
     }
 }

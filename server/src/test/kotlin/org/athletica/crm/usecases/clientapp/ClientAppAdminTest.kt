@@ -49,7 +49,7 @@ import kotlin.uuid.Uuid
 class ClientAppAdminTest {
     private val mom = "+7 903 123-45-67"
     private val dad = "+7 903 765-43-21"
-    private val accesses = DbClientAppAccesses()
+    private val accesses = DbClientAppAccesses(Clock.System)
     private val admin =
         ClientAppAdmin(
             AuditClientAppSettings(DbClientAppSettings(), PostgresAuditLog()),
@@ -62,11 +62,11 @@ class ClientAppAdminTest {
                             override suspend fun send(address: String, body: String): SendResult = SendResult.Sent("ref")
                         }
                 },
-                DbClientContacts(),
+                DbClientContacts(Clock.System),
                 DbChannelBindings(),
             ),
-            DbConversations(),
-            DbDeliveries(),
+            DbConversations(Clock.System),
+            DbDeliveries(Clock.System),
             DbOrganizations(),
             ClientAppConfig("https://clients.example.com", "v1", secureCookies = true),
             PostgresAuditLog(),

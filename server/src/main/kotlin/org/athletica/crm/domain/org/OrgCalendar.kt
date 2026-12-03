@@ -25,7 +25,7 @@ interface OrgCalendar {
  * Реализация [OrgCalendar] поверх `organizations.timezone`.
  * Время берётся из [clock], который подменяется в тестах.
  */
-class DbOrgCalendar(private val clock: Clock = Clock.System) : OrgCalendar {
+class DbOrgCalendar(private val clock: Clock) : OrgCalendar {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun today(): LocalDate {
         val timezone =

@@ -38,6 +38,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.time.Clock
 
 /** Тесты сценария отправки сообщения ([sendMessage]). */
 class SendMessageTest {
@@ -49,11 +50,11 @@ class SendMessageTest {
     private val smsIntegrationId = ChannelIntegrationId.new()
     private val disabledIntegrationId = ChannelIntegrationId.new()
 
-    private val contacts = DbClientContacts()
+    private val contacts = DbClientContacts(Clock.System)
     private val bindings = DbChannelBindings()
     private val channels = DbChannelIntegrations(ProviderChannelTransports(telegramTestApi { error("Bot API не вызывается") }, smsAeroTestApi { error("SMS Aero не вызывается") }), contacts, bindings)
-    private val conversations = DbConversations()
-    private val deliveries = DbDeliveries()
+    private val conversations = DbConversations(Clock.System)
+    private val deliveries = DbDeliveries(Clock.System)
 
     private val ctx =
         employeeContext(

@@ -23,6 +23,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** DB-тесты проекции занятий группы: период, данные строки, последнее и ближайшее, скоуп. */
@@ -42,7 +43,7 @@ class DbGroupSessionsViewTest {
         groupId: GroupId,
         from: LocalDate = this.from,
         to: LocalDate = this.to,
-    ): GroupSessionsResponse = fixture.inContext { view.list(GroupSessionsQuery(groupId, from, to)) }
+    ): GroupSessionsResponse = fixture.inContext { view.list(GroupSessionsQuery(groupId, from, to, Clock.System.now())) }
 
     /** Занятие с 10:00 до 11:00 в [date]. */
     private suspend fun session(
@@ -238,7 +239,7 @@ class DbGroupSessionsViewTest {
                     .bind("name", "Чужая")
                     .execute()
 
-                val result = assertFailsWith<AppError> { fixture.inContext { view.list(GroupSessionsQuery(otherGroup, from, to)) } }
+                val result = assertFailsWith<AppError> { fixture.inContext { view.list(GroupSessionsQuery(otherGroup, from, to, Clock.System.now())) } }
 
                 val error = assertIs<CommonDomainError>(result)
                 assertEquals("GROUP_NOT_FOUND", error.code)
@@ -252,7 +253,7 @@ class DbGroupSessionsViewTest {
             foreign.setUp("Чужая организация")
             val foreignGroup = foreign.insertGroup()
 
-            val result = assertFailsWith<AppError> { fixture.inContext { view.list(GroupSessionsQuery(foreignGroup, from, to)) } }
+            val result = assertFailsWith<AppError> { fixture.inContext { view.list(GroupSessionsQuery(foreignGroup, from, to, Clock.System.now())) } }
 
             assertIs<CommonDomainError>(result)
         }

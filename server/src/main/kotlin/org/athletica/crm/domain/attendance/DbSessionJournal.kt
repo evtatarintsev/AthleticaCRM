@@ -17,6 +17,7 @@ import org.athletica.crm.domain.events.DomainEvents
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
 /** Реализация [SessionJournal] поверх PostgreSQL; см. [SessionRoster] о составе занятия. */
 class DbSessionJournal(
@@ -27,6 +28,8 @@ class DbSessionJournal(
     override val participants: List<JournalParticipant>,
     private val labels: AttendanceLabels,
     private val events: DomainEvents,
+    /** Часы для момента отметки. */
+    private val clock: Clock,
 ) : SessionJournal {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun mark(clientId: ClientId, mark: AttendanceMark) {
@@ -146,7 +149,7 @@ class DbSessionJournal(
                 .sql(
                     """
                     INSERT INTO session_attendance (session_id, client_id, kind, presence, marked_by, marked_at)
-                    VALUES (:sessionId, :clientId, :kind::attendance_kind, :presence::attendance_presence, :employeeId, now())
+                    VALUES (:sessionId, :clientId, :kind::attendance_kind, :presence::attendance_presence, :employeeId, :now)
                     ON CONFLICT (session_id, client_id) DO UPDATE
                         SET presence = EXCLUDED.presence,
                             marked_by = EXCLUDED.marked_by,
@@ -155,6 +158,7 @@ class DbSessionJournal(
                     """.trimIndent(),
                 )
                 .bind("sessionId", sessionId)
+                .bind("now", clock.now())
                 .bind("clientId", participant.clientId)
                 .bind("kind", participant.kind.toDb())
                 .bind("presence", mark.presence?.toDb())

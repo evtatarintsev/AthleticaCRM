@@ -43,7 +43,7 @@ class MembershipScheduler(
     private val calendar: OrgCalendar,
     private val unpaidSessions: UnpaidSessionsView,
     private val tasks: Tasks,
-    private val clock: Clock = Clock.System,
+    private val clock: Clock,
     private val interval: Duration = 15.minutes,
 ) {
     private val logger = LoggerFactory.getLogger(MembershipScheduler::class.java)
@@ -90,7 +90,7 @@ class MembershipScheduler(
         if (updated is ActiveMembership) {
             when (previous) {
                 is InactiveMembership -> createCheckClientTaskIfDebts(unpaidSessions, tasks, updated)
-                is ActiveMembership -> notifyClosePendingIfDue(notifications, employees, updated, today)
+                is ActiveMembership -> notifyClosePendingIfDue(notifications, employees, updated, today, clock.now())
                 else -> Unit
             }
         }

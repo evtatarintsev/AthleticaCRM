@@ -25,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 /** Тесты задач, созданных системой: автор, видимость без исполнителя, «взять себе». */
 class SystemTasksTest {
@@ -34,7 +35,7 @@ class SystemTasksTest {
     private val ctx = employeeContext(orgId = orgId, employeeId = employeeId, employeeName = "Иван")
     private val otherCtx = employeeContext(orgId = orgId, employeeId = otherEmployeeId, employeeName = "Пётр")
     private val system = SystemRequestContext(orgId = orgId, currency = Currency.RUB)
-    private val tasks = DbTasks()
+    private val tasks = DbTasks(Clock.System)
 
     @Before
     fun setUp() {

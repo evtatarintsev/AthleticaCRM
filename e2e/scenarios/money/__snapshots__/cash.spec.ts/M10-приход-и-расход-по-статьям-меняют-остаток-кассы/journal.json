@@ -1,0 +1,69 @@
+{
+  "entries": [
+    {
+      "id": "<id:1>",
+      "kind": "EXPENSE",
+      "occurredOn": "2026-01-15",
+      "cashAccountId": "<id:2>",
+      "cashAccountName": "Касса",
+      "articleId": "<id:3>",
+      "articleName": "Хозтовары",
+      "amount": {
+        "minorUnits": -50000,
+        "currency": "RUB"
+      },
+      "clientId": null,
+      "clientName": null,
+      "saleId": null,
+      "counterparty": null,
+      "comment": "Мыло",
+      "performedBy": {
+        "id": "<id:4>",
+        "name": "Владелец"
+      },
+      "reversed": false,
+      "reversalReason": null,
+      "reversedBy": null,
+      "counterCashAccountId": null,
+      "counterCashAccountName": null,
+      "canReverse": true
+    },
+    {
+      "id": "<id:5>",
+      "kind": "INCOME",
+      "occurredOn": "2026-01-15",
+      "cashAccountId": "<id:2>",
+      "cashAccountName": "Касса",
+      "articleId": "<id:6>",
+      "articleName": "Аренда зала",
+      "amount": {
+        "minorUnits": 200000,
+        "currency": "RUB"
+      },
+      "clientId": null,
+      "clientName": null,
+      "saleId": null,
+      "counterparty": null,
+      "comment": null,
+      "performedBy": {
+        "id": "<id:4>",
+        "name": "Владелец"
+      },
+      "reversed": false,
+      "reversalReason": null,
+      "reversedBy": null,
+      "counterCashAccountId": null,
+      "counterCashAccountName": null,
+      "canReverse": true
+    }
+  ],
+  "count": 2,
+  "receipts": {
+    "minorUnits": 200000,
+    "currency": "RUB"
+  },
+  "expenses": {
+    "minorUnits": 50000,
+    "currency": "RUB"
+  }
+}

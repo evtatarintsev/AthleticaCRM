@@ -47,7 +47,6 @@ import org.athletica.crm.read.auth.SessionListQuery
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.storage.Database
 import org.athletica.crm.storage.Transaction
-import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.uuid.Uuid
 
@@ -118,7 +117,7 @@ fun authApi(
                 val (sessionId, jti) = token.sessionAndJtiClaim()
                 db.transaction {
                     sessions
-                        .rotate(sessionId, jti, call.clientIp(), Clock.System.now())
+                        .rotate(sessionId, jti, call.clientIp(), jwtConfig.now())
                         ?.let { auth.userById(userId, branchId) to it }
                 } ?: throw CommonDomainError("SESSION_REVOKED", "Session is revoked")
             }
@@ -130,7 +129,7 @@ fun authApi(
         }
 
         context(ctx: EmployeeRequestContext)
-        override suspend fun sessions(call: RoutingCall): SessionListResponse = db.transaction { views.sessionList.list(SessionListQuery(ctx.employee.id, Clock.System.now(), jwtConfig.refreshTokenTtl)) }
+        override suspend fun sessions(call: RoutingCall): SessionListResponse = db.transaction { views.sessionList.list(SessionListQuery(ctx.employee.id, jwtConfig.now(), jwtConfig.refreshTokenTtl)) }
 
         context(ctx: EmployeeRequestContext)
         override suspend fun sessionsTerminate(call: RoutingCall, body: TerminateSessionRequest) {
@@ -151,7 +150,7 @@ fun authApi(
         context(ctx: EmployeeRequestContext)
         override suspend fun switchBranch(call: RoutingCall, body: SwitchBranchRequest): LoginResponse {
             val sessionId = ctx.sessionId ?: throw SessionRevoked()
-            return call.tokens { db.transaction { auth.switchBranch(body.branchId) to sessions.reissue(sessionId, Clock.System.now()) } }
+            return call.tokens { db.transaction { auth.switchBranch(body.branchId) to sessions.reissue(sessionId, jwtConfig.now()) } }
         }
     }
 
@@ -174,7 +173,7 @@ private suspend inline fun RoutingCall.tokens(block: () -> Pair<AuthenticatedUse
  */
 fun String.verifiedJwtToken(jwtConfig: JwtConfig): DecodedJWT =
     runCatching { jwtConfig.verifier.verify(this) }
-        .getOrNull() ?: throw CommonDomainError("", "")
+        .getOrNull() ?: throw CommonDomainError("INVALID_REFRESH_TOKEN", "Refresh token is missing or invalid")
 
 /**
  * Извлекает refresh-токен из запроса.
@@ -184,7 +183,7 @@ fun String.verifiedJwtToken(jwtConfig: JwtConfig): DecodedJWT =
 fun ApplicationRequest.refreshToken(): String =
     call.request.header("X-Refresh-Token")
         ?: call.request.cookies[JwtConfig.COOKIE_REFRESH_TOKEN]
-        ?: throw CommonDomainError("", "")
+        ?: throw CommonDomainError("INVALID_REFRESH_TOKEN", "Refresh token is missing or invalid")
 
 /**
  * Извлекает идентификатор пользователя и филиал из claim-ов токена.
@@ -192,7 +191,7 @@ fun ApplicationRequest.refreshToken(): String =
  */
 fun DecodedJWT.userIdAndBranchClaim(): Pair<UserId, BranchId> {
     if (getClaim(JwtConfig.CLAIM_TYPE).asString() != JwtConfig.TYPE_REFRESH) {
-        throw CommonDomainError("", "")
+        throw CommonDomainError("INVALID_REFRESH_TOKEN", "Refresh token is missing or invalid")
     }
     val userId = Uuid.parse(getClaim(JwtConfig.CLAIM_USER_ID).asString()).toUserId()
     val branchId = Uuid.parse(getClaim(JwtConfig.CLAIM_BRANCH_ID).asString()).toBranchId()
@@ -205,7 +204,7 @@ fun DecodedJWT.userIdAndBranchClaim(): Pair<UserId, BranchId> {
  */
 context(tr: Transaction, jwtConfig: JwtConfig)
 suspend fun RoutingCall.newSession(sessions: AuthSessions, user: AuthenticatedUser): IssuedSession {
-    val now = Clock.System.now()
+    val now = jwtConfig.now()
     return sessions.new(user.id, user.orgId, request.header(HttpHeaders.UserAgent), clientIp(), now, now - jwtConfig.refreshTokenTtl)
 }
 

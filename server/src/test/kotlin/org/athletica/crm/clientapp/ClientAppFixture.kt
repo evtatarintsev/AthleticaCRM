@@ -38,7 +38,7 @@ object ClientAppFixture {
     fun billing(
         telegram: Money = Money.zero(Currency.RUB),
         call: Money = Money.zero(Currency.RUB),
-    ) = VerificationBilling(DbOrgBalances(), DbNotifications(), VerificationPrices(telegram, call, THRESHOLD))
+    ) = VerificationBilling(DbOrgBalances(), DbNotifications(Clock.System), VerificationPrices(telegram, call, THRESHOLD))
 
     /** SMS-канал для тестов. */
     val SMS_CONFIG = ChannelConfig.SmsAeroSms(email = "sms@example.com", apiKey = "key", sign = "Club")

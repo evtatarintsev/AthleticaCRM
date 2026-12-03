@@ -18,6 +18,9 @@ import kotlin.time.Duration.Companion.seconds
 interface EmailDispatcher {
     /** Запускает бесконечный цикл отправки. Должен выполняться в отдельной корутине. */
     suspend fun dispatchPending()
+
+    /** Отправляет одну порцию писем из очереди и возвращает число захваченных писем. */
+    suspend fun pollOnce(): Int
 }
 
 /**
@@ -50,9 +53,10 @@ class DbEmailDispatcher(
         }
     }
 
-    /** Обрабатывает одну порцию писем из очереди. Выделено для прямого вызова в тестах. */
-    suspend fun pollOnce() {
-        db.transaction { emails.claimPending(20, lease) }.forEach { dispatch(it) }
+    override suspend fun pollOnce(): Int {
+        val claimed = db.transaction { emails.claimPending(20, lease) }
+        claimed.forEach { dispatch(it) }
+        return claimed.size
     }
 
     private suspend fun dispatch(email: DbOrgEmail) {

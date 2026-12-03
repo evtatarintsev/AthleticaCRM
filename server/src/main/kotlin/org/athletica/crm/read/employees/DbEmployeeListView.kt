@@ -14,6 +14,7 @@ import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asInstantOrNull
 import org.athletica.crm.storage.asString
+import org.athletica.crm.storage.asStringOrNull
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
 import org.athletica.crm.storage.sql.EmployeeAccessSql
@@ -46,6 +47,8 @@ class DbEmployeeListView : EmployeeListView {
             online = asBoolean("online"),
             joinedAt = asInstant("joined_at"),
             roles = Json.decodeFromString<List<EmployeeRole>>(asString("roles")),
+            phoneNo = asStringOrNull("phone_no"),
+            email = asStringOrNull("email"),
         )
 
     companion object {
@@ -68,7 +71,7 @@ class DbEmployeeListView : EmployeeListView {
         val SQL =
             """
             SELECT
-                e.id, e.name, e.avatar_id, e.is_owner, e.joined_at, e.last_seen_at,
+                e.id, e.name, e.avatar_id, e.is_owner, e.joined_at, e.last_seen_at, e.phone_no, e.email,
                 $ACCESS_COLUMNS
                 (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name) ORDER BY r.name), '[]'::jsonb)
                    FROM employee_roles er JOIN roles r ON r.id = er.role_id AND r.org_id = e.org_id

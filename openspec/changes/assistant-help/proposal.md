@@ -32,5 +32,6 @@
 - **server**: `assistant/provider/AssistantRunner.kt` (инструкция и оглавление),
   `AssistantService.kt` (операция `help_article` в `ToolRegistry`), `HelpArticles` из
   `help-center` в зависимостях `AssistantService` (`Di.kt`).
-- **shared / web / БД**: без изменений.
-- **Зависимости**: `help-center` — `HelpArticles` и стартовые статьи (задачи 1.1, 2.1 и 2.2).
+- **web / БД**: без изменений.
+- **Зависимости**: `help-center` реализован (архив `2026-12-03-help-center`, спека
+  `openspec/specs/help-center`): `HelpArticles` и 7 стартовых статей на `ru` и `en`.

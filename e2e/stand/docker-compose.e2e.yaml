@@ -1,12 +1,11 @@
-# Оверлей стенда e2e поверх docker-compose.prod.yaml (design изменения openspec e2e-tests, §3).
-# Пути относительны корня репозитория: это каталог первого файла в `docker compose -f`.
+# Оверлей стенда e2e поверх deploy/docker-compose.prod.yaml (design изменения openspec e2e-tests, §3).
+# Пути относительны каталога deploy/: это каталог первого файла в `docker compose -f`.
 # Меняется только перечисленное здесь, остальное берётся из прод-описания без изменений.
 services:
   server:
     image: athletica-server:e2e
     build:
-      context: .
-      dockerfile: Dockerfile.server
+      context: ../server
     environment:
       # Вход звонком без sms.ru: подделка подтверждает любой номер через 3 с.
       CLIENT_APP_FAKE_CALL_CHECK: "true"
@@ -17,17 +16,17 @@ services:
   frontend:
     image: athletica-frontend:e2e
     build:
-      context: ./web
+      context: ../crm/web
 
   cabinet:
     image: athletica-cabinet:e2e
     build:
-      context: ./cabinet
+      context: ../cabinet/web
 
   nginx:
     ports: !reset []
     volumes:
-      - ./e2e/stand/.letsencrypt:/etc/letsencrypt:ro
+      - ../e2e/stand/.letsencrypt:/etc/letsencrypt:ro
     networks:
       default:
         aliases:
@@ -59,12 +58,12 @@ services:
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
-      - ./e2e:/work/e2e
-      - ./web/src:/work/web/src:ro
-      - ./web/tsconfig.base.json:/work/web/tsconfig.base.json:ro
-      - ./cabinet/src/i18n:/work/cabinet/src/i18n:ro
-      # Импорт zod из web/src/api/generated разрешается вверх по дереву до /work/node_modules.
-      - ./e2e/node_modules:/work/node_modules:ro
+      - ../e2e:/work/e2e
+      - ../crm/web/src:/work/crm/web/src:ro
+      - ../crm/web/tsconfig.base.json:/work/crm/web/tsconfig.base.json:ro
+      - ../cabinet/web/src/i18n:/work/cabinet/web/src/i18n:ro
+      # Импорт zod из crm/web/src/api/generated разрешается вверх по дереву до /work/node_modules.
+      - ../e2e/node_modules:/work/node_modules:ro
     depends_on:
       - nginx
       - mailpit

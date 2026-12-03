@@ -20,5 +20,5 @@ options:
       - "Не редактировать вручную: после изменения спеки выполните `npm run contracts`."
     # операции namespace Crm — веб-клиент CRM, Cabinet — кабинет клиента
     files:
-      Crm: web/src/api/generated/contracts.ts
-      Cabinet: cabinet/src/api/generated/contracts.ts
+      Crm: crm/web/src/api/generated/contracts.ts
+      Cabinet: cabinet/web/src/api/generated/contracts.ts

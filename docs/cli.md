@@ -30,12 +30,12 @@ docker compose -f docker-compose.prod.yaml exec server java -jar athletica.jar a
 ```
 
 Веб-сервер запускается образом по умолчанию (`CMD ["serve"]`), поэтому
-`docker-compose.prod.yaml` не задаёт `command:`.
+`deploy/docker-compose.prod.yaml` не задаёт `command:`.
 
 ### Локально
 
-Скрипт `bin/athletica` молча пересобирает `athletica.jar` и запускает его с переданными
-аргументами. Через [mise](https://mise.jdx.dev) (`mise.toml` в корне) `bin/` добавляется в `PATH`,
+Скрипт `server/bin/athletica` молча пересобирает `athletica.jar` и запускает его с переданными
+аргументами. Через [mise](https://mise.jdx.dev) (`mise.toml` в корне) `server/bin/` добавляется в `PATH`,
 и нужная версия Java ставится автоматически:
 
 ```bash
@@ -45,7 +45,7 @@ athletica admin org find ЦР
 
 То же самое через задачи mise: `mise run server`, `mise run admin org find ЦР`
 (`--help` передаётся после `--`: `mise run admin -- --help`). Без mise скрипт вызывается
-как `./bin/athletica ...`, но тогда в `PATH` должна быть Java 25.
+как `./server/bin/athletica ...`, но тогда в `PATH` должна быть Java 25.
 
 ### Переменные окружения
 
@@ -233,7 +233,7 @@ DEMO_MODE=true mise run server
 
 ## Требования
 
-- Java 25+ (базовый образ `Dockerfile.server` — `eclipse-temurin:25`)
+- Java 25+ (базовый образ `server/Dockerfile` — `eclipse-temurin:25`)
 - PostgreSQL с базой данных AthleticaCRM
 
 ### `admin events retry-failed` — перезапуск неуспешных доменных событий

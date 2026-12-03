@@ -3,7 +3,7 @@
 Спека HTTP API на [TypeSpec](https://typespec.io) и собственные эмиттеры, которые генерируют
 по ней код сервера и клиентов. Цель — spec-first: роуты и схемы описываются здесь, а не в Kotlin.
 
-Переход идёт по шагам: zod-контракты `web/` и `cabinet/` и Kotlin-модели сервера
+Переход идёт по шагам: zod-контракты `crm/web/` и `cabinet/web/` и Kotlin-модели сервера
 (`server/src/main/kotlin/org/athletica/crm/api/generated/models`) уже генерируются из спеки. Интерфейсы
 и роуты Ktor пишутся в `typespec/tsp-output/` (не коммитится) и в сборку не подключены — сервер
 по-прежнему работает на `RouteWithContext`, но принимает и отдаёт сгенерированные модели.
@@ -29,7 +29,7 @@
 
 ```bash
 mise run generate:server   # Kotlin: модели (server/.../api/generated) + интерфейсы и роуты (tsp-output)
-mise run generate:clients  # zod: web/ и cabinet/src/api/generated/contracts.ts (= npm run contracts)
+mise run generate:clients  # zod: crm/web/ и cabinet/web/src/api/generated/contracts.ts (= npm run contracts)
 mise run generate          # все цели
 mise run typespec-test     # golden-тесты эмиттеров
 ```
@@ -42,8 +42,8 @@ cd typespec/emitters/<эмиттер> && npm run build && UPDATE=1 node --test d
 
 ## Контракты фронтендов (zod)
 
-Операции namespace `Crm` попадают в `web/src/api/generated/contracts.ts`, `Cabinet` — в
-`cabinet/src/api/generated/contracts.ts` (опция `files` в `tspconfig.yaml`). В файл идут только
+Операции namespace `Crm` попадают в `crm/web/src/api/generated/contracts.ts`, `Cabinet` — в
+`cabinet/web/src/api/generated/contracts.ts` (опция `files` в `tspconfig.yaml`). В файл идут только
 типы, достижимые из его операций.
 
 - Поле `x?: T` — поле со значением по умолчанию: в запросе необязательно (`.optional()`), в ответе

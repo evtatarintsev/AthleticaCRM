@@ -19,34 +19,49 @@
 
 ### 🚀 Локальный запуск через https://app.athletica.crm
 
-Dev-nginx (`docker-compose.dev.yaml`) отдаёт лендинг на `athletica.crm` и проксирует CRM на
+Dev-окружение лежит в `dev/`: compose (`dev/docker-compose.yaml`), конфиг dev-nginx и сертификаты.
+Dev-nginx отдаёт лендинг на `athletica.crm` и проксирует CRM на
 `app.athletica.crm` — фронт (Vite, :5173) и API (Ktor, :8080), — а также RustFS по HTTPS на самоподписанном сертификате. HTTPS нужен, чтобы страница была secure context
 (без него в браузере нет `crypto.randomUUID`, `navigator.clipboard` и т.п.).
 
 0. Java и Node ставит [mise](https://mise.jdx.dev): `mise trust && mise install`
    (список задач — `mise tasks`).
-1. Хосты в `/etc/hosts`:
+1. Переменные окружения — в `[env]` файла `mise.local.toml` в корне (в git не попадает). mise
+   передаёт их в `mise run compose` и `mise run server`, а в обычном шелле — после `mise activate`.
+   Корневой `.env` больше не читается. Минимальный набор:
+   ```toml
+   [env]
+   POSTGRES_URL = "jdbc:postgresql://127.0.0.1:5433/athletica"   # порт dev-postgres
+   POSTGRES_USER = "athletica"
+   POSTGRES_PASSWORD = "..."
+   MINIO_ACCESS_KEY = "..."
+   MINIO_SECRET_KEY = "..."
+   MINIO_PUBLIC_ENDPOINT = "https://minio.athletica.crm"
+   ```
+   Остальные переменные сервера (почта, ЮKassa, ИИ-ассистент, вход в кабинет) перечислены в
+   `server/src/main/resources/application.conf`.
+2. Хосты в `/etc/hosts`:
    ```
    127.0.0.1 athletica.crm app.athletica.crm minio.athletica.crm console.minio.athletica.crm
    ```
-2. Сертификат (кладётся в `nginx/certs/`, в git не попадает; перевыпустить, если в нём нет
+3. Сертификат (кладётся в `dev/nginx/certs/`, в git не попадает; перевыпустить, если в нём нет
    `app.athletica.crm`):
    ```bash
-   ./nginx/gen-dev-cert.sh
+   ./dev/nginx/gen-dev-cert.sh
    ```
-3. Добавить сертификат в доверенные (macOS) — без этого браузер покажет предупреждение,
+4. Добавить сертификат в доверенные (macOS) — без этого браузер покажет предупреждение,
    а Ktor не сможет подписывать ссылки на файлы через `https://minio.athletica.crm`:
    ```bash
-   sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain nginx/certs/dev.crt
+   sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain dev/nginx/certs/dev.crt
    ```
    После этого перезапустить браузер.
-4. Инфраструктура (переменные `POSTGRES_*`, `MINIO_*` — из `.envrc`):
+5. Инфраструктура:
    ```bash
-   docker compose -f docker-compose.dev.yaml up -d
+   mise run compose
    ```
-   После изменения `docker-compose.dev.yaml` контейнеры нужно пересоздать (`up -d`),
+   После изменения `dev/docker-compose.yaml` контейнеры нужно пересоздать (`mise run compose`),
    `docker compose restart` новых томов и портов не подхватывает.
-5. Бэкенд с `MINIO_PUBLIC_ENDPOINT=https://minio.athletica.crm` (`MINIO_ENDPOINT` остаётся
+6. Бэкенд с `MINIO_PUBLIC_ENDPOINT=https://minio.athletica.crm` (`MINIO_ENDPOINT` остаётся
    `http://localhost:9000`):
    ```bash
    mise run server
@@ -54,11 +69,24 @@ Dev-nginx (`docker-compose.dev.yaml`) отдаёт лендинг на `athletic
    Ссылки в письмах подтверждения email и сброса пароля берутся из `CRM_PUBLIC_URL`.
    По умолчанию это `https://app.athletica.crm` (dev-nginx). Для другого адреса CRM задайте
    переменную перед запуском сервера; в production Compose по умолчанию использует `https://app.${DOMAIN}`.
-6. Фронтенд:
+7. Фронтенд:
    ```bash
-   cd web && npm ci && cd .. && mise run web
+   (cd crm/web && npm ci) && mise run web
    ```
-7. Открыть https://app.athletica.crm/ (CRM) или https://athletica.crm/ (лендинг).
+8. Открыть https://app.athletica.crm/ (CRM) или https://athletica.crm/ (лендинг).
+
+#### Переход со старой раскладки
+
+Каталоги переехали: `web/` → `crm/web/`, `cabinet/` → `cabinet/web/`, dev-окружение → `dev/`,
+файлы деплоя → `deploy/`, Gradle → `server/`. Неотслеживаемые артефакты остаются по старым путям,
+их нужно удалить один раз (проверить список — `git clean -ndX`):
+```bash
+git clean -fdX web cabinet/node_modules cabinet/dist nginx bin mobile .gradle build .kotlin
+```
+Compose-проект по-прежнему называется по каталогу чекаута (`COMPOSE_PROJECT_NAME` из `[env]` в
+`mise.toml`), поэтому тома и данные сохраняются, а у каждого worktree своё окружение. Запускать
+compose нужно через `mise run compose` (или в шелле с `mise activate`): голый `docker compose` в `dev/`
+назовёт проект `dev`. Сертификат перевыпускается командой из шага 3.
 
 ---
 

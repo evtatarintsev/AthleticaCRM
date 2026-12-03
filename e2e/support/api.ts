@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
-import { endpoints } from "../../web/src/api/generated/contracts";
+import { endpoints } from "../../crm/web/src/api/generated/contracts";
 
 /** Все эндпоинты API из сгенерированного манифеста веб-клиента. */
 type Endpoints = typeof endpoints;
@@ -44,7 +44,7 @@ export async function call(
     return undefined;
   }
   const payload: unknown = text === "" ? undefined : JSON.parse(text);
-  // Сервер опускает ложный emailVerificationPending; web/src/api/client.ts дополняет его так же.
+  // Сервер опускает ложный emailVerificationPending; crm/web/src/api/client.ts дополняет его так же.
   return z.parse(
     definition.response,
     path === "auth/me" && typeof payload === "object" && payload !== null

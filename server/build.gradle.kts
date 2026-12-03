@@ -2,7 +2,25 @@ plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.ktor)
+    alias(libs.plugins.ktlint)
+    // фиксирует версию shadow, которую подтягивает плагин ktor
+    alias(libs.plugins.shadow) apply false
     application
+}
+
+ktlint {
+    version.set("1.6.0")
+    filter {
+        include("**/src/**")
+        // вывод typespec-эмиттеров: стиль задаёт эмиттер
+        exclude { it.file.path.contains("/api/generated/") }
+    }
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
+    compilerOptions {
+        freeCompilerArgs.add("-opt-in=kotlin.uuid.ExperimentalUuidApi")
+    }
 }
 
 kotlin {

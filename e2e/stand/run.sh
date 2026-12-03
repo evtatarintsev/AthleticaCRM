@@ -17,7 +17,7 @@ fi
 unset $(grep -oE '^[A-Z_]+' e2e/stand/e2e.env)
 
 compose=(docker compose -p athletica-e2e
-  -f docker-compose.prod.yaml -f e2e/stand/docker-compose.e2e.yaml
+  -f deploy/docker-compose.prod.yaml -f e2e/stand/docker-compose.e2e.yaml
   --env-file e2e/stand/e2e.env --profile test)
 
 cleanup() {

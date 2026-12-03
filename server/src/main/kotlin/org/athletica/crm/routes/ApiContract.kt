@@ -10,7 +10,7 @@ import kotlinx.serialization.serializer
  * Контракт HTTP-эндпоинта: метод, формат запроса и формат ответа.
  *
  * Записывается в атрибуты [Route] при регистрации маршрута. По дереву маршрутов
- * с этими записями генерируются контракты веб-клиента (`web/src/api/generated/contracts.ts`),
+ * с этими записями генерируются контракты веб-клиента (`crm/web/src/api/generated/contracts.ts`),
  * поэтому контракт есть у каждого маршрута под `/api`.
  */
 data class ApiContract(

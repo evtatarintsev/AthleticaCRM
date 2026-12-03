@@ -52,8 +52,8 @@ DeepSeek в Koog. Режим рассуждений отключён, чтобы
 и ответов с вызовами инструментов. Модель можно заменить на `deepseek-v4-pro`.
 Актуальные модели и параметры: https://api-docs.deepseek.com/.
 
-Для локального запуска добавьте эти переменные с `export` в игнорируемый `.envrc`,
-загрузите его (`source .envrc`) и запустите `./gradlew server:run --args=serve`.
+Для локального запуска добавьте эти переменные в `[env]` игнорируемого `mise.local.toml`
+и запустите `mise run server` (или `./gradlew run --args=serve` в `server/`).
 В production внесите их в `.env` на сервере и пересоздайте контейнер:
 `docker compose -f docker-compose.prod.yaml up -d server`.
 Если используете `.env.prod`, передайте `--env-file .env.prod` явно.

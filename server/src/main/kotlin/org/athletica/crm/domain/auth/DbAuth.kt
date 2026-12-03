@@ -104,6 +104,7 @@ class DbAuth(
                 .bind("avatarId", avatarId)
                 .bind("userId", ctx.userId)
                 .bind("orgId", ctx.orgId)
+                .onViolation("employees_avatar_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) }
                 .execute()
 
         if (updatedRows == 0L) {

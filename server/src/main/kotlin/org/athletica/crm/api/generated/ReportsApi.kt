@@ -30,7 +30,7 @@ fun Route.reportsRoutes(api: ReportsApi, employeeJwt: suspend (RoutingCall) -> E
             val authContext = employeeJwt(call)
             val body = call.receive<ReportsTableExportRequest>()
             val result = context(authContext) { api.tableExport(call, body) }
-            call.respondBytes(result, ContentType.parse("application/octet-stream"), HttpStatusCode.OK)
+            call.respondBytes(result, status = HttpStatusCode.OK)
         }
     }
 }

@@ -127,7 +127,7 @@ fun Route.clientsRoutes(api: ClientsApi, employeeJwt: suspend (RoutingCall) -> E
             val authContext = employeeJwt(call)
             val body = call.receive<ClientExportRequest>()
             val result = context(authContext) { api.export(call, body) }
-            call.respondBytes(result, ContentType.parse("application/octet-stream"), HttpStatusCode.OK)
+            call.respondBytes(result, status = HttpStatusCode.OK)
         }
     }
     authenticate("EmployeeJwt") {

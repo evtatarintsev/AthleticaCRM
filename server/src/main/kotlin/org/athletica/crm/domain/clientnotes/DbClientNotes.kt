@@ -10,6 +10,7 @@ import org.athletica.crm.core.entityids.toClientNoteId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.DomainError
+import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asInstantOrNull
@@ -67,6 +68,7 @@ class DbClientNotes : ClientNotes {
             .bind("authorId", ctx.employee.id)
             .bind("text", text.value)
             .bind("now", now)
+            .onViolation("client_notes_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
             .execute()
 
         return DbClientNote(

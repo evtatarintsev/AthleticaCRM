@@ -10,6 +10,7 @@ interface CrmApi {
     suspend fun addEvent(call: RoutingCall, body: Event): Event
     suspend fun change(call: RoutingCall, body: Change)
     suspend fun export(call: RoutingCall): ByteArray
+    suspend fun report(call: RoutingCall): ByteArray
     suspend fun upload(call: RoutingCall): Event
 }
 
@@ -34,6 +35,10 @@ fun Route.crmRoutes(api: CrmApi) {
     post("/api/export") {
         val result = api.export(call)
         call.respondBytes(result, ContentType.parse("application/octet-stream"), HttpStatusCode.OK)
+    }
+    post("/api/report") {
+        val result = api.report(call)
+        call.respondBytes(result, status = HttpStatusCode.OK)
     }
     post("/api/upload") {
         val result = api.upload(call)

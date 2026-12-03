@@ -81,6 +81,7 @@ class DbEmployees(
             .bind("phoneNo", phoneNo)
             .bind("email", email)
             .bind("allBranchesAccess", allBranchesAccess)
+            .onViolation("employees_avatar_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) }
             .onViolation("employees_pkey") { CommonDomainError("EMPLOYEE_ALREADY_EXISTS", Messages.EmployeeAlreadyExists.localize()) }
             .execute()
         permissionSettings.roles.forEach { role ->

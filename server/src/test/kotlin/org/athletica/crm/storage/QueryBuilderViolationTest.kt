@@ -51,4 +51,15 @@ class QueryBuilderViolationTest {
 
             assertEquals("users_login_key", assertIs<ConstraintViolation>(error).constraint)
         }
+
+    @Test
+    fun `отвергнутое значение становится InvalidValue`() =
+        runBlocking {
+            val error =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.sql("SELECT CAST(:value AS timestamptz) AS t").bind("value", "").list { _ -> Unit }
+                }
+
+            assertEquals("INVALID_VALUE", assertIs<InvalidValue>(error).code)
+        }
 }

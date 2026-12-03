@@ -107,6 +107,7 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
                 .bind("gender", gender.name)
                 .bind("leadSourceId", leadSourceId)
                 .bind("customFields", Json.encodeToString(validatedFields))
+                .onViolation("clients_avatar_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) }
                 .onViolation("clients_pkey") { CommonDomainError("CLIENT_ALREADY_EXISTS", Messages.ClientAlreadyExists.localize()) }
                 .onViolation("clients_lead_source_id_fkey") { CommonDomainError("LEAD_SOURCE_NOT_FOUND", Messages.LeadSourceNotFound.localize()) }
                 .firstOrNull { row -> row.asInstant("created_at") }

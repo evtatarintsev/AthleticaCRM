@@ -47,5 +47,6 @@ namespace Crm {
   @route("/events") @post op addEvent(@bodyRoot body: Event): { @statusCode _: 201; @body body: Event } | BadRequest;
   @route("/change") @post op change(@bodyRoot body: Change): void | BadRequest;
   @route("/export") @post op export(): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest;
+  @route("/report") @post op report(): { @header contentType: "text/csv" | "application/pdf"; @body body: bytes } | BadRequest;
   @route("/upload") @post op upload(@header contentType: "multipart/form-data", @multipartBody body: Record<HttpPart<File>>): Event | BadRequest;
 }

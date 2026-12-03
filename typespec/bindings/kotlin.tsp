@@ -42,6 +42,7 @@ using TypeSpec.Ktor;
 @@kotlinType(Athletica.CustomFieldKey, "org.athletica.crm.core.customfields.CustomFieldKey");
 @@kotlinType(Athletica.ClientNoteText, "org.athletica.crm.core.clientnotes.ClientNoteText");
 @@kotlinType(Athletica.NonBlankName, "org.athletica.crm.core.NonBlankName");
+@@kotlinType(Athletica.TimeZoneId, "org.athletica.crm.core.TimeZoneId");
 @@kotlinType(Athletica.PositiveInt, "org.athletica.crm.core.PositiveInt");
 @@kotlinType(Athletica.WidgetHorizon, "org.athletica.crm.core.widgets.WidgetHorizon");
 

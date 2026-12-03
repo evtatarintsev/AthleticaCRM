@@ -2,8 +2,6 @@ package org.athletica.crm.routes
 
 import io.ktor.http.CacheControl
 import io.ktor.http.content.PartData
-import io.ktor.http.content.forEachPart
-import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.cacheControl
 import io.ktor.server.routing.RoutingCall
 import io.ktor.utils.io.toByteArray
@@ -49,7 +47,7 @@ fun uploadsApi(): UploadsApi =
             var originalName = "file"
             var contentType = "application/octet-stream"
 
-            call.receiveMultipart().forEachPart { part ->
+            call.forEachMultipartPart { part ->
                 if (part is PartData.FileItem) {
                     fileBytes = part.provider().toByteArray()
                     originalName = part.originalFileName?.takeIf { it.isNotBlank() } ?: "file"

@@ -8,6 +8,7 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
+import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.employees.EmployeePermission
@@ -16,6 +17,7 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
 
@@ -145,5 +147,23 @@ class DbRolesTest {
                 assertEquals(setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE), role1.permissions)
                 assertTrue(role2.permissions.isEmpty())
             }
+        }
+
+    @Test
+    fun `update роли чужой организации падает ROLE_NOT_FOUND и не трогает её права`() =
+        runTest {
+            val id = Uuid.random()
+            TestPostgres.db.transaction {
+                context(otherCtx) { roles.new(EmployeeRole(id, testName("Менеджер"), setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE))) }
+            }
+
+            val error =
+                assertFailsWith<CommonDomainError> {
+                    TestPostgres.db.transaction { context(ctx) { roles.update(EmployeeRole(id, testName("Захват"), emptySet())) } }
+                }
+
+            assertEquals("ROLE_NOT_FOUND", error.code)
+            val kept = TestPostgres.db.transaction { context(otherCtx) { roles.list() } }.single()
+            assertEquals(setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE), kept.permissions)
         }
 }

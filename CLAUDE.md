@@ -228,7 +228,7 @@ suspend fun rename(id: GroupId, name: NonBlankName): Group {
 - Ожидаемая ошибка бросается `throw` или через `ensure`/`ensureNotNull` из `core/errors` (Kotlin contracts:
   после вызова работает smart cast). `require`/`check` не подходят — у них нет `code`.
 - HTTP-ответ на ошибку даёт только `StatusPages` в `Application.kt`: `EmployeeBlocked`/`SessionRevoked` → 401,
-  `DomainError` → 400 `ErrorResponse(code, message)`, всё остальное → 500 `INTERNAL_ERROR` с записью в лог.
+  `DomainError` и `InvalidValue` → 400 `ErrorResponse(code, message)`, всё остальное → 500 `INTERNAL_ERROR` с записью в лог.
   Маршрут ошибки не ловит.
 - `catch` — только по конкретному типу и только на границах: `StatusPages`; верхний цикл фоновых задач и CLI
   (`Exception`); вызов инструмента в `AssistantService` (`DomainError` → JSON для модели); сериализаторы умных
@@ -448,6 +448,8 @@ Domain ничего не знает про схемы запросов и отв
   бросается как `ConstraintViolation(constraint)` (`storage/DbError.kt`) — HTTP 500, если не перемаплено.
 - Ожидаемое нарушение переводится в доменную ошибку по имени ограничения прямо в запросе:
   `.onViolation("uq_groups_org_name") { CommonDomainError(...) }`. `catch` исключений драйвера в `domain/` не нужен.
+- Значение, которое PostgreSQL отверг как данные (SQLSTATE класса 22: длина строки, переполнение числа,
+  неразбираемая дата), бросается как `InvalidValue` — HTTP 400 `INVALID_VALUE`: значение пришло от клиента.
 - Прочие ошибки драйвера (соединение, синтаксис SQL) остаются исключениями.
 
 ## Dependency Injection (Manual)

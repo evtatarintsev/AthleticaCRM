@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
 import { endpoints } from "../../crm/web/src/api/generated/contracts";
+import { parseCsv } from "./csv";
 
 /** Все эндпоинты API из сгенерированного манифеста веб-клиента. */
 type Endpoints = typeof endpoints;
@@ -82,6 +83,39 @@ export async function callError(
     code = z.parse(ErrorBodySchema, JSON.parse(text)).code;
   }
   return { status: response.status(), contentType, code };
+}
+
+/** Выгрузка: тип содержимого и строки разобранного CSV (первая — заголовок). */
+export interface Download {
+  /** Тип содержимого без параметров. */
+  readonly contentType: string;
+  /** Строки CSV без BOM; для XLSX — пусто. */
+  readonly rows: readonly (readonly string[])[];
+  /** Размер файла в байтах. */
+  readonly size: number;
+}
+
+/**
+ * Скачивает выгрузку эндпоинта [path] с данными [data] в формате [format] (query `format`),
+ * ожидает 200. CSV разбирается в строки для снимка; XLSX — только тип и размер.
+ * shortcut: содержимое XLSX не разбирается, нужен парсер XLSX — когда выгрузки разойдутся по формату.
+ */
+export async function download(
+  request: APIRequestContext,
+  path:
+    | "clients/export"
+    | "finance/journal/export"
+    | "finance/cash-flow/export"
+    | "reports/table/export",
+  data: unknown,
+  format: "csv" | "xlsx" = "csv",
+): Promise<Download> {
+  const response = await request.post(`/api/${path}`, { data, params: { format } });
+  const body = await response.body();
+  expect(response.status(), `${path}: ${body.toString()}`).toBe(200);
+  const contentType = (response.headers()["content-type"] ?? "").split(";")[0] ?? "";
+  const rows = format === "csv" ? parseCsv(body.toString("utf8").replace(/^\uFEFF/, "")) : [];
+  return { contentType, rows, size: body.length };
 }
 
 /** Отправляет запрос эндпоинта [path] с данными [data] так, как их кодирует веб-клиент. */

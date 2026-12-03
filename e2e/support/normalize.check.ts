@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { newLabels, normalize } from "./normalize.ts";
+import { parseCsv } from "./csv.ts";
 
-/** Самопроверка `normalize()` (запускается в `npm run check`): правила решения 2 на фиксированном объекте. */
+/** Самопроверка `normalize()` и `parseCsv()` (запускается в `npm run check`): правила решения 2 на фиксированном объекте. */
 const client = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const group = "0190a1b2-c3d4-7e5f-8a9b-ffffffffffff";
 const email = "owner-6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f@e2e.test";
@@ -37,3 +38,9 @@ assert.deepEqual(
     archived: null,
   },
 );
+
+assert.deepEqual(parseCsv('Имя,Баланс\r\n"Вера, ""мл.""",-1000.00\r\nОля,\r\n'), [
+  ["Имя", "Баланс"],
+  ['Вера, "мл."', "-1000.00"],
+  ["Оля", ""],
+]);

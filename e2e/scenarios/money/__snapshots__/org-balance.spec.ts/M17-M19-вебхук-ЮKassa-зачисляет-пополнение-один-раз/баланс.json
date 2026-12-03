@@ -1,0 +1,22 @@
+{
+  "totalAmount": {
+    "minorUnits": 150000,
+    "currency": "RUB"
+  },
+  "history": [
+    {
+      "id": "<id:1>",
+      "amount": {
+        "minorUnits": 150000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": 150000,
+        "currency": "RUB"
+      },
+      "operationType": "replenishment",
+      "description": "Пополнение баланса, платёж #<id:2>",
+      "createdAt": "<ts>"
+    }
+  ]
+}

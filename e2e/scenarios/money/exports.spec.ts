@@ -52,7 +52,7 @@ scenario("M22 табличный отчёт и его выгрузка", async (
   snap("отчёт без прав", await callError(coach.api, "reports/table", filter));
 });
 
-scenario("M23 выгрузка клиентов с выбранными колонками", async ({ request }) => {
+scenario("M23 выгрузка клиентов с выбранными колонками", async ({ owner, request }) => {
   const group = await createGroup(request, "Взрослые");
   const vera = await createClient(request, "Вера");
   await addToGroup(request, vera, group);
@@ -70,4 +70,11 @@ scenario("M23 выгрузка клиентов с выбранными коло
   const stranger = await anonymous();
   snap("без сессии", await callError(stranger, "clients/export", { fields: ["balance"] }));
   await stranger.dispose();
+  const coach = await employee(owner, "Тренер");
+  snap(
+    "баланс без права на баланс клиентов",
+    await callError(coach.api, "clients/export", { fields: ["gender", "balance"] }),
+  );
+  const withoutBalance = await download(coach.api, "clients/export", { fields: ["gender"] });
+  expect(withoutBalance.rows[0]).toEqual(["Имя", "Пол"]);
 });

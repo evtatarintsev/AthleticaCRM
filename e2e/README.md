@@ -60,7 +60,8 @@ E2E_STAND=athleticacrm docker compose -p athletica-e2e-athleticacrm -f deploy/do
 | `server`, `frontend` | образы `athletica-*:e2e` собираются из рабочей копии теми же Dockerfile                                                                                                                  |
 | `nginx`              | боевой шаблон без изменений; сертификат самоподписанный для `e2e.test` (`stand/certs.sh`); порты наружу не публикуются; хосты `app.e2e.test`, `minio.e2e.test` и другие — сетевые алиасы |
 | почта                | Mailpit (`mailpit:587`); тесты читают письма через его API                                                                                                                               |
-| переменные           | `stand/e2e.env`, только тестовые значения; ЮKassa в тестовом режиме, AI и прокси Telegram выключены                                                                                      |
+| провайдеры           | WireMock (`wiremock:8080`, маппинги в `stand/wiremock/`) вместо Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru и LLM; тесты читают вызовы через `support/providers.ts`             |
+| переменные           | `stand/e2e.env`, только тестовые значения; ЮKassa в тестовом режиме, адреса провайдеров и AI (`openai`) ведут в WireMock, прокси Telegram выключены                                      |
 | раннер               | контейнер `mcr.microsoft.com/playwright` в той же сети, профиль `test`                                                                                                                   |
 | фаззер               | контейнер `schemathesis/schemathesis` в той же сети, профиль `test` (раздел «Фаззер»)                                                                                                    |
 
@@ -113,6 +114,19 @@ E2E_STAND=athleticacrm docker compose -p athletica-e2e-athleticacrm -f deploy/do
 - `drain(request)` — синхронно дожимает доменные события, письма и доставки в каналы. После него письмо уже
   в Mailpit: `mailFor(request, адрес, регулярка, 2_000)` находит его без долгого ожидания.
 
+## Заглушки провайдеров
+
+Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru (`callcheck`) и OpenAI-совместимый
+`/v1/chat/completions` отвечает WireMock стенда: адреса заданы в `stand/e2e.env` (`*_API_URL`,
+`AI_BASE_URL`), ответы по умолчанию — в `stand/wiremock/mappings/` (форма ответов — из документации
+провайдеров и Kotlin-тестов адаптеров). SMSC пока заглушка в самом сервере и наружу не ходит. Хелперы —
+`support/providers.ts`:
+
+- `providerCalls(request, регулярка пути)` — принятые вызовы провайдера в порядке поступления; журнал общий
+  для параллельных тестов, свои вызовы отбираются по номеру, токену или тексту;
+- `stubLlm(request, маркер, ответы)` — сценарная модель: ответы (текст или вызов инструмента) по очереди на
+  запросы, в тексте которых есть уникальный маркер; без своего стаба модель отвечает «Ответ заглушки».
+
 ## Фаззер
 
 Второй этап прогона — [Schemathesis](https://schemathesis.readthedocs.io) по OpenAPI-документу
@@ -137,10 +151,9 @@ E2E_STAND=athleticacrm docker compose -p athletica-e2e-athleticacrm -f deploy/do
 
 ## Прямой доступ к базе стенда
 
-Вход в кабинет клиента кодом нельзя пройти только через интерфейс: код входа не достать из Telegram.
-Вход звонком проходит без базы — на стенде проверку подменяет `FakeCallCheck` (`CLIENT_APP_FAKE_CALL_CHECK=true`
-в оверлее), он подтверждает звонок через 3 с. Для кода
-`support/db.ts` ходит в Postgres стенда напрямую (`pg` — dev-зависимость, переменные `PG*` раннера
+UI-спеки кабинета подменяют код входа через базу. Вход звонком проходит без базы: заглушка sms.ru
+сразу подтверждает звонок, а `cabinet.spec.ts` проверяет по журналу WireMock, что проверка номера
+запущена. Для кода `support/db.ts` ходит в Postgres стенда напрямую (`pg` — dev-зависимость, переменные `PG*` раннера
 задаёт оверлей из `stand/e2e.env`):
 
 - `enableCabinet(companyName)` включает кабинет организации без настроек в интерфейсе;

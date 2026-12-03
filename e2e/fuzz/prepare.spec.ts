@@ -68,7 +68,7 @@ test("организация и клиент кабинета для прого�
   await enableCabinet(companyName);
   await call(request, "client-app-admin/invite", { clientId });
 
-  // вход звонком: подделка проверки на стенде (CLIENT_APP_FAKE_CALL_CHECK) подтверждает звонок через 3 с
+  // вход звонком: заглушка sms.ru стенда (stand/wiremock/) сразу подтверждает звонок
   const client = await playwrightRequest.newContext({
     baseURL: CABINET_URL,
     ignoreHTTPSErrors: true,

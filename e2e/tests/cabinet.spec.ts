@@ -5,6 +5,7 @@ import { call } from "../support/api";
 import { enableCabinet, setKnownCode } from "../support/db";
 import { expect, test, type Owner } from "../support/fixtures";
 import { c, t } from "../support/i18n";
+import { PROVIDER, providerCalls } from "../support/providers";
 
 /** Адрес кабинета клиента на стенде. */
 const CABINET_URL = "https://clients.e2e.test";
@@ -38,16 +39,19 @@ async function signInByTelegram(page: Page, digits: string): Promise<void> {
 }
 
 /**
- * Вход на открытой странице кабинета [page] номером [digits] звонком: подделка проверки на стенде
- * (`CLIENT_APP_FAKE_CALL_CHECK`) подтверждает звонок через 3 с, кабинет сам опрашивает вход.
+ * Вход на открытой странице кабинета [page] номером [digits] звонком: проверку запускает заглушка
+ * sms.ru стенда, она же сразу подтверждает звонок, а кабинет сам опрашивает вход.
  */
 async function signInByCall(page: Page, digits: string): Promise<void> {
   await page.getByLabel(c["signIn.phoneLabel"]).fill(`+${digits}`);
   await page.getByRole("button", { name: c["signIn.byCall"] }).click();
-  await expect(page.getByRole("link", { name: "+7 000 000-00-00" })).toHaveAttribute(
-    "href",
-    "tel:+70000000000",
-  );
+  await expect
+    .poll(async () =>
+      (await providerCalls(page.request, `${PROVIDER.smsRu}/callcheck/add`)).filter(
+        (call) => call.query.get("phone") === digits,
+      ),
+    )
+    .toHaveLength(1);
 }
 
 /**

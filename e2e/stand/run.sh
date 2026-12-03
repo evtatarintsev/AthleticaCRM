@@ -50,7 +50,7 @@ compose=(docker compose -p "athletica-e2e-$E2E_STAND"
 cleanup() {
   local status=$?
   if [[ $status -ne 0 ]]; then
-    "${compose[@]}" logs --no-color --tail=200 server nginx mailpit || true
+    "${compose[@]}" logs --no-color --tail=200 server nginx mailpit wiremock || true
   fi
   if [[ $keep -eq 0 ]]; then
     "${compose[@]}" down -v --remove-orphans

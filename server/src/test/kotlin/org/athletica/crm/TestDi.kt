@@ -1,5 +1,6 @@
 package org.athletica.crm
 
+import org.athletica.crm.clientapp.StubCallCheck
 import org.athletica.crm.domain.audit.PostgresAuditLog
 import org.athletica.crm.domain.branch.DbBranches
 import org.athletica.crm.domain.clients.DbClients
@@ -63,6 +64,7 @@ fun testDi(
             object : PaymentGateway {
                 override suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult = throw UnsupportedOperationException("PaymentGateway not available in tests")
             },
+        callCheck = StubCallCheck(),
         testHooksToken = testHooksToken,
     )
 }

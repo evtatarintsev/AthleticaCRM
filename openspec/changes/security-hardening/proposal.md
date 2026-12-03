@@ -44,12 +44,14 @@
 ## Impact
 
 - **Сервер:** `routes/EmployeeContexts.kt`, `routes/AuthRoutes.kt`, `domain/auth/DbAuth.kt` (+ миграция Liquibase
-  для счётчика неудачных входов), `routes/CheckoutRoutes.kt`, `usecases/payments/ConfirmPayment.kt`,
+  с таблицей неудачных входов `login_failures`), `routes/CheckoutRoutes.kt`, `usecases/payments/ConfirmPayment.kt`,
   `infra/yookassa/YookassaApi.kt`, `domain/payment/PaymentGateway.kt`, `usecases/upload/UploadFile.kt`,
   `storage/MinioService.kt`, `routes/UploadRoutes.kt`, `Di.kt`, `server/Dockerfile`.
 - **Спека API:** новый код ошибки `LOGIN_TEMPORARILY_LOCKED` у `/auth/login` и `/auth/branches`; перегенерация
   контрактов; сообщение об ошибке в словарях `crm/web`.
 - **Инфраструктура:** `deploy/nginx/prod.conf.template`, `deploy/docker-compose.prod.yaml`, `deploy/.env.prod.example`,
-  `deploy/scripts/setup-server.sh`, `deploy/DEPLOY.md`; e2e-стенд (повышенный лимит запросов на вход).
-- **Фронтенд:** `crm/web/package-lock.json` (обновление `seroval`, `zod`).
+  `deploy/scripts/setup-server.sh`, `deploy/DEPLOY.md`; e2e-стенд (повышенные лимиты запросов на вход, заглушка
+  WireMock для запроса платежа, сценарий `e2e/scenarios/money/org-balance.spec.ts`).
+- **Фронтенд:** `crm/web/package-lock.json` (обновление `seroval`, `zod`), `crm/web/src/query/queries.ts`
+  (время свежести ссылки на файл меньше её срока жизни).
 - Затронуты аутентификация, загрузка файлов и прод-compose — по правилам проекта обязателен прогон `mise run e2e`.

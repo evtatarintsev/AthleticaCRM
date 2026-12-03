@@ -60,8 +60,8 @@ E2E_STAND=athleticacrm docker compose -p athletica-e2e-athleticacrm -f deploy/do
 | `server`, `frontend` | образы `athletica-*:e2e` собираются из рабочей копии теми же Dockerfile                                                                                                                  |
 | `nginx`              | боевой шаблон без изменений; сертификат самоподписанный для `e2e.test` (`stand/certs.sh`); порты наружу не публикуются; хосты `app.e2e.test`, `minio.e2e.test` и другие — сетевые алиасы |
 | почта                | Mailpit (`mailpit:587`); тесты читают письма через его API                                                                                                                               |
-| провайдеры           | WireMock (`wiremock:8080`, маппинги в `stand/wiremock/`) вместо Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru и LLM; тесты читают вызовы через `support/providers.ts`             |
-| переменные           | `stand/e2e.env`, только тестовые значения; ЮKassa в тестовом режиме, адреса провайдеров и AI (`openai`) ведут в WireMock, прокси Telegram выключены                                      |
+| провайдеры           | WireMock (`wiremock:8080`, маппинги в `stand/wiremock/`) вместо Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru, API ЮKassa и LLM; тесты читают вызовы через `support/providers.ts`             |
+| переменные           | `stand/e2e.env`, только тестовые значения; адреса провайдеров, ЮKassa и AI (`openai`) ведут в WireMock, прокси Telegram выключены                                      |
 | раннер               | контейнер `mcr.microsoft.com/playwright` в той же сети, профиль `test`                                                                                                                   |
 | фаззер               | контейнер `schemathesis/schemathesis` в той же сети, профиль `test` (раздел «Фаззер»)                                                                                                    |
 

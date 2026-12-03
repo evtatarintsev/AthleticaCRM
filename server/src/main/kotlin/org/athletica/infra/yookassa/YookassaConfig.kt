@@ -15,7 +15,7 @@ data class YookassaConfig(
      * Обязателен для типа подтверждения `redirect`.
      */
     val returnUrl: String,
-    /** Базовый URL API ЮKassa. */
+    /** Базовый URL API ЮKassa; на стенде e2e — заглушка. */
     val endpointUrl: String = "https://api.yookassa.ru/v3",
 ) {
     /** Заголовок HTTP Basic-аутентификации: Base64("shopId:secretKey"). */

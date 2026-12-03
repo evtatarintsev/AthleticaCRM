@@ -7,7 +7,7 @@ type Endpoints = typeof endpoints;
 /** Путь эндпоинта без префикса `/api/`, например `"clients/list"`. */
 export type EndpointPath = keyof Endpoints;
 
-/** Данные запроса эндпоинта [P]: JSON-тело, query-параметры, `FormData` или `undefined`. */
+/** Данные запроса эндпоинта [P]: JSON-тело, query-параметры, части multipart или `undefined`. */
 export type RequestOf<P extends EndpointPath> = z.output<Endpoints[P]["request"]>;
 
 /** Данные ответа эндпоинта [P]: декодированный JSON, `Blob` или `undefined`. */
@@ -134,9 +134,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         url += queryString(request);
         break;
       case "multipart":
-        if (request instanceof FormData) {
-          init.body = request;
-        }
+        init.body = formData(request);
         break;
     }
     try {
@@ -247,6 +245,25 @@ function substituteParams(path: string, params: unknown): string {
     const value: unknown = isRecord(params) ? params[name] : undefined;
     return typeof value === "string" ? encodeURIComponent(value) : placeholder;
   });
+}
+
+/** Тело multipart из плоского объекта [request]: `Blob` — частью-файлом (у `File` с именем), прочее — полем формы. */
+function formData(request: unknown): FormData {
+  const form = new FormData();
+  if (isRecord(request)) {
+    Object.entries(request).forEach(([key, value]) => {
+      if (value instanceof Blob) {
+        form.append(key, value);
+      } else if (
+        typeof value === "string" ||
+        typeof value === "number" ||
+        typeof value === "boolean"
+      ) {
+        form.append(key, String(value));
+      }
+    });
+  }
+  return form;
 }
 
 /** Query-строка из плоского объекта [request]; `null` и `undefined` пропускаются. */

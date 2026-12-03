@@ -42,12 +42,12 @@ export function MedicalCertificateBlock({
       setError(t("certificate.tooLarge"));
       return;
     }
-    const form = new FormData();
-    form.set("orgId", orgId);
-    form.set("clientId", clientId);
-    form.set("file", file, file.name);
     setBusy(true);
-    const result = await api.call("client-app/medical-certificate/upload", form);
+    const result = await api.call("client-app/medical-certificate/upload", {
+      orgId,
+      clientId,
+      file,
+    });
     setBusy(false);
     if (result.ok) {
       reload();

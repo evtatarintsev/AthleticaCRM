@@ -3475,7 +3475,7 @@ namespace Crm {
   }
 
   interface Uploads {
-    @route("/upload") @post upload(@header contentType: "multipart/form-data", @multipartBody body: Record<HttpPart<File>>): UploadResponse | BadRequest;
+    @route("/upload") @post upload(@header contentType: "multipart/form-data", @multipartBody body: { file: HttpPart<File> }): UploadResponse | BadRequest;
     @route("/upload/info") @get info(@query id: UploadId): UploadResponse | BadRequest;
   }
 }
@@ -3497,7 +3497,7 @@ namespace Cabinet {
     @route("/client-app/home") @get home(@query orgId: OrgId, @query clientId: ClientId): ClientAppHomeResponse | BadRequest;
     @route("/client-app/invitations") @get invitations(): ClientAppInvitationsResponse | BadRequest;
     @route("/client-app/medical-certificate") @get medicalCertificate(@query orgId: OrgId, @query clientId: ClientId): ClientAppMedicalCertificateResponse | BadRequest;
-    @route("/client-app/medical-certificate/upload") @post medicalCertificateUpload(@header contentType: "multipart/form-data", @multipartBody body: Record<HttpPart<File | string>>): void | BadRequest;
+    @route("/client-app/medical-certificate/upload") @post medicalCertificateUpload(@header contentType: "multipart/form-data", @multipartBody body: { orgId: HttpPart<OrgId>; clientId: HttpPart<ClientId>; file: HttpPart<File> }): void | BadRequest;
     @route("/client-app/memberships") @get memberships(@query orgId: OrgId, @query clientId: ClientId): ClientAppMembershipsResponse | BadRequest;
     @route("/client-app/not-me") @post notMe(@bodyRoot body: ClientAppInvitationRequest): void | BadRequest;
     @route("/client-app/privacy-policy") @useAuth(NoAuth) @get privacyPolicy(): ClientAppDocumentResponse | BadRequest;

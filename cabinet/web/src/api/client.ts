@@ -158,12 +158,7 @@ export function createApiClient<M extends Manifest>(
       case "query":
         return send(url + queryString(request), { method: definition.method });
       case "multipart":
-        return send(
-          url,
-          request instanceof FormData
-            ? { method: definition.method, body: request }
-            : { method: definition.method },
-        );
+        return send(url, { method: definition.method, body: formData(request) });
     }
   }
 
@@ -257,6 +252,25 @@ async function body(response: Response, out: EndpointDefinition["out"]): Promise
         return undefined;
       }
   }
+}
+
+/** Тело multipart из плоского объекта [request]: `Blob` — частью-файлом (у `File` с именем), прочее — полем формы. */
+function formData(request: unknown): FormData {
+  const form = new FormData();
+  if (typeof request === "object" && request !== null) {
+    Object.entries(request).forEach(([key, value]: [string, unknown]) => {
+      if (value instanceof Blob) {
+        form.append(key, value);
+      } else if (
+        typeof value === "string" ||
+        typeof value === "number" ||
+        typeof value === "boolean"
+      ) {
+        form.append(key, String(value));
+      }
+    });
+  }
+  return form;
 }
 
 /** Query-строка из плоского объекта [request]; `null` и `undefined` пропускаются. */

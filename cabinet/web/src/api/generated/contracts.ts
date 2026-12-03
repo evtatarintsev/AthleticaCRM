@@ -516,7 +516,7 @@ export const endpoints = {
   "client-app/medical-certificate/upload": {
     method: "POST",
     in: "multipart",
-    request: z.instanceof(FormData),
+    request: z.object({ orgId: OrgIdSchema, clientId: ClientIdSchema, file: z.instanceof(Blob) }).readonly(),
     out: "empty",
     response: z.undefined(),
   },

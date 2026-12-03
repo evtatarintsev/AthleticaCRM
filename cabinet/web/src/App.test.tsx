@@ -38,7 +38,12 @@ function server(routes: Readonly<Record<string, Handler>>) {
   const fetch = vi.fn<ApiClientOptions["fetch"]>((input, init) => {
     const url = new URL(input, "https://clients.example.com");
     const path = url.pathname.replace("/api/", "");
-    const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    const body: unknown =
+      typeof init.body === "string"
+        ? JSON.parse(init.body)
+        : init.body instanceof FormData
+          ? init.body
+          : undefined;
     calls.push({ path, body, query: url.searchParams });
     const withDefaults: Readonly<Record<string, Handler>> = {
       "client-app/visits": () => json(month([])),
@@ -1073,9 +1078,16 @@ describe("медицинская справка", () => {
 
     expect(await screen.findByText("Новая справка на проверке")).toBeInTheDocument();
     expect(screen.getByText("Действительна до 10 декабря 2026 г.")).toBeInTheDocument();
-    expect(calls.filter((it) => it.path === "client-app/medical-certificate/upload")).toHaveLength(
-      1,
-    );
+    const uploads = calls.filter((it) => it.path === "client-app/medical-certificate/upload");
+    expect(uploads).toHaveLength(1);
+    const form = uploads[0]?.body;
+    expect(form instanceof FormData ? [...form.keys()] : null).toEqual([
+      "orgId",
+      "clientId",
+      "file",
+    ]);
+    expect(form instanceof FormData ? form.get("orgId") : null).toBe(ORG);
+    expect(form instanceof FormData ? form.get("file") : null).toBeInstanceOf(File);
   });
 
   it("файл больше 10 МБ не отправляется", async () => {

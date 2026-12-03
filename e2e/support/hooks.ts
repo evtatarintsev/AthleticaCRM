@@ -24,3 +24,15 @@ export async function setClock(request: APIRequestContext, iso: string): Promise
   const response = await request.post("/api/test/clock", { headers: HEADERS, data: { now: iso } });
   expect(response.status(), `setClock(${iso}): ${await response.text()}`).toBe(200);
 }
+
+/** Фоновые задачи, которые запускает {@link runJob}. */
+export type Job = "memberships" | "overdue-journals" | "schedule-sync";
+
+/**
+ * Синхронно выполняет один проход фоновой задачи [job], как по расписанию. На стенде с хуками
+ * периодические задачи сами не запускаются: время им задаёт тест через {@link setClock}.
+ */
+export async function runJob(request: APIRequestContext, job: Job): Promise<void> {
+  const response = await request.post("/api/test/jobs/run", { headers: HEADERS, data: { job } });
+  expect(response.status(), `runJob(${job}): ${await response.text()}`).toBe(200);
+}

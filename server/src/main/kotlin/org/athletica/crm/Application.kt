@@ -176,14 +176,17 @@ fun Application.module() {
         launch {
             di.eventWorker.run()
         }
-        launch {
-            di.membershipScheduler.run()
-        }
-        launch {
-            di.overdueJournalScheduler.run()
-        }
-        launch {
-            syncSchedulesDaily(di)
+        // с тестовыми хуками периодические задачи запускает стенд (`/api/test/jobs/run`), а не таймер
+        if (di.testHooksToken.isBlank()) {
+            launch {
+                di.membershipScheduler.run()
+            }
+            launch {
+                di.overdueJournalScheduler.run()
+            }
+            launch {
+                syncSchedulesDaily(di)
+            }
         }
         launch {
             di.messageDispatcher.dispatchPending()
@@ -426,33 +429,41 @@ private const val DB_LOGIN_TIMEOUT_SECONDS = 5
 fun runMigrations(dbConfig: DatabaseConfig) = runMigrations(dbConfig.url, dbConfig.user, dbConfig.password)
 
 /**
- * Ежедневно сверяет занятия всех организаций с расписанием.
+ * Ежедневно сверяет занятия всех организаций с расписанием ([syncAllSchedules]).
  * Запускается в фоне при старте приложения и повторяется каждые 24 часа.
  * Сверка приводит занятия в соответствие независимо от того, выполнялась ли она при изменении.
  */
 private suspend fun syncSchedulesDaily(di: Di) {
     while (true) {
         try {
-            val orgIds =
-                di.database.transaction {
-                    sql("SELECT DISTINCT org_id FROM groups")
-                        .list { row -> row.asUuid("org_id") }
-                }
-            orgIds.forEach { orgUuid ->
-                try {
-                    di.database.transaction {
-                        context(SystemContexts.forOrg(OrgId(orgUuid))) {
-                            di.scheduleSync.sync()
-                        }
-                    }
-                } catch (e: Exception) {
-                    logger.error("Failed to sync schedule for org $orgUuid", e)
-                }
-            }
+            di.syncAllSchedules()
         } catch (e: Exception) {
             logger.error("syncSchedulesDaily error", e)
         }
         delay(24.hours)
+    }
+}
+
+/**
+ * Один проход сверки занятий с расписанием по всем организациям с группами; ошибка одной
+ * организации пишется в лог и не останавливает остальные.
+ */
+suspend fun Di.syncAllSchedules() {
+    val orgIds =
+        database.transaction {
+            sql("SELECT DISTINCT org_id FROM groups")
+                .list { row -> row.asUuid("org_id") }
+        }
+    orgIds.forEach { orgUuid ->
+        try {
+            database.transaction {
+                context(SystemContexts.forOrg(OrgId(orgUuid))) {
+                    scheduleSync.sync()
+                }
+            }
+        } catch (e: Exception) {
+            logger.error("Failed to sync schedule for org $orgUuid", e)
+        }
     }
 }
 

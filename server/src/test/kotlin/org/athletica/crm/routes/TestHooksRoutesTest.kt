@@ -9,15 +9,21 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.OrgId
+import org.athletica.crm.core.subscription.CloseMode
+import org.athletica.crm.core.subscription.CloseReason
 import org.athletica.crm.domain.mail.DbEmailDispatcher
 import org.athletica.crm.domain.mail.DbOrgEmails
 import org.athletica.crm.domain.mail.Mailbox
+import org.athletica.crm.domain.memberships.ActiveMembership
+import org.athletica.crm.domain.memberships.ClosedMembership
+import org.athletica.crm.domain.memberships.MembershipFixture
 import org.athletica.crm.storage.asString
 import org.athletica.crm.testDi
 import org.athletica.infra.mail.Email
@@ -25,6 +31,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -126,5 +133,37 @@ class TestHooksRoutesTest {
         assertEquals(HttpStatusCode.BadRequest, status)
         assertContains(body, "TEST_CLOCK_BACKWARDS")
         assertTrue(di.clock.now() >= target)
+    }
+
+    @Test
+    fun `неизвестная фоновая задача — ошибка`() {
+        val (status, body) = hook(testDi(testHooksToken = "secret"), "jobs/run", """{"job":"nope"}""")
+        assertEquals(HttpStatusCode.BadRequest, status)
+        assertContains(body, "TEST_JOB_UNKNOWN")
+    }
+
+    @Test
+    fun `один проход абонементов через хук равен проходу по расписанию`() =
+        runTest {
+            val fixture = MembershipFixture()
+            fixture.setUp()
+            val issued = fixture.issue(fixture.insertClient(), closeMode = CloseMode.ON_EXPIRY)
+            val di = testDi(testHooksToken = "secret", clock = fixture.clock)
+
+            fixture.at(LocalDate(2026, 11, 15))
+            assertEquals(HttpStatusCode.OK, hook(di, "jobs/run", """{"job":"memberships"}""").first)
+            assertIs<ActiveMembership>(fixture.reload(issued.id))
+
+            fixture.at(LocalDate(2026, 11, 16))
+            assertEquals(HttpStatusCode.OK, hook(di, "jobs/run", """{"job":"memberships"}""").first)
+            assertEquals(CloseReason.EXPIRY, assertIs<ClosedMembership>(fixture.reload(issued.id)).closeReason)
+        }
+
+    @Test
+    fun `проходы журналов и расписания через хук выполняются`() {
+        val di = testDi(testHooksToken = "secret")
+        listOf("overdue-journals", "schedule-sync").forEach {
+            assertEquals(HttpStatusCode.OK, hook(di, "jobs/run", """{"job":"$it"}""").first, it)
+        }
     }
 }

@@ -12,6 +12,7 @@ import org.athletica.crm.Di
 import org.athletica.crm.api.generated.models.ErrorResponse
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.time.TestClock
+import org.athletica.crm.syncAllSchedules
 import kotlin.time.Instant
 
 /** Заголовок, в котором стенд e2e передаёт токен тестовых хуков. */
@@ -24,7 +25,7 @@ private const val MAX_DRAIN_ROUNDS = 50
  * Тестовые маршруты стенда e2e (`/api/test/…`, openspec-изменение `regression-suite`).
  * Не входят в спеку API и регистрируются, только если задан [token]; запрос без заголовка
  * [TEST_HOOKS_HEADER] с этим значением получает 404, как будто маршрута нет. `clock` переводит бизнес-часы
- * ([TestClock]), `drain` дожимает outbox.
+ * ([TestClock]), `jobs/run` выполняет один проход фоновой задачи ([runJobOnce]), `drain` дожимает outbox.
  */
 context(di: Di)
 fun Route.testHooksRoutes(token: String) {
@@ -42,6 +43,12 @@ fun Route.testHooksRoutes(token: String) {
                 call.respond(HttpStatusCode.OK)
             }
         }
+        post("/jobs/run") {
+            if (call.hasTestHooksToken(token)) {
+                di.runJobOnce(call.receive<TestJobRequest>().job)
+                call.respond(HttpStatusCode.OK)
+            }
+        }
     }
 }
 
@@ -51,6 +58,26 @@ private data class TestClockRequest(
     /** Момент, на который переводятся часы (ISO-8601). */
     val now: Instant,
 )
+
+/** Тело `POST /api/test/jobs/run`: имя фоновой задачи. */
+@Serializable
+private data class TestJobRequest(
+    /** `memberships`, `overdue-journals` или `schedule-sync`. */
+    val job: String,
+)
+
+/**
+ * Синхронно выполняет один проход фоновой задачи [job] — тот же, что делает её периодический цикл.
+ * Неизвестное имя — ошибка `TEST_JOB_UNKNOWN`.
+ */
+suspend fun Di.runJobOnce(job: String) {
+    when (job) {
+        "memberships" -> membershipScheduler.processDue()
+        "overdue-journals" -> overdueJournalScheduler.processDue()
+        "schedule-sync" -> syncAllSchedules()
+        else -> throw CommonDomainError("TEST_JOB_UNKNOWN", "Неизвестная фоновая задача: $job")
+    }
+}
 
 /** Проверяет токен тестовых хуков [token] в запросе; при несовпадении отвечает 404. */
 private suspend fun RoutingCall.hasTestHooksToken(token: String): Boolean {

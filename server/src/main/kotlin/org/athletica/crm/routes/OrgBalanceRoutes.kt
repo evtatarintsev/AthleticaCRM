@@ -5,6 +5,7 @@ import org.athletica.crm.api.generated.OrgBalanceApi
 import org.athletica.crm.api.generated.models.OrgBalanceDetailResponse
 import org.athletica.crm.api.generated.models.OrgBalanceJournalEntry
 import org.athletica.crm.core.EmployeeRequestContext
+import org.athletica.crm.core.permissions.requireOrgBalanceAccess
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.orgbalance.OrgBalanceEntry
 import org.athletica.crm.domain.orgbalance.OrgBalances
@@ -17,6 +18,7 @@ fun orgBalanceApi(orgBalances: OrgBalances): OrgBalanceApi =
         context(ctx: EmployeeRequestContext)
         override suspend fun detail(call: RoutingCall): OrgBalanceDetailResponse =
             db.transaction {
+                requireOrgBalanceAccess()
                 val balance = orgBalances.current()
                 OrgBalanceDetailResponse(
                     totalAmount = balance.totalAmount,

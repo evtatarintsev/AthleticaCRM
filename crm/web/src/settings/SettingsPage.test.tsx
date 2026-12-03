@@ -2,11 +2,17 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { ru } from "@/i18n/ru";
-import { appServer, openApp } from "@/test/app";
+import { appServer, json, openApp, session } from "@/test/app";
+
+/** Поддельный сервер, где у сессии право на баланс организации: ей видны все пункты настроек. */
+const ownerServer = () =>
+  appServer({
+    "auth/me": () => json(session(undefined, undefined, undefined, ["CAN_MANAGE_ORG_BALANCE"])),
+  });
 
 describe("страница настроек", () => {
   it("пункты с экраном — ссылки веб-клиента, заготовки без экрана — без ссылки", async () => {
-    openApp("/settings", appServer({}).fetch);
+    openApp("/settings", ownerServer().fetch);
 
     const links = await screen.findAllByRole("link", { name: /./ });
     const settingsLinks = links.filter((link) =>
@@ -35,9 +41,19 @@ describe("страница настроек", () => {
     expect(screen.queryByRole("link", { name: new RegExp(ru["settings.itemRanks"]) })).toBeNull();
   });
 
+  it("баланс организации скрыт без права на него", async () => {
+    openApp("/settings?panel=org-balance", appServer({}).fetch);
+
+    await screen.findByRole("heading", { level: 1, name: ru["settings.title"] });
+    expect(
+      screen.queryByRole("link", { name: new RegExp(ru["settings.itemOrgBalance"]) }),
+    ).toBeNull();
+    expect(screen.queryByRole("dialog", { name: ru["orgBalance.title"] })).toBeNull();
+  });
+
   it("каждый пункт веб-клиента открывает свою страницу", async () => {
     const user = userEvent.setup();
-    const { history } = openApp("/settings", appServer({}).fetch);
+    const { history } = openApp("/settings", ownerServer().fetch);
     const titles = [ru["settings.itemActivityLog"], ru["settings.itemChannels"]];
     for (const title of titles) {
       await screen.findByRole("heading", { level: 1, name: ru["settings.title"] });
@@ -53,7 +69,7 @@ describe("страница настроек", () => {
 
   it("пункты разделов «Пользователь», «Основное», «Клиенты», роли и тарифы открывают панель на странице", async () => {
     const user = userEvent.setup();
-    const { history } = openApp("/settings", appServer({}).fetch);
+    const { history } = openApp("/settings", ownerServer().fetch);
     const items = [
       [ru["settings.itemEditProfile"], ru["profile.title"]],
       [ru["settings.itemSecurity"], ru["security.title"]],
@@ -89,7 +105,7 @@ describe("поиск в настройках", () => {
   /** Открывает настройки и вводит [query] в поле поиска. */
   const search = async (query: string) => {
     const user = userEvent.setup();
-    const result = openApp("/settings", appServer({}).fetch);
+    const result = openApp("/settings", ownerServer().fetch);
     const field = await screen.findByRole("searchbox", { name: ru["settings.search"] });
     await user.type(field, query);
     return { user, field, ...result };

@@ -24,10 +24,16 @@ import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.auth.SignUp
 import org.junit.Before
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.uuid.Uuid
 
-/** Тесты списка прав в `GET /auth/me`: владелец получает все права, остальные — права своих ролей. */
+/**
+ * Тесты списка прав в `GET /auth/me`: владелец получает все права и баланс организации,
+ * остальные — права своих ролей, без баланса и без доступа к `org-balance/detail`.
+ */
 class AuthMePermissionsTest {
     private lateinit var di: Di
     private val json = Json { ignoreUnknownKeys = true }
@@ -68,8 +74,8 @@ class AuthMePermissionsTest {
             setBody(body)
         }
 
-    /** Права из ответа `GET /auth/me` для владельца токена [token]. */
-    private suspend fun ApplicationTestBuilder.mePermissions(token: String): Set<UserPermission> {
+    /** Ответ `GET /auth/me` для владельца токена [token]. */
+    private suspend fun ApplicationTestBuilder.me(token: String): AuthMeResponse {
         val response =
             client.get("/api/auth/me") {
                 header(HttpHeaders.Authorization, "Bearer $token")
@@ -77,8 +83,11 @@ class AuthMePermissionsTest {
         assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
         val session = json.decodeFromString<AuthMeResponse>(response.bodyAsText())
         assertEquals("UTC", session.orgInfo.timezone)
-        return session.permissions.toSet()
+        return session
     }
+
+    /** Права из ответа `GET /auth/me` для владельца токена [token]. */
+    private suspend fun ApplicationTestBuilder.mePermissions(token: String): Set<UserPermission> = me(token).permissions.toSet()
 
     @Test
     fun `владелец после регистрации получает все права`() =
@@ -88,6 +97,7 @@ class AuthMePermissionsTest {
                 application { context(di) { configureServer() } }
 
                 assertEquals(UserPermission.entries.toSet(), mePermissions(testJwtConfig.sessionAccessToken(owner)))
+                assertNotNull(me(testJwtConfig.sessionAccessToken(owner)).orgInfo.balance)
             }
         }
 
@@ -117,6 +127,13 @@ class AuthMePermissionsTest {
                 val employeeToken = json.decodeFromString<LoginResponse>(login.bodyAsText()).accessToken
 
                 assertEquals(setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE), mePermissions(employeeToken))
+                assertNull(me(employeeToken).orgInfo.balance)
+                val detail =
+                    client.get("/api/org-balance/detail") {
+                        header(HttpHeaders.Authorization, "Bearer $employeeToken")
+                    }
+                assertEquals(HttpStatusCode.BadRequest, detail.status)
+                assertContains(detail.bodyAsText(), "PERMISSION_DENIED")
             }
         }
 }

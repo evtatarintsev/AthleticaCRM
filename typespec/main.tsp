@@ -3318,7 +3318,7 @@ namespace Crm {
     @route("/employees/sessions") @get sessions(@query employeeId: EmployeeId): SessionListResponse | BadRequest | Unauthorized;
     @route("/employees/sessions/terminate") @noFuzz("может завершить сессию прогона") @post sessionsTerminate(@bodyRoot body: TerminateEmployeeSessionRequest): void | BadRequest | Unauthorized;
     @route("/employees/unblock") @post unblock(@bodyRoot body: UnblockEmployeeRequest): void | BadRequest | Unauthorized;
-    @route("/employees/update") @post update(@bodyRoot body: UpdateEmployeeRequest): void | BadRequest | Unauthorized;
+    @route("/employees/update") @noFuzz("может отнять у владельца доступ к филиалу, под которым входит прогон") @post update(@bodyRoot body: UpdateEmployeeRequest): void | BadRequest | Unauthorized;
   }
 
   interface Finance {

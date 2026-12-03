@@ -83,11 +83,12 @@ if [[ $fuzz -eq 1 ]]; then
     seed=(--seed "$RANDOM$RANDOM")
     echo "Фаззер: случайный ${seed[1]}" >&2
   fi
-  # контур CRM от имени владельца и контур кабинета от имени клиента — на своих хостах nginx
-  "${compose[@]}" run --rm schemathesis --report-dir crm --report-html-path crm --exclude-path-regex '^/api/client-app/' \
-    ${seed[@]+"${seed[@]}"} || failed=1
+  # контур кабинета от имени клиента и контур CRM от имени владельца — на своих хостах nginx.
+  # Кабинет первым: CRM фаззит client-app-admin/set-enabled и clients/archive и может отключить клиенту кабинет.
   "${compose[@]}" run --rm schemathesis --report-dir cabinet --report-html-path cabinet \
     --url https://clients.e2e.test --include-path-regex '^/api/client-app/' \
+    ${seed[@]+"${seed[@]}"} || failed=1
+  "${compose[@]}" run --rm schemathesis --report-dir crm --report-html-path crm --exclude-path-regex '^/api/client-app/' \
     ${seed[@]+"${seed[@]}"} || failed=1
 fi
 exit "$failed"

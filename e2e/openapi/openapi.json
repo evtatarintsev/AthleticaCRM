@@ -830,12 +830,6 @@
                   "employeeId": "$response.body#/coaches/0/id"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/coaches/0/id"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -1692,12 +1686,6 @@
                   "employeeId": "$response.body#/coaches/0/id"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/coaches/0/id"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -2200,12 +2188,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/coaches/0/id"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/coaches/0/id"
                 }
               },
               "Finance_advanceAdjust": {
@@ -2720,12 +2702,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/coaches/0/id"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/coaches/0/id"
                 }
               },
               "Finance_advanceAdjust": {
@@ -3243,12 +3219,6 @@
                   "employeeId": "$response.body#/coaches/0/id"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/coaches/0/id"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -3761,12 +3731,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/coaches/0/id"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/coaches/0/id"
                 }
               },
               "Finance_advanceAdjust": {
@@ -6726,12 +6690,6 @@
                   "avatarId": "$response.body#/avatarId"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "avatarId": "$response.body#/avatarId"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -7205,12 +7163,6 @@
               },
               "Employees_create": {
                 "operationId": "Employees_create",
-                "requestBody": {
-                  "avatarId": "$response.body#/avatarId"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
                 "requestBody": {
                   "avatarId": "$response.body#/avatarId"
                 }
@@ -7832,12 +7784,6 @@
                   "avatarId": "$response.body#/avatarId"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "avatarId": "$response.body#/avatarId"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -8332,12 +8278,6 @@
               },
               "Employees_create": {
                 "operationId": "Employees_create",
-                "requestBody": {
-                  "avatarId": "$response.body#/clients/0/avatarId"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
                 "requestBody": {
                   "avatarId": "$response.body#/clients/0/avatarId"
                 }
@@ -9588,13 +9528,6 @@
                   "employeeId": "$response.body#/id"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/id",
-                  "avatarId": "$response.body#/avatarId"
-                }
-              },
               "Finance_expense": {
                 "operationId": "Finance_expense",
                 "requestBody": {
@@ -9805,13 +9738,6 @@
                   "employeeId": "$response.body#/id"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/id",
-                  "avatarId": "$response.body#/avatarId"
-                }
-              },
               "Finance_expense": {
                 "operationId": "Finance_expense",
                 "requestBody": {
@@ -9988,13 +9914,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/employees/0/id"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employees/0/id",
-                  "avatarId": "$response.body#/employees/0/avatarId"
                 }
               },
               "Finance_expense": {
@@ -10237,60 +10156,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UnblockEmployeeRequest"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "EmployeeJwt": []
-          }
-        ]
-      }
-    },
-    "/api/employees/update": {
-      "post": {
-        "operationId": "Employees_update",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "There is no content to send for this request, but the headers may be useful. ",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "maxProperties": 0
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateEmployeeRequest"
               }
             }
           }
@@ -11644,13 +11509,6 @@
                   "employeeId": "$response.body#/employees/0/id"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employees/0/id",
-                  "avatarId": "$response.body#/employees/0/avatarId"
-                }
-              },
               "Finance_expense": {
                 "operationId": "Finance_expense",
                 "requestBody": {
@@ -11946,13 +11804,6 @@
                   "employeeId": "$response.body#/employees/0/id"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employees/0/id",
-                  "avatarId": "$response.body#/employees/0/avatarId"
-                }
-              },
               "Finance_expense": {
                 "operationId": "Finance_expense",
                 "requestBody": {
@@ -12226,13 +12077,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/employees/0/id"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employees/0/id",
-                  "avatarId": "$response.body#/employees/0/avatarId"
                 }
               },
               "Finance_expense": {
@@ -12828,12 +12672,6 @@
                   "avatarId": "$response.body#/clients/0/avatarId"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "avatarId": "$response.body#/clients/0/avatarId"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -13208,12 +13046,6 @@
                   "employeeId": "$response.body#/last/coaches/0/id"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/last/coaches/0/id"
-                }
-              },
               "Finance_expense": {
                 "operationId": "Finance_expense",
                 "requestBody": {
@@ -13553,13 +13385,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/employees/0/id"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employees/0/id",
-                  "avatarId": "$response.body#/employees/0/avatarId"
                 }
               },
               "Finance_expense": {
@@ -14686,12 +14511,6 @@
                   "employeeId": "$response.body#/entries/0/actorId"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/entries/0/actorId"
-                }
-              },
               "Finance_expense": {
                 "operationId": "Finance_expense",
                 "requestBody": {
@@ -15644,12 +15463,6 @@
                   "employeeId": "$response.body#/messages/0/authorEmployeeId"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/messages/0/authorEmployeeId"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -16509,12 +16322,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/messages/0/authorEmployeeId"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/messages/0/authorEmployeeId"
                 }
               },
               "Finance_advanceAdjust": {
@@ -17896,13 +17703,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/employeeId"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employeeId",
-                  "avatarId": "$response.body#/avatarId"
                 }
               },
               "Finance_expense": {
@@ -20090,12 +19890,6 @@
                   "employeeId": "$response.body#/employeeIds/0"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employeeIds/0"
-                }
-              },
               "Finance_expense": {
                 "operationId": "Finance_expense",
                 "requestBody": {
@@ -20383,12 +20177,6 @@
                   "employeeId": "$response.body#/employeeIds/0"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employeeIds/0"
-                }
-              },
               "Finance_expense": {
                 "operationId": "Finance_expense",
                 "requestBody": {
@@ -20656,12 +20444,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/employeeIds/0"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employeeIds/0"
                 }
               },
               "Finance_expense": {
@@ -21003,12 +20785,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/employeeIds/0"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/employeeIds/0"
                 }
               },
               "Finance_expense": {
@@ -21698,13 +21474,6 @@
                   "employeeId": "$response.body#/createdBy"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/createdBy",
-                  "avatarId": "$response.body#/attachments/0/id"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -22131,13 +21900,6 @@
                   "employeeId": "$response.body#/createdBy"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/createdBy",
-                  "avatarId": "$response.body#/attachments/0/id"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -22561,13 +22323,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/createdBy"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/createdBy",
-                  "avatarId": "$response.body#/attachments/0/id"
                 }
               },
               "Finance_advanceAdjust": {
@@ -22996,13 +22751,6 @@
                   "employeeId": "$response.body#/createdBy"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/createdBy",
-                  "avatarId": "$response.body#/attachments/0/id"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -23411,12 +23159,6 @@
                 "operationId": "Employees_unblock",
                 "requestBody": {
                   "employeeId": "$response.body#/tasks/0/assigneeId"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/tasks/0/assigneeId"
                 }
               },
               "Finance_advanceAdjust": {
@@ -23938,13 +23680,6 @@
                   "employeeId": "$response.body#/createdBy"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "id": "$response.body#/createdBy",
-                  "avatarId": "$response.body#/attachments/0/id"
-                }
-              },
               "Finance_advanceAdjust": {
                 "operationId": "Finance_advanceAdjust",
                 "requestBody": {
@@ -24246,12 +23981,6 @@
                   "avatarId": "$response.body#/id"
                 }
               },
-              "Employees_update": {
-                "operationId": "Employees_update",
-                "requestBody": {
-                  "avatarId": "$response.body#/id"
-                }
-              },
               "Profile_update": {
                 "operationId": "Profile_update",
                 "requestBody": {
@@ -24393,12 +24122,6 @@
               },
               "Employees_create": {
                 "operationId": "Employees_create",
-                "requestBody": {
-                  "avatarId": "$response.body#/id"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
                 "requestBody": {
                   "avatarId": "$response.body#/id"
                 }
@@ -24928,12 +24651,6 @@
               },
               "Employees_create": {
                 "operationId": "Employees_create",
-                "requestBody": {
-                  "avatarId": "$response.body#/certificate/document/id"
-                }
-              },
-              "Employees_update": {
-                "operationId": "Employees_update",
                 "requestBody": {
                   "avatarId": "$response.body#/certificate/document/id"
                 }

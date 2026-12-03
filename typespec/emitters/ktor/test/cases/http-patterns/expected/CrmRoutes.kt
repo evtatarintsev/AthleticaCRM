@@ -8,7 +8,7 @@ import kotlinx.serialization.json.*
 import models.*
 
 // plugins (ContentNegotiation, StatusPages, auth) are installed by the application
-fun Route.demoRoutes(apis: DemoApis) {
+fun Route.crmRoutes(apis: CrmApis) {
     get("/api/events") {
         val filter = optParam("filter", call.request.queryParameters["filter"], { decodeJson<Filter>(it) })
         val since = optParam("since", call.request.queryParameters["since"], { runCatching { LocalDate.parse(it) }.getOrNull() })

@@ -12,10 +12,6 @@ fun Route.demoRoutes(apis: DemoApis) {
         val result = apis.demo.health(call)
         call.respond(result)
     }
-    post("/admin/reset") {
-        apis.admin.reset(call)
-        call.respond(HttpStatusCode.NoContent)
-    }
     get("/notes") {
         val result = apis.clientNotes.list(call)
         call.respond(result)

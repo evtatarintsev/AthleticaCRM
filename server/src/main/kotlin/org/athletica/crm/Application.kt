@@ -13,6 +13,7 @@ import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.jwt.jwt
+import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
@@ -35,6 +36,8 @@ import liquibase.database.DatabaseFactory
 import liquibase.database.jvm.JdbcConnection
 import liquibase.resource.ClassLoaderResourceAccessor
 import org.athletica.crm.admin.athleticaCommand
+import org.athletica.crm.api.generated.CabinetApis
+import org.athletica.crm.api.generated.cabinetRoutes
 import org.athletica.crm.api.generated.models.ErrorResponse
 import org.athletica.crm.assistant.assistantRoutes
 import org.athletica.crm.core.SystemContexts
@@ -44,6 +47,8 @@ import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.errors.EmployeeBlocked
 import org.athletica.crm.core.errors.SessionRevoked
 import org.athletica.crm.routes.CLIENT_JWT
+import org.athletica.crm.routes.ClientAppAuthRoutes
+import org.athletica.crm.routes.ClientAppRoutes
 import org.athletica.crm.routes.attendanceRoutes
 import org.athletica.crm.routes.auditRoutes
 import org.athletica.crm.routes.authRoutes
@@ -53,9 +58,7 @@ import org.athletica.crm.routes.channelsRoutes
 import org.athletica.crm.routes.checkoutRoutes
 import org.athletica.crm.routes.clientAppAdminRoutes
 import org.athletica.crm.routes.clientAppAuthHeader
-import org.athletica.crm.routes.clientAppAuthRoutes
 import org.athletica.crm.routes.clientAppPrincipal
-import org.athletica.crm.routes.clientAppRoutes
 import org.athletica.crm.routes.clientImportRoutes
 import org.athletica.crm.routes.clientNotesRoutes
 import org.athletica.crm.routes.clientsRoutes
@@ -166,6 +169,7 @@ fun Application.configureServer() {
             when (cause) {
                 is EmployeeBlocked, is SessionRevoked -> call.respond(HttpStatusCode.Unauthorized, "Token expired or invalid")
                 is DomainError -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = cause.code, message = cause.message))
+                is BadRequestException -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = "INVALID_REQUEST", message = "Invalid request"))
                 else -> {
                     logger.error("Unhandled exception", cause)
                     call.respond(
@@ -219,6 +223,33 @@ fun Application.configureServer() {
     }
     context(di.database, di.audit) {
         routing {
+            // кабинет клиента: маршруты генерируются из спеки вместе с префиксом /api
+            cabinetRoutes(
+                object : CabinetApis {
+                    override val clientApp =
+                        ClientAppRoutes(
+                            di.database,
+                            di.views,
+                            di.clientAppConnections,
+                            di.clientAppAccesses,
+                            di.clientAppAbsenceNotices,
+                            di.medicalCertificateActions,
+                            di.minio,
+                            di.clientAppConfig,
+                        )
+                    override val clientAppAuth =
+                        ClientAppAuthRoutes(
+                            di.database,
+                            di.views,
+                            di.clientAppSignIn,
+                            di.clientAppAccountDeletion,
+                            di.verificationCodeDelivery,
+                            di.backgroundScope,
+                            di.clientAppJwtConfig,
+                            di.clientAppConfig,
+                        )
+                },
+            )
             route("/api") {
                 // Webhook ЮKassa — ВНЕ JWT-авторизации: вызывается платёжным шлюзом напрямую
                 checkoutRoutes(di.database, di.payments, di.orgBalances, di.yookassaConfig)
@@ -228,10 +259,6 @@ fun Application.configureServer() {
                 context(di.jwtConfig) {
                     authRoutes(di.auth, di.emailVerifications, di.passwordResets, di.authSessions)
                 }
-                context(di.clientAppJwtConfig, di.clientAppConfig) {
-                    clientAppAuthRoutes(di.database, di.views, di.clientAppSignIn, di.clientAppAccountDeletion, di.verificationCodeDelivery, di.backgroundScope)
-                }
-                clientAppRoutes(di.database, di.views, di.clientAppConnections, di.clientAppAccesses, di.clientAppAbsenceNotices, di.medicalCertificateActions, di.minio)
                 authenticate("auth-jwt") {
                     routeWithContext(di) {
                         assistantRoutes(di.assistant)

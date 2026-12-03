@@ -826,11 +826,6 @@ model ClientAppPhoneRequest {
   phone: string;
 }
 
-model ClientAppProfileRequest {
-  orgId: OrgId;
-  clientId: ClientId;
-}
-
 model ClientAppProfileSchema {
   orgId: OrgId;
   orgName: string;
@@ -868,12 +863,6 @@ model ClientAppRequestCodeResponse {
   sent: boolean;
   retryAfterSeconds: int64;
   termsVersion: string;
-}
-
-model ClientAppScheduleRequest {
-  orgId: OrgId;
-  clientId: ClientId;
-  weekOf?: LocalDate | null = null;
 }
 
 enum SessionStatus { SCHEDULED, COMPLETED, CANCELLED }
@@ -937,12 +926,6 @@ model ClientAppVisitSchema {
   startTime: LocalTime;
   groupName: string | null;
   presence: AttendancePresence;
-}
-
-model ClientAppVisitsRequest {
-  orgId: OrgId;
-  clientId: ClientId;
-  monthOf?: LocalDate | null = null;
 }
 
 model ClientAppVisitsResponse {
@@ -3602,6 +3585,13 @@ namespace Crm {
 }
 
 namespace Cabinet {
+  /**
+   * Access токен кабинета клиента: cookie веб-кабинета или `Authorization: Bearer` мобильного приложения.
+   * Имя модели — имя провайдера аутентификации Ktor.
+   */
+  model ClientJwt is BearerAuth;
+
+  @useAuth(ClientJwt)
   interface ClientApp {
     @route("/client-app/absence-notices/cancel") @post absenceNoticesCancel(@bodyRoot body: ClientAppAbsenceNoticeRequest): void | BadRequest;
     @route("/client-app/absence-notices/create") @post absenceNoticesCreate(@bodyRoot body: ClientAppAbsenceNoticeRequest): void | BadRequest;
@@ -3613,23 +3603,23 @@ namespace Cabinet {
     @route("/client-app/medical-certificate/upload") @post medicalCertificateUpload(@header contentType: "multipart/form-data", @multipartBody body: Record<HttpPart<File | string>>): void | BadRequest;
     @route("/client-app/memberships") @get memberships(@query orgId: OrgId, @query clientId: ClientId): ClientAppMembershipsResponse | BadRequest;
     @route("/client-app/not-me") @post notMe(@bodyRoot body: ClientAppInvitationRequest): void | BadRequest;
-    @route("/client-app/privacy-policy") @get privacyPolicy(): ClientAppDocumentResponse | BadRequest;
+    @route("/client-app/privacy-policy") @useAuth(NoAuth) @get privacyPolicy(): ClientAppDocumentResponse | BadRequest;
     @route("/client-app/profiles") @get profiles(): ClientAppProfilesResponse | BadRequest;
     @route("/client-app/schedule") @get schedule(@query orgId: OrgId, @query clientId: ClientId, @query weekOf?: LocalDate | null): ClientAppScheduleResponse | BadRequest;
     @route("/client-app/visits") @get visits(@query orgId: OrgId, @query clientId: ClientId, @query monthOf?: LocalDate | null): ClientAppVisitsResponse | BadRequest;
   }
 
   interface ClientAppAuth {
-    @route("/client-app/account/delete") @post accountDelete(): void | BadRequest;
+    @route("/client-app/account/delete") @useAuth(ClientJwt) @post accountDelete(): void | BadRequest;
     @route("/client-app/auth/login") @post login(@bodyRoot body: ClientAppLoginRequest): void | BadRequest;
-    @route("/client-app/auth/logout") @post logout(): void | BadRequest;
+    @route("/client-app/auth/logout") @useAuth(ClientJwt) @post logout(): void | BadRequest;
     @route("/client-app/auth/mobile/login") @post mobileLogin(@bodyRoot body: ClientAppLoginRequest): ClientAppTokensResponse | BadRequest;
     @route("/client-app/auth/mobile/refresh") @post mobileRefresh(@bodyRoot body: ClientAppRefreshRequest): ClientAppTokensResponse | BadRequest;
     @route("/client-app/auth/refresh") @post refresh(): void | BadRequest;
     @route("/client-app/auth/request-call") @post requestCall(@bodyRoot body: ClientAppRequestCallRequest): ClientAppRequestCallResponse | BadRequest;
     @route("/client-app/auth/request-code") @post requestCode(@bodyRoot body: ClientAppRequestCodeRequest): ClientAppRequestCodeResponse | BadRequest;
-    @route("/client-app/sessions") @get sessions(): ClientAppSessionsResponse | BadRequest;
-    @route("/client-app/sessions/terminate") @post sessionsTerminate(@bodyRoot body: ClientAppTerminateSessionRequest): void | BadRequest;
-    @route("/client-app/sessions/terminate-others") @post sessionsTerminateOthers(): void | BadRequest;
+    @route("/client-app/sessions") @useAuth(ClientJwt) @get sessions(): ClientAppSessionsResponse | BadRequest;
+    @route("/client-app/sessions/terminate") @useAuth(ClientJwt) @post sessionsTerminate(@bodyRoot body: ClientAppTerminateSessionRequest): void | BadRequest;
+    @route("/client-app/sessions/terminate-others") @useAuth(ClientJwt) @post sessionsTerminateOthers(): void | BadRequest;
   }
 }

@@ -1,26 +1,26 @@
 package org.athletica.crm.routes
 
-import io.ktor.http.HttpMethod
-import io.ktor.server.auth.authenticate
-import io.ktor.server.response.respond
-import io.ktor.server.routing.Route
-import io.ktor.server.routing.get
-import io.ktor.server.routing.post
-import io.ktor.server.routing.route
+import io.ktor.server.routing.RoutingCall
+import kotlinx.datetime.LocalDate
+import org.athletica.crm.api.generated.ClientAppApi
 import org.athletica.crm.api.generated.models.ClientAppAbsenceNoticeRequest
+import org.athletica.crm.api.generated.models.ClientAppBalanceResponse
+import org.athletica.crm.api.generated.models.ClientAppDocumentResponse
+import org.athletica.crm.api.generated.models.ClientAppHomeResponse
 import org.athletica.crm.api.generated.models.ClientAppInvitationRequest
 import org.athletica.crm.api.generated.models.ClientAppInvitationsResponse
 import org.athletica.crm.api.generated.models.ClientAppMedicalCertificateResponse
-import org.athletica.crm.api.generated.models.ClientAppProfileRequest
+import org.athletica.crm.api.generated.models.ClientAppMembershipsResponse
 import org.athletica.crm.api.generated.models.ClientAppProfilesResponse
-import org.athletica.crm.api.generated.models.ClientAppScheduleRequest
 import org.athletica.crm.api.generated.models.ClientAppScheduleResponse
-import org.athletica.crm.api.generated.models.ClientAppVisitsRequest
 import org.athletica.crm.api.generated.models.ClientAppVisitsResponse
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
+import org.athletica.crm.core.entityids.ClientId
+import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.domain.clientapp.ClientAppAbsenceNotices
 import org.athletica.crm.domain.clientapp.ClientAppAccesses
+import org.athletica.crm.domain.clientapp.ClientAppConfig
 import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.clientapp.ClientAppMembershipsQuery
 import org.athletica.crm.read.clientapp.ClientAppScheduleQuery
@@ -33,133 +33,124 @@ import org.athletica.crm.usecases.medicalcertificates.MedicalCertificateActions
 import kotlin.time.Clock
 
 /**
- * Клиентское API кабинета `/client-app/...` под [CLIENT_JWT]: приглашения и ответ на них, профили
- * аккаунта, данные выбранного профиля (главная, баланс, абонементы, расписание, посещения) и «Не придём» через [notices].
- * Запрос по профилю отвечает только по подключённому доступу (`CLIENT_NOT_FOUND` иначе) и после ответа
- * отмечает активность доступа в [accesses]. Медицинская справка: чтение и загрузка фото через [certificates],
- * ссылки на файлы подписывает [minio].
+ * Клиентское API кабинета `/client-app/...` (маршруты генерируются из спеки, аутентификация — [CLIENT_JWT]):
+ * приглашения и ответ на них, профили аккаунта, данные выбранного профиля (главная, баланс, абонементы,
+ * расписание, посещения) и «Не придём» через [notices]. Запрос по профилю отвечает только по подключённому
+ * доступу (`CLIENT_NOT_FOUND` иначе) и отмечает активность доступа в [accesses]. Медицинская справка: чтение
+ * и загрузка фото через [certificates], ссылки на файлы подписывает [minio]. Политика обработки персональных
+ * данных из [config] доступна без токена.
  */
-fun Route.clientAppRoutes(
-    db: Database,
-    views: ReadViews,
-    connections: ClientAppConnections,
-    accesses: ClientAppAccesses,
-    notices: ClientAppAbsenceNotices,
-    certificates: MedicalCertificateActions,
-    minio: MinioService,
-) {
-    authenticate(CLIENT_JWT) {
-        route("/client-app") {
-            get("/invitations") {
-                call.respond(context(call.clientAccountContext()) { db.transaction { views.clientAppInvitations.invitations() } })
-            }.contract(getContract<Unit, ClientAppInvitationsResponse>())
+class ClientAppRoutes(
+    private val db: Database,
+    private val views: ReadViews,
+    private val connections: ClientAppConnections,
+    private val accesses: ClientAppAccesses,
+    private val notices: ClientAppAbsenceNotices,
+    private val certificates: MedicalCertificateActions,
+    private val minio: MinioService,
+    private val config: ClientAppConfig,
+) : ClientAppApi {
+    override suspend fun invitations(call: RoutingCall): ClientAppInvitationsResponse = context(call.clientAccountContext()) { db.transaction { views.clientAppInvitations.invitations() } }
 
-            post("/connect") {
-                val request = call.body<ClientAppInvitationRequest>()
-                context(call.clientAccountContext()) { connections.connect(request.orgId) }
-                call.respond(Unit)
-            }.contract(postContract<ClientAppInvitationRequest, Unit>())
+    override suspend fun connect(
+        call: RoutingCall,
+        body: ClientAppInvitationRequest,
+    ) {
+        context(call.clientAccountContext()) { connections.connect(body.orgId) }
+    }
 
-            post("/not-me") {
-                val request = call.body<ClientAppInvitationRequest>()
-                context(call.clientAccountContext()) { connections.notMe(request.orgId) }
-                call.respond(Unit)
-            }.contract(postContract<ClientAppInvitationRequest, Unit>())
+    override suspend fun notMe(
+        call: RoutingCall,
+        body: ClientAppInvitationRequest,
+    ) {
+        context(call.clientAccountContext()) { connections.notMe(body.orgId) }
+    }
 
-            get("/profiles") {
-                call.respond(context(call.clientAccountContext()) { db.transaction { views.clientAppProfiles.profiles() } })
-            }.contract(getContract<Unit, ClientAppProfilesResponse>())
+    override suspend fun profiles(call: RoutingCall): ClientAppProfilesResponse = context(call.clientAccountContext()) { db.transaction { views.clientAppProfiles.profiles() } }
 
-            profileGet("/home", db, accesses) { views.clientAppHome.home() }
-            profileGet("/balance", db, accesses) { views.clientAppBalance.balance() }
-            profileGet("/memberships", db, accesses) { views.clientAppMemberships.memberships(ClientAppMembershipsQuery(Clock.System.now())) }
-            profileGet<ClientAppScheduleRequest, ClientAppScheduleResponse>("/schedule", db, accesses, { ClientAppProfileRequest(it.orgId, it.clientId) }) {
-                views.clientAppSchedule.schedule(ClientAppScheduleQuery(it.weekOf, Clock.System.now()))
-            }
-            profileGet<ClientAppVisitsRequest, ClientAppVisitsResponse>("/visits", db, accesses, { ClientAppProfileRequest(it.orgId, it.clientId) }) {
-                views.clientAppVisits.visits(ClientAppVisitsQuery(it.monthOf, Clock.System.now()))
-            }
+    override suspend fun privacyPolicy(call: RoutingCall): ClientAppDocumentResponse = ClientAppDocumentResponse(config.privacyPolicy)
 
-            profileGet("/medical-certificate", db, accesses) {
-                ClientAppMedicalCertificateResponse(views.clientAppMedicalCertificate.certificate(Clock.System.now())?.toSchema(minio))
-            }
+    override suspend fun home(
+        call: RoutingCall,
+        orgId: OrgId,
+        clientId: ClientId,
+    ): ClientAppHomeResponse = call.profile(orgId, clientId) { views.clientAppHome.home() }
 
-            post("/medical-certificate/upload") {
-                val account = call.clientAccountContext()
-                context(account) {
-                    val upload = call.medicalCertificateUpload(account.lang)
-                    val profile = db.transaction { ClientProfileContexts.profile(upload.orgId, upload.clientId) }
-                    context(profile) { certificates.upload(upload.bytes, upload.originalName, upload.contentType) }
-                    call.respond(Unit)
-                    context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
-                }
-            }.contract(ApiContract(HttpMethod.Post, ApiRequest.Multipart, jsonResponse<Unit>()))
+    override suspend fun balance(
+        call: RoutingCall,
+        orgId: OrgId,
+        clientId: ClientId,
+    ): ClientAppBalanceResponse = call.profile(orgId, clientId) { views.clientAppBalance.balance() }
 
-            profilePost<ClientAppAbsenceNoticeRequest>("/absence-notices/create", db, accesses, { ClientAppProfileRequest(it.orgId, it.clientId) }) {
-                notices.notify(it.sessionId, Clock.System.now())
-            }
-            profilePost<ClientAppAbsenceNoticeRequest>("/absence-notices/cancel", db, accesses, { ClientAppProfileRequest(it.orgId, it.clientId) }) {
-                notices.cancel(it.sessionId, Clock.System.now())
+    override suspend fun memberships(
+        call: RoutingCall,
+        orgId: OrgId,
+        clientId: ClientId,
+    ): ClientAppMembershipsResponse = call.profile(orgId, clientId) { views.clientAppMemberships.memberships(ClientAppMembershipsQuery(Clock.System.now())) }
+
+    override suspend fun schedule(
+        call: RoutingCall,
+        orgId: OrgId,
+        clientId: ClientId,
+        weekOf: LocalDate?,
+    ): ClientAppScheduleResponse = call.profile(orgId, clientId) { views.clientAppSchedule.schedule(ClientAppScheduleQuery(weekOf, Clock.System.now())) }
+
+    override suspend fun visits(
+        call: RoutingCall,
+        orgId: OrgId,
+        clientId: ClientId,
+        monthOf: LocalDate?,
+    ): ClientAppVisitsResponse = call.profile(orgId, clientId) { views.clientAppVisits.visits(ClientAppVisitsQuery(monthOf, Clock.System.now())) }
+
+    override suspend fun medicalCertificate(
+        call: RoutingCall,
+        orgId: OrgId,
+        clientId: ClientId,
+    ): ClientAppMedicalCertificateResponse =
+        call.profile(orgId, clientId) {
+            ClientAppMedicalCertificateResponse(views.clientAppMedicalCertificate.certificate(Clock.System.now())?.toSchema(minio))
+        }
+
+    override suspend fun medicalCertificateUpload(call: RoutingCall) {
+        val account = call.clientAccountContext()
+        context(account) {
+            val upload = call.medicalCertificateUpload(account.lang)
+            val profile = db.transaction { ClientProfileContexts.profile(upload.orgId, upload.clientId) }
+            context(profile) {
+                certificates.upload(upload.bytes, upload.originalName, upload.contentType)
+                db.transaction { accesses.touch(Clock.System.now()) }
             }
         }
     }
+
+    override suspend fun absenceNoticesCreate(
+        call: RoutingCall,
+        body: ClientAppAbsenceNoticeRequest,
+    ) {
+        call.profile(body.orgId, body.clientId) { notices.notify(body.sessionId, Clock.System.now()) }
+    }
+
+    override suspend fun absenceNoticesCancel(
+        call: RoutingCall,
+        body: ClientAppAbsenceNoticeRequest,
+    ) {
+        call.profile(body.orgId, body.clientId) { notices.cancel(body.sessionId, Clock.System.now()) }
+    }
+
+    /**
+     * Результат [body] над профилем [orgId]/[clientId] аккаунта запроса в одной транзакции: нет подключённого
+     * доступа — `CLIENT_NOT_FOUND`; иначе отмечает активность доступа в [accesses].
+     */
+    private suspend fun <T> RoutingCall.profile(
+        orgId: OrgId,
+        clientId: ClientId,
+        body: suspend context(ClientProfileContext, Transaction) () -> T,
+    ): T =
+        context(clientAccountContext()) {
+            db.transaction {
+                context(ClientProfileContexts.profile(orgId, clientId)) {
+                    body().also { accesses.touch(Clock.System.now()) }
+                }
+            }
+        }
 }
-
-/** GET-маршрут [path] данных профиля по запросу [ClientAppProfileRequest]; см. общий `profileGet`. */
-private inline fun <reified Res : Any> Route.profileGet(
-    path: String,
-    db: Database,
-    accesses: ClientAppAccesses,
-    crossinline body: suspend context(ClientProfileContext, Transaction) () -> Res,
-): Route = profileGet<ClientAppProfileRequest, Res>(path, db, accesses, { it }) { body() }
-
-/**
- * GET-маршрут [path] данных профиля: строит [ClientProfileContext] по профилю [profileOf] запроса из query
- * (нет подключённого доступа — `CLIENT_NOT_FOUND`), отвечает результатом [body] и после ответа
- * отмечает активность доступа в [accesses].
- */
-private inline fun <reified Req : Any, reified Res : Any> Route.profileGet(
-    path: String,
-    db: Database,
-    accesses: ClientAppAccesses,
-    crossinline profileOf: (Req) -> ClientAppProfileRequest,
-    crossinline body: suspend context(ClientProfileContext, Transaction) (Req) -> Res,
-): Route =
-    get(path) {
-        val request = call.request.queryParameters.decode<Req>()
-        val key = profileOf(request)
-        context(call.clientAccountContext()) {
-            val (profile, response) =
-                db.transaction {
-                    val profile = ClientProfileContexts.profile(key.orgId, key.clientId)
-                    profile to context(profile) { body(request) }
-                }
-            call.respond(response)
-            context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
-        }
-    }.contract(getContract<Req, Res>())
-
-/**
- * POST-действие [path] над данными профиля: строит [ClientProfileContext] по профилю [profileOf] тела запроса
- * (нет подключённого доступа — `CLIENT_NOT_FOUND`), выполняет [body] в транзакции и после ответа
- * отмечает активность доступа в [accesses].
- */
-private inline fun <reified Req : Any> Route.profilePost(
-    path: String,
-    db: Database,
-    accesses: ClientAppAccesses,
-    crossinline profileOf: (Req) -> ClientAppProfileRequest,
-    crossinline body: suspend context(ClientProfileContext, Transaction) (Req) -> Unit,
-): Route =
-    post(path) {
-        val request = call.body<Req>()
-        val key = profileOf(request)
-        context(call.clientAccountContext()) {
-            val profile =
-                db.transaction {
-                    ClientProfileContexts.profile(key.orgId, key.clientId).also { context(it) { body(request) } }
-                }
-            call.respond(Unit)
-            context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
-        }
-    }.contract(postContract<Req, Unit>())

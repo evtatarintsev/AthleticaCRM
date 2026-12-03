@@ -2,7 +2,7 @@ import io.ktor.server.routing.RoutingCall
 import kotlinx.datetime.LocalDate
 import models.*
 
-interface DemoApis {
+interface CrmApis {
     val crm: CrmApi
 }
 

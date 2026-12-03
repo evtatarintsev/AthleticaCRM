@@ -24,12 +24,14 @@ import {
   type Union,
   type Value,
 } from "@typespec/compiler";
-import { getAllHttpServices, type HttpOperation } from "@typespec/http";
+import { getAllHttpServices, getAuthenticationForOperation, type HttpOperation } from "@typespec/http";
 
 export interface KtorEmitterOptions {
   package?: string; // root package; models go to <package>.models
   "models-dir"?: string; // relative to the emitter output dir, or absolute
   "server-dir"?: string;
+  // namespace directly under the service -> its own <Name>Api.kt/<Name>Routes.kt dir; others go to server-dir
+  "server-dirs"?: Record<string, string>;
   "void-status"?: number; // status of a `void` response; an explicit @statusCode in the spec wins
   "void-body"?: "none" | "unit"; // "unit" responds `Unit`, which ContentNegotiation sends as `{}`
 }
@@ -50,6 +52,7 @@ export const $lib = createTypeSpecLibrary({
         package: { type: "string", nullable: true },
         "models-dir": { type: "string", nullable: true },
         "server-dir": { type: "string", nullable: true },
+        "server-dirs": { type: "object", additionalProperties: { type: "string" }, required: [], nullable: true },
         "void-status": { type: "integer", nullable: true },
         "void-body": { type: "string", enum: ["none", "unit"], nullable: true },
       },
@@ -323,6 +326,9 @@ ${others.map((v) => `        p.${v.info.json}?.let { return ${name}.${v.cls}(it)
       .map((i) => `import ${i}\n`)
       .join("");
 
+  // `model ClientJwt is BearerAuth` describes @useAuth, it is not a payload
+  const isAuthScheme = (m: Model) =>
+    [...m.properties.values()].some((p) => p.type.kind === "EnumMember" && p.type.enum.name === "AuthType");
   const models: Model[] = [];
   const enums: Enum[] = [];
   const unions: Union[] = [];
@@ -331,7 +337,7 @@ ${others.map((v) => `        p.${v.info.json}?.let { return ${name}.${v.cls}(it)
     // @error models are response envelopes (status code + body), not payloads
     // types bound with @kotlinType already exist in the application
     for (const m of ns.models.values())
-      if (!isTemplateDeclaration(m) && !isErrorModel(program, m) && !boundTo(m)) models.push(m);
+      if (!isTemplateDeclaration(m) && !isErrorModel(program, m) && !boundTo(m) && !isAuthScheme(m)) models.push(m);
     for (const e of ns.enums.values()) if (!boundTo(e)) enums.push(e);
     for (const u of ns.unions.values()) if (!isTemplateDeclaration(u)) (boundTo(u) ? boundUnions : unions).push(u);
     for (const sub of ns.namespaces.values()) if (sub.name !== "TypeSpec") collect(sub);
@@ -391,29 +397,43 @@ ${others.map((v) => `        p.${v.info.json}?.let { return ${name}.${v.cls}(it)
     // without @service the global namespace is a service, an empty one when the spec has no operations
     if (!service.operations.length) continue;
     const svc = service.namespace.name || "Service";
+    // operations of a namespace directly under the service get their own files: Crm -> CrmApi.kt, CrmRoutes.kt
+    const parts = new Map<string, HttpOperation[]>();
+    for (const op of service.operations) {
+      let ns = op.operation.interface?.namespace ?? op.operation.namespace;
+      while (ns && ns !== service.namespace && ns.namespace && ns.namespace !== service.namespace) ns = ns.namespace;
+      const part = ns && ns !== service.namespace ? ns.name : svc;
+      parts.set(part, [...(parts.get(part) ?? []), op]);
+    }
+    for (const [part, ops] of parts) emitPart(part, ops);
+  }
+
+  function emitPart(part: string, ops: HttpOperation[]) {
+    const dir = options["server-dirs"]?.[part] ?? serverDir;
     // TypeSpec interface, or the namespace of an operation outside one -> <Name>Api with its methods
     const groups = new Map<string, { source: Interface | Namespace; methods: string[] }>();
     const routes: string[] = [];
     used = new Set();
-    for (const op of service.operations) emitOperation(op, groups, routes);
+    for (const op of ops) emitOperation(op, groups, routes);
 
     const apis = [...groups.entries()];
-    files[`${serverDir}/${svc}Api.kt`] = `${pkgLine(rootPkg)}${importLines([...modelsImport, "io.ktor.server.routing.RoutingCall"])}
-interface ${id(svc)}Apis {
+    files[`${dir}/${part}Api.kt`] = `${pkgLine(rootPkg)}${importLines([...modelsImport, "io.ktor.server.routing.RoutingCall"])}
+interface ${id(part)}Apis {
 ${apis.map(([g]) => `    val ${id(lowerFirst(g))}: ${id(g)}Api\n`).join("")}}
 ${apis.map(([g, { source, methods }]) => `\n${kdoc(source)}interface ${id(g)}Api {\n${methods.join("")}}\n`).join("")}`;
 
-    files[`${serverDir}/${svc}Routes.kt`] = `${pkgLine(rootPkg)}${importLines([
+    files[`${dir}/${part}Routes.kt`] = `${pkgLine(rootPkg)}${importLines([
       ...modelsImport,
       "io.ktor.http.*",
       "io.ktor.server.plugins.*",
+      ...(routes.some((r) => r.startsWith("    authenticate(")) ? ["io.ktor.server.auth.*"] : []),
       "io.ktor.server.request.*",
       "io.ktor.server.response.*",
       "io.ktor.server.routing.*",
       "kotlinx.serialization.json.*",
     ])}
 // plugins (ContentNegotiation, StatusPages, auth) are installed by the application
-fun Route.${id(lowerFirst(svc))}Routes(apis: ${id(svc)}Apis) {
+fun Route.${id(lowerFirst(part))}Routes(apis: ${id(part)}Apis) {
 ${routes.join("")}}
 
 private fun <T : Any> param(name: String, raw: String?, parse: (String) -> T?): T =
@@ -426,6 +446,20 @@ private fun <T : Any> optParam(name: String, raw: String?, parse: (String) -> T?
 private inline fun <reified T> decodeJson(raw: String): T? =
     runCatching { Json.decodeFromJsonElement<T>(JsonPrimitive(raw)) }.getOrNull()
 `;
+  }
+
+  // @useAuth -> Ktor auth provider names (scheme model names); empty when the operation is anonymous
+  function authProviders(op: HttpOperation): string[] {
+    const auth = getAuthenticationForOperation(program, op.operation);
+    if (!auth) return [];
+    const ids = auth.options.map((o) => {
+      if (o.schemes.length !== 1) unsupported("several auth schemes in one @useAuth option", op.operation);
+      return o.schemes[0]?.type === "noAuth" ? undefined : o.schemes[0]?.id;
+    });
+    if (ids.every((i) => i === undefined)) return [];
+    // shortcut: no optional auth (`A | NoAuth`); add authenticate(optional = true) when the spec needs it
+    if (ids.includes(undefined)) unsupported("optional auth (a scheme together with NoAuth)", op.operation);
+    return ids.filter((i): i is string => !!i);
   }
 
   function emitOperation(
@@ -501,7 +535,10 @@ private inline fun <reified T> decodeJson(raw: String): T? =
 
     const call = `apis.${id(lowerFirst(group))}.${name}(${["call", ...args.map((a) => a.split(":")[0])].join(", ")})`;
     const lines = [...reads, ret ? `val result = ${call}` : call, ...respond];
-    routes.push(`    ${op.verb}("${op.path}") {\n${lines.map((l) => `        ${l}\n`).join("")}    }\n`);
+    const providers = authProviders(op);
+    const indent = providers.length ? "    " : "";
+    const route = `    ${indent}${op.verb}("${op.path}") {\n${lines.map((l) => `        ${indent}${l}\n`).join("")}    ${indent}}\n`;
+    routes.push(providers.length ? `    authenticate(${providers.map((p) => `"${p}"`).join(", ")}) {\n${route}    }\n` : route);
   }
 
   if (program.compilerOptions.noEmit) return;

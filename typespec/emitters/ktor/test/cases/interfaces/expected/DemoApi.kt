@@ -3,17 +3,12 @@ import models.*
 
 interface DemoApis {
     val demo: DemoApi
-    val admin: AdminApi
     val clientNotes: ClientNotesApi
     val groups: GroupsApi
 }
 
 interface DemoApi {
     suspend fun health(call: RoutingCall): String
-}
-
-interface AdminApi {
-    suspend fun reset(call: RoutingCall)
 }
 
 interface ClientNotesApi {

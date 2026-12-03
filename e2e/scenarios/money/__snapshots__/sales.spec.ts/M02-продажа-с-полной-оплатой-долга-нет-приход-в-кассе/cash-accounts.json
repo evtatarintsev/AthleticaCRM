@@ -1,0 +1,19 @@
+{
+  "accounts": [
+    {
+      "id": "<id:6>",
+      "name": "Касса",
+      "kind": "CASH",
+      "branchId": null,
+      "archived": false,
+      "balance": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      }
+    }
+  ],
+  "total": {
+    "minorUnits": 100000,
+    "currency": "RUB"
+  }
+}

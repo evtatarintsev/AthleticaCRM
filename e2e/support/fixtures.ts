@@ -40,16 +40,20 @@ export const test = base.extend<{ owner: Owner }>({
 
 /**
  * Тест API-сценария (`scenarios/`): та же организация на тест, что у [test], но без браузера.
+ * Организация регистрируется всегда, даже если тест не берёт `owner`: `request` — сессия владельца.
  * Имена владельца и организации постоянны, чтобы попадать в снимки без нормализации.
  */
 export const scenario = base.extend<{ owner: Owner }>({
-  owner: async ({ request }, use) => {
-    await use(await signUp(request, "Владелец", "Клуб"));
-  },
+  owner: [
+    async ({ request }, use) => {
+      await use(await signUp(request, "Владелец", "Клуб"));
+    },
+    { auto: true },
+  ],
 });
 
 /** Регистрирует организацию [companyName] с владельцем [name]; сессия владельца остаётся в [request]. */
-async function signUp(
+export async function signUp(
   request: APIRequestContext,
   name: string,
   companyName: string,

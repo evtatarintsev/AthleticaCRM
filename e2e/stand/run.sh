@@ -24,7 +24,7 @@ while [[ $# -gt 0 ]]; do
     --only-ui) only=$((only + 1)) scenarios=0 fuzz=0 ;;
     --only-scenarios) only=$((only + 1)) ui=0 fuzz=0 ;;
     --only-fuzz) only=$((only + 1)) ui=0 scenarios=0 ;;
-    --update-snapshots) update=(--update-snapshots) ;;
+    --update-snapshots) update=(--update-snapshots=all) ;;
     --explore) explore=1 ;;
     *) break ;;
   esac

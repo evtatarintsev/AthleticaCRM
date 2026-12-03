@@ -1,0 +1,92 @@
+{
+  "balance": {
+    "minorUnits": 10000,
+    "currency": "RUB"
+  },
+  "advance": {
+    "minorUnits": 10000,
+    "currency": "RUB"
+  },
+  "debt": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "entries": [
+    {
+      "id": "<id:7>",
+      "kind": "PAYMENT",
+      "occurredOn": "2026-01-15",
+      "createdAt": "<ts>",
+      "amount": {
+        "minorUnits": 80000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": 10000,
+        "currency": "RUB"
+      },
+      "fromAdvance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:3>",
+        "name": "Владелец"
+      },
+      "comment": null,
+      "saleId": "<id:1>",
+      "reversed": false
+    },
+    {
+      "id": "<id:5>",
+      "kind": "PAYMENT",
+      "occurredOn": "2026-01-15",
+      "createdAt": "<ts>",
+      "amount": {
+        "minorUnits": 30000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": -70000,
+        "currency": "RUB"
+      },
+      "fromAdvance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:3>",
+        "name": "Владелец"
+      },
+      "comment": null,
+      "saleId": "<id:1>",
+      "reversed": false
+    },
+    {
+      "id": "<id:8>",
+      "kind": "SALE",
+      "occurredOn": "2026-01-15",
+      "createdAt": "<ts>",
+      "amount": {
+        "minorUnits": -100000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": -100000,
+        "currency": "RUB"
+      },
+      "fromAdvance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:3>",
+        "name": "Владелец"
+      },
+      "comment": null,
+      "saleId": "<id:1>",
+      "reversed": false
+    }
+  ],
+  "salesWithDebt": []
+}

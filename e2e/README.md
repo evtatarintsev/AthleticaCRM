@@ -92,7 +92,7 @@ E2E_STAND=athleticacrm docker compose -p athletica-e2e-athleticacrm -f deploy/do
   и `support/data.ts`, негативные пути — `callError()` (`support/api.ts`): статус, тип содержимого и код
   ошибки, на 200 тест падает.
 - **Снимок.** `snap(name, value)` (`support/snap.ts`) сверяет нормализованный JSON со снимком
-  `__snapshots__/<спека>/<name>.json` рядом со спекой. `support/normalize.ts` заменяет UUID на `<id:N>`
+  `__snapshots__/<спека>/<тест>/<name>.json` рядом со спекой. `support/normalize.ts` заменяет UUID на `<id:N>`
   по порядку первого появления в тесте (связи сохраняются), технические `*At` — на `<ts>`, токены — на
   `<token>`, ссылки — на `<url>`, адреса `uniqueEmail` — на `<email:N>`; бизнес-даты и порядок массивов
   остаются. Бизнес-поля `*At` вносятся в белый список там же. Самопроверка правил — `support/normalize.check.ts`

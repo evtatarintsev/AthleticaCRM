@@ -15,7 +15,8 @@ export default defineConfig({
   // снимки пишутся только явным `--update-snapshots`; недостающий снимок — падение
   updateSnapshots: "none",
   // снимки сценариев лежат рядом со спекой и не зависят от проекта и платформы
-  snapshotPathTemplate: "{testDir}/{testFileDir}/__snapshots__/{testFileName}/{arg}{ext}",
+  snapshotPathTemplate:
+    "{testDir}/{testFileDir}/__snapshots__/{testFileName}/{testName}/{arg}{ext}",
   reporter: [
     ["list"],
     ["html", { open: "never", outputFolder: process.env["E2E_REPORT_DIR"] ?? "playwright-report" }],

@@ -15,7 +15,7 @@ Issue #111: инварианты занятия не выражены в тип�
   читает, read-слой берёт происхождение прямо из SQL. Отдельный тип `SessionOrigin` не вводится —
   появится вместе с первым доменным потребителем.
 - `SessionDetailResponse.status`: `string` → `SessionStatus`; перегенерация моделей сервера и
-  zod-контрактов `crm/web` и `cabinet/web`.
+  zod-контрактов `crm/web` (в контрактах `cabinet/web` этой модели нет).
 
 Сознательно не меняется (решения по открытым вопросам issue):
 - `isRescheduled` у ручного занятия остаётся как есть: флаг безвреден, оба потребителя
@@ -37,7 +37,7 @@ Issue #111: инварианты занятия не выражены в тип�
 - `server/src/main/resources/db/changelog/` — новая миграция с CHECK.
 - `server/.../domain/sessions/` — `Session.kt` (`SessionData`), `DbSession.kt`, `DbSessions.kt`.
 - `typespec/main.tsp` — `SessionDetailResponse.status`; сгенерированные `server/.../api/generated/`,
-  `crm/web/src/api/generated/`, `cabinet/web/src/api/generated/`.
+  `crm/web/src/api/generated/`.
 - `server/.../read/sessions/DbSessionDetailView.kt` — маппинг статуса в enum.
-- Тесты: `ScheduleSchemaTest` (новый CHECK); фикстуры уже пишут слот и дату парой.
+- Тесты: `ScheduleSchemaTest` (новый CHECK), `DbSessionDetailViewTest` (статус); фикстуры уже пишут слот и дату парой.
 - Продакшена нет — чистка существующих строк не требуется.

@@ -10,7 +10,6 @@ import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.auth.DbUsers
@@ -133,20 +132,6 @@ class CreateSessionTest {
             assertEquals(listOf(otherTrainer), detail.employeeIds)
             assertFalse(detail.isEmployeeAssignmentOverridden)
             assertEquals(true, detail.isManual)
-            assertEquals(SessionStatus.SCHEDULED, detail.status)
-        }
-
-    @Test
-    fun `деталь отдаёт статус отменённого занятия`() =
-        runTest {
-            fixture.setUp()
-            val hall = fixture.insertHall()
-            val group = fixture.insertGroup()
-            val id = fixture.insertSession(group, hall, LocalDate(2026, 3, 2), LocalTime(10, 0), LocalTime(11, 0), status = "cancelled")
-
-            val detail = fixture.inContext { DbSessionDetailView().detail(id) }
-
-            assertEquals(SessionStatus.CANCELLED, detail.status)
         }
 
     @Test

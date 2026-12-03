@@ -13,8 +13,8 @@
 ## 3. Статус в `SessionDetailResponse`
 
 - [x] 3.1 Убедиться grep-ом по `crm/web`, `cabinet/web`, `e2e`, что ответ `/sessions/detail` нигде не сравнивается со статусом в нижнем регистре
-- [x] 3.2 В `typespec/main.tsp` заменить `SessionDetailResponse.status: string` на `SessionStatus`, выполнить `mise run generate` и закоммитить сгенерированные `server/.../api/generated/`, `crm/web/src/api/generated/`, `cabinet/web/src/api/generated/`; проверить — `git diff` сгенерированного затрагивает только это поле
-- [x] 3.3 В `DbSessionDetailView` маппить статус через `SessionStatus.valueOf(row.asString("status").uppercase())` и проверить в тесте детали занятия, что статус возвращается как `SessionStatus.SCHEDULED` / `CANCELLED`; проверить — тест зелёный
+- [x] 3.2 В `typespec/main.tsp` заменить `SessionDetailResponse.status: string` на `SessionStatus`, выполнить `mise run generate` и закоммитить сгенерированные `server/.../api/generated/`, `crm/web/src/api/generated/` (в контрактах `cabinet/web` модели нет, они не меняются); проверить — `git diff` сгенерированного затрагивает только это поле
+- [x] 3.3 В `DbSessionDetailView` маппить статус через `SessionStatus.valueOf(row.asString("status").uppercase())` и проверить в `read/sessions/DbSessionDetailViewTest`, что статус возвращается как `SessionStatus.SCHEDULED` / `CANCELLED`; проверить — тест зелёный
 
 ## 4. Проверки
 

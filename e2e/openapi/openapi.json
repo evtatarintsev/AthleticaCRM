@@ -13803,6 +13803,102 @@
         ]
       }
     },
+    "/api/help/list": {
+      "get": {
+        "operationId": "Help_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelpListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/help/article": {
+      "get": {
+        "operationId": "Help_article",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelpArticleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
     "/api/home/today-sessions": {
       "get": {
         "operationId": "Home_todaySessions",
@@ -33155,6 +33251,76 @@
           },
           "name": {
             "$ref": "#/components/schemas/NonBlankName"
+          }
+        }
+      },
+      "HelpArticleLinkSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "HelpSectionSchema": {
+        "type": "object",
+        "required": [
+          "title",
+          "articles"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "articles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HelpArticleLinkSchema"
+            }
+          }
+        }
+      },
+      "HelpListResponse": {
+        "type": "object",
+        "required": [
+          "sections"
+        ],
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HelpSectionSchema"
+            }
+          }
+        }
+      },
+      "HelpArticleResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "section",
+          "markdown"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
           }
         }
       },

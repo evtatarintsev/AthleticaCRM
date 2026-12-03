@@ -2733,6 +2733,39 @@ export const HallListResponseSchema = z
   .readonly();
 export type HallListResponse = z.output<typeof HallListResponseSchema>;
 
+export const HelpArticleLinkSchemaSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+  })
+  .readonly();
+export type HelpArticleLinkSchema = z.output<typeof HelpArticleLinkSchemaSchema>;
+
+export const HelpArticleResponseSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    section: z.string(),
+    markdown: z.string(),
+  })
+  .readonly();
+export type HelpArticleResponse = z.output<typeof HelpArticleResponseSchema>;
+
+export const HelpSectionSchemaSchema = z
+  .object({
+    title: z.string(),
+    articles: z.array(HelpArticleLinkSchemaSchema).readonly(),
+  })
+  .readonly();
+export type HelpSectionSchema = z.output<typeof HelpSectionSchemaSchema>;
+
+export const HelpListResponseSchema = z
+  .object({
+    sections: z.array(HelpSectionSchemaSchema).readonly(),
+  })
+  .readonly();
+export type HelpListResponse = z.output<typeof HelpListResponseSchema>;
+
 export const InboundReceiptIdSchema = z.uuid().brand<"InboundReceiptId">();
 export type InboundReceiptId = z.output<typeof InboundReceiptIdSchema>;
 
@@ -5191,6 +5224,20 @@ export const endpoints = {
     request: UpdateHallRequestSchema,
     out: "empty",
     response: z.undefined(),
+  },
+  "help/article": {
+    method: "GET",
+    in: "query",
+    request: z.object({ id: z.string() }).readonly(),
+    out: "json",
+    response: HelpArticleResponseSchema,
+  },
+  "help/list": {
+    method: "GET",
+    in: "none",
+    request: z.undefined(),
+    out: "json",
+    response: HelpListResponseSchema,
   },
   "home/today-sessions": {
     method: "GET",

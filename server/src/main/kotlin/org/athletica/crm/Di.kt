@@ -164,6 +164,7 @@ import org.athletica.crm.domain.telegramgateway.TelegramGateway
 import org.athletica.crm.domain.widgets.AuditScheduleWidgets
 import org.athletica.crm.domain.widgets.DbScheduleWidgets
 import org.athletica.crm.domain.widgets.ScheduleWidgets
+import org.athletica.crm.help.HelpArticles
 import org.athletica.crm.read.ReadViews
 import org.athletica.crm.security.ClientAppJwtConfig
 import org.athletica.crm.security.JwtConfig
@@ -308,6 +309,7 @@ data class Di(
             minio,
         )
     val views = ReadViews()
+    val helpArticles = HelpArticles()
     val participations: Participations = DbParticipations()
     val debitReconciliation: DebitReconciliation =
         DebitReconciliation(database, memberships, participations, notifications, employees, orgCalendar, views.unpaidSessions, tasks)

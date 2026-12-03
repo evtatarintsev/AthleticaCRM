@@ -60,6 +60,7 @@ import org.athletica.crm.api.generated.employeesRoutes
 import org.athletica.crm.api.generated.financeRoutes
 import org.athletica.crm.api.generated.groupsRoutes
 import org.athletica.crm.api.generated.hallsRoutes
+import org.athletica.crm.api.generated.helpRoutes
 import org.athletica.crm.api.generated.homeRoutes
 import org.athletica.crm.api.generated.leadSourcesRoutes
 import org.athletica.crm.api.generated.membershipsRoutes
@@ -119,6 +120,7 @@ import org.athletica.crm.routes.employeesApi
 import org.athletica.crm.routes.financeApi
 import org.athletica.crm.routes.groupsApi
 import org.athletica.crm.routes.hallsApi
+import org.athletica.crm.routes.helpApi
 import org.athletica.crm.routes.homeApi
 import org.athletica.crm.routes.leadSourcesApi
 import org.athletica.crm.routes.membershipsApi
@@ -372,6 +374,7 @@ fun Application.configureServer() {
             scheduleRoutes(scheduleApi(di.views), employee)
             disciplinesRoutes(disciplinesApi(di.disciplines), employee)
             sportCatalogRoutes(sportCatalogApi(), employee)
+            helpRoutes(helpApi(di.helpArticles), employee)
             tariffsRoutes(tariffsApi(di.tariffPlans), employee)
             membershipsRoutes(membershipsApi(di.memberships, di.orgCalendar, di.views, di.clientPayments, di.sales), employee)
             leadSourcesRoutes(leadSourcesApi(di.leadSources), employee)

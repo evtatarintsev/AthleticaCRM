@@ -30,10 +30,14 @@
 
 ## Impact
 
-- **shared**: схемы `HelpListResponse`, `HelpArticleRequest`, `HelpArticleResponse`.
-- **server**: статьи и оглавление `index.json` в `server/src/main/resources/help/<lang>/`, их загрузка при старте, маршруты
-  `GET /api/help/list` и `GET /api/help/article`.
-- **web**: маршруты `/help` и `/help/$articleId`, пункт «Справка» в меню аккаунта, строки
-  `ru.ts`/`en.ts`, перегенерация контрактов. Новая зависимость `react-markdown`.
+- **typespec**: модели `HelpListResponse`, `HelpArticleResponse` и интерфейс `Help` в `typespec/main.tsp`:
+  `GET /api/help/list` и `GET /api/help/article` с `@query id`.
+- **server**: статьи и оглавление `index.json` в `server/src/main/resources/help/<lang>/`, их загрузка при старте,
+  реализация сгенерированного `HelpApi` в `routes/HelpRoutes.kt` и регистрация в `Application.kt`;
+  перегенерированный `server/.../api/generated/`.
+- **crm/web**: маршруты `/help` и `/help/$articleId`, пункт «Справка» в меню аккаунта, строки
+  `ru.ts`/`en.ts`, перегенерированный `crm/web/src/api/generated/`. Новая зависимость `react-markdown`.
+- **cabinet/web**: только перегенерированный `cabinet/web/src/api/generated/` (иначе падает CI job `contracts`);
+  справки в кабинете нет.
 - **openspec**: правило `operations.archive.guidance` в `config.yaml`.
 - **БД**: без изменений.

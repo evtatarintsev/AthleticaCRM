@@ -311,6 +311,12 @@ export const en: Messages<typeof ru> = {
   "account.menu": "Account menu",
   "account.profile": "Profile",
   "account.language": "Language",
+  "account.help": "Help",
+  "help.title": "Help",
+  "help.search": "Search article titles",
+  "help.noResults": "Nothing found",
+  "help.notFound": "Article not found",
+  "help.allArticles": "All help articles",
   "account.logout": "Log out",
   "account.orgBalance": "Organisation balance: {amount}",
 

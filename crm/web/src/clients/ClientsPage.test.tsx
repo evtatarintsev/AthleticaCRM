@@ -553,6 +553,7 @@ describe("список клиентов", () => {
 
     const dialog = await screen.findByRole("dialog", { name: ru["clients.export.title"] });
     expect(within(dialog).getByLabelText(ru["clients.column.birthday"])).toBeVisible();
+    expect(within(dialog).queryByLabelText(ru["clients.column.balance"])).toBeNull();
     await user.click(within(dialog).getByLabelText(ru["clients.column.gender"]));
     await user.click(within(dialog).getByRole("button", { name: ru["clients.export.download"] }));
 

@@ -1,7 +1,7 @@
 /**
  * Нормализация ответов API для снимков сценариев (design изменения openspec `regression-suite`, решение 2):
  * то, что меняется от прогона к прогону (id, технические метки времени, токены, ссылки, адреса
- * `uniqueEmail`), заменяется метками, а бизнес-даты и порядок элементов массивов сохраняются.
+ * `uniqueEmail`, IP раннера в сети стенда), заменяется метками, а бизнес-даты и порядок элементов массивов сохраняются.
  */
 
 /** Метки значений одного сценария: одно и то же значение всюду получает одну метку. */
@@ -58,6 +58,9 @@ function normalizeValue(value: unknown, key: string | undefined, labels: Labels)
   }
   if (key !== undefined && TOKEN_FIELDS.has(key)) {
     return "<token>";
+  }
+  if (key === "ip") {
+    return "<ip>";
   }
   if (key !== undefined && key.endsWith("At") && !BUSINESS_TIME_FIELDS.has(key)) {
     return "<ts>";

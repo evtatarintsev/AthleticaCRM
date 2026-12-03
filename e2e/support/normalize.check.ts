@@ -21,6 +21,7 @@ assert.deepEqual(
       code: "PERMISSION_DENIED",
       amount: 100,
       archived: null,
+      ip: "172.20.0.9",
     },
     newLabels(),
   ),
@@ -36,6 +37,7 @@ assert.deepEqual(
     code: "PERMISSION_DENIED",
     amount: 100,
     archived: null,
+    ip: "<ip>",
   },
 );
 

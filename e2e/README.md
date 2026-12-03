@@ -94,7 +94,7 @@ E2E_STAND=athleticacrm docker compose -p athletica-e2e-athleticacrm -f deploy/do
 - **Снимок.** `snap(name, value)` (`support/snap.ts`) сверяет нормализованный JSON со снимком
   `__snapshots__/<спека>/<тест>/<name>.json` рядом со спекой. `support/normalize.ts` заменяет UUID на `<id:N>`
   по порядку первого появления в тесте (связи сохраняются), технические `*At` — на `<ts>`, токены — на
-  `<token>`, ссылки — на `<url>`, адреса `uniqueEmail` — на `<email:N>`; бизнес-даты и порядок массивов
+  `<token>`, ссылки — на `<url>`, поле `ip` — на `<ip>`, адреса `uniqueEmail` — на `<email:N>`; бизнес-даты и порядок массивов
   остаются. Бизнес-поля `*At` вносятся в белый список там же. Самопроверка правил — `support/normalize.check.ts`
   в `npm run check`.
 - **Инварианты.** Помимо снимка сценарий явно проверяет ключевой эффект use case (сумму, баланс, статус,

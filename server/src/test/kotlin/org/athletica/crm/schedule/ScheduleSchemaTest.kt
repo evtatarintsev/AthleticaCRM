@@ -117,6 +117,37 @@ class ScheduleSchemaTest {
         }
 
     @Test
+    fun `слот без даты происхождения отклоняется`() =
+        runTest {
+            fixture.setUp()
+            val group = fixture.insertGroup()
+            val hall = fixture.insertHall()
+            val slot = fixture.insertSlot(group, hall, DayOfWeek.MONDAY, LocalTime(10, 0), LocalTime(11, 0), monday)
+
+            val error =
+                assertFailsWith<AppError> {
+                    fixture.insertSession(group, hall, monday, LocalTime(10, 0), LocalTime(11, 0), originSlotId = slot, originDate = null)
+                }
+
+            assertEquals("sessions_origin_consistent", assertIs<ConstraintViolation>(error).constraint)
+        }
+
+    @Test
+    fun `дата происхождения без слота отклоняется`() =
+        runTest {
+            fixture.setUp()
+            val group = fixture.insertGroup()
+            val hall = fixture.insertHall()
+
+            val error =
+                assertFailsWith<AppError> {
+                    fixture.insertSession(group, hall, monday, LocalTime(10, 0), LocalTime(11, 0), originDate = monday)
+                }
+
+            assertEquals("sessions_origin_consistent", assertIs<ConstraintViolation>(error).constraint)
+        }
+
+    @Test
     fun `два ручных занятия на одну дату допустимы`() =
         runTest {
             fixture.setUp()

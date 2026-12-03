@@ -7,7 +7,6 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.employees.Employee
@@ -38,18 +37,6 @@ interface SessionData {
 
     /** Занятие было перенесено с оригинальной даты/времени. */
     val isRescheduled: Boolean
-
-    /** Версия слота расписания, породившая занятие; `null` — занятие создано вручную. */
-    val originSlotId: SlotId?
-
-    /** Дата, на которую версия слота предписала занятие (неизменна при переносе). Null для ручных занятий. */
-    val originDate: LocalDate?
-
-    /**
-     * Занятие создано вручную и не управляется расписанием.
-     * Выводится из отсутствия происхождения, поэтому рассинхрон с [originSlotId] невозможен.
-     */
-    val isManual: Boolean get() = originSlotId == null
 
     /** Произвольные заметки к занятию. */
     val notes: String?

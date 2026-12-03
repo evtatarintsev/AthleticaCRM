@@ -8,13 +8,11 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.entityids.toBranchId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toHallId
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.entityids.toSlotId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.sessions.SessionStatus
@@ -24,12 +22,10 @@ import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asLocalDate
-import org.athletica.crm.storage.asLocalDateOrNull
 import org.athletica.crm.storage.asLocalTime
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asStringOrNull
 import org.athletica.crm.storage.asUuid
-import org.athletica.crm.storage.asUuidOrNull
 
 /**
  * Реализация [Sessions] с доступом к PostgreSQL через R2DBC.
@@ -101,7 +97,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
                 .sql(
                     """
                     SELECT s.id, s.group_id, s.date, s.start_time, s.end_time, s.hall_id,
-                           s.status, s.is_rescheduled, s.origin_slot_id, s.origin_date,
+                           s.status, s.is_rescheduled,
                            s.notes, s.is_employee_assignment_overridden
                     FROM sessions s
                     WHERE s.org_id = :orgId AND s.group_id = :groupId
@@ -133,7 +129,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
                 .sql(
                     """
                     SELECT s.id, s.group_id, s.date, s.start_time, s.end_time, s.hall_id,
-                           s.status, s.is_rescheduled, s.origin_slot_id, s.origin_date,
+                           s.status, s.is_rescheduled,
                            s.notes, s.is_employee_assignment_overridden
                     FROM sessions s
                     WHERE s.org_id = :orgId
@@ -165,7 +161,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
             .sql(
                 """
                 SELECT s.id, s.group_id, s.date, s.start_time, s.end_time, s.hall_id,
-                       s.status, s.is_rescheduled, s.origin_slot_id, s.origin_date,
+                       s.status, s.is_rescheduled,
                        s.notes, s.is_employee_assignment_overridden
                 FROM sessions s
                 WHERE s.id = :id AND s.org_id = :orgId
@@ -201,8 +197,6 @@ private data class SessionRow(
     val hallId: HallId,
     val status: SessionStatus,
     val isRescheduled: Boolean,
-    val originSlotId: SlotId?,
-    val originDate: LocalDate?,
     val notes: String?,
     val isEmployeeAssignmentOverridden: Boolean,
 )
@@ -217,8 +211,6 @@ private fun io.r2dbc.spi.Row.toSessionRow(): SessionRow =
         hallId = asUuid("hall_id").toHallId(),
         status = SessionStatus.valueOf(asString("status").uppercase()),
         isRescheduled = asBoolean("is_rescheduled"),
-        originSlotId = asUuidOrNull("origin_slot_id")?.toSlotId(),
-        originDate = asLocalDateOrNull("origin_date"),
         notes = asStringOrNull("notes"),
         isEmployeeAssignmentOverridden = asBoolean("is_employee_assignment_overridden"),
     )
@@ -237,8 +229,6 @@ private fun SessionRow.toSession(
             endTime = endTime,
             hallId = hallId,
             isRescheduled = isRescheduled,
-            originSlotId = originSlotId,
-            originDate = originDate,
             notes = notes,
             employeeIds = employeeIds,
             isEmployeeAssignmentOverridden = isEmployeeAssignmentOverridden,

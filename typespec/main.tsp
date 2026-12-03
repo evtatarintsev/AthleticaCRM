@@ -2780,7 +2780,7 @@ model SessionDetailResponse {
   startTime: LocalTime;
   endTime: LocalTime;
   hallId: HallId;
-  status: string;
+  status: SessionStatus;
   isManual: boolean;
   isRescheduled: boolean;
   notes: string | null;

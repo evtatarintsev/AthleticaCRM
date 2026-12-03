@@ -7,6 +7,7 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
+import org.athletica.crm.core.sessions.SessionStatus
 
 @Serializable
 data class SessionDetailResponse(
@@ -25,7 +26,7 @@ data class SessionDetailResponse(
     @SerialName("hallId")
     val hallId: HallId,
     @SerialName("status")
-    val status: String,
+    val status: SessionStatus,
     @SerialName("isManual")
     val isManual: Boolean,
     @SerialName("isRescheduled")

@@ -3758,7 +3758,7 @@ export const SessionDetailResponseSchema = z
     startTime: LocalTimeSchema,
     endTime: LocalTimeSchema,
     hallId: HallIdSchema,
-    status: z.string(),
+    status: SessionStatusSchema,
     isManual: z.boolean(),
     isRescheduled: z.boolean(),
     notes: z.string().nullable(),

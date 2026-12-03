@@ -36336,7 +36336,7 @@
             "$ref": "#/components/schemas/HallId"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/SessionStatus"
           },
           "isManual": {
             "type": "boolean"

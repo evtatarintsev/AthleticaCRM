@@ -44,11 +44,12 @@ private class RoleRow(
 
 /**
  * Репозиторий сотрудников поверх PostgreSQL; [roles] — каталог ролей для назначений при записи,
- * [sessions] — сессии входа, которые сотрудник завершает при блокировке.
+ * [sessions] — сессии входа, которые сотрудник завершает при блокировке; [clock] — время найма и блокировки.
  */
 class DbEmployees(
     private val users: Users,
     private val roles: Roles,
+    private val clock: Clock,
     private val sessions: AuthSessions = DbAuthSessions(),
 ) : Employees {
     context(ctx: EmployeeRequestContext, tr: Transaction)
@@ -111,13 +112,14 @@ class DbEmployees(
         return DbEmployee(
             id = id, access = EmployeeAccess.NoLogin,
             name = name.value, avatarId = avatarId, isOwner = false,
-            joinedAt = Clock.System.now(), phoneNo = phoneNo, email = email,
+            joinedAt = clock.now(), phoneNo = phoneNo, email = email,
             users = users,
             permissionSettings = permissionSettings,
             roleCatalog = roles,
             orgId = ctx.orgId,
             availableBranches = availableBranches,
             sessions = sessions,
+            clock = clock,
         )
     }
 
@@ -151,6 +153,7 @@ class DbEmployees(
                         roleCatalog = roles,
                         orgId = ctx.orgId,
                         sessions = sessions,
+                        clock = clock,
                         permissionSettings =
                             EmployeePermission(
                                 roles =

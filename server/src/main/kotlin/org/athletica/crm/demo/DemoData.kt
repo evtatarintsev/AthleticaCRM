@@ -97,6 +97,7 @@ import org.athletica.crm.domain.leadSource.AuditLeadSources
 import org.athletica.crm.domain.leadSource.DbLeadSources
 import org.athletica.crm.domain.leadSource.LeadSourceDescription
 import org.athletica.crm.domain.leadSource.LeadSources
+import org.athletica.crm.domain.ledger.Ledger
 import org.athletica.crm.domain.memberships.Activation
 import org.athletica.crm.domain.memberships.ActiveMembership
 import org.athletica.crm.domain.memberships.AuditMemberships
@@ -105,6 +106,7 @@ import org.athletica.crm.domain.memberships.MembershipDuration
 import org.athletica.crm.domain.memberships.Memberships
 import org.athletica.crm.domain.notifications.DbNotifications
 import org.athletica.crm.domain.notifications.Notifications
+import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.sales.Sales
 import org.athletica.crm.domain.sessions.AuditSessions
 import org.athletica.crm.domain.sessions.DbScheduleSync
@@ -126,6 +128,7 @@ import org.athletica.crm.usecases.groups.setGroupSchedule
 import org.athletica.crm.usecases.memberships.freezeMembership
 import org.athletica.crm.usecases.memberships.issueMembership
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /**
@@ -141,30 +144,31 @@ import kotlin.uuid.Uuid
  * Зависимости — доменные репозитории и команды; по умолчанию те же реализации, что и в `Di`.
  */
 class DemoData(
+    private val clock: Clock,
     private val audit: AuditLog = PostgresAuditLog(),
     private val branches: Branches = AuditBranches(DbBranches(), audit),
     private val halls: Halls = AuditHalls(DbHalls(), audit),
     private val roles: Roles = DbRoles(),
-    private val employees: Employees = AuditEmployees(DbEmployees(DbUsers(PasswordHasher()), roles), audit),
+    private val employees: Employees = AuditEmployees(DbEmployees(DbUsers(PasswordHasher()), roles, clock), audit),
     private val disciplines: Disciplines = AuditDisciplines(DbDisciplines(), audit),
     private val leadSources: LeadSources = AuditLeadSources(DbLeadSources(), audit),
     private val customFields: CustomFieldDefinitions = DbCustomFieldDefinitions(),
     private val tariffPlans: TariffPlans = AuditTariffPlans(DbTariffPlans(), audit),
     private val attendanceLabels: AttendanceLabels = AuditAttendanceLabels(DbAttendanceLabels(), audit),
-    private val cashAccounts: CashAccounts = CashAccounts(),
+    private val cashAccounts: CashAccounts = CashAccounts(Ledger(DbOrgCalendar(clock)), DbOrgCalendar(clock)),
     private val clients: Clients = AuditClients(DbClients(customFields), audit),
-    private val clientContacts: ClientContacts = DbClientContacts(),
-    private val clientNotes: ClientNotes = DbClientNotes(),
-    private val groups: Groups = AuditGroups(DbGroups(), audit),
+    private val clientContacts: ClientContacts = DbClientContacts(clock),
+    private val clientNotes: ClientNotes = DbClientNotes(clock),
+    private val groups: Groups = AuditGroups(DbGroups(DbScheduleSync(DbOrgCalendar(clock))), audit),
     private val enrollments: Enrollments = AuditEnrollments(DbEnrollments(), audit),
     private val events: DomainEvents = DomainEventBus(),
     private val sessions: Sessions = AuditSessions(DbSessions(events), audit),
     private val journals: SessionJournals = DbSessionJournals(attendanceLabels, events),
     private val memberships: Memberships = AuditMemberships(DbMemberships(), audit),
-    private val sales: Sales = Sales(),
-    private val clientPayments: ClientPayments = ClientPayments(audit = audit),
-    private val tasks: Tasks = DbTasks(),
-    private val notifications: Notifications = DbNotifications(),
+    private val sales: Sales = Sales(Ledger(DbOrgCalendar(clock)), DbOrgCalendar(clock)),
+    private val clientPayments: ClientPayments = ClientPayments(Ledger(DbOrgCalendar(clock)), cashAccounts, sales = sales, calendar = DbOrgCalendar(clock), audit = audit),
+    private val tasks: Tasks = DbTasks(clock = clock),
+    private val notifications: Notifications = DbNotifications(clock),
 ) {
     /**
      * Наполняет пустую организацию контекста [ctx] (контекст её владельца) историей профиля [profile],

@@ -34,6 +34,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** Сценарии справок сотрудника и клиента кабинета ([MedicalCertificateActions]). */
 class MedicalCertificateActionsTest {
@@ -41,7 +42,7 @@ class MedicalCertificateActionsTest {
     private val audit = RecordingAuditLog()
     private val settings = DbMedicalCertificateSettings()
     private val actions =
-        MedicalCertificateActions(TestPostgres.db, settings, DbMedicalCertificates(), DbClients(), DbTasks(), TestMinio.minioService, audit)
+        MedicalCertificateActions(TestPostgres.db, settings, DbMedicalCertificates(), DbClients(), DbTasks(Clock.System), TestMinio.minioService, audit, Clock.System)
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0x01)
 
     private lateinit var cabinet: Triple<OrgId, ClientId, ClientAppAccountId>

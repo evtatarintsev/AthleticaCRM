@@ -35,6 +35,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** DB-тесты заморозки абонемента: оформление, снятие, посещение, планировщик и аудит. */
 class MembershipFreezeTest {
@@ -45,11 +46,11 @@ class MembershipFreezeTest {
         MembershipScheduler(
             db = TestPostgres.db,
             memberships = fixture.memberships,
-            notifications = DbNotifications(),
-            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+            notifications = DbNotifications(Clock.System),
+            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
             calendar = calendar,
             unpaidSessions = DbUnpaidSessionsView(),
-            tasks = DbTasks(),
+            tasks = DbTasks(Clock.System),
             clock = fixture.clock,
         )
 

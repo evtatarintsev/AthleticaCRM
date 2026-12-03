@@ -11,7 +11,6 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.storage.Transaction
-import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
@@ -120,13 +119,17 @@ data class ClientDoc(
 )
 
 /**
- * Новый документ клиента для файла [uploadId] с названием [name].
+ * Новый документ клиента для файла [uploadId] с названием [name], добавленный в момент [createdAt].
  * [id] — идентификатор документа; веб-клиент генерирует его сам, по умолчанию — новый UUID v7.
  */
-fun clientDoc(uploadId: UploadId, name: ClientDocName, id: ClientDocId = ClientDocId.new()) =
-    ClientDoc(
-        id,
-        uploadId,
-        name,
-        Clock.System.now(),
-    )
+fun clientDoc(
+    uploadId: UploadId,
+    name: ClientDocName,
+    createdAt: Instant,
+    id: ClientDocId = ClientDocId.new(),
+) = ClientDoc(
+    id,
+    uploadId,
+    name,
+    createdAt,
+)

@@ -27,13 +27,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 /** Тесты приёма входящих, автопривязки по номеру и ручного разбора по чату. */
 class InboundTest {
     private val orgId = OrgId.new()
     private val otherOrgId = OrgId.new()
     private val clientId = ClientId.new()
-    private val stores = InboundStores(DbChannelBindings(), DbInboundReceipts(), DbConversations(), DbChannelChats(), DbClientContacts())
+    private val stores = InboundStores(DbChannelBindings(), DbInboundReceipts(Clock.System), DbConversations(Clock.System), DbChannelChats(), DbClientContacts(Clock.System))
     private val employeeCtx = employeeContext(orgId = orgId)
     private val integrationId = ChannelIntegrationId.new()
 

@@ -14,7 +14,6 @@ import org.athletica.crm.core.entityids.toSaleId
 import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.LedgerKind
 import org.athletica.crm.core.money.Money
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asMoney
@@ -23,7 +22,7 @@ import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
 
 /** Запись главной книги: счета создаются лениво, остатки вычисляются по проводкам. */
-class Ledger(private val calendar: OrgCalendar = DbOrgCalendar()) {
+class Ledger(private val calendar: OrgCalendar) {
     /**
      * Счёт главной книги владельца [owner] в организации из [ctx]; создаётся при первом обращении.
      * Владелец другой организации даёт ошибку, а не чужой счёт.

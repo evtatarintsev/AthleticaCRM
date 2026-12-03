@@ -11,10 +11,11 @@ import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
-/** Реализация [Notifications] поверх таблиц `notifications` и `notification_recipients`. */
-class DbNotifications : Notifications {
-    override fun new(content: NotificationContent, recipients: List<EmployeeId>): Notification = DbNotification(NotificationId.new(), content, recipients = recipients)
+/** Реализация [Notifications] поверх таблиц `notifications` и `notification_recipients`; время новых уведомлений — по [clock]. */
+class DbNotifications(private val clock: Clock) : Notifications {
+    override fun new(content: NotificationContent, recipients: List<EmployeeId>): Notification = DbNotification(NotificationId.new(), content, recipients = recipients, createdAt = clock.now())
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun of(isRead: Boolean?): List<Notification> {

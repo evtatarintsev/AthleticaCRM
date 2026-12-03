@@ -26,7 +26,7 @@ import kotlin.time.Instant
 /** Реализация репозитория задач на основе PostgreSQL через R2DBC. */
 class DbTasks(
     /** Источник времени для создания, завершения и обновления задач. */
-    private val clock: Clock = Clock.System,
+    private val clock: Clock,
 ) : Tasks {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: TaskId): Task = byIds(listOf(id)).first()

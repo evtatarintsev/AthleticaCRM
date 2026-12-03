@@ -6,9 +6,10 @@ import org.athletica.crm.core.entityids.ConversationId
 import org.athletica.crm.core.entityids.toConversationId
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
-/** Реализация репозитория диалогов на PostgreSQL через R2DBC. */
-class DbConversations : Conversations {
+/** Реализация репозитория диалогов на PostgreSQL через R2DBC; время сообщений — по [clock]. */
+class DbConversations(private val clock: Clock) : Conversations {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun forClient(clientId: ClientId): Conversation {
         val existing = byClient(clientId)
@@ -40,6 +41,7 @@ class DbConversations : Conversations {
             .firstOrNull { row ->
                 DbConversation(
                     id = row.asUuid("id").toConversationId(),
+                    clock = clock,
                 )
             }
 }

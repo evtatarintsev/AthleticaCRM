@@ -25,12 +25,13 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** Тесты репозитория контактов клиента ([DbClientContacts]). */
 class DbClientContactsTest {
     private val orgId = OrgId.new()
     private val clientId = ClientId.new()
-    private val contacts = DbClientContacts()
+    private val contacts = DbClientContacts(Clock.System)
     private val clients = DbClients()
 
     private val ctx =

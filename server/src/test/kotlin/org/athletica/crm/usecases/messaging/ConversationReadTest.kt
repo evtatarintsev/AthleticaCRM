@@ -30,7 +30,7 @@ class ConversationReadTest {
     private val integrationId = ChannelIntegrationId.new()
 
     private val clients = DbClients()
-    private val conversations = DbConversations()
+    private val conversations = DbConversations(Clock.System)
     private val readStates = DbConversationReadStates()
     private val ctx = employeeContext(orgId = orgId)
 

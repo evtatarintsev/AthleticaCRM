@@ -42,7 +42,6 @@ import org.athletica.crm.usecases.clientapp.ClientAppAccountDeletion
 import org.athletica.crm.usecases.clientapp.ClientAppSignIn
 import org.athletica.crm.usecases.clientapp.SignedIn
 import org.athletica.crm.usecases.clientapp.VerificationCodeDelivery
-import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.uuid.Uuid
 
@@ -68,7 +67,7 @@ class ClientAppAuthRoutes(
 ) : ClientAppAuthApi {
     context(ctx: ClientAccountContext)
     override suspend fun sessions(call: RoutingCall): ClientAppSessionsResponse {
-        val query = ClientAppSessionsQuery(Clock.System.now(), jwt.refreshTokenTtl)
+        val query = ClientAppSessionsQuery(jwt.now(), jwt.refreshTokenTtl)
         return db.transaction { views.clientAppSessions.sessions(query) }
     }
 
@@ -87,7 +86,7 @@ class ClientAppAuthRoutes(
 
     context(ctx: ClientAccountContext)
     override suspend fun accountDelete(call: RoutingCall) {
-        deletion.delete(Clock.System.now())
+        deletion.delete(jwt.now())
         context(jwt, config) { call.response.cookies.clearClientAppCookies() }
     }
 
@@ -95,7 +94,7 @@ class ClientAppAuthRoutes(
         call: RoutingCall,
         body: ClientAppRequestCodeRequest,
     ): ClientAppRequestCodeResponse {
-        val issue = signIn.requestCode(body.phone, call.langFromRequest(), Clock.System.now())
+        val issue = signIn.requestCode(body.phone, call.langFromRequest(), jwt.now())
         if (issue is CodeIssue.Issued) {
             PhoneDigits.from(body.phone)?.let { phone -> scope.launch { delivery.deliver(phone, issue.id, issue.code) } }
         }
@@ -106,7 +105,7 @@ class ClientAppAuthRoutes(
         call: RoutingCall,
         body: ClientAppRequestCallRequest,
     ): ClientAppRequestCallResponse {
-        val result = signIn.requestCall(body.phone, call.request.clientIp(), call.langFromRequest(), Clock.System.now())
+        val result = signIn.requestCall(body.phone, call.request.clientIp(), call.langFromRequest(), jwt.now())
         val started = result as? CallRequest.Started
         return ClientAppRequestCallResponse(
             started = started != null,
@@ -184,6 +183,7 @@ fun ApplicationRequest.clientAppAuthHeader(): HttpAuthHeader? =
 private fun ApplicationRequest.clientIp(): String? = header("X-Forwarded-For")?.substringAfterLast(',')?.trim()?.ifEmpty { null } ?: local.remoteAddress
 
 /** Вход по коду или звонку из [request]: сеанс запоминает `User-Agent` и IP. */
+context(jwt: ClientAppJwtConfig)
 private suspend fun RoutingCall.signIn(
     signIn: ClientAppSignIn,
     request: ClientAppLoginRequest,
@@ -195,14 +195,15 @@ private suspend fun RoutingCall.signIn(
         this.request.header(HttpHeaders.UserAgent),
         this.request.clientIp(),
         langFromRequest(),
-        Clock.System.now(),
+        jwt.now(),
     )
 
 /** Новые токены сеанса по проверенному refresh токену [token] (ротация refresh) с адреса [ip]. */
+context(jwt: ClientAppJwtConfig)
 private suspend fun ClientAppSignIn.refreshed(
     token: ClientAppRefreshToken,
     ip: String?,
-): SignedIn = SignedIn(token.accountId, refresh(token.accountId, token.sessionId, token.jti, ip, Clock.System.now()))
+): SignedIn = SignedIn(token.accountId, refresh(token.accountId, token.sessionId, token.jti, ip, jwt.now()))
 
 /** Токены сеанса [this] в теле ответа мобильному приложению. */
 context(jwt: ClientAppJwtConfig)

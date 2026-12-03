@@ -16,6 +16,7 @@ import org.athletica.crm.domain.settings.DbUserDisplaySettings
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.storage.Database
 import org.testcontainers.containers.PostgreSQLContainer
+import kotlin.time.Clock
 
 /**
  * Singleton-контейнер PostgreSQL, общий для всех интеграционных тестов.
@@ -34,8 +35,8 @@ object TestPostgres {
     val auth =
         PasswordHasher().let { hasher ->
             DbAuth(
-                hasher, DbEmployees(DbUsers(hasher), DbRoles()), DbOrganizations(), DbBranches(), DbUserDisplaySettings(),
-                EmailVerifications(DbOrgEmails(), DbNotifications(), PostgresAuditLog(), EmailVerificationConfig("http://localhost:5173")),
+                hasher, DbEmployees(DbUsers(hasher), DbRoles(), Clock.System), DbOrganizations(), DbBranches(), DbUserDisplaySettings(),
+                EmailVerifications(DbOrgEmails(), DbNotifications(Clock.System), PostgresAuditLog(), EmailVerificationConfig("http://localhost:5173")),
             )
         }
 

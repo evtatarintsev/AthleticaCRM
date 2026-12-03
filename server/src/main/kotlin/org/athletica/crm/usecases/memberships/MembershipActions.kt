@@ -47,7 +47,7 @@ suspend fun issueMembership(
     closeMode: CloseMode,
     issuedOn: LocalDate,
     saleId: SaleId = SaleId.new(),
-    sales: Sales = Sales(),
+    sales: Sales,
 ): Membership {
     val itemId = sales.create(saleId, clientId, issuedOn, listOf(SaleLine(name, 1, price)), SaleItemKind.MEMBERSHIP).single()
     return memberships.issue(id, clientId, tariffPlanId, name, sessions, groupIds, duration, itemId, activation, closeMode, issuedOn)

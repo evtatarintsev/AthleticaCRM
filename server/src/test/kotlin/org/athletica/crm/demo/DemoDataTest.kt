@@ -475,7 +475,7 @@ class DemoDataTest {
         runTest(timeout = 10.minutes) {
             filled
             val orgId = DemoFixture.signup("Сбой")
-            val result = assertFailsWith<AppError> { DemoFixture.fill(orgId, history = DatePeriod(days = 21), demoData = DemoData(tasks = DemoFixture.failingTasks)) }
+            val result = assertFailsWith<AppError> { DemoFixture.fill(orgId, history = DatePeriod(days = 21), demoData = DemoData(Clock.System, tasks = DemoFixture.failingTasks)) }
             assertEquals("BOOM", assertIs<CommonDomainError>(result).code)
             listOf("clients", "groups", "sales", "sessions", "tasks").forEach { table ->
                 assertEquals(0, num("SELECT count(*) AS n FROM $table WHERE org_id = :org", orgId), table)

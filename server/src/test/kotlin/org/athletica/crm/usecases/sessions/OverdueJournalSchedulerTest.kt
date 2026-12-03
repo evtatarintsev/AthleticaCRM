@@ -14,6 +14,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
@@ -24,7 +25,7 @@ import kotlin.time.Instant
  */
 class OverdueJournalSchedulerTest {
     private val fixture = SessionsFixture(timezone = "Asia/Yekaterinburg")
-    private val scheduler = OverdueJournalScheduler(TestPostgres.db, DbTasks(), fixture.clock)
+    private val scheduler = OverdueJournalScheduler(TestPostgres.db, DbTasks(Clock.System), fixture.clock)
     private val day = LocalDate(2026, 10, 17)
 
     @Before

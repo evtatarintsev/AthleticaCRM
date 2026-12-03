@@ -25,6 +25,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 /** Тесты read-проекции списка задач: видимость, фильтры, пагинация и подстановка имён. */
 class DbTaskListViewTest {
@@ -34,7 +35,7 @@ class DbTaskListViewTest {
     private val otherEmployeeId = EmployeeId.new()
     private val branchId = BranchId.new()
 
-    private val tasks = DbTasks()
+    private val tasks = DbTasks(Clock.System)
     private val view = DbTaskListView()
 
     private fun ctx(

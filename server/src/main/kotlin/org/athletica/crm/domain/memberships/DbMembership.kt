@@ -23,7 +23,6 @@ import org.athletica.crm.core.subscription.UnfreezeReason
 import org.athletica.crm.domain.attendance.Participation
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
-import kotlin.time.Clock
 import kotlin.time.Instant
 
 /** Неизменяемые параметры абонемента, прочитанные из строки `memberships`. */
@@ -345,8 +344,7 @@ data class DbActiveMembership(
     }
 
     context(ctx: RequestContext, tr: Transaction)
-    override suspend fun markCloseNotified(): ActiveMembership {
-        val now = Clock.System.now()
+    override suspend fun markCloseNotified(now: Instant): ActiveMembership {
         val updated =
             tr
                 .sql(

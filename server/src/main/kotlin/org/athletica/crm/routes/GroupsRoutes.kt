@@ -31,7 +31,7 @@ import kotlin.time.Clock
 import org.athletica.crm.api.generated.models.ScheduleSlot as ScheduleSlotSchema
 
 /** Реализация [GroupsApi]: группы — список, карточка, занятия, состав, расписание, дисциплины и тренеры. */
-context(db: Database)
+context(db: Database, clock: Clock)
 fun groupsApi(
     groups: Groups,
     employees: Employees,
@@ -60,7 +60,7 @@ fun groupsApi(
 
         context(ctx: EmployeeRequestContext)
         override suspend fun roster(call: RoutingCall, groupId: GroupId): GroupRosterResponse {
-            val query = GroupRosterQuery(groupId = groupId, now = Clock.System.now())
+            val query = GroupRosterQuery(groupId = groupId, now = clock.now())
             return db.transaction { views.groupRoster.list(query) }
         }
 

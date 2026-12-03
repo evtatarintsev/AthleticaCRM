@@ -277,10 +277,10 @@ fun Application.configureServer() {
         }
     }
     val employee: suspend (RoutingCall) -> EmployeeRequestContext = {
-        it.contextFromRequest(di.database, di.employees, di.organizations, di.employeePresence, di.authSessions)
+        it.contextFromRequest(di.database, di.employees, di.organizations, di.employeePresence, di.authSessions, di.clock)
     }
     val clientAccount: suspend (RoutingCall) -> ClientAccountContext = { it.clientAccountContext() }
-    context(di.database, di.audit) {
+    context(di.database, di.audit, di.clock) {
         routing {
             // Webhook ЮKassa — вне спеки и без аутентификации: вызывается платёжным шлюзом напрямую
             route("/api") {
@@ -302,6 +302,7 @@ fun Application.configureServer() {
                     di.medicalCertificateActions,
                     di.minio,
                     di.clientAppConfig,
+                    di.clock,
                 ),
                 clientAccount,
             )
@@ -373,7 +374,7 @@ fun Application.configureServer() {
             branchesRoutes(branchesApi(di.branches), employee)
             hallsRoutes(hallsApi(di.halls), employee)
             scheduleWidgetsRoutes(scheduleWidgetsApi(di.scheduleWidgets, di.views), employee)
-            homeRoutes(homeApi(di.views), employee)
+            homeRoutes(homeApi(di.views, di.orgCalendar), employee)
             scheduleRoutes(scheduleApi(di.views), employee)
             disciplinesRoutes(disciplinesApi(di.disciplines), employee)
             sportCatalogRoutes(sportCatalogApi(), employee)

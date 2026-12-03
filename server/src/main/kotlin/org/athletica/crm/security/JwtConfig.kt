@@ -9,9 +9,11 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.domain.auth.IssuedSession
 import java.util.Date
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /**
  * Конфигурация и фабрика JWT токенов.
@@ -27,6 +29,12 @@ class JwtConfig(secret: String, accessTokenTtlMinutes: Long, refreshTokenTtlDays
 
     /** Время жизни refresh токена; столько же живёт cookie с ним. */
     val refreshTokenTtl: Duration = refreshTokenTtlDays.days
+
+    /**
+     * Системное «сейчас» для сроков сессий и токенов. Бизнес-часы (`Di.clock`) сюда не подставляются:
+     * сдвиг времени на стенде не должен разлогинивать и просрочивать токены.
+     */
+    fun now(): Instant = Clock.System.now()
 
     /** Верификатор для проверки подписи и claims входящих токенов. */
     val verifier: JWTVerifier =

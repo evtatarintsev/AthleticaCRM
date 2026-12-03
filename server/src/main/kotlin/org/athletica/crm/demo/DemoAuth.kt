@@ -5,7 +5,6 @@ import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.domain.auth.Auth
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.domain.employees.Employees
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.storage.Transaction
 import kotlin.random.Random
@@ -20,7 +19,7 @@ class DemoAuth(
     private val delegate: Auth,
     private val demoData: DemoData,
     private val employees: Employees,
-    private val calendar: OrgCalendar = DbOrgCalendar(),
+    private val calendar: OrgCalendar,
 ) : Auth by delegate {
     context(tr: Transaction)
     override suspend fun signup(request: SignUp, lang: Lang, clientIp: String?): AuthenticatedUser {

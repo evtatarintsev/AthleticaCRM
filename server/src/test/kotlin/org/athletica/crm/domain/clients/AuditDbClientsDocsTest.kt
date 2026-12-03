@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /**
@@ -111,7 +112,7 @@ class AuditDbClientsDocsTest {
             runTest {
                 val clientId = newClient()
                 val uploadId = insertUpload()
-                val doc = clientDoc(uploadId, testDocName("scan.jpg"))
+                val doc = clientDoc(uploadId, testDocName("scan.jpg"), Clock.System.now())
 
                 run {
                     TestPostgres.db.transaction {
@@ -135,7 +136,7 @@ class AuditDbClientsDocsTest {
         run {
             runTest {
                 val clientId = newClient()
-                val doc = clientDoc(insertUpload(), testDocName("scan.jpg"))
+                val doc = clientDoc(insertUpload(), testDocName("scan.jpg"), Clock.System.now())
                 run {
                     TestPostgres.db.transaction {
                         context(ctx) { (clients.byId(clientId) as ActiveClient).attachDoc(doc).save() }
@@ -159,7 +160,7 @@ class AuditDbClientsDocsTest {
 
     /** Прикрепляет к клиенту [clientId] документ с файлом `scan.jpg` и возвращает его. */
     private suspend fun attachScan(clientId: ClientId): ClientDoc {
-        val doc = clientDoc(insertUpload(), testDocName("scan.jpg"))
+        val doc = clientDoc(insertUpload(), testDocName("scan.jpg"), Clock.System.now())
         run {
             TestPostgres.db.transaction {
                 context(ctx) { (clients.byId(clientId) as ActiveClient).attachDoc(doc).save() }

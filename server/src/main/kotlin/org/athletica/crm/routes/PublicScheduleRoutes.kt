@@ -15,7 +15,7 @@ import kotlin.time.Clock
  * Реализация [PublicScheduleApi]: публичное расписание виджета для страницы на сайте клуба; открывается
  * посетителем без входа в CRM. Ответ кэшируется на минуту.
  */
-context(db: Database)
+context(db: Database, clock: Clock)
 fun publicScheduleApi(views: ReadViews): PublicScheduleApi =
     object : PublicScheduleApi {
         override suspend fun scheduleWidget(
@@ -24,7 +24,7 @@ fun publicScheduleApi(views: ReadViews): PublicScheduleApi =
             from: LocalDate?,
             to: LocalDate?,
         ): PublicScheduleResponse {
-            val query = PublicScheduleQuery(key, from, to, Clock.System.now(), call.langFromRequest())
+            val query = PublicScheduleQuery(key, from, to, clock.now(), call.langFromRequest())
             val schedule = db.transaction { views.publicSchedule.schedule(query) }
             call.response.header(HttpHeaders.CacheControl, "public, max-age=60")
             return schedule

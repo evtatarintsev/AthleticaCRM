@@ -37,9 +37,9 @@ class DbInboxViewTest {
     private val ivanov = ClientId.new()
     private val petrov = ClientId.new()
 
-    private val receipts = DbInboundReceipts()
+    private val receipts = DbInboundReceipts(Clock.System)
     private val chats = DbChannelChats()
-    private val conversations = DbConversations()
+    private val conversations = DbConversations(Clock.System)
     private val readStates = DbConversationReadStates()
     private val ctx = employeeContext(orgId = orgId)
     private val now = Clock.System.now()

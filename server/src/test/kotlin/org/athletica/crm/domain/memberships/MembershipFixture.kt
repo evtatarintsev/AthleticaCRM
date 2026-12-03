@@ -24,6 +24,7 @@ import org.athletica.crm.employeeContext
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
 import org.athletica.crm.testPositiveInt
+import org.athletica.crm.testSales
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -149,6 +150,7 @@ class MembershipFixture(
                 activation,
                 closeMode,
                 issuedOn,
+                sales = testSales(),
             )
         }
 

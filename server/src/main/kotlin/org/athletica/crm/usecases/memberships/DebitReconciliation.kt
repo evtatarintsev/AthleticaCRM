@@ -19,6 +19,7 @@ import org.athletica.crm.domain.tasks.Tasks
 import org.athletica.crm.read.memberships.UnpaidSessionsView
 import org.athletica.crm.storage.Database
 import org.athletica.crm.storage.Transaction
+import kotlin.time.Clock
 
 /**
  * Сверка списаний абонементов с журналом посещаемости — обработчик `SessionCompleted`,
@@ -42,6 +43,7 @@ class DebitReconciliation(
     private val calendar: OrgCalendar,
     private val unpaidSessions: UnpaidSessionsView,
     private val tasks: Tasks,
+    private val clock: Clock,
 ) {
     /** Сверяет списания всех участников проведённого занятия [event] организации [orgId]. */
     suspend fun sessionCompleted(orgId: OrgId, event: SessionCompleted) {
@@ -79,7 +81,7 @@ class DebitReconciliation(
         val debit = memberships.reconcileDebit(sessionId, clientId, participation, today) ?: return
         val membership = debit.membership
         if (membership is ActiveMembership) {
-            notifyClosePendingIfDue(notifications, employees, membership, today)
+            notifyClosePendingIfDue(notifications, employees, membership, today, clock.now())
         }
         if (debit.activated) {
             createCheckClientTaskIfDebts(unpaidSessions, tasks, membership)

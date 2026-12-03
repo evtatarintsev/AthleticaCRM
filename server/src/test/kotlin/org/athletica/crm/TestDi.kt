@@ -16,7 +16,6 @@ import org.athletica.crm.domain.payment.Payments
 import org.athletica.crm.security.ClientAppJwtConfig
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.security.PasswordHasher
-import org.athletica.crm.usecases.finance.ClientPayments
 import org.athletica.infra.yookassa.YookassaConfig
 
 /** Ключ подписи токенов в тестах — общий для CRM и кабинета, как в проде: контуры различает аудитория. */
@@ -53,7 +52,6 @@ fun testDi(
         emailDispatcher = emailDispatcher,
         orgBalances = DbOrgBalances(),
         organizations = DbOrganizations(),
-        clientPayments = ClientPayments(audit = audit),
         clients = DbClients(),
         branches = DbBranches(),
         customFieldDefinitions = DbCustomFieldDefinitions(),

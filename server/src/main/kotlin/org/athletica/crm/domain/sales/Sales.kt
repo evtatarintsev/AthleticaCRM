@@ -21,7 +21,6 @@ import org.athletica.crm.domain.ledger.Ledger
 import org.athletica.crm.domain.ledger.LedgerEntries
 import org.athletica.crm.domain.ledger.LedgerOwner
 import org.athletica.crm.domain.ledger.ledgerError
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
@@ -75,7 +74,7 @@ data class SaleLine(
 )
 
 /** Продажи клиентам: документ продажи и его запись в главную книгу. */
-class Sales(private val ledger: Ledger = Ledger(), private val calendar: OrgCalendar = DbOrgCalendar()) {
+class Sales(private val ledger: Ledger, private val calendar: OrgCalendar) {
     /** Продажа [id] организации с итогом по позициям; если её нет — ошибка. */
     context(ctx: RequestContext, tr: Transaction)
     suspend fun byId(id: SaleId): Sale =

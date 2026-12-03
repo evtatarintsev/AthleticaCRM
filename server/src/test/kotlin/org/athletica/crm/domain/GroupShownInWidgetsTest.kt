@@ -4,7 +4,9 @@ import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.domain.groups.DbGroups
+import org.athletica.crm.domain.sessions.DbScheduleSync
 import org.athletica.crm.schedule.ScheduleFixture
+import org.athletica.crm.systemCalendar
 import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
@@ -13,7 +15,7 @@ import kotlin.test.assertTrue
 
 /** Тесты признака группы «показывать в виджетах». */
 class GroupShownInWidgetsTest {
-    private val groups = DbGroups()
+    private val groups = DbGroups(DbScheduleSync(systemCalendar()))
     private val fixture = ScheduleFixture()
 
     @Before

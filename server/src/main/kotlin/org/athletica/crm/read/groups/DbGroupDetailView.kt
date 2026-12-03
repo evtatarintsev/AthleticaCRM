@@ -21,6 +21,7 @@ import org.athletica.crm.storage.asUuid
 /**
  * Реализация [GroupDetailView] поверх PostgreSQL. Расписание, дисциплины и тренеры
  * приходят JSONB-агрегатами в одном запросе; состав группы — в [GroupRosterView].
+ * Группа другого филиала, как и в списке, не найдена.
  */
 class DbGroupDetailView : GroupDetailView {
     context(ctx: EmployeeRequestContext, tr: Transaction)
@@ -29,6 +30,7 @@ class DbGroupDetailView : GroupDetailView {
             .sql(SQL)
             .bind("id", id)
             .bind("orgId", ctx.orgId)
+            .bind("branchId", ctx.branchId)
             .bind("today", today)
             .firstOrNull { row -> row.toDetailResponse() }
             ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
@@ -61,7 +63,7 @@ class DbGroupDetailView : GroupDetailView {
                    JOIN disciplines d ON d.id = gd.discipline_id
                   WHERE gd.group_id = g.id) AS disciplines
             FROM groups g
-            WHERE g.id = :id AND g.org_id = :orgId
+            WHERE g.id = :id AND g.org_id = :orgId AND g.branch_id = :branchId
             """.trimIndent()
     }
 }

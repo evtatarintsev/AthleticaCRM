@@ -5,8 +5,10 @@
 Сейчас в ней правило «You can ONLY add NEW clients…» и определения доп. атрибутов
 организации (`$fields`). Операции регистрируются в `ToolRegistry` в `AssistantService.send`.
 Ход ограничен: 6 обращений к модели, 6 вызовов операций, `maxTokens` на ответ. В историю
-следующих ходов уходят последние 8 обменов (`exchange`), вместе с результатами операций. `help-center` даёт
-`HelpArticles` с `contents(lang)` и `article(lang, id)`, загруженные при старте. Тесты
+следующих ходов уходят последние 8 обменов (`exchange`), вместе с результатами операций. `help-center` уже
+реализован: `org.athletica.crm.help.HelpArticles` создаётся в `Di.kt` как `helpArticles`, читает
+статьи при старте и отдаёт `contents(lang): List<HelpSection>` и `article(lang, id): HelpArticle?`.
+Целостность набора проверяют конструктор и `HelpArticlesTest`. Тесты
 подменяют только модель (`FakeAssistant`), Koog и БД в них настоящие.
 
 ## Goals / Non-Goals
@@ -54,7 +56,7 @@
 ### 3. Зависимость `HelpArticles` в `AssistantService`
 
 `HelpArticles` передаётся в конструктор `AssistantService` (`Di.kt`). Оглавление
-передаётся в `AssistantRunner.run` строкой, так же как `fields`: `AssistantRunner` не знает о
+собирается из `contents(ctx.lang)` строками `id — заголовок` и передаётся в `AssistantRunner.run` строкой, так же как `fields`: `AssistantRunner` не знает о
 справке. Операция `help_article` объявляется в `ToolRegistry` рядом с остальными.
 
 ### 4. Статья не попадает в историю

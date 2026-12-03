@@ -3,6 +3,7 @@ package org.athletica.crm.storage
 import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.R2dbcDataIntegrityViolationException
+import io.r2dbc.spi.R2dbcException
 import io.r2dbc.spi.Row
 import io.r2dbc.spi.RowMetadata
 import kotlinx.coroutines.flow.toList
@@ -215,7 +216,7 @@ class QueryBuilder(
 
     /**
      * Выполняет [block] на соединении, поднимая нарушение ограничения как ошибку:
-     * зарегистрированную через [onViolation] доменную или [ConstraintViolation].
+     * зарегистрированную через [onViolation] доменную или [ConstraintViolation]; отвергнутое значение — [InvalidValue].
      * Прочие исключения драйвера (обрыв соединения, синтаксис SQL) пробрасываются как есть.
      */
     private suspend fun <R> guarded(block: suspend (Connection) -> R): R {
@@ -224,6 +225,11 @@ class QueryBuilder(
                 return scope.use(block)
             } catch (e: R2dbcDataIntegrityViolationException) {
                 e.toConstraintViolation()
+            } catch (e: R2dbcException) {
+                if (!e.isDataException) {
+                    throw e
+                }
+                throw InvalidValue(e.message.orEmpty())
             }
         throw violations[violation.constraint]?.invoke() ?: violation
     }

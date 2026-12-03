@@ -523,9 +523,11 @@ ${routes.join("")}}
       respond = [];
     } else {
       ret = kotlinType(body.type, operation);
+      // several content types (CSV or XLSX): the implementation picks one and sets the Content-Type header itself
+      const bytesType = body.contentTypes.length === 1 ? `ContentType.parse("${body.contentTypes[0]}"), ` : "status = ";
       respond =
         ret === "ByteArray"
-          ? [`call.respondBytes(result, ContentType.parse("${body.contentTypes[0]}"), ${status(code)})`]
+          ? [`call.respondBytes(result, ${bytesType}${status(code)})`]
           : [code === 200 ? "call.respond(result)" : `call.respond(${status(code)}, result)`];
     }
 

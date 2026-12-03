@@ -53,7 +53,7 @@ fun orgApi(
             db.transaction {
                 organizations
                     .current()
-                    .withNew(body.name, body.timezone)
+                    .withNew(body.name, body.timezone.value)
                     .apply { save() }
                     .toResponse()
             }

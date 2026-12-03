@@ -95,7 +95,7 @@ fun authApi(
                 db.transaction {
                     val user =
                         auth.signup(
-                            SignUp(body.companyName, body.userName, body.login, body.password, body.timezone, body.currency),
+                            SignUp(body.companyName, body.userName, body.login, body.password, body.timezone.value, body.currency),
                             call.langFromRequest(),
                             call.clientIp(),
                         )

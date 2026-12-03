@@ -39,6 +39,9 @@ model Unauthorized {
 
 @minLength(1) scalar NonBlankName extends string;
 
+/** Идентификатор часового пояса IANA, например `Europe/Moscow`. */
+scalar TimeZoneId extends string;
+
 @minValue(7) @maxValue(90) scalar WidgetHorizon extends int32;
 
 @minValue(1) scalar PositiveInt extends int32;
@@ -2857,7 +2860,7 @@ model SignUpRequest {
   userName: NonBlankName;
   login: string;
   password: string;
-  timezone: string;
+  timezone: TimeZoneId;
   currency: Currency;
 }
 
@@ -3109,7 +3112,7 @@ model UpdateMeRequest {
 
 model UpdateOrgSettingsRequest {
   name: NonBlankName;
-  timezone: string;
+  timezone: TimeZoneId;
 }
 
 model UpdateRoleRequest {
@@ -3281,7 +3284,7 @@ namespace Crm {
     @route("/clients/docs/delete") @post docsDelete(@bodyRoot body: DeleteClientDocRequest): void | BadRequest | Unauthorized;
     @route("/clients/docs/rename") @post docsRename(@bodyRoot body: RenameClientDocRequest): void | BadRequest | Unauthorized;
     @route("/clients/edit") @post edit(@bodyRoot body: EditClientRequest): ClientDetailResponse | BadRequest | Unauthorized;
-    @route("/clients/export") @post export(@bodyRoot body: ClientExportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest | Unauthorized;
+    @route("/clients/export") @post export(@bodyRoot body: ClientExportRequest): { @header contentType: "text/csv" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; @body body: bytes } | BadRequest | Unauthorized;
     @route("/clients/list") @post list(@bodyRoot body: ClientListRequest): ClientListResponse | BadRequest | Unauthorized;
     @route("/clients/medical-certificate/clear") @post medicalCertificateClear(@bodyRoot body: MedicalCertificateClientRequest): void | BadRequest | Unauthorized;
     @route("/clients/medical-certificate/confirm") @post medicalCertificateConfirm(@bodyRoot body: ConfirmMedicalCertificateRequest): void | BadRequest | Unauthorized;
@@ -3326,13 +3329,13 @@ namespace Crm {
     @route("/finance/advance/payout") @post advancePayout(@bodyRoot body: PayoutAdvanceRequest): void | BadRequest | Unauthorized;
     @route("/finance/advance/top-up") @post advanceTopUp(@bodyRoot body: TopUpAdvanceRequest): void | BadRequest | Unauthorized;
     @route("/finance/cash-flow") @post cashFlow(@bodyRoot body: CashFlowReportRequest): CashFlowReportResponse | BadRequest | Unauthorized;
-    @route("/finance/cash-flow/export") @post cashFlowExport(@bodyRoot body: CashFlowReportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest | Unauthorized;
+    @route("/finance/cash-flow/export") @post cashFlowExport(@bodyRoot body: CashFlowReportRequest): { @header contentType: "text/csv" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; @body body: bytes } | BadRequest | Unauthorized;
     @route("/finance/client-ledger") @post clientLedger(@bodyRoot body: ClientLedgerRequest): ClientLedgerResponse | BadRequest | Unauthorized;
     @route("/finance/client-payment-options") @post clientPaymentOptions(@bodyRoot body: ClientLedgerRequest): ClientLedgerResponse | BadRequest | Unauthorized;
     @route("/finance/expense") @post expense(@bodyRoot body: CashOperationRequest): void | BadRequest | Unauthorized;
     @route("/finance/income") @post income(@bodyRoot body: CashOperationRequest): void | BadRequest | Unauthorized;
     @route("/finance/journal") @post journal(@bodyRoot body: CashJournalRequest): CashJournalResponse | BadRequest | Unauthorized;
-    @route("/finance/journal/export") @post journalExport(@bodyRoot body: CashJournalRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest | Unauthorized;
+    @route("/finance/journal/export") @post journalExport(@bodyRoot body: CashJournalRequest): { @header contentType: "text/csv" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; @body body: bytes } | BadRequest | Unauthorized;
     @route("/finance/operations/reverse") @post operationsReverse(@bodyRoot body: ReverseTransactionRequest): void | BadRequest | Unauthorized;
     @route("/finance/payments/reverse") @post paymentsReverse(@bodyRoot body: ReverseTransactionRequest): void | BadRequest | Unauthorized;
     @route("/finance/transfer") @post transfer(@bodyRoot body: TransferCashRequest): void | BadRequest | Unauthorized;
@@ -3432,7 +3435,7 @@ namespace Crm {
 
   interface Reports {
     @route("/reports/table") @post table(@bodyRoot body: ReportFilter): ReportsTableResponse | BadRequest | Unauthorized;
-    @route("/reports/table/export") @post tableExport(@bodyRoot body: ReportsTableExportRequest): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest | Unauthorized;
+    @route("/reports/table/export") @post tableExport(@bodyRoot body: ReportsTableExportRequest): { @header contentType: "text/csv" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; @body body: bytes } | BadRequest | Unauthorized;
   }
 
   interface Roles {

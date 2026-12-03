@@ -72,6 +72,7 @@ data class DbEmployee(
                 .bind("allBranchesAccess", allBranchesAccess)
                 .bind("id", id)
                 .bind("orgId", ctx.orgId)
+                .onViolation("employees_avatar_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) }
                 .execute()
         ensure(updated == 1L) { CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()) }
 

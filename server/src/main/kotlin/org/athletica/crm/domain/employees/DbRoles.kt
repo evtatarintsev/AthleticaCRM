@@ -3,6 +3,8 @@ package org.athletica.crm.domain.employees
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
+import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
@@ -19,6 +21,7 @@ class DbRoles : Roles {
             .bind("id", role.id)
             .bind("orgId", ctx.orgId)
             .bind("name", role.name.value)
+            .onViolation("roles_pkey") { CommonDomainError("ROLE_ALREADY_EXISTS", "Роль с таким идентификатором уже существует") }
             .execute()
         role.permissions.forEach { permission ->
             tr.sql("INSERT INTO role_permissions (role_id, permission_key) VALUES (:roleId, :key)")
@@ -30,11 +33,13 @@ class DbRoles : Roles {
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun update(role: EmployeeRole) {
-        tr.sql("UPDATE roles SET name = :name WHERE id = :id AND org_id = :orgId")
-            .bind("id", role.id)
-            .bind("orgId", ctx.orgId)
-            .bind("name", role.name.value)
-            .execute()
+        val updated =
+            tr.sql("UPDATE roles SET name = :name WHERE id = :id AND org_id = :orgId")
+                .bind("id", role.id)
+                .bind("orgId", ctx.orgId)
+                .bind("name", role.name.value)
+                .execute()
+        ensure(updated > 0L) { CommonDomainError("ROLE_NOT_FOUND", "Роль не найдена") }
         tr.sql("DELETE FROM role_permissions WHERE role_id = :roleId")
             .bind("roleId", role.id)
             .execute()

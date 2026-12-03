@@ -12,6 +12,7 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
+import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.customfields.CLIENT_CUSTOM_FIELD_ENTITY_TYPE
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
@@ -56,6 +57,8 @@ internal data class DbActiveClient(
                 .bind("customFields", Json.encodeToString(customFields))
                 .bind("id", id)
                 .bind("orgId", orgId)
+                .onViolation("clients_avatar_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", "Файл не найден") }
+                .onViolation("clients_lead_source_id_fkey") { CommonDomainError("LEAD_SOURCE_NOT_FOUND", "Источник не найден") }
                 .execute()
         ensure(updated == 1L) { clientArchived() }
 
@@ -88,6 +91,7 @@ internal data class DbActiveClient(
                 .bind("uploadId", doc.uploadId)
                 .bind("name", doc.name.value)
                 .bind("createdAt", doc.createdAt)
+                .onViolation("client_docs_upload_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", "Файл не найден") }
                 .execute()
         }
     }

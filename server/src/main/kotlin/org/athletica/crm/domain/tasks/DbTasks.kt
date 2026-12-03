@@ -13,6 +13,7 @@ import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.core.tasks.TaskStatus
 import org.athletica.crm.core.tasks.toTaskId
+import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asInstantOrNull
@@ -91,6 +92,8 @@ class DbTasks(
             .bind("dueDate", dueDate)
             .bind("dueDateEnd", dueDateEnd)
             .bind("now", now)
+            .onViolation("tasks_pkey") { CommonDomainError("TASK_ALREADY_EXISTS", "Задача с таким идентификатором уже существует") }
+            .onViolation("tasks_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
             .execute()
 
         return DbTask(

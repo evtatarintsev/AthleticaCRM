@@ -5,6 +5,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.auth.HttpAuthHeader
 import io.ktor.http.auth.parseAuthorizationHeader
+import io.ktor.http.cio.ParserException
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
@@ -19,6 +20,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.ApplicationRequest
 import io.ktor.server.request.header
+import io.ktor.server.request.isMultipart
 import io.ktor.server.response.respond
 import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.route
@@ -138,6 +140,7 @@ import org.athletica.crm.routes.tariffsApi
 import org.athletica.crm.routes.tasks.tasksApi
 import org.athletica.crm.routes.uploadsApi
 import org.athletica.crm.security.JwtConfig
+import org.athletica.crm.storage.InvalidValue
 import org.athletica.crm.storage.asUuid
 import java.sql.DriverManager
 import kotlin.context
@@ -215,6 +218,11 @@ fun Application.configureServer() {
             when (cause) {
                 is EmployeeBlocked, is SessionRevoked -> call.respond(HttpStatusCode.Unauthorized, "Token expired or invalid")
                 is DomainError -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = cause.code, message = cause.message))
+                is InvalidValue -> {
+                    logger.warn("Rejected value: {}", cause.message)
+                    call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = cause.code, message = "Invalid value"))
+                }
+                is ParserException if call.request.isMultipart() -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = "INVALID_REQUEST", message = "Invalid request"))
                 is BadRequestException, is ContentTransformationException -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = "INVALID_REQUEST", message = "Invalid request"))
                 else -> {
                     logger.error("Unhandled exception", cause)

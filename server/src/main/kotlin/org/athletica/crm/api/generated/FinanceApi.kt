@@ -78,7 +78,7 @@ fun Route.financeRoutes(api: FinanceApi, employeeJwt: suspend (RoutingCall) -> E
             val authContext = employeeJwt(call)
             val body = call.receive<CashFlowReportRequest>()
             val result = context(authContext) { api.cashFlowExport(call, body) }
-            call.respondBytes(result, ContentType.parse("application/octet-stream"), HttpStatusCode.OK)
+            call.respondBytes(result, status = HttpStatusCode.OK)
         }
     }
     authenticate("EmployeeJwt") {
@@ -126,7 +126,7 @@ fun Route.financeRoutes(api: FinanceApi, employeeJwt: suspend (RoutingCall) -> E
             val authContext = employeeJwt(call)
             val body = call.receive<CashJournalRequest>()
             val result = context(authContext) { api.journalExport(call, body) }
-            call.respondBytes(result, ContentType.parse("application/octet-stream"), HttpStatusCode.OK)
+            call.respondBytes(result, status = HttpStatusCode.OK)
         }
     }
     authenticate("EmployeeJwt") {

@@ -58,6 +58,7 @@ internal data class DbTask(
                 .bind("updatedAt", clock.now())
                 .bind("id", id)
                 .bind("orgId", orgId)
+                .onViolation("tasks_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", "Клиент не найден") }
                 .bind("claimingUnassigned", claimingUnassigned)
                 .execute()
 
@@ -83,6 +84,7 @@ internal data class DbTask(
             )
                 .bind("taskId", id)
                 .bind("uploadId", uploadId)
+                .onViolation("task_attachments_upload_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", "Файл не найден") }
                 .execute()
         }
     }

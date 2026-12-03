@@ -1,8 +1,6 @@
 package org.athletica.crm.routes
 
 import io.ktor.http.content.PartData
-import io.ktor.http.content.forEachPart
-import io.ktor.server.request.receiveMultipart
 import io.ktor.server.routing.RoutingCall
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.readByteArray
@@ -52,7 +50,7 @@ data class MedicalCertificateUpload(
 suspend fun RoutingCall.medicalCertificateUpload(lang: Lang): MedicalCertificateUpload {
     val fields = mutableMapOf<String, String>()
     var file: Pair<String, ByteArray>? = null
-    receiveMultipart().forEachPart { part ->
+    forEachMultipartPart { part ->
         when (part) {
             is PartData.FormItem -> part.name?.let { fields[it] = part.value }
             is PartData.FileItem ->

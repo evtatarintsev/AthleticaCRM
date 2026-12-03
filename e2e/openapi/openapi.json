@@ -8079,7 +8079,13 @@
           "200": {
             "description": "The request has succeeded.",
             "content": {
-              "application/octet-stream": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -10417,7 +10423,13 @@
           "200": {
             "description": "The request has succeeded.",
             "content": {
-              "application/octet-stream": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -11183,7 +11195,13 @@
           "200": {
             "description": "The request has succeeded.",
             "content": {
-              "application/octet-stream": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -18030,7 +18048,13 @@
           "200": {
             "description": "The request has succeeded.",
             "content": {
-              "application/octet-stream": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -27813,6 +27837,10 @@
         "type": "string",
         "minLength": 1
       },
+      "TimeZoneId": {
+        "type": "string",
+        "description": "Идентификатор часового пояса IANA, например `Europe/Moscow`."
+      },
       "Currency": {
         "type": "string",
         "enum": [
@@ -27848,7 +27876,7 @@
             "type": "string"
           },
           "timezone": {
-            "type": "string"
+            "$ref": "#/components/schemas/TimeZoneId"
           },
           "currency": {
             "$ref": "#/components/schemas/Currency"
@@ -34996,7 +35024,7 @@
             "$ref": "#/components/schemas/NonBlankName"
           },
           "timezone": {
-            "type": "string"
+            "$ref": "#/components/schemas/TimeZoneId"
           }
         }
       },

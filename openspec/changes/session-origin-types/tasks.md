@@ -7,7 +7,7 @@
 
 ## 2. Поля происхождения уходят из домена
 
-- [ ] 2.1 Удалить `originSlotId`, `originDate`, `isManual` из `SessionData`, `DbSession`, `SessionRow` и SELECT-ов `DbSessions`; проверить — `./gradlew compileKotlin compileTestKotlin` проходит, grep `originSlotId|originDate|isManual` по `server/src/main/kotlin/org/athletica/crm/domain` пуст
+- [ ] 2.1 Удалить `originSlotId`, `originDate`, `isManual` из `SessionData`, `DbSession`, `SessionRow` и SELECT-ов `DbSessions`; проверить — `./gradlew compileKotlin compileTestKotlin` проходит, grep `originSlotId|originDate|isManual` по `Session.kt`, `DbSession.kt`, `DbSessions.kt` пуст (поле `isManual` в снимке аудита `AuditSessions` остаётся)
 - [ ] 2.2 Поправить тесты, если какие-то из них читали эти поля у доменного `Session`; проверить — `./gradlew test` зелёный
 
 ## 3. Статус в `SessionDetailResponse`

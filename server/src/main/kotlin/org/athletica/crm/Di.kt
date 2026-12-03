@@ -304,6 +304,7 @@ data class Di(
     val clientContacts = DbClientContacts(clock)
     val assistantStorage = AssistantStorage(orgCalendar, clock)
     val importDrafts = ImportDrafts(assistantStorage, clients, clientContacts, customFieldDefinitions)
+    val helpArticles = HelpArticles()
     val assistant =
         AssistantService(
             database,
@@ -315,9 +316,9 @@ data class Di(
             importDrafts,
             photoRecognizer,
             minio,
+            helpArticles,
         )
     val views = ReadViews()
-    val helpArticles = HelpArticles()
     val participations: Participations = DbParticipations()
     val debitReconciliation: DebitReconciliation =
         DebitReconciliation(database, memberships, participations, notifications, employees, orgCalendar, views.unpaidSessions, tasks, clock)

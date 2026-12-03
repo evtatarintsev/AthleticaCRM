@@ -110,7 +110,7 @@ class AssistantGuardTest {
                             context(ctx: EmployeeRequestContext, tr: Transaction)
                             override suspend fun replace(client: ActiveClient, contacts: List<ClientContact>): Unit = throw CommonDomainError("CONTACT_INVALID", "Invalid contact")
                         }
-                    val failing = AssistantService(di.database, fake.connection, di.assistantStorage, ClientDrafts(di.assistantStorage, di.clients, failingContacts, di.customFieldDefinitions), di.employees, di.customFieldDefinitions, di.importDrafts, di.photoRecognizer, di.minio)
+                    val failing = AssistantService(di.database, fake.connection, di.assistantStorage, ClientDrafts(di.assistantStorage, di.clients, failingContacts, di.customFieldDefinitions), di.employees, di.customFieldDefinitions, di.importDrafts, di.photoRecognizer, di.minio, di.helpArticles)
                     assertEquals("CONTACT_INVALID", assertFailsWith<AppError> { failing.confirm(card.clientId) }.code)
                     assertEquals(0, clientCount())
                     assertEquals("pending", di.database.sql("SELECT status FROM assistant_client_drafts WHERE client_id = :id").bind("id", card.clientId).firstOrNull { it.asString("status") })

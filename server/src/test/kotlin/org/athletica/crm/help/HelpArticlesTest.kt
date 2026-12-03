@@ -57,6 +57,15 @@ class HelpArticlesTest {
     }
 
     @Test
+    fun `статья не длиннее 6000 символов — помещается во вход ассистента`() {
+        Lang.entries.forEach { lang ->
+            help.contents(lang).flatMap { it.articles }.forEach {
+                assertTrue(it.markdown.length <= 6000, "Справка ${lang.code}: статья ${it.id} длиннее 6000 символов (${it.markdown.length}), разделите её")
+            }
+        }
+    }
+
+    @Test
     fun `неизвестная статья — null`() {
         assertNull(help.article(Lang.RU, "no-such-article"))
     }

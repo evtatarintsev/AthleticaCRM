@@ -306,6 +306,7 @@ class AssistantImportTest {
                             ImportDrafts(di.assistantStorage, di.clients, failingContacts, di.customFieldDefinitions),
                             recognizer,
                             di.minio,
+                            di.helpArticles,
                         )
                     assertEquals("CONTACT_INVALID", code { failing.confirmImport(card.draftId) })
                     assertEquals(0, count("SELECT count(*)::int AS count FROM clients"))

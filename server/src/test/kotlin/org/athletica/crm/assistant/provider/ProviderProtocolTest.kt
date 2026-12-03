@@ -49,7 +49,7 @@ class ProviderProtocolTest {
                 AssistantConnection.create("deepseek", "deepseek-flash", "test-key").use { configured ->
                     val client = AssistantConnection.deepSeekClient("test-key", DeepSeekClientSettings(baseUrl = "http://127.0.0.1:${server.address.port}"))
                     AssistantConnection(MultiLLMPromptExecutor(LLMProvider.DeepSeek to client), checkNotNull(configured.model)).use { connection ->
-                        val answer = AssistantRunner(connection).run("Добавь клиента", "ru", emptyList(), ToolRegistry {}, "[]")
+                        val answer = AssistantRunner(connection).run("Добавь клиента", "ru", emptyList(), ToolRegistry {}, "[]", "", "help_article")
                         assertEquals("Как зовут клиента?", answer.text)
                         assertEquals("Bearer test-key", authorization.await())
                         assertEquals("application/json", contentType.await())
@@ -80,7 +80,7 @@ class ProviderProtocolTest {
             server.start()
             try {
                 AssistantConnection.create("openai", "fake", "test-key", "http://127.0.0.1:${server.address.port}").use { connection ->
-                    val answer = AssistantRunner(connection).run("Привет", "ru", emptyList(), ToolRegistry {}, "[]")
+                    val answer = AssistantRunner(connection).run("Привет", "ru", emptyList(), ToolRegistry {}, "[]", "", "help_article")
                     assertEquals("Готово", answer.text)
                     assertEquals("/v1/chat/completions", path.await())
                 }

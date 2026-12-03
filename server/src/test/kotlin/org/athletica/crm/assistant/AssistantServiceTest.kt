@@ -1,10 +1,12 @@
 package org.athletica.crm.assistant
 
+import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.MessagePart
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.generated.models.AssistantBlockClientCreated
@@ -12,6 +14,9 @@ import org.athletica.crm.api.generated.models.AssistantBlockClientDraft
 import org.athletica.crm.api.generated.models.AssistantDraftStatus
 import org.athletica.crm.api.generated.models.AssistantSettingsRequest
 import org.athletica.crm.core.EmployeeRequestContext
+import org.athletica.crm.core.Lang
+import org.athletica.crm.core.customfields.CustomFieldDefinition
+import org.athletica.crm.core.customfields.CustomFieldKey
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clients.AuditClients
@@ -315,6 +320,89 @@ class AssistantServiceTest {
                     assertEquals(1, fake.prompts.size)
                     assertEquals(1, di.assistant.settings().acceptedMessages)
                 }
+            }
+        }
+
+    /** `help_article` только читает: известная статья приходит модели текстом, неизвестная — ошибкой. */
+    @Test
+    fun helpArticleIsReadOnly(): Unit =
+        run {
+            runBlocking {
+                context(owner) {
+                    di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
+                    val article = checkNotNull(di.helpArticles.article(Lang.RU, "client-extra-info"))
+                    listOf("client-extra-info" to article.markdown, "no-such-article" to "HELP_ARTICLE_NOT_FOUND").forEach { (id, expected) ->
+                        val results = mutableListOf<String>()
+                        fake.respond = helpTurn(id, results)
+                        val response = di.assistant.send(di.assistant.create().id, "как добавить модель велосипеда?")
+                        assertTrue(results.single().contains(expected))
+                        assertEquals("Ответ по справке", response.messages.last().text)
+                        assertEquals(null, response.messages.last().errorCode)
+                        assertEquals(emptyList(), response.messages.last().blocks)
+                    }
+                    assertEquals(0, count("clients"))
+                    assertEquals(0, count("assistant_client_drafts"))
+                    assertEquals(0, count("assistant_import_drafts"))
+                }
+            }
+        }
+
+    /** Инструкция содержит оглавление на языке сотрудника и атрибуты организации, без запрета отвечать на вопросы. */
+    @Test
+    fun systemPromptHasHelpContents(): Unit =
+        run {
+            runBlocking {
+                context(owner) {
+                    di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
+                    di.database.transaction { di.customFieldDefinitions.saveAll("CLIENT", listOf(CustomFieldDefinition.Text(CustomFieldKey.from("bike_model"), "Модель велосипеда"))) }
+                    fake.respond = { FakeAssistant.answer("ok") }
+                    di.assistant.send(di.assistant.current().id, "привет")
+                    val system = fake.prompts.last().messages.first().parts.filterIsInstance<MessagePart.Text>().single().text
+                    di.helpArticles.contents(Lang.RU).flatMap { it.articles }.forEach { assertTrue(system.contains("${it.id} — ${it.title}")) }
+                    assertFalse(system.contains(checkNotNull(di.helpArticles.article(Lang.EN, "client-extra-info")).title))
+                    assertTrue(system.contains("bike_model"))
+                    assertTrue(system.contains("Модель велосипеда"))
+                    assertFalse(system.contains("You can ONLY add NEW clients"))
+                }
+            }
+        }
+
+    /** Вызов `help_article` и текст статьи не сохраняются в истории и не уходят в следующий ход. */
+    @Test
+    fun helpArticleStaysOutOfHistory(): Unit =
+        run {
+            runBlocking {
+                context(owner) {
+                    di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
+                    val article = checkNotNull(di.helpArticles.article(Lang.RU, "client-extra-info"))
+                    fake.respond = helpTurn("client-extra-info", mutableListOf())
+                    val dialog = di.assistant.current()
+                    di.assistant.send(dialog.id, "как добавить модель велосипеда?")
+                    val saved =
+                        di.database.sql("SELECT provider_history::text AS history FROM assistant_messages WHERE dialog_id = :dialog AND role = 'assistant'")
+                            .bind("dialog", dialog.id).firstOrNull { it.asString("history") }
+                    val history = Json.decodeFromString<List<Message>>(checkNotNull(saved))
+                    assertTrue(history.flatMap { it.parts }.none { it is MessagePart.Tool })
+                    assertEquals(listOf("как добавить модель велосипеда?", "Ответ по справке"), history.flatMap { it.parts }.filterIsInstance<MessagePart.Text>().map { it.text })
+                    fake.respond = { FakeAssistant.answer("ещё") }
+                    di.assistant.send(dialog.id, "спасибо")
+                    val prior = fake.prompts.last().messages.drop(1).flatMap { it.parts }
+                    assertTrue(prior.none { it is MessagePart.Tool })
+                    assertTrue(prior.filterIsInstance<MessagePart.Text>().none { it.text.contains(article.markdown) })
+                    assertTrue(prior.filterIsInstance<MessagePart.Text>().any { it.text == "как добавить модель велосипеда?" })
+                }
+            }
+        }
+
+    /** Модель читает статью [id], собирает результаты операции в [results] и отвечает текстом. */
+    private fun helpTurn(id: String, results: MutableList<String>): suspend (ai.koog.prompt.Prompt) -> Message.Assistant =
+        { prompt ->
+            val result = prompt.messages.last().parts.filterIsInstance<MessagePart.Tool.Result>().singleOrNull()
+            if (result == null) {
+                FakeAssistant.call("help_article", """{"id":"$id"}""")
+            } else {
+                results.add(Json.decodeFromString<String>(result.output))
+                FakeAssistant.answer("Ответ по справке")
             }
         }
 

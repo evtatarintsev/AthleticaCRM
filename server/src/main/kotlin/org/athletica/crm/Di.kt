@@ -71,7 +71,6 @@ import org.athletica.crm.domain.clientapp.auth.DbClientAppAccounts
 import org.athletica.crm.domain.clientapp.auth.DbClientAppCodes
 import org.athletica.crm.domain.clientapp.auth.DbClientAppSessions
 import org.athletica.crm.domain.clientapp.codes.CallCheck
-import org.athletica.crm.domain.clientapp.codes.FakeCallCheck
 import org.athletica.crm.domain.clientapp.codes.LoggingVerificationCodeSender
 import org.athletica.crm.domain.clientapp.codes.TelegramVerificationCodeSender
 import org.athletica.crm.domain.clientapp.codes.VerificationCodeSender
@@ -258,8 +257,8 @@ data class Di(
     val telegramGatewayToken: String = "",
     /** Отправитель кодов входа в кабинет; `null` — Telegram Gateway платформы. */
     val verificationCodeSender: VerificationCodeSender? = null,
-    /** Проверка входа звонком; по умолчанию — подделка без обращения к sms.ru. */
-    val callCheck: CallCheck = FakeCallCheck(),
+    /** Проверка входа звонком. */
+    val callCheck: CallCheck,
     /** Цены подтверждения входа и порог долга. */
     val verificationPrices: VerificationPrices = VerificationPrices(Money.zero(Currency.RUB), Money.zero(Currency.RUB), Money(500_00, Currency.RUB)),
     /** Настройки кабинета клиента. */
@@ -412,6 +411,7 @@ fun Application.di(): Di {
     val telegramClients = createTelegramHttpClients(telegramProxies())
     val testHooksToken = environment.config.property("testHooks.token").getString()
     val clock: Clock = if (testHooksToken.isBlank()) Clock.System else TestClock()
+    val config = environment.config
     return Di(
         dbConfig,
         db,
@@ -432,8 +432,9 @@ fun Application.di(): Di {
         yookassaConfig = ykConfig,
         payments = DbPayments(clock),
         paymentGateway = YookassaPaymentGateway(YookassaApi(createYookassaHttpClient(CIO), ykConfig)),
-        telegramApi = TelegramBotApi(telegramClients),
-        telegramGatewayApi = TelegramGatewayApi(telegramClients),
+        telegramApi = TelegramBotApi(telegramClients, config.property("telegram.apiUrl").getString()),
+        smsAeroApi = SmsAeroApi(createSmsAeroHttpClient(), config.property("smsAero.apiUrl").getString()),
+        telegramGatewayApi = TelegramGatewayApi(telegramClients, config.property("telegramGateway.apiUrl").getString()),
         assistantConnection = AssistantConnection.from(environment.config),
         photoRecognizer = PhotoRecognizer.from(environment.config),
         emailVerificationConfig = EmailVerificationConfig(environment.config.property("emailVerification.publicUrl").getString()),
@@ -441,12 +442,9 @@ fun Application.di(): Di {
         telegramGatewayToken = environment.config.property("telegramGateway.token").getString(),
         verificationCodeSender = if (developmentMode) LoggingVerificationCodeSender() else null,
         callCheck =
-            if (environment.config.property("clientApp.verification.fakeCallCheck").getString().toBoolean()) {
-                FakeCallCheck()
-            } else {
-                val apiId = environment.config.property("smsRu.apiId").getString()
+            config.property("smsRu.apiId").getString().let { apiId ->
                 check(developmentMode || apiId.isNotBlank()) { "SMSRU_API_ID не задан: вход звонком в кабинет не будет работать" }
-                SmsRuCallCheck(SmsRuApi(createSmsRuHttpClient(), apiId))
+                SmsRuCallCheck(SmsRuApi(createSmsRuHttpClient(), apiId, config.property("smsRu.apiUrl").getString()))
             },
         verificationPrices = verificationPrices(),
         clientAppConfig =

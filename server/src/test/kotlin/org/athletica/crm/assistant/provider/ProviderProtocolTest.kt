@@ -64,6 +64,31 @@ class ProviderProtocolTest {
             }
         }
 
+    /** Провайдер `openai` с заданным адресом ходит в OpenAI-совместимый `/v1/chat/completions` по этому адресу. */
+    @Test
+    fun openAiWithBaseUrlCallsCompatibleApi(): Unit =
+        runBlocking {
+            val path = CompletableDeferred<String>()
+            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            server.createContext("/") { exchange ->
+                path.complete(exchange.requestURI.path)
+                exchange.responseHeaders.set("Content-Type", "application/json")
+                val bytes = """{"id":"chatcmpl_1","object":"chat.completion","created":0,"model":"fake","choices":[{"index":0,"message":{"role":"assistant","content":"Готово"},"finish_reason":"stop"}]}""".toByteArray()
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            server.start()
+            try {
+                AssistantConnection.create("openai", "fake", "test-key", "http://127.0.0.1:${server.address.port}").use { connection ->
+                    val answer = AssistantRunner(connection).run("Привет", "ru", emptyList(), ToolRegistry {}, "[]")
+                    assertEquals("Готово", answer.text)
+                    assertEquals("/v1/chat/completions", path.await())
+                }
+            } finally {
+                server.stop(0)
+            }
+        }
+
     /** Проверяет возможности конфигурируемой модели, сериализацию tools и разбор tool call. */
     @Test
     fun allProvidersExchangeToolCalls(): Unit =

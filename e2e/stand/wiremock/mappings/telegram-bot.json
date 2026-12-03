@@ -1,0 +1,47 @@
+{
+  "mappings": [
+    {
+      "name": "Telegram Bot API: getMe",
+      "request": { "method": "POST", "urlPathPattern": "/telegram-bot/bot[^/]+/getMe" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "ok": true,
+          "result": { "id": 42, "is_bot": true, "first_name": "Bot", "username": "e2e_bot" }
+        }
+      }
+    },
+    {
+      "name": "Telegram Bot API: getUpdates — пусто; задержка вместо long-poll, чтобы опрос не крутился вхолостую",
+      "request": { "method": "POST", "urlPathPattern": "/telegram-bot/bot[^/]+/getUpdates" },
+      "response": {
+        "status": 200,
+        "fixedDelayMilliseconds": 1000,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "ok": true, "result": [] }
+      }
+    },
+    {
+      "name": "Telegram Bot API: sendMessage",
+      "request": { "method": "POST", "urlPathPattern": "/telegram-bot/bot[^/]+/sendMessage" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "ok": true,
+          "result": { "message_id": 1, "date": 0, "chat": { "id": 5, "type": "private" } }
+        }
+      }
+    },
+    {
+      "name": "Telegram Bot API: deleteWebhook",
+      "request": { "method": "POST", "urlPathPattern": "/telegram-bot/bot[^/]+/deleteWebhook" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "ok": true, "result": true }
+      }
+    }
+  ]
+}

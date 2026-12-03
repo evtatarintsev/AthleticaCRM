@@ -1,0 +1,25 @@
+{
+  "mappings": [
+    {
+      "name": "Telegram Gateway: checkSendAbility",
+      "request": { "method": "POST", "url": "/telegram-gateway/checkSendAbility" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "ok": true,
+          "result": { "request_id": "e2e-request", "request_cost": 0.01, "remaining_balance": 100 }
+        }
+      }
+    },
+    {
+      "name": "Telegram Gateway: sendVerificationMessage",
+      "request": { "method": "POST", "url": "/telegram-gateway/sendVerificationMessage" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "ok": true, "result": { "request_id": "e2e-request", "request_cost": 0 } }
+      }
+    }
+  ]
+}

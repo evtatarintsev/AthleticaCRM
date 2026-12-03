@@ -127,7 +127,7 @@ fun rolesApi(roles: Roles): RolesApi =
         }
     }
 
-/** Собирает элемент списка из только что созданного сотрудника: логин ещё не выдан, активности нет. */
+/** Собирает элемент списка из только что созданного сотрудника с контактами: логин ещё не выдан, активности нет. */
 private fun Employee.toListItem() =
     EmployeeListItem(
         id = id,
@@ -137,6 +137,8 @@ private fun Employee.toListItem() =
         status = EmployeeAccessStatus.NO_ACCESS,
         joinedAt = joinedAt,
         roles = roles.map { role -> EmployeeRole(role.id, role.name.value) },
+        phoneNo = phoneNo,
+        email = email?.value,
     )
 
 /** Конвертирует [CreateEmployeeRequest] в доменный [EmployeeBranchAccess]. */

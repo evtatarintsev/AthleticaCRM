@@ -40,6 +40,7 @@ import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
 import org.athletica.crm.domain.employees.Employees
+import org.athletica.crm.help.HelpArticles
 import org.athletica.crm.storage.Database
 import org.athletica.crm.storage.MinioService
 import org.athletica.crm.storage.Transaction
@@ -59,6 +60,7 @@ class AssistantService(
     private val imports: ImportDrafts,
     private val recognizer: PhotoRecognizer,
     private val minio: MinioService,
+    private val help: HelpArticles,
 ) {
     /**
      * Статус доступен с сессией, даже без AI-ключа и права использования.
@@ -136,8 +138,14 @@ class AssistantService(
                 }
             }
         val blocks = mutableListOf<AssistantBlock>()
+        val contents = help.contents(ctx.lang).flatMap { it.articles }.joinToString("\n") { "${it.id} — ${it.title}" }
         val registry =
             ToolRegistry {
+                tool(
+                    object : Tool<HelpArticleArgs, String>(typeToken<HelpArticleArgs>(), typeToken<String>(), HELP_ARTICLE, "Read a help article by its id from <help_contents>; returns the article markdown. Read-only.") {
+                        override suspend fun execute(args: HelpArticleArgs): String = help.article(ctx.lang, args.id)?.let { "# ${it.title}\n\n${it.markdown}" } ?: Json.encodeToString(mapOf("error" to "HELP_ARTICLE_NOT_FOUND"))
+                    },
+                )
                 tool(
                     object : Tool<PrepareClientArgs, String>(typeToken<PrepareClientArgs>(), typeToken<String>(), "prepare_client", "Validate all data and display a NEW client confirmation card; never writes a client. Custom field values are strings keyed by field key; ask for missing required fields.") {
                         override suspend fun execute(args: PrepareClientArgs): String =
@@ -228,7 +236,7 @@ class AssistantService(
                     val sample = if (files.isEmpty()) null else source(dialog, message, files, uploads, table)
                     val input = listOfNotNull(text.trim().ifEmpty { null }, sample).joinToString("\n\n")
                     val tokens = if (files.isEmpty()) AssistantRunner.DEFAULT_MAX_TOKENS else AssistantRunner.ATTACHMENTS_MAX_TOKENS
-                    AssistantRunner(connection).run(input, ctx.lang.code, history, registry, fields, tokens)
+                    AssistantRunner(connection).run(input, ctx.lang.code, history, registry, fields, contents, HELP_ARTICLE, tokens)
                 }
             answer = result.text
             exchange = result.history
@@ -342,9 +350,16 @@ class AssistantService(
 
         /** Собственные коды ограничений [AssistantRunner]; безопасны для журнала. */
         val LIMIT_CODES = setOf("ASSISTANT_STEPS", "ASSISTANT_OUTPUT")
+
+        /** Имя операции чтения статьи справки. */
+        const val HELP_ARTICLE = "help_article"
     }
 }
 
 /** Только ID ранее показанной пакетной карточки. */
 @Serializable
 internal data class SaveImportArgs(val draftId: String)
+
+/** Идентификатор статьи справки из оглавления. */
+@Serializable
+internal data class HelpArticleArgs(val id: String)

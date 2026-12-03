@@ -14,6 +14,7 @@ import org.athletica.crm.api.generated.models.ClientAppMembershipsResponse
 import org.athletica.crm.api.generated.models.ClientAppProfilesResponse
 import org.athletica.crm.api.generated.models.ClientAppScheduleResponse
 import org.athletica.crm.api.generated.models.ClientAppVisitsResponse
+import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.entityids.ClientId
@@ -50,107 +51,116 @@ class ClientAppRoutes(
     private val minio: MinioService,
     private val config: ClientAppConfig,
 ) : ClientAppApi {
-    override suspend fun invitations(call: RoutingCall): ClientAppInvitationsResponse = context(call.clientAccountContext()) { db.transaction { views.clientAppInvitations.invitations() } }
+    context(ctx: ClientAccountContext)
+    override suspend fun invitations(call: RoutingCall): ClientAppInvitationsResponse = db.transaction { views.clientAppInvitations.invitations() }
 
+    context(ctx: ClientAccountContext)
     override suspend fun connect(
         call: RoutingCall,
         body: ClientAppInvitationRequest,
     ) {
-        context(call.clientAccountContext()) { connections.connect(body.orgId) }
+        connections.connect(body.orgId)
     }
 
+    context(ctx: ClientAccountContext)
     override suspend fun notMe(
         call: RoutingCall,
         body: ClientAppInvitationRequest,
     ) {
-        context(call.clientAccountContext()) { connections.notMe(body.orgId) }
+        connections.notMe(body.orgId)
     }
 
-    override suspend fun profiles(call: RoutingCall): ClientAppProfilesResponse = context(call.clientAccountContext()) { db.transaction { views.clientAppProfiles.profiles() } }
+    context(ctx: ClientAccountContext)
+    override suspend fun profiles(call: RoutingCall): ClientAppProfilesResponse = db.transaction { views.clientAppProfiles.profiles() }
 
     override suspend fun privacyPolicy(call: RoutingCall): ClientAppDocumentResponse = ClientAppDocumentResponse(config.privacyPolicy)
 
+    context(ctx: ClientAccountContext)
     override suspend fun home(
         call: RoutingCall,
         orgId: OrgId,
         clientId: ClientId,
-    ): ClientAppHomeResponse = call.profile(orgId, clientId) { views.clientAppHome.home() }
+    ): ClientAppHomeResponse = profile(orgId, clientId) { views.clientAppHome.home() }
 
+    context(ctx: ClientAccountContext)
     override suspend fun balance(
         call: RoutingCall,
         orgId: OrgId,
         clientId: ClientId,
-    ): ClientAppBalanceResponse = call.profile(orgId, clientId) { views.clientAppBalance.balance() }
+    ): ClientAppBalanceResponse = profile(orgId, clientId) { views.clientAppBalance.balance() }
 
+    context(ctx: ClientAccountContext)
     override suspend fun memberships(
         call: RoutingCall,
         orgId: OrgId,
         clientId: ClientId,
-    ): ClientAppMembershipsResponse = call.profile(orgId, clientId) { views.clientAppMemberships.memberships(ClientAppMembershipsQuery(Clock.System.now())) }
+    ): ClientAppMembershipsResponse = profile(orgId, clientId) { views.clientAppMemberships.memberships(ClientAppMembershipsQuery(Clock.System.now())) }
 
+    context(ctx: ClientAccountContext)
     override suspend fun schedule(
         call: RoutingCall,
         orgId: OrgId,
         clientId: ClientId,
         weekOf: LocalDate?,
-    ): ClientAppScheduleResponse = call.profile(orgId, clientId) { views.clientAppSchedule.schedule(ClientAppScheduleQuery(weekOf, Clock.System.now())) }
+    ): ClientAppScheduleResponse = profile(orgId, clientId) { views.clientAppSchedule.schedule(ClientAppScheduleQuery(weekOf, Clock.System.now())) }
 
+    context(ctx: ClientAccountContext)
     override suspend fun visits(
         call: RoutingCall,
         orgId: OrgId,
         clientId: ClientId,
         monthOf: LocalDate?,
-    ): ClientAppVisitsResponse = call.profile(orgId, clientId) { views.clientAppVisits.visits(ClientAppVisitsQuery(monthOf, Clock.System.now())) }
+    ): ClientAppVisitsResponse = profile(orgId, clientId) { views.clientAppVisits.visits(ClientAppVisitsQuery(monthOf, Clock.System.now())) }
 
+    context(ctx: ClientAccountContext)
     override suspend fun medicalCertificate(
         call: RoutingCall,
         orgId: OrgId,
         clientId: ClientId,
     ): ClientAppMedicalCertificateResponse =
-        call.profile(orgId, clientId) {
+        profile(orgId, clientId) {
             ClientAppMedicalCertificateResponse(views.clientAppMedicalCertificate.certificate(Clock.System.now())?.toSchema(minio))
         }
 
+    context(ctx: ClientAccountContext)
     override suspend fun medicalCertificateUpload(call: RoutingCall) {
-        val account = call.clientAccountContext()
-        context(account) {
-            val upload = call.medicalCertificateUpload(account.lang)
-            val profile = db.transaction { ClientProfileContexts.profile(upload.orgId, upload.clientId) }
-            context(profile) {
-                certificates.upload(upload.bytes, upload.originalName, upload.contentType)
-                db.transaction { accesses.touch(Clock.System.now()) }
-            }
+        val upload = call.medicalCertificateUpload(ctx.lang)
+        val profile = db.transaction { ClientProfileContexts.profile(upload.orgId, upload.clientId) }
+        context(profile) {
+            certificates.upload(upload.bytes, upload.originalName, upload.contentType)
+            db.transaction { accesses.touch(Clock.System.now()) }
         }
     }
 
+    context(ctx: ClientAccountContext)
     override suspend fun absenceNoticesCreate(
         call: RoutingCall,
         body: ClientAppAbsenceNoticeRequest,
     ) {
-        call.profile(body.orgId, body.clientId) { notices.notify(body.sessionId, Clock.System.now()) }
+        profile(body.orgId, body.clientId) { notices.notify(body.sessionId, Clock.System.now()) }
     }
 
+    context(ctx: ClientAccountContext)
     override suspend fun absenceNoticesCancel(
         call: RoutingCall,
         body: ClientAppAbsenceNoticeRequest,
     ) {
-        call.profile(body.orgId, body.clientId) { notices.cancel(body.sessionId, Clock.System.now()) }
+        profile(body.orgId, body.clientId) { notices.cancel(body.sessionId, Clock.System.now()) }
     }
 
     /**
      * Результат [body] над профилем [orgId]/[clientId] аккаунта запроса в одной транзакции: нет подключённого
      * доступа — `CLIENT_NOT_FOUND`; иначе отмечает активность доступа в [accesses].
      */
-    private suspend fun <T> RoutingCall.profile(
+    context(ctx: ClientAccountContext)
+    private suspend fun <T> profile(
         orgId: OrgId,
         clientId: ClientId,
         body: suspend context(ClientProfileContext, Transaction) () -> T,
     ): T =
-        context(clientAccountContext()) {
-            db.transaction {
-                context(ClientProfileContexts.profile(orgId, clientId)) {
-                    body().also { accesses.touch(Clock.System.now()) }
-                }
+        db.transaction {
+            context(ClientProfileContexts.profile(orgId, clientId)) {
+                body().also { accesses.touch(Clock.System.now()) }
             }
         }
 }

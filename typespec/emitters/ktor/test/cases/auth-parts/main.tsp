@@ -8,12 +8,15 @@ namespace Demo;
 
 model ClientJwt is BearerAuth;
 
+model StaffJwt is BearerAuth;
+
 model Profile {
   name: string;
 }
 
 namespace Staff {
-  @route("/ping") @get op ping(): void;
+  @useAuth(StaffJwt)
+  @route("/ping") @get op ping(@query limit?: int32 = 50): void;
 }
 
 namespace Cabinet {

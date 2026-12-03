@@ -1,1 +1,1 @@
-{ "server-dir": "out/default", "server-dirs": { "Cabinet": "out/cabinet" } }
+{ "server-dir": "out", "auth-contexts": { "ClientJwt": "com.example.ClientContext" } }

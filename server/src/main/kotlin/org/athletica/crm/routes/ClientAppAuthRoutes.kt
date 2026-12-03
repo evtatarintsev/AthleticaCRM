@@ -66,24 +66,28 @@ class ClientAppAuthRoutes(
     private val jwt: ClientAppJwtConfig,
     private val config: ClientAppConfig,
 ) : ClientAppAuthApi {
+    context(ctx: ClientAccountContext)
     override suspend fun sessions(call: RoutingCall): ClientAppSessionsResponse {
         val query = ClientAppSessionsQuery(Clock.System.now(), jwt.refreshTokenTtl)
-        return context(call.clientAccountContext()) { db.transaction { views.clientAppSessions.sessions(query) } }
+        return db.transaction { views.clientAppSessions.sessions(query) }
     }
 
+    context(ctx: ClientAccountContext)
     override suspend fun sessionsTerminate(
         call: RoutingCall,
         body: ClientAppTerminateSessionRequest,
     ) {
-        context(call.clientAccountContext()) { signIn.terminate(body.sessionId) }
+        signIn.terminate(body.sessionId)
     }
 
+    context(ctx: ClientAccountContext)
     override suspend fun sessionsTerminateOthers(call: RoutingCall) {
-        context(call.clientAccountContext()) { signIn.terminateOthers() }
+        signIn.terminateOthers()
     }
 
+    context(ctx: ClientAccountContext)
     override suspend fun accountDelete(call: RoutingCall) {
-        context(call.clientAccountContext()) { deletion.delete(Clock.System.now()) }
+        deletion.delete(Clock.System.now())
         context(jwt, config) { call.response.cookies.clearClientAppCookies() }
     }
 
@@ -142,8 +146,9 @@ class ClientAppAuthRoutes(
             signIn.refreshed(token, call.request.clientIp()).tokens()
         }
 
+    context(ctx: ClientAccountContext)
     override suspend fun logout(call: RoutingCall) {
-        context(call.clientAccountContext()) { signIn.logout() }
+        signIn.logout()
         context(jwt, config) { call.response.cookies.clearClientAppCookies() }
     }
 }

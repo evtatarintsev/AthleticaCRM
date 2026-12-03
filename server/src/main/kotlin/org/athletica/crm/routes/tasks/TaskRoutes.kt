@@ -1,5 +1,7 @@
 package org.athletica.crm.routes.tasks
 
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.TasksApi
 import org.athletica.crm.api.generated.models.AssignTaskRequest
 import org.athletica.crm.api.generated.models.AttachTaskUploadRequest
 import org.athletica.crm.api.generated.models.BulkUpdateTasksResponse
@@ -23,116 +25,109 @@ import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.tasks.TaskDetailRow
 import org.athletica.crm.read.tasks.TaskListQuery
 import org.athletica.crm.read.uploads.UploadRow
-import org.athletica.crm.routes.RouteWithContext
 import org.athletica.crm.storage.Database
 import org.athletica.crm.storage.MinioService
 import kotlin.time.Duration.Companion.days
 
-/**
- * Регистрирует маршруты для работы с задачами.
- * Требует контекстных параметров [Database] и [MinioService].
- */
+/** Реализация [TasksApi]: задачи — список, карточка, правка, статусы, исполнители и вложения. */
 context(db: Database, minio: MinioService)
-fun RouteWithContext.taskRoutes(tasks: Tasks, employees: Employees, views: ReadViews) {
-    post<TaskListRequest, TaskListResponse>("/tasks/list") { req ->
-        db.transaction {
-            views.taskList.page(req.toQuery())
-        }
-    }
+fun tasksApi(
+    tasks: Tasks,
+    employees: Employees,
+    views: ReadViews,
+): TasksApi =
+    object : TasksApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall, body: TaskListRequest): TaskListResponse = db.transaction { views.taskList.page(body.toQuery()) }
 
-    post<TaskDetailRequest, TaskDetailResponse>("/tasks/detail") { req ->
-        db
-            .transaction { views.taskDetail.byId(req.taskId) }
-            .toResponse(minio)
-    }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun detail(call: RoutingCall, body: TaskDetailRequest): TaskDetailResponse =
+            db
+                .transaction { views.taskDetail.byId(body.taskId) }
+                .toResponse(minio)
 
-    post<CreateTaskRequest, TaskDetailResponse>("/tasks/create") { req ->
-        db
-            .transaction {
-                val created =
-                    tasks.new(
-                        id = req.id,
-                        title = req.title,
-                        description = req.description,
-                        clientId = req.clientId,
-                        dueDate = req.dueDate,
-                        dueDateEnd = req.dueDateEnd,
-                    )
-                req.assigneeId?.let { assigneeId ->
-                    created.assignTo(employees.byId(assigneeId)).save()
-                }
-                views.taskDetail.byId(created.id)
-            }
-            .toResponse(minio)
-    }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun create(call: RoutingCall, body: CreateTaskRequest): TaskDetailResponse =
+            db
+                .transaction {
+                    val created =
+                        tasks.new(
+                            id = body.id,
+                            title = body.title,
+                            description = body.description,
+                            clientId = body.clientId,
+                            dueDate = body.dueDate,
+                            dueDateEnd = body.dueDateEnd,
+                        )
+                    body.assigneeId?.let { assigneeId ->
+                        created.assignTo(employees.byId(assigneeId)).save()
+                    }
+                    views.taskDetail.byId(created.id)
+                }.toResponse(minio)
 
-    post<UpdateTaskRequest, TaskDetailResponse>("/tasks/update") { req ->
-        db
-            .transaction {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun update(call: RoutingCall, body: UpdateTaskRequest): TaskDetailResponse =
+            db
+                .transaction {
+                    tasks
+                        .byId(body.id)
+                        .withNew(
+                            newTitle = body.title,
+                            newDescription = body.description,
+                            newClientId = body.clientId,
+                            newDueDate = body.dueDate,
+                            newDueDateEnd = body.dueDateEnd,
+                        ).save()
+                    views.taskDetail.byId(body.id)
+                }.toResponse(minio)
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun status(call: RoutingCall, body: UpdateTaskStatusRequest): BulkUpdateTasksResponse =
+            db.transaction {
                 tasks
-                    .byId(req.id)
-                    .withNew(
-                        newTitle = req.title,
-                        newDescription = req.description,
-                        newClientId = req.clientId,
-                        newDueDate = req.dueDate,
-                        newDueDateEnd = req.dueDateEnd,
-                    )
-                    .save()
-                views.taskDetail.byId(req.id)
+                    .byIds(body.taskIds)
+                    .map { it.withStatus(body.status) }
+                    .forEach { it.save() }
+                BulkUpdateTasksResponse(updated = body.taskIds.size)
             }
-            .toResponse(minio)
-    }
 
-    post<UpdateTaskStatusRequest, BulkUpdateTasksResponse>("/tasks/status") { req ->
-        db.transaction {
-            tasks
-                .byIds(req.taskIds)
-                .map { it.withStatus(req.status) }
-                .forEach { it.save() }
-            BulkUpdateTasksResponse(updated = req.taskIds.size)
-        }
-    }
-
-    post<AssignTaskRequest, BulkUpdateTasksResponse>("/tasks/assign") { req ->
-        db.transaction {
-            val employee = employees.byId(req.assigneeId)
-            tasks
-                .byIds(req.taskIds)
-                .map { it.assignTo(employee) }
-                .forEach { it.save() }
-            BulkUpdateTasksResponse(updated = req.taskIds.size)
-        }
-    }
-
-    post<UnassignTaskRequest, BulkUpdateTasksResponse>("/tasks/unassign") { req ->
-        db.transaction {
-            tasks
-                .byIds(req.taskIds)
-                .map { it.unassign() }
-                .forEach { it.save() }
-            BulkUpdateTasksResponse(updated = req.taskIds.size)
-        }
-    }
-
-    post<AttachTaskUploadRequest, TaskDetailResponse>("/tasks/attach") { req ->
-        db
-            .transaction {
-                tasks.byId(req.taskId).attach(req.uploadId).save()
-                views.taskDetail.byId(req.taskId)
+        context(ctx: EmployeeRequestContext)
+        override suspend fun assign(call: RoutingCall, body: AssignTaskRequest): BulkUpdateTasksResponse =
+            db.transaction {
+                val employee = employees.byId(body.assigneeId)
+                tasks
+                    .byIds(body.taskIds)
+                    .map { it.assignTo(employee) }
+                    .forEach { it.save() }
+                BulkUpdateTasksResponse(updated = body.taskIds.size)
             }
-            .toResponse(minio)
-    }
 
-    post<DetachTaskUploadRequest, TaskDetailResponse>("/tasks/detach") { req ->
-        db
-            .transaction {
-                tasks.byId(req.taskId).detach(req.uploadId).save()
-                views.taskDetail.byId(req.taskId)
+        context(ctx: EmployeeRequestContext)
+        override suspend fun unassign(call: RoutingCall, body: UnassignTaskRequest): BulkUpdateTasksResponse =
+            db.transaction {
+                tasks
+                    .byIds(body.taskIds)
+                    .map { it.unassign() }
+                    .forEach { it.save() }
+                BulkUpdateTasksResponse(updated = body.taskIds.size)
             }
-            .toResponse(minio)
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun attach(call: RoutingCall, body: AttachTaskUploadRequest): TaskDetailResponse =
+            db
+                .transaction {
+                    tasks.byId(body.taskId).attach(body.uploadId).save()
+                    views.taskDetail.byId(body.taskId)
+                }.toResponse(minio)
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun detach(call: RoutingCall, body: DetachTaskUploadRequest): TaskDetailResponse =
+            db
+                .transaction {
+                    tasks.byId(body.taskId).detach(body.uploadId).save()
+                    views.taskDetail.byId(body.taskId)
+                }.toResponse(minio)
     }
-}
 
 /** Срок жизни подписанной ссылки на вложение. */
 private val ATTACHMENT_URL_TTL = 7.days

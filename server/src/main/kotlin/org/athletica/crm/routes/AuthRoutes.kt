@@ -5,12 +5,9 @@ import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
 import io.ktor.server.request.ApplicationRequest
 import io.ktor.server.request.header
-import io.ktor.server.request.receive
 import io.ktor.server.response.ResponseCookies
-import io.ktor.server.response.respond
-import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingCall
-import io.ktor.server.routing.post
+import org.athletica.crm.api.generated.AuthApi
 import org.athletica.crm.api.generated.models.AuthBranchesRequest
 import org.athletica.crm.api.generated.models.AuthBranchesResponse
 import org.athletica.crm.api.generated.models.BranchDetailResponse
@@ -54,168 +51,121 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.uuid.Uuid
 
+/**
+ * Реализация [AuthApi]: вход, регистрация, обновление токенов, подтверждение почты и сброс пароля — без
+ * токена; выход, сеансы пользователя из [sessions] (проекция [views]), его филиалы из [branches] и смена
+ * филиала — под токеном сотрудника. Выпущенные токены уходят и в cookie, и в тело ответа.
+ */
 context(db: Database, jwtConfig: JwtConfig)
-fun Route.authRoutes(
+fun authApi(
     auth: Auth,
     emailVerifications: EmailVerifications,
     passwordResets: PasswordResets,
     sessions: AuthSessions,
-) {
-    post("/auth/confirm-email") {
-        val request = call.body<ConfirmEmailRequest>()
-        val result = db.transaction { emailVerifications.confirm(request.token, call.langFromRequest(), call.clientIp()) }
-        call.respond(
-            ConfirmEmailResponse(
+    branches: Branches,
+    views: ReadViews,
+): AuthApi =
+    object : AuthApi {
+        override suspend fun confirmEmail(call: RoutingCall, body: ConfirmEmailRequest): ConfirmEmailResponse {
+            val result = db.transaction { emailVerifications.confirm(body.token, call.langFromRequest(), call.clientIp()) }
+            return ConfirmEmailResponse(
                 when (result) {
                     ConfirmResult.CONFIRMED -> EmailConfirmationStatus.CONFIRMED
                     ConfirmResult.ALREADY_CONFIRMED -> EmailConfirmationStatus.ALREADY_CONFIRMED
                 },
-            ),
-        )
-    }.contract(postContract<ConfirmEmailRequest, ConfirmEmailResponse>())
+            )
+        }
 
-    post("/auth/forgot-password") {
-        val request = call.body<ForgotPasswordRequest>()
-        db.transaction { passwordResets.request(request.email, call.langFromRequest()) }
-        call.respond(Unit)
-    }.contract(postContract<ForgotPasswordRequest, Unit>())
+        override suspend fun forgotPassword(call: RoutingCall, body: ForgotPasswordRequest) {
+            db.transaction { passwordResets.request(body.email, call.langFromRequest()) }
+        }
 
-    post("/auth/reset-password") {
-        val request = call.body<ResetPasswordRequest>()
-        db.transaction { passwordResets.reset(request.token, request.newPassword, call.langFromRequest(), call.clientIp()) }
-        call.respond(Unit)
-    }.contract(postContract<ResetPasswordRequest, Unit>())
+        override suspend fun resetPassword(call: RoutingCall, body: ResetPasswordRequest) {
+            db.transaction { passwordResets.reset(body.token, body.newPassword, call.langFromRequest(), call.clientIp()) }
+        }
 
-    post("/auth/branches") {
-        val request = call.receive<AuthBranchesRequest>()
-        call.respond(
+        override suspend fun branches(call: RoutingCall, body: AuthBranchesRequest): AuthBranchesResponse =
             db.transaction {
-                val available = auth.availableBranches(request.username, request.password, call.langFromRequest(), call.clientIp())
+                val available = auth.availableBranches(body.username, body.password, call.langFromRequest(), call.clientIp())
                 AuthBranchesResponse(available.map { BranchDetailResponse(it.id, it.name) })
-            },
-        )
-    }.contract(postContract<AuthBranchesRequest, AuthBranchesResponse>())
-
-    post("/auth/sign-up") {
-        call.respondWithTokens {
-            val request = call.body<SignUpRequest>()
-            db.transaction {
-                val user =
-                    auth.signup(
-                        SignUp(request.companyName, request.userName, request.login, request.password, request.timezone, request.currency),
-                        call.langFromRequest(),
-                        call.clientIp(),
-                    )
-                user to call.newSession(sessions, user)
             }
-        }
-    }.contract(postContract<SignUpRequest, LoginResponse>())
 
-    post("/auth/login") {
-        call.respondWithTokens {
-            val request = call.receive<LoginRequest>()
-            db.transaction {
-                val user = auth.login(request.username, request.password, request.branchId, call.langFromRequest(), call.clientIp())
-                user to call.newSession(sessions, user)
+        override suspend fun signUp(call: RoutingCall, body: SignUpRequest): LoginResponse =
+            call.tokens {
+                db.transaction {
+                    val user =
+                        auth.signup(
+                            SignUp(body.companyName, body.userName, body.login, body.password, body.timezone, body.currency),
+                            call.langFromRequest(),
+                            call.clientIp(),
+                        )
+                    user to call.newSession(sessions, user)
+                }
             }
-        }
-    }.contract(postContract<LoginRequest, LoginResponse>())
 
-    post("/auth/refresh-token") {
-        call.respondWithTokens {
-            val token = call.request.refreshToken().verifiedJwtToken(jwtConfig)
-            val (userId, branchId) = token.userIdAndBranchClaim()
-            val (sessionId, jti) = token.sessionAndJtiClaim()
-            db.transaction {
-                sessions
-                    .rotate(sessionId, jti, call.clientIp(), Clock.System.now())
-                    ?.let { auth.userById(userId, branchId) to it }
-            } ?: throw CommonDomainError("SESSION_REVOKED", "Session is revoked")
-        }
-    }.contract(postContract<Unit, LoginResponse>())
-}
-
-context(db: Database)
-fun RouteWithContext.logout(auth: Auth) {
-    post<Unit, Unit>("/auth/logout") { _, call ->
-        db.transaction {
-            auth.logout()
-        }
-        call.response.cookies.clearJwtCookies()
-    }
-}
-
-/**
- * Регистрирует маршруты сеансов текущего пользователя из [sessions] и проекции [views]:
- * GET /auth/sessions — список, POST /auth/sessions/terminate — завершить один не текущий,
- * POST /auth/sessions/terminate-others — завершить все, кроме текущего.
- */
-context(db: Database, jwtConfig: JwtConfig)
-fun RouteWithContext.authSessionsRoutes(sessions: AuthSessions, views: ReadViews) {
-    get<Unit, SessionListResponse>("/auth/sessions") {
-        val ctx = contextOf<EmployeeRequestContext>()
-        db.transaction {
-            views.sessionList.list(SessionListQuery(ctx.employee.id, Clock.System.now(), jwtConfig.refreshTokenTtl))
-        }
-    }
-
-    post<TerminateSessionRequest, Unit>("/auth/sessions/terminate") { request ->
-        val ctx = contextOf<EmployeeRequestContext>()
-        ensure(request.sessionId != ctx.sessionId) {
-            CommonDomainError("CANNOT_TERMINATE_CURRENT_SESSION", Messages.CannotTerminateCurrentSession.localize())
-        }
-        db.transaction { sessions.delete(request.sessionId, ctx.userId) }
-    }
-
-    post<Unit, Unit>("/auth/sessions/terminate-others") {
-        val ctx = contextOf<EmployeeRequestContext>()
-        db.transaction { sessions.deleteOthers(ctx.userId, ctx.sessionId) }
-    }
-}
-
-/**
- * Регистрирует маршрут GET /auth/my-branches.
- * Возвращает список филиалов, доступных текущему аутентифицированному сотруднику.
- */
-context(db: Database, branches: Branches)
-fun RouteWithContext.myBranchesRoute() {
-    get<Unit, AuthBranchesResponse>("/auth/my-branches") {
-        db.transaction {
-            AuthBranchesResponse(branches.list().map { BranchDetailResponse(it.id, it.name) })
-        }
-    }
-}
-
-/**
- * Регистрирует маршрут POST /auth/switch-branch.
- * Переключает текущего пользователя на другой доступный филиал
- * и выпускает новые JWT-токены с обновлённым [branchId] в той же сессии из [sessions].
- */
-context(db: Database, jwtConfig: JwtConfig)
-fun RouteWithContext.switchBranchRoute(auth: Auth, sessions: AuthSessions) {
-    post<SwitchBranchRequest, LoginResponse>("/auth/switch-branch") { request, call ->
-        val sessionId = contextOf<EmployeeRequestContext>().sessionId ?: throw SessionRevoked()
-        val (user, session) =
-            db.transaction {
-                auth.switchBranch(request.branchId) to sessions.reissue(sessionId, Clock.System.now())
+        override suspend fun login(call: RoutingCall, body: LoginRequest): LoginResponse =
+            call.tokens {
+                db.transaction {
+                    val user = auth.login(body.username, body.password, body.branchId, call.langFromRequest(), call.clientIp())
+                    user to call.newSession(sessions, user)
+                }
             }
-        val newAccessToken = jwtConfig.makeAccessToken(user, session.id)
-        val newRefreshToken = jwtConfig.makeRefreshToken(user.id, user.branchId, session)
-        call.response.cookies.setJwtCookies(newAccessToken, newRefreshToken)
-        LoginResponse(accessToken = newAccessToken, refreshToken = newRefreshToken)
+
+        override suspend fun refreshToken(call: RoutingCall): LoginResponse =
+            call.tokens {
+                val token = call.request.refreshToken().verifiedJwtToken(jwtConfig)
+                val (userId, branchId) = token.userIdAndBranchClaim()
+                val (sessionId, jti) = token.sessionAndJtiClaim()
+                db.transaction {
+                    sessions
+                        .rotate(sessionId, jti, call.clientIp(), Clock.System.now())
+                        ?.let { auth.userById(userId, branchId) to it }
+                } ?: throw CommonDomainError("SESSION_REVOKED", "Session is revoked")
+            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun logout(call: RoutingCall) {
+            db.transaction { auth.logout() }
+            call.response.cookies.clearJwtCookies()
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun sessions(call: RoutingCall): SessionListResponse = db.transaction { views.sessionList.list(SessionListQuery(ctx.employee.id, Clock.System.now(), jwtConfig.refreshTokenTtl)) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun sessionsTerminate(call: RoutingCall, body: TerminateSessionRequest) {
+            ensure(body.sessionId != ctx.sessionId) {
+                CommonDomainError("CANNOT_TERMINATE_CURRENT_SESSION", Messages.CannotTerminateCurrentSession.localize())
+            }
+            db.transaction { sessions.delete(body.sessionId, ctx.userId) }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun sessionsTerminateOthers(call: RoutingCall) {
+            db.transaction { sessions.deleteOthers(ctx.userId, ctx.sessionId) }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun myBranches(call: RoutingCall): AuthBranchesResponse = db.transaction { AuthBranchesResponse(branches.list().map { BranchDetailResponse(it.id, it.name) }) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun switchBranch(call: RoutingCall, body: SwitchBranchRequest): LoginResponse {
+            val sessionId = ctx.sessionId ?: throw SessionRevoked()
+            return call.tokens { db.transaction { auth.switchBranch(body.branchId) to sessions.reissue(sessionId, Clock.System.now()) } }
+        }
     }
-}
 
 /**
- * Выполняет [block] и выпускает новые JWT-токены пользователя в его сессии; отвечает [LoginResponse].
+ * Выполняет [block] и выпускает новые JWT-токены пользователя в его сессии: ставит их в cookie
+ * и возвращает [LoginResponse].
  */
 context(jwtConfig: JwtConfig)
-suspend inline fun RoutingCall.respondWithTokens(block: () -> Pair<AuthenticatedUser, IssuedSession>) {
+private suspend inline fun RoutingCall.tokens(block: () -> Pair<AuthenticatedUser, IssuedSession>): LoginResponse {
     val (user, session) = block()
     val newAccessToken = jwtConfig.makeAccessToken(user, session.id)
     val newRefreshToken = jwtConfig.makeRefreshToken(user.id, user.branchId, session)
     response.cookies.setJwtCookies(newAccessToken, newRefreshToken)
-    respond(LoginResponse(accessToken = newAccessToken, refreshToken = newRefreshToken))
+    return LoginResponse(accessToken = newAccessToken, refreshToken = newRefreshToken)
 }
 
 /**

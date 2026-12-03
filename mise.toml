@@ -27,7 +27,7 @@ description = "Перегенерировать контракты API веб-к
 depends = ["generate:clients"]
 
 [tasks."generate:server"]
-description = "Сгенерировать Kotlin из спеки typespec/: модели сервера (server/.../api/generated) и интерфейсы роутов (typespec/tsp-output)"
+description = "Сгенерировать Kotlin из спеки typespec/: модели, интерфейсы и роуты сервера (server/.../api/generated)"
 dir = "typespec"
 run = ["npm ci", "npm run generate:server"]
 

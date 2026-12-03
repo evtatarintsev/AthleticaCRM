@@ -1,59 +1,55 @@
 package org.athletica.crm.routes
 
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.ScheduleWidgetsApi
 import org.athletica.crm.api.generated.models.CreateScheduleWidgetRequest
 import org.athletica.crm.api.generated.models.EditScheduleWidgetRequest
 import org.athletica.crm.api.generated.models.ScheduleWidgetDetailResponse
 import org.athletica.crm.api.generated.models.ScheduleWidgetIdRequest
 import org.athletica.crm.api.generated.models.ScheduleWidgetListResponse
+import org.athletica.crm.core.EmployeeRequestContext
+import org.athletica.crm.core.entityids.ScheduleWidgetId
 import org.athletica.crm.domain.widgets.ScheduleWidgets
 import org.athletica.crm.domain.widgets.WidgetSettings
 import org.athletica.crm.read.ReadViews
 import org.athletica.crm.storage.Database
 
-/** Регистрирует маршруты управления виджетами расписания текущего филиала. */
+/** Реализация [ScheduleWidgetsApi]: виджеты расписания текущего филиала. */
 context(db: Database)
-fun RouteWithContext.scheduleWidgetsRoutes(widgets: ScheduleWidgets, views: ReadViews) {
-    route("/schedule-widgets") {
-        get<Unit, ScheduleWidgetListResponse>("/list") {
-            db.transaction {
-                views.widgetList.list()
-            }
-        }
+fun scheduleWidgetsApi(widgets: ScheduleWidgets, views: ReadViews): ScheduleWidgetsApi =
+    object : ScheduleWidgetsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall): ScheduleWidgetListResponse = db.transaction { views.widgetList.list() }
 
-        get<ScheduleWidgetIdRequest, ScheduleWidgetDetailResponse>("/detail") { request ->
-            db.transaction {
-                views.widgetList.byId(request.id)
-            }
-        }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun detail(call: RoutingCall, id: ScheduleWidgetId): ScheduleWidgetDetailResponse = db.transaction { views.widgetList.byId(id) }
 
-        post<CreateScheduleWidgetRequest, ScheduleWidgetDetailResponse>("/create") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun create(call: RoutingCall, body: CreateScheduleWidgetRequest): ScheduleWidgetDetailResponse =
             db.transaction {
-                widgets.new(request.id, request.name, request.settings()).save()
-                views.widgetList.byId(request.id)
+                widgets.new(body.id, body.name, body.settings()).save()
+                views.widgetList.byId(body.id)
             }
-        }
 
-        post<EditScheduleWidgetRequest, ScheduleWidgetDetailResponse>("/edit") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun edit(call: RoutingCall, body: EditScheduleWidgetRequest): ScheduleWidgetDetailResponse =
             db.transaction {
-                widgets.byId(request.id).withNew(request.name, request.settings()).save()
-                views.widgetList.byId(request.id)
+                widgets.byId(body.id).withNew(body.name, body.settings()).save()
+                views.widgetList.byId(body.id)
             }
-        }
 
-        post<ScheduleWidgetIdRequest, ScheduleWidgetDetailResponse>("/regenerate-key") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun regenerateKey(call: RoutingCall, body: ScheduleWidgetIdRequest): ScheduleWidgetDetailResponse =
             db.transaction {
-                widgets.byId(request.id).regenerateKey()
-                views.widgetList.byId(request.id)
+                widgets.byId(body.id).regenerateKey()
+                views.widgetList.byId(body.id)
             }
-        }
 
-        post<ScheduleWidgetIdRequest, Unit>("/delete") { request ->
-            db.transaction {
-                widgets.byId(request.id).delete()
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun delete(call: RoutingCall, body: ScheduleWidgetIdRequest) {
+            db.transaction { widgets.byId(body.id).delete() }
         }
     }
-}
 
 /** Настройки нового виджета из запроса создания. */
 private fun CreateScheduleWidgetRequest.settings() = WidgetSettings(enabled, horizon, showCoaches, showHall, showDisciplines, excludedGroupIds)

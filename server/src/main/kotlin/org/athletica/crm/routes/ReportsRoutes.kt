@@ -1,6 +1,8 @@
 package org.athletica.crm.routes
 
+import io.ktor.server.routing.RoutingCall
 import kotlinx.datetime.LocalDate
+import org.athletica.crm.api.generated.ReportsApi
 import org.athletica.crm.api.generated.models.ReportFilter
 import org.athletica.crm.api.generated.models.ReportValue
 import org.athletica.crm.api.generated.models.ReportValueAmount
@@ -25,25 +27,25 @@ import org.athletica.crm.storage.Database
 import org.athletica.crm.storage.Transaction
 
 /**
- * Раздел «Отчёты»: таблица показателей и её выгрузка. «Сегодня» — из [calendar] в часовом
- * поясе организации, строки — из источников [ReadViews.reportTableSources], на которые у
+ * Реализация [ReportsApi]: таблица показателей раздела «Отчёты» и её выгрузка. «Сегодня» — из [calendar]
+ * в часовом поясе организации, строки — из источников [ReadViews.reportTableSources], на которые у
  * сотрудника хватает прав.
  */
 context(db: Database)
-fun RouteWithContext.reportsRoutes(
+fun reportsApi(
     calendar: OrgCalendar,
     views: ReadViews,
-) {
-    route("/reports") {
-        post<ReportFilter, ReportsTableResponse>("/table") { r ->
-            db.transaction { reportsTable(r, calendar.today(), views.reportTableSources) }
-        }
-        post<ReportsTableExportRequest, ByteArray>("/table/export") { r, call ->
-            val table = db.transaction { reportsTable(r.filter, calendar.today(), views.reportTableSources) }
-            call.exportFile("reports-${table.period.from}-${table.period.to}", r.format, table.toExport())
+): ReportsApi =
+    object : ReportsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun table(call: RoutingCall, body: ReportFilter): ReportsTableResponse = db.transaction { reportsTable(body, calendar.today(), views.reportTableSources) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun tableExport(call: RoutingCall, body: ReportsTableExportRequest): ByteArray {
+            val table = db.transaction { reportsTable(body.filter, calendar.today(), views.reportTableSources) }
+            return call.exportFile("reports-${table.period.from}-${table.period.to}", body.format, table.toExport())
         }
     }
-}
 
 /**
  * Таблица показателей по фильтру [filter] при сегодняшней дате [today]: требует

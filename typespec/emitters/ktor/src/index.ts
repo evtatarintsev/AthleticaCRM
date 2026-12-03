@@ -30,8 +30,8 @@ export interface KtorEmitterOptions {
   package?: string; // root package; models go to <package>.models
   "models-dir"?: string; // relative to the emitter output dir, or absolute
   "server-dir"?: string;
-  // namespace directly under the service -> its own <Name>Api.kt/<Name>Routes.kt dir; others go to server-dir
-  "server-dirs"?: Record<string, string>;
+  // auth scheme (model name in @useAuth) -> Kotlin context type its operations run in, built by the application
+  "auth-contexts"?: Record<string, string>;
   "void-status"?: number; // status of a `void` response; an explicit @statusCode in the spec wins
   "void-body"?: "none" | "unit"; // "unit" responds `Unit`, which ContentNegotiation sends as `{}`
 }
@@ -52,7 +52,7 @@ export const $lib = createTypeSpecLibrary({
         package: { type: "string", nullable: true },
         "models-dir": { type: "string", nullable: true },
         "server-dir": { type: "string", nullable: true },
-        "server-dirs": { type: "object", additionalProperties: { type: "string" }, required: [], nullable: true },
+        "auth-contexts": { type: "object", additionalProperties: { type: "string" }, required: [], nullable: true },
         "void-status": { type: "integer", nullable: true },
         "void-body": { type: "string", enum: ["none", "unit"], nullable: true },
       },
@@ -393,58 +393,56 @@ ${others.map((v) => `        p.${v.info.json}?.let { return ${name}.${v.cls}(it)
   };
   const lowerFirst = (s: string) => s[0].toLowerCase() + s.slice(1);
 
+  const authContexts = options["auth-contexts"] ?? {};
   for (const service of services) {
-    // without @service the global namespace is a service, an empty one when the spec has no operations
-    if (!service.operations.length) continue;
-    const svc = service.namespace.name || "Service";
-    // operations of a namespace directly under the service get their own files: Crm -> CrmApi.kt, CrmRoutes.kt
-    const parts = new Map<string, HttpOperation[]>();
+    // TypeSpec interface, or the namespace of an operation outside one -> <Name>Api.kt with its own routes
+    const groups = new Map<string, { source: Interface | Namespace; ops: HttpOperation[] }>();
     for (const op of service.operations) {
-      let ns = op.operation.interface?.namespace ?? op.operation.namespace;
-      while (ns && ns !== service.namespace && ns.namespace && ns.namespace !== service.namespace) ns = ns.namespace;
-      const part = ns && ns !== service.namespace ? ns.name : svc;
-      parts.set(part, [...(parts.get(part) ?? []), op]);
+      const source = op.operation.interface ?? op.operation.namespace!;
+      const group = source.name || "Service";
+      if (!groups.has(group)) groups.set(group, { source, ops: [] });
+      groups.get(group)!.ops.push(op);
     }
-    for (const [part, ops] of parts) emitPart(part, ops);
+    for (const [group, { source, ops }] of groups) emitGroup(group, source, ops);
+  }
+  if (Object.keys(files).some((f) => f.endsWith("Api.kt"))) {
+    used = new Set();
+    files[`${serverDir}/RouteParams.kt`] = `${pkgLine(rootPkg)}${importLines(["io.ktor.server.plugins.*", "kotlinx.serialization.json.*"])}
+internal fun <T : Any> param(name: String, raw: String?, parse: (String) -> T?): T =
+    optParam(name, raw ?: throw BadRequestException("Missing parameter $name"), parse)!!
+
+internal fun <T : Any> optParam(name: String, raw: String?, parse: (String) -> T?): T? =
+    raw?.let { parse(it) ?: throw BadRequestException("Invalid parameter $name") }
+
+// enum and @kotlinType query/path/header values go through the type's serializer, as in JSON
+internal inline fun <reified T> decodeJson(raw: String): T? =
+    runCatching { Json.decodeFromJsonElement<T>(JsonPrimitive(raw)) }.getOrNull()
+`;
   }
 
-  function emitPart(part: string, ops: HttpOperation[]) {
-    const dir = options["server-dirs"]?.[part] ?? serverDir;
-    // TypeSpec interface, or the namespace of an operation outside one -> <Name>Api with its methods
-    const groups = new Map<string, { source: Interface | Namespace; methods: string[] }>();
-    const routes: string[] = [];
+  function emitGroup(group: string, source: Interface | Namespace, ops: HttpOperation[]) {
     used = new Set();
-    for (const op of ops) emitOperation(op, groups, routes);
-
-    const apis = [...groups.entries()];
-    files[`${dir}/${part}Api.kt`] = `${pkgLine(rootPkg)}${importLines([...modelsImport, "io.ktor.server.routing.RoutingCall"])}
-interface ${id(part)}Apis {
-${apis.map(([g]) => `    val ${id(lowerFirst(g))}: ${id(g)}Api\n`).join("")}}
-${apis.map(([g, { source, methods }]) => `\n${kdoc(source)}interface ${id(g)}Api {\n${methods.join("")}}\n`).join("")}`;
-
-    files[`${dir}/${part}Routes.kt`] = `${pkgLine(rootPkg)}${importLines([
+    const methods: string[] = [];
+    const routes: string[] = [];
+    // auth scheme -> context type, each becomes a `suspend (RoutingCall) -> T` parameter of the routes function
+    const contexts = new Map<string, string>();
+    for (const op of ops) emitOperation(op, methods, routes, contexts);
+    const api = `${id(group)}Api`;
+    const contextParams = [...contexts].map(([scheme, kt]) => `, ${id(lowerFirst(scheme))}: suspend (RoutingCall) -> ${kt}`);
+    files[`${serverDir}/${group}Api.kt`] = `${pkgLine(rootPkg)}${importLines([
       ...modelsImport,
       "io.ktor.http.*",
-      "io.ktor.server.plugins.*",
       ...(routes.some((r) => r.startsWith("    authenticate(")) ? ["io.ktor.server.auth.*"] : []),
       "io.ktor.server.request.*",
       "io.ktor.server.response.*",
       "io.ktor.server.routing.*",
-      "kotlinx.serialization.json.*",
     ])}
+${kdoc(source)}interface ${api} {
+${methods.join("")}}
+
 // plugins (ContentNegotiation, StatusPages, auth) are installed by the application
-fun Route.${id(lowerFirst(part))}Routes(apis: ${id(part)}Apis) {
+fun Route.${id(lowerFirst(group))}Routes(api: ${api}${contextParams.join("")}) {
 ${routes.join("")}}
-
-private fun <T : Any> param(name: String, raw: String?, parse: (String) -> T?): T =
-    optParam(name, raw ?: throw BadRequestException("Missing parameter $name"), parse)!!
-
-private fun <T : Any> optParam(name: String, raw: String?, parse: (String) -> T?): T? =
-    raw?.let { parse(it) ?: throw BadRequestException("Invalid parameter $name") }
-
-// enum and @kotlinType query/path/header values go through the type's serializer, as in JSON
-private inline fun <reified T> decodeJson(raw: String): T? =
-    runCatching { Json.decodeFromJsonElement<T>(JsonPrimitive(raw)) }.getOrNull()
 `;
   }
 
@@ -464,8 +462,9 @@ private inline fun <reified T> decodeJson(raw: String): T? =
 
   function emitOperation(
     op: HttpOperation,
-    groups: Map<string, { source: Interface | Namespace; methods: string[] }>,
+    methods: string[],
     routes: string[],
+    contexts: Map<string, string>,
   ) {
     const { operation, parameters } = op;
     const name = id(operation.name);
@@ -478,7 +477,9 @@ private inline fun <reified T> decodeJson(raw: String): T? =
         // a literal (e.g. contentType: "multipart/form-data") constrains the request, it carries no data
         if (prop.type.kind === "String") continue;
         const type = nonNull(prop.type);
-        const optional = prop.optional || type !== prop.type;
+        // `@query x?: T = v` is never null for the implementation: a missing parameter takes the default
+        const def = prop.defaultValue ? kotlinValue(prop.defaultValue, prop.type, prop) : undefined;
+        const optional = !def && (prop.optional || type !== prop.type);
         let kt: string | undefined;
         let parse: string | undefined;
         if (type.kind === "Enum" || boundTo(type)) {
@@ -490,9 +491,8 @@ private inline fun <reified T> decodeJson(raw: String): T? =
         }
         if (!parse) unsupported(`${http.type} parameter of type ${type.kind}, use a scalar or enum`, prop);
         args.push(`${p}: ${kt ?? "Any"}${optional ? "?" : ""}`);
-        reads.push(
-          `val ${p} = ${optional ? "optParam" : "param"}("${http.name}", ${sources[http.type](http.name)}, ${parse ?? "{ it }"})`,
-        );
+        const read = `${optional || def ? "optParam" : "param"}("${http.name}", ${sources[http.type](http.name)}, ${parse ?? "{ it }"})`;
+        reads.push(`val ${p} = ${read}${def ? ` ?: ${def}` : ""}`);
       } else if (parameters.body?.property === prop) {
         // multipart is left to the implementation: it reads call.receiveMultipart() itself
         if (parameters.body.bodyKind === "multipart") continue;
@@ -526,16 +526,23 @@ private inline fun <reified T> decodeJson(raw: String): T? =
           : [code === 200 ? "call.respond(result)" : `call.respond(${status(code)}, result)`];
     }
 
-    const source = operation.interface ?? operation.namespace!;
-    const group = source.name || "Service";
-    if (!groups.has(group)) groups.set(group, { source, methods: [] });
-    groups.get(group)!.methods.push(
-      `${kdoc(operation, "    ")}    suspend fun ${name}(${["call: RoutingCall", ...args].join(", ")})${ret ? `: ${ret}` : ""}\n`,
+    const providers = authProviders(op);
+    const contextTypes = providers.flatMap((p) => (authContexts[p] ? [[p, authContexts[p]]] : []));
+    if (contextTypes.length > 1) unsupported("several auth schemes with a context type", operation);
+    const [scheme, contextFqn] = contextTypes[0] ?? [];
+    let contextType: string | undefined;
+    if (scheme && contextFqn) {
+      used.add(contextFqn);
+      contextType = id(contextFqn.split(".").pop()!);
+      contexts.set(scheme, contextType);
+    }
+    methods.push(
+      `${kdoc(operation, "    ")}${contextType ? `    context(ctx: ${contextType})\n` : ""}    suspend fun ${name}(${["call: RoutingCall", ...args].join(", ")})${ret ? `: ${ret}` : ""}\n`,
     );
 
-    const call = `apis.${id(lowerFirst(group))}.${name}(${["call", ...args.map((a) => a.split(":")[0])].join(", ")})`;
+    const invoke = `api.${name}(${["call", ...args.map((a) => a.split(":")[0])].join(", ")})`;
+    const call = scheme && contextType ? `context(${id(lowerFirst(scheme))}(call)) { ${invoke} }` : invoke;
     const lines = [...reads, ret ? `val result = ${call}` : call, ...respond];
-    const providers = authProviders(op);
     const indent = providers.length ? "    " : "";
     const route = `    ${indent}${op.verb}("${op.path}") {\n${lines.map((l) => `        ${indent}${l}\n`).join("")}    ${indent}}\n`;
     routes.push(providers.length ? `    authenticate(${providers.map((p) => `"${p}"`).join(", ")}) {\n${route}    }\n` : route);

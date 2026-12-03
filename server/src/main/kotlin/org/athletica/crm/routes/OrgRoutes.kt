@@ -1,5 +1,7 @@
 package org.athletica.crm.routes
 
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.OrgApi
 import org.athletica.crm.api.generated.models.AttendanceControlSettingsResponse
 import org.athletica.crm.api.generated.models.ClientCardSectionsResponse
 import org.athletica.crm.api.generated.models.MedicalCertificateSettingsResponse
@@ -8,6 +10,7 @@ import org.athletica.crm.api.generated.models.UpdateAttendanceControlSettingsReq
 import org.athletica.crm.api.generated.models.UpdateClientCardSectionsRequest
 import org.athletica.crm.api.generated.models.UpdateMedicalCertificateSettingsRequest
 import org.athletica.crm.api.generated.models.UpdateOrgSettingsRequest
+import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.domain.attendancecontrol.AttendanceControl
 import org.athletica.crm.domain.attendancecontrol.AttendanceControls
 import org.athletica.crm.domain.attendancecontrol.JournalCloseDelay
@@ -19,76 +22,68 @@ import org.athletica.crm.domain.org.Organizations
 import org.athletica.crm.storage.Database
 import org.athletica.crm.usecases.medicalcertificates.MedicalCertificateActions
 
+/** Реализация [OrgApi]: настройки организации, карточки клиента, медсправок и контроля посещаемости. */
 context(db: Database)
-fun RouteWithContext.orgRoutes(
+fun orgApi(
     organizations: Organizations,
     attendanceControls: AttendanceControls,
     clientCardSections: ClientCardSectionSettings,
     medicalCertificateSettings: MedicalCertificateSettings,
     medicalCertificates: MedicalCertificateActions,
-) {
-    route("/org") {
-        get<Unit, ClientCardSectionsResponse>("/client-card") {
-            db.transaction { clientCardSections.current().toResponse() }
-        }
+): OrgApi =
+    object : OrgApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun clientCard(call: RoutingCall): ClientCardSectionsResponse = db.transaction { clientCardSections.current().toResponse() }
 
-        post<UpdateClientCardSectionsRequest, ClientCardSectionsResponse>("/client-card/update") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun clientCardUpdate(call: RoutingCall, body: UpdateClientCardSectionsRequest): ClientCardSectionsResponse =
             db.transaction {
-                clientCardSections.current()
-                    .withNew(request.tasks, request.notes, request.chat, request.documents)
+                clientCardSections
+                    .current()
+                    .withNew(body.tasks, body.notes, body.chat, body.documents)
                     .apply { save() }
                     .toResponse()
             }
-        }
 
-        get<Unit, OrgSettingsResponse>("/settings") {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun settings(call: RoutingCall): OrgSettingsResponse = db.transaction { organizations.current().toResponse() }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun settingsUpdate(call: RoutingCall, body: UpdateOrgSettingsRequest): OrgSettingsResponse =
             db.transaction {
                 organizations
                     .current()
-                    .toResponse()
-            }
-        }
-
-        post<UpdateOrgSettingsRequest, OrgSettingsResponse>("/settings/update") { request ->
-            db.transaction {
-                organizations
-                    .current()
-                    .withNew(request.name, request.timezone)
+                    .withNew(body.name, body.timezone)
                     .apply { save() }
                     .toResponse()
             }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun medicalCertificates(call: RoutingCall): MedicalCertificateSettingsResponse = db.transaction { MedicalCertificateSettingsResponse(medicalCertificateSettings.enabled()) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun medicalCertificatesUpdate(call: RoutingCall, body: UpdateMedicalCertificateSettingsRequest): MedicalCertificateSettingsResponse {
+            medicalCertificates.updateSettings(body.enabled)
+            return MedicalCertificateSettingsResponse(body.enabled)
         }
 
-        get<Unit, MedicalCertificateSettingsResponse>("/medical-certificates") {
-            db.transaction { MedicalCertificateSettingsResponse(medicalCertificateSettings.enabled()) }
-        }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun attendanceControl(call: RoutingCall): AttendanceControlSettingsResponse = db.transaction { attendanceControls.current().toResponse() }
 
-        post<UpdateMedicalCertificateSettingsRequest, MedicalCertificateSettingsResponse>("/medical-certificates/update") { request ->
-            medicalCertificates.updateSettings(request.enabled)
-            MedicalCertificateSettingsResponse(request.enabled)
-        }
-
-        get<Unit, AttendanceControlSettingsResponse>("/attendance-control") {
-            db.transaction {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun attendanceControlUpdate(call: RoutingCall, body: UpdateAttendanceControlSettingsRequest): AttendanceControlSettingsResponse {
+            val delay = JournalCloseDelay.from(body.overdueTaskDelayMinutes)
+            return db.transaction {
                 attendanceControls
                     .current()
-                    .toResponse()
-            }
-        }
-
-        post<UpdateAttendanceControlSettingsRequest, AttendanceControlSettingsResponse>("/attendance-control/update") { request ->
-            val delay = JournalCloseDelay.from(request.overdueTaskDelayMinutes)
-            db.transaction {
-                attendanceControls
-                    .current()
-                    .withNew(request.overdueTaskEnabled, delay)
+                    .withNew(body.overdueTaskEnabled, delay)
                     .apply { save() }
                     .toResponse()
             }
         }
     }
-}
 
+/** Ответ с настройками организации. */
 fun Organization.toResponse() = OrgSettingsResponse(name, timezone, currency)
 
 /** Ответ с настройками контроля посещаемости. */

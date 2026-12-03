@@ -149,8 +149,9 @@ mise run admin org find ЦР   # = server/bin/athletica admin org find ЦР
 │   ├── sessions/         # Session commands
 │   └── messaging/        # Messaging commands
 │
-├── routes/                # HTTP route definitions
-│   ├── RouteWithContext.kt  # post/get helpers
+├── api/generated/         # Из спеки: модели, интерфейсы XxxApi и Route.xxxRoutes() (не редактируются)
+├── routes/                # Реализации сгенерированных XxxApi
+│   ├── EmployeeContexts.kt  # contextFromRequest(), язык и IP запроса
 │   ├── AuthRoutes.kt
 │   ├── ClientsRoutes.kt
 │   └── [domain]Routes.kt   # One per domain
@@ -260,11 +261,11 @@ context(db, requestContext) {
 ```
 HTTP Request
     ↓
-RouteWithContext (post/get)
+Сгенерированный Route.xxxRoutes(): authenticate("EmployeeJwt"), разбор тела и query
     ↓
-contextFromRequest() → RequestContext (JWT claims + permissions)
+contextFromRequest() → EmployeeRequestContext (JWT claims + permissions)
     ↓
-body() executes with RequestContext in scope
+метод реализации XxxApi с context(ctx: EmployeeRequestContext)
     ↓
 UseCase function (context(RequestContext) suspend fun ...)
     ↓
@@ -464,7 +465,8 @@ No reflection-based DI framework; all wiring is explicit and visible.
 ### Adding a New Usecase (команда)
 1. Create business logic in `usecases/[domain]/` (context-based)
 2. Create test in `server/src/test/kotlin/org/athletica/crm/usecases/`
-3. Register route in `routes/[Domain]Routes.kt` using `post` or `get`
+3. Описать операцию в спеке `typespec/main.tsp`, выполнить `mise run generate` и реализовать
+   новый метод сгенерированного `XxxApi` в `routes/[Domain]Routes.kt`
 4. Return the result; expected failures are thrown as `DomainError`
 
 Если функция ничего не меняет и только собирает данные — это не usecase,
@@ -474,7 +476,8 @@ No reflection-based DI framework; all wiring is explicit and visible.
 1. Создать `read/[раздел]/XxxView.kt`: интерфейс + `XxxQuery`; возвращать тип из `api.schemas`
 2. Создать `read/[раздел]/DbXxxView.kt` — один SQL, скоуп по `ctx.orgId`
 3. Зарегистрировать в `ReadViews`
-4. В маршруте вызвать `views.xxx` и отдать результат; нормализацию запроса делать в routes
+4. Описать операцию в спеке, перегенерировать и в методе `XxxApi` (routes) вызвать `views.xxx`;
+   нормализацию запроса делать там же
 5. Написать DB-тест в `server/src/test/kotlin/org/athletica/crm/read/[раздел]/`
 
 ### Adding a New Domain Aggregate

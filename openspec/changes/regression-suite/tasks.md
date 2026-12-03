@@ -11,8 +11,8 @@
 
 ## 2. Каталог сценариев
 
-- [ ] 2.1 Создать `e2e/SCENARIOS.md` со структурой из решения 8 и заполнить разделы use case из `docs/USECASES_CORE.md` и групп операций `typespec/main.tsp`. Проверка: каждая группа операций спеки попадает хотя бы в одну строку.
-- [ ] 2.2 Пройти тесты `server/src/test/**` (domain, usecases, read, routes, core, schedule, messaging, assistant) и сопоставить каждый файл строкам каталога или пометить «не наблюдаемо через API» с причиной. Проверка: число файлов в разделе «Kotlin-тесты» совпадает с `find server/src/test -name '*Test.kt' | wc -l`.
+- [x] 2.1 Создать `e2e/SCENARIOS.md` со структурой из решения 8 и заполнить разделы use case из `docs/USECASES_CORE.md` и групп операций `typespec/main.tsp`. Проверка: каждая группа операций спеки попадает хотя бы в одну строку.
+- [x] 2.2 Пройти тесты `server/src/test/**` (domain, usecases, read, routes, core, schedule, messaging, assistant) и сопоставить каждый файл строкам каталога или пометить «не наблюдаемо через API» с причиной. Проверка: число файлов в разделе «Kotlin-тесты» совпадает с `find server/src/test -name '*Test.kt' | wc -l`.
 
 ## 3. Деньги и права (без времени)
 

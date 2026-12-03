@@ -52,127 +52,145 @@ interface ClientsApi {
 fun Route.clientsRoutes(api: ClientsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/clients/add-to-group") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AddClientsToGroupRequest>()
-            context(employeeJwt(call)) { api.addToGroup(call, body) }
+            context(authContext) { api.addToGroup(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/add-to-groups") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AddClientToGroupsRequest>()
-            context(employeeJwt(call)) { api.addToGroups(call, body) }
+            context(authContext) { api.addToGroups(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/archive") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ArchiveClientRequest>()
-            context(employeeJwt(call)) { api.archive(call, body) }
+            context(authContext) { api.archive(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateClientRequest>()
-            val result = context(employeeJwt(call)) { api.create(call, body) }
+            val result = context(authContext) { api.create(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/clients/detail") {
+            val authContext = employeeJwt(call)
             val id = param("id", call.request.queryParameters["id"], { decodeJson<ClientId>(it) })
-            val result = context(employeeJwt(call)) { api.detail(call, id) }
+            val result = context(authContext) { api.detail(call, id) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/docs/attach") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AttachClientDocRequest>()
-            context(employeeJwt(call)) { api.docsAttach(call, body) }
+            context(authContext) { api.docsAttach(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/docs/delete") {
+            val authContext = employeeJwt(call)
             val body = call.receive<DeleteClientDocRequest>()
-            context(employeeJwt(call)) { api.docsDelete(call, body) }
+            context(authContext) { api.docsDelete(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/docs/rename") {
+            val authContext = employeeJwt(call)
             val body = call.receive<RenameClientDocRequest>()
-            context(employeeJwt(call)) { api.docsRename(call, body) }
+            context(authContext) { api.docsRename(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/edit") {
+            val authContext = employeeJwt(call)
             val body = call.receive<EditClientRequest>()
-            val result = context(employeeJwt(call)) { api.edit(call, body) }
+            val result = context(authContext) { api.edit(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/export") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientExportRequest>()
-            val result = context(employeeJwt(call)) { api.export(call, body) }
+            val result = context(authContext) { api.export(call, body) }
             call.respondBytes(result, ContentType.parse("application/octet-stream"), HttpStatusCode.OK)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/list") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientListRequest>()
-            val result = context(employeeJwt(call)) { api.list(call, body) }
+            val result = context(authContext) { api.list(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/medical-certificate/clear") {
+            val authContext = employeeJwt(call)
             val body = call.receive<MedicalCertificateClientRequest>()
-            context(employeeJwt(call)) { api.medicalCertificateClear(call, body) }
+            context(authContext) { api.medicalCertificateClear(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/medical-certificate/confirm") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ConfirmMedicalCertificateRequest>()
-            context(employeeJwt(call)) { api.medicalCertificateConfirm(call, body) }
+            context(authContext) { api.medicalCertificateConfirm(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/medical-certificate/reject") {
+            val authContext = employeeJwt(call)
             val body = call.receive<MedicalCertificateClientRequest>()
-            context(employeeJwt(call)) { api.medicalCertificateReject(call, body) }
+            context(authContext) { api.medicalCertificateReject(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/medical-certificate/set") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SetMedicalCertificateRequest>()
-            context(employeeJwt(call)) { api.medicalCertificateSet(call, body) }
+            context(authContext) { api.medicalCertificateSet(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/remove-from-group") {
+            val authContext = employeeJwt(call)
             val body = call.receive<RemoveClientFromGroupRequest>()
-            context(employeeJwt(call)) { api.removeFromGroup(call, body) }
+            context(authContext) { api.removeFromGroup(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/restore") {
+            val authContext = employeeJwt(call)
             val body = call.receive<RestoreClientRequest>()
-            context(employeeJwt(call)) { api.restore(call, body) }
+            context(authContext) { api.restore(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/unpaid-sessions") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientUnpaidSessionsRequest>()
-            val result = context(employeeJwt(call)) { api.unpaidSessions(call, body) }
+            val result = context(authContext) { api.unpaidSessions(call, body) }
             call.respond(result)
         }
     }

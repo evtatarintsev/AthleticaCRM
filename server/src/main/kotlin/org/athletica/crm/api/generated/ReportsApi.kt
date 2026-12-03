@@ -19,15 +19,17 @@ interface ReportsApi {
 fun Route.reportsRoutes(api: ReportsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/reports/table") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ReportFilter>()
-            val result = context(employeeJwt(call)) { api.table(call, body) }
+            val result = context(authContext) { api.table(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/reports/table/export") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ReportsTableExportRequest>()
-            val result = context(employeeJwt(call)) { api.tableExport(call, body) }
+            val result = context(authContext) { api.tableExport(call, body) }
             call.respondBytes(result, ContentType.parse("application/octet-stream"), HttpStatusCode.OK)
         }
     }

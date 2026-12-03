@@ -45,73 +45,83 @@ interface ClientAppApi {
 fun Route.clientAppRoutes(api: ClientAppApi, clientJwt: suspend (RoutingCall) -> ClientAccountContext) {
     authenticate("ClientJwt") {
         post("/api/client-app/absence-notices/cancel") {
+            val authContext = clientJwt(call)
             val body = call.receive<ClientAppAbsenceNoticeRequest>()
-            context(clientJwt(call)) { api.absenceNoticesCancel(call, body) }
+            context(authContext) { api.absenceNoticesCancel(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("ClientJwt") {
         post("/api/client-app/absence-notices/create") {
+            val authContext = clientJwt(call)
             val body = call.receive<ClientAppAbsenceNoticeRequest>()
-            context(clientJwt(call)) { api.absenceNoticesCreate(call, body) }
+            context(authContext) { api.absenceNoticesCreate(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("ClientJwt") {
         get("/api/client-app/balance") {
+            val authContext = clientJwt(call)
             val orgId = param("orgId", call.request.queryParameters["orgId"], { decodeJson<OrgId>(it) })
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
-            val result = context(clientJwt(call)) { api.balance(call, orgId, clientId) }
+            val result = context(authContext) { api.balance(call, orgId, clientId) }
             call.respond(result)
         }
     }
     authenticate("ClientJwt") {
         post("/api/client-app/connect") {
+            val authContext = clientJwt(call)
             val body = call.receive<ClientAppInvitationRequest>()
-            context(clientJwt(call)) { api.connect(call, body) }
+            context(authContext) { api.connect(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("ClientJwt") {
         get("/api/client-app/home") {
+            val authContext = clientJwt(call)
             val orgId = param("orgId", call.request.queryParameters["orgId"], { decodeJson<OrgId>(it) })
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
-            val result = context(clientJwt(call)) { api.home(call, orgId, clientId) }
+            val result = context(authContext) { api.home(call, orgId, clientId) }
             call.respond(result)
         }
     }
     authenticate("ClientJwt") {
         get("/api/client-app/invitations") {
-            val result = context(clientJwt(call)) { api.invitations(call) }
+            val authContext = clientJwt(call)
+            val result = context(authContext) { api.invitations(call) }
             call.respond(result)
         }
     }
     authenticate("ClientJwt") {
         get("/api/client-app/medical-certificate") {
+            val authContext = clientJwt(call)
             val orgId = param("orgId", call.request.queryParameters["orgId"], { decodeJson<OrgId>(it) })
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
-            val result = context(clientJwt(call)) { api.medicalCertificate(call, orgId, clientId) }
+            val result = context(authContext) { api.medicalCertificate(call, orgId, clientId) }
             call.respond(result)
         }
     }
     authenticate("ClientJwt") {
         post("/api/client-app/medical-certificate/upload") {
-            context(clientJwt(call)) { api.medicalCertificateUpload(call) }
+            val authContext = clientJwt(call)
+            context(authContext) { api.medicalCertificateUpload(call) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("ClientJwt") {
         get("/api/client-app/memberships") {
+            val authContext = clientJwt(call)
             val orgId = param("orgId", call.request.queryParameters["orgId"], { decodeJson<OrgId>(it) })
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
-            val result = context(clientJwt(call)) { api.memberships(call, orgId, clientId) }
+            val result = context(authContext) { api.memberships(call, orgId, clientId) }
             call.respond(result)
         }
     }
     authenticate("ClientJwt") {
         post("/api/client-app/not-me") {
+            val authContext = clientJwt(call)
             val body = call.receive<ClientAppInvitationRequest>()
-            context(clientJwt(call)) { api.notMe(call, body) }
+            context(authContext) { api.notMe(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
@@ -121,25 +131,28 @@ fun Route.clientAppRoutes(api: ClientAppApi, clientJwt: suspend (RoutingCall) ->
     }
     authenticate("ClientJwt") {
         get("/api/client-app/profiles") {
-            val result = context(clientJwt(call)) { api.profiles(call) }
+            val authContext = clientJwt(call)
+            val result = context(authContext) { api.profiles(call) }
             call.respond(result)
         }
     }
     authenticate("ClientJwt") {
         get("/api/client-app/schedule") {
+            val authContext = clientJwt(call)
             val orgId = param("orgId", call.request.queryParameters["orgId"], { decodeJson<OrgId>(it) })
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
             val weekOf = optParam("weekOf", call.request.queryParameters["weekOf"], { runCatching { LocalDate.parse(it) }.getOrNull() })
-            val result = context(clientJwt(call)) { api.schedule(call, orgId, clientId, weekOf) }
+            val result = context(authContext) { api.schedule(call, orgId, clientId, weekOf) }
             call.respond(result)
         }
     }
     authenticate("ClientJwt") {
         get("/api/client-app/visits") {
+            val authContext = clientJwt(call)
             val orgId = param("orgId", call.request.queryParameters["orgId"], { decodeJson<OrgId>(it) })
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
             val monthOf = optParam("monthOf", call.request.queryParameters["monthOf"], { runCatching { LocalDate.parse(it) }.getOrNull() })
-            val result = context(clientJwt(call)) { api.visits(call, orgId, clientId, monthOf) }
+            val result = context(authContext) { api.visits(call, orgId, clientId, monthOf) }
             call.respond(result)
         }
     }

@@ -403,7 +403,10 @@ ${others.map((v) => `        p.${v.info.json}?.let { return ${name}.${v.cls}(it)
       if (!groups.has(group)) groups.set(group, { source, ops: [] });
       groups.get(group)!.ops.push(op);
     }
-    for (const [group, { source, ops }] of groups) emitGroup(group, source, ops);
+    for (const [group, { source, ops }] of groups) {
+      if (files[`${serverDir}/${group}Api.kt`]) unsupported(`${group} is declared in several services`, source);
+      emitGroup(group, source, ops);
+    }
   }
   if (Object.keys(files).some((f) => f.endsWith("Api.kt"))) {
     used = new Set();
@@ -528,7 +531,8 @@ ${routes.join("")}}
 
     const providers = authProviders(op);
     const contextTypes = providers.flatMap((p) => (authContexts[p] ? [[p, authContexts[p]]] : []));
-    if (contextTypes.length > 1) unsupported("several auth schemes with a context type", operation);
+    // the context is built from the scheme's principal, so it is only known when that scheme is the only one
+    if (contextTypes.length && providers.length > 1) unsupported("several auth schemes with a context type", operation);
     const [scheme, contextFqn] = contextTypes[0] ?? [];
     let contextType: string | undefined;
     if (scheme && contextFqn) {
@@ -541,8 +545,15 @@ ${routes.join("")}}
     );
 
     const invoke = `api.${name}(${["call", ...args.map((a) => a.split(":")[0])].join(", ")})`;
-    const call = scheme && contextType ? `context(${id(lowerFirst(scheme))}(call)) { ${invoke} }` : invoke;
-    const lines = [...reads, ret ? `val result = ${call}` : call, ...respond];
+    // the context is built before the request is read: a blocked or revoked session answers 401, not 400
+    const withContext = !!(scheme && contextType);
+    const call = withContext ? `context(authContext) { ${invoke} }` : invoke;
+    const lines = [
+      ...(withContext ? [`val authContext = ${id(lowerFirst(scheme!))}(call)`] : []),
+      ...reads,
+      ret ? `val result = ${call}` : call,
+      ...respond,
+    ];
     const indent = providers.length ? "    " : "";
     const route = `    ${indent}${op.verb}("${op.path}") {\n${lines.map((l) => `        ${indent}${l}\n`).join("")}    ${indent}}\n`;
     routes.push(providers.length ? `    authenticate(${providers.map((p) => `"${p}"`).join(", ")}) {\n${route}    }\n` : route);

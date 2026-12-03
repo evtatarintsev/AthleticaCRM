@@ -23,28 +23,32 @@ interface HallsApi {
 fun Route.hallsRoutes(api: HallsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/halls/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateHallRequest>()
-            context(employeeJwt(call)) { api.create(call, body) }
+            context(authContext) { api.create(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/halls/delete") {
+            val authContext = employeeJwt(call)
             val body = call.receive<DeleteHallRequest>()
-            context(employeeJwt(call)) { api.delete(call, body) }
+            context(authContext) { api.delete(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/halls/list") {
-            val result = context(employeeJwt(call)) { api.list(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.list(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/halls/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateHallRequest>()
-            context(employeeJwt(call)) { api.update(call, body) }
+            context(authContext) { api.update(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

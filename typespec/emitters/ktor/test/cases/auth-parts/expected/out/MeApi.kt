@@ -16,7 +16,8 @@ interface MeApi {
 fun Route.meRoutes(api: MeApi, clientJwt: suspend (RoutingCall) -> ClientContext) {
     authenticate("ClientJwt") {
         get("/api/me") {
-            val result = context(clientJwt(call)) { api.profile(call) }
+            val authContext = clientJwt(call)
+            val result = context(authContext) { api.profile(call) }
             call.respond(result)
         }
     }

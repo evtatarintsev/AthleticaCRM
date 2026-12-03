@@ -13,6 +13,7 @@ import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
@@ -214,7 +215,7 @@ fun Application.configureServer() {
             when (cause) {
                 is EmployeeBlocked, is SessionRevoked -> call.respond(HttpStatusCode.Unauthorized, "Token expired or invalid")
                 is DomainError -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = cause.code, message = cause.message))
-                is BadRequestException -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = "INVALID_REQUEST", message = "Invalid request"))
+                is BadRequestException, is ContentTransformationException -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = "INVALID_REQUEST", message = "Invalid request"))
                 else -> {
                     logger.error("Unhandled exception", cause)
                     call.respond(

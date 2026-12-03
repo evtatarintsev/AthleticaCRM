@@ -33,59 +33,67 @@ interface MessagingApi {
 fun Route.messagingRoutes(api: MessagingApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/messaging/channels") {
+            val authContext = employeeJwt(call)
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
-            val result = context(employeeJwt(call)) { api.channels(call, clientId) }
+            val result = context(authContext) { api.channels(call, clientId) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/messaging/conversation") {
+            val authContext = employeeJwt(call)
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
-            val result = context(employeeJwt(call)) { api.conversation(call, clientId) }
+            val result = context(authContext) { api.conversation(call, clientId) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/messaging/conversation/read") {
+            val authContext = employeeJwt(call)
             val body = call.receive<MarkConversationReadRequest>()
-            context(employeeJwt(call)) { api.conversationRead(call, body) }
+            context(authContext) { api.conversationRead(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/messaging/inbox/counter") {
-            val result = context(employeeJwt(call)) { api.inboxCounter(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.inboxCounter(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/messaging/inbox/list") {
+            val authContext = employeeJwt(call)
             val filter = optParam("filter", call.request.queryParameters["filter"], { decodeJson<InboxFilterSchema>(it) }) ?: InboxFilterSchema.ALL
             val limit = optParam("limit", call.request.queryParameters["limit"], String::toIntOrNull) ?: 50
             val offset = optParam("offset", call.request.queryParameters["offset"], String::toIntOrNull) ?: 0
-            val result = context(employeeJwt(call)) { api.inboxList(call, filter, limit, offset) }
+            val result = context(authContext) { api.inboxList(call, filter, limit, offset) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/messaging/send") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SendMessageRequest>()
-            val result = context(employeeJwt(call)) { api.send(call, body) }
+            val result = context(authContext) { api.send(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/messaging/triage/assign") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AssignChatRequest>()
-            context(employeeJwt(call)) { api.triageAssign(call, body) }
+            context(authContext) { api.triageAssign(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/messaging/triage/chat") {
+            val authContext = employeeJwt(call)
             val integrationId = param("integrationId", call.request.queryParameters["integrationId"], { decodeJson<ChannelIntegrationId>(it) })
             val address = param("address", call.request.queryParameters["address"], { it })
-            val result = context(employeeJwt(call)) { api.triageChat(call, integrationId, address) }
+            val result = context(authContext) { api.triageChat(call, integrationId, address) }
             call.respond(result)
         }
     }

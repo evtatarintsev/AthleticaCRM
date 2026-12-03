@@ -23,29 +23,33 @@ interface TariffsApi {
 fun Route.tariffsRoutes(api: TariffsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/tariffs/archive") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ArchiveTariffPlanRequest>()
-            context(employeeJwt(call)) { api.archive(call, body) }
+            context(authContext) { api.archive(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tariffs/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateTariffPlanRequest>()
-            context(employeeJwt(call)) { api.create(call, body) }
+            context(authContext) { api.create(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tariffs/list") {
+            val authContext = employeeJwt(call)
             val body = call.receive<TariffPlanListRequest>()
-            val result = context(employeeJwt(call)) { api.list(call, body) }
+            val result = context(authContext) { api.list(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tariffs/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateTariffPlanRequest>()
-            context(employeeJwt(call)) { api.update(call, body) }
+            context(authContext) { api.update(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

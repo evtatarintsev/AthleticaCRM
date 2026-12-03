@@ -26,37 +26,42 @@ interface SessionsApi {
 fun Route.sessionsRoutes(api: SessionsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/sessions/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateSessionRequest>()
-            val result = context(employeeJwt(call)) { api.create(call, body) }
+            val result = context(authContext) { api.create(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/sessions/detail") {
+            val authContext = employeeJwt(call)
             val id = param("id", call.request.queryParameters["id"], { decodeJson<SessionId>(it) })
-            val result = context(employeeJwt(call)) { api.detail(call, id) }
+            val result = context(authContext) { api.detail(call, id) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/sessions/set-employees") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SetSessionEmployeesRequest>()
-            val result = context(employeeJwt(call)) { api.setEmployees(call, body) }
+            val result = context(authContext) { api.setEmployees(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/sessions/{id}/cancel") {
+            val authContext = employeeJwt(call)
             val id = param("id", call.parameters["id"], { decodeJson<SessionId>(it) })
-            context(employeeJwt(call)) { api.cancel(call, id) }
+            context(authContext) { api.cancel(call, id) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/sessions/{id}/reschedule") {
+            val authContext = employeeJwt(call)
             val id = param("id", call.parameters["id"], { decodeJson<SessionId>(it) })
             val body = call.receive<RescheduleSessionRequest>()
-            val result = context(employeeJwt(call)) { api.reschedule(call, id, body) }
+            val result = context(authContext) { api.reschedule(call, id, body) }
             call.respond(result)
         }
     }

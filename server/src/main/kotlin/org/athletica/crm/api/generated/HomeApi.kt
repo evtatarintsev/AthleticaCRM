@@ -19,14 +19,16 @@ interface HomeApi {
 fun Route.homeRoutes(api: HomeApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/home/today-sessions") {
-            val result = context(employeeJwt(call)) { api.todaySessions(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.todaySessions(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/home/unclosed-sessions") {
+            val authContext = employeeJwt(call)
             val limit = optParam("limit", call.request.queryParameters["limit"], String::toIntOrNull) ?: 10
-            val result = context(employeeJwt(call)) { api.unclosedSessions(call, limit) }
+            val result = context(authContext) { api.unclosedSessions(call, limit) }
             call.respond(result)
         }
     }

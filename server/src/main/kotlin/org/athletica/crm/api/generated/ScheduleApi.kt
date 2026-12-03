@@ -17,8 +17,9 @@ interface ScheduleApi {
 fun Route.scheduleRoutes(api: ScheduleApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/schedule/list") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ScheduleListRequest>()
-            val result = context(employeeJwt(call)) { api.list(call, body) }
+            val result = context(authContext) { api.list(call, body) }
             call.respond(result)
         }
     }

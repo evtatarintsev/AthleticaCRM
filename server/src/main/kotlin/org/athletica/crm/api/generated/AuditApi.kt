@@ -20,6 +20,7 @@ interface AuditApi {
 fun Route.auditRoutes(api: AuditApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/audit/log") {
+            val authContext = employeeJwt(call)
             val page = optParam("page", call.request.queryParameters["page"], String::toIntOrNull) ?: 0
             val pageSize = optParam("pageSize", call.request.queryParameters["pageSize"], String::toIntOrNull) ?: 50
             val actionType = optParam("actionType", call.request.queryParameters["actionType"], { it })
@@ -27,13 +28,14 @@ fun Route.auditRoutes(api: AuditApi, employeeJwt: suspend (RoutingCall) -> Emplo
             val entityType = optParam("entityType", call.request.queryParameters["entityType"], { it })
             val from = optParam("from", call.request.queryParameters["from"], { it })
             val to = optParam("to", call.request.queryParameters["to"], { it })
-            val result = context(employeeJwt(call)) { api.log(call, page, pageSize, actionType, userId, entityType, from, to) }
+            val result = context(authContext) { api.log(call, page, pageSize, actionType, userId, entityType, from, to) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/audit/log/users") {
-            val result = context(employeeJwt(call)) { api.logUsers(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.logUsers(call) }
             call.respond(result)
         }
     }

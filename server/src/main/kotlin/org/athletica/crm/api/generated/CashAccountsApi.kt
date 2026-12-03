@@ -21,21 +21,24 @@ interface CashAccountsApi {
 fun Route.cashAccountsRoutes(api: CashAccountsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/finance/cash-accounts") {
-            val result = context(employeeJwt(call)) { api.list(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.list(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/cash-accounts/archive") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ArchiveCashAccountRequest>()
-            context(employeeJwt(call)) { api.archive(call, body) }
+            context(authContext) { api.archive(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/cash-accounts/save") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SaveCashAccountRequest>()
-            context(employeeJwt(call)) { api.save(call, body) }
+            context(authContext) { api.save(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

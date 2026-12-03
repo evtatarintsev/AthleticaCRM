@@ -23,28 +23,32 @@ interface BranchesApi {
 fun Route.branchesRoutes(api: BranchesApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/branches/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<BranchCreateRequest>()
-            context(employeeJwt(call)) { api.create(call, body) }
+            context(authContext) { api.create(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/branches/delete") {
+            val authContext = employeeJwt(call)
             val body = call.receive<DeleteBranchRequest>()
-            context(employeeJwt(call)) { api.delete(call, body) }
+            context(authContext) { api.delete(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/branches/list") {
-            val result = context(employeeJwt(call)) { api.list(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.list(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/branches/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<BranchUpdateRequest>()
-            context(employeeJwt(call)) { api.update(call, body) }
+            context(authContext) { api.update(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

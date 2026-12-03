@@ -21,21 +21,24 @@ interface NotificationsApi {
 fun Route.notificationsRoutes(api: NotificationsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/notifications") {
+            val authContext = employeeJwt(call)
             val isRead = optParam("isRead", call.request.queryParameters["isRead"], String::toBooleanStrictOrNull)
-            val result = context(employeeJwt(call)) { api.list(call, isRead) }
+            val result = context(authContext) { api.list(call, isRead) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/notifications/mark-all-read") {
-            context(employeeJwt(call)) { api.markAllRead(call) }
+            val authContext = employeeJwt(call)
+            context(authContext) { api.markAllRead(call) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/notifications/mark-as-read") {
+            val authContext = employeeJwt(call)
             val body = call.receive<MarkNotificationsReadRequest>()
-            context(employeeJwt(call)) { api.markAsRead(call, body) }
+            context(authContext) { api.markAsRead(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

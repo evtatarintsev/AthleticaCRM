@@ -28,42 +28,48 @@ interface ScheduleWidgetsApi {
 fun Route.scheduleWidgetsRoutes(api: ScheduleWidgetsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/schedule-widgets/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateScheduleWidgetRequest>()
-            val result = context(employeeJwt(call)) { api.create(call, body) }
+            val result = context(authContext) { api.create(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/schedule-widgets/delete") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ScheduleWidgetIdRequest>()
-            context(employeeJwt(call)) { api.delete(call, body) }
+            context(authContext) { api.delete(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/schedule-widgets/detail") {
+            val authContext = employeeJwt(call)
             val id = param("id", call.request.queryParameters["id"], { decodeJson<ScheduleWidgetId>(it) })
-            val result = context(employeeJwt(call)) { api.detail(call, id) }
+            val result = context(authContext) { api.detail(call, id) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/schedule-widgets/edit") {
+            val authContext = employeeJwt(call)
             val body = call.receive<EditScheduleWidgetRequest>()
-            val result = context(employeeJwt(call)) { api.edit(call, body) }
+            val result = context(authContext) { api.edit(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/schedule-widgets/list") {
-            val result = context(employeeJwt(call)) { api.list(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.list(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/schedule-widgets/regenerate-key") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ScheduleWidgetIdRequest>()
-            val result = context(employeeJwt(call)) { api.regenerateKey(call, body) }
+            val result = context(authContext) { api.regenerateKey(call, body) }
             call.respond(result)
         }
     }

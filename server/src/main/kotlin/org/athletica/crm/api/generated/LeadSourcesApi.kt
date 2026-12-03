@@ -23,28 +23,32 @@ interface LeadSourcesApi {
 fun Route.leadSourcesRoutes(api: LeadSourcesApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/lead-sources/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateLeadSourceRequest>()
-            context(employeeJwt(call)) { api.create(call, body) }
+            context(authContext) { api.create(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/lead-sources/delete") {
+            val authContext = employeeJwt(call)
             val body = call.receive<DeleteLeadSourceRequest>()
-            context(employeeJwt(call)) { api.delete(call, body) }
+            context(authContext) { api.delete(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/lead-sources/list") {
-            val result = context(employeeJwt(call)) { api.list(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.list(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/lead-sources/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateLeadSourceRequest>()
-            context(employeeJwt(call)) { api.update(call, body) }
+            context(authContext) { api.update(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

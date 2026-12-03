@@ -19,15 +19,17 @@ interface ClientImportApi {
 fun Route.clientImportRoutes(api: ClientImportApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/clients/import/commit") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientImportCommitRequest>()
-            val result = context(employeeJwt(call)) { api.commit(call, body) }
+            val result = context(authContext) { api.commit(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/import/parse") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientImportParseRequest>()
-            val result = context(employeeJwt(call)) { api.parse(call, body) }
+            val result = context(authContext) { api.parse(call, body) }
             call.respond(result)
         }
     }

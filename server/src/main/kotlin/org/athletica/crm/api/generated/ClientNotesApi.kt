@@ -24,29 +24,33 @@ interface ClientNotesApi {
 fun Route.clientNotesRoutes(api: ClientNotesApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/clients/notes/add") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AddClientNoteRequest>()
-            val result = context(employeeJwt(call)) { api.add(call, body) }
+            val result = context(authContext) { api.add(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/notes/delete") {
+            val authContext = employeeJwt(call)
             val body = call.receive<DeleteClientNoteRequest>()
-            val result = context(employeeJwt(call)) { api.delete(call, body) }
+            val result = context(authContext) { api.delete(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/clients/notes/edit") {
+            val authContext = employeeJwt(call)
             val body = call.receive<EditClientNoteRequest>()
-            val result = context(employeeJwt(call)) { api.edit(call, body) }
+            val result = context(authContext) { api.edit(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/clients/notes/list") {
+            val authContext = employeeJwt(call)
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
-            val result = context(employeeJwt(call)) { api.list(call, clientId) }
+            val result = context(authContext) { api.list(call, clientId) }
             call.respond(result)
         }
     }

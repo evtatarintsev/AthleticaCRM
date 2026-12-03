@@ -19,14 +19,16 @@ interface UserDisplaySettingsApi {
 fun Route.userDisplaySettingsRoutes(api: UserDisplaySettingsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/display-settings") {
-            val result = context(employeeJwt(call)) { api.get(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.get(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/display-settings/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<DisplaySettings>()
-            val result = context(employeeJwt(call)) { api.update(call, body) }
+            val result = context(authContext) { api.update(call, body) }
             call.respond(result)
         }
     }

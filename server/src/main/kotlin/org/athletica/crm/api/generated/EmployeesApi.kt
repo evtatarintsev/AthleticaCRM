@@ -34,63 +34,72 @@ interface EmployeesApi {
 fun Route.employeesRoutes(api: EmployeesApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/employees/block") {
+            val authContext = employeeJwt(call)
             val body = call.receive<BlockEmployeeRequest>()
-            context(employeeJwt(call)) { api.block(call, body) }
+            context(authContext) { api.block(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/employees/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateEmployeeRequest>()
-            val result = context(employeeJwt(call)) { api.create(call, body) }
+            val result = context(authContext) { api.create(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/employees/detail") {
+            val authContext = employeeJwt(call)
             val id = param("id", call.request.queryParameters["id"], { decodeJson<EmployeeId>(it) })
-            val result = context(employeeJwt(call)) { api.detail(call, id) }
+            val result = context(authContext) { api.detail(call, id) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/employees/list") {
-            val result = context(employeeJwt(call)) { api.list(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.list(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/employees/send-access") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SendEmployeeAccessRequest>()
-            context(employeeJwt(call)) { api.sendAccess(call, body) }
+            context(authContext) { api.sendAccess(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/employees/sessions") {
+            val authContext = employeeJwt(call)
             val employeeId = param("employeeId", call.request.queryParameters["employeeId"], { decodeJson<EmployeeId>(it) })
-            val result = context(employeeJwt(call)) { api.sessions(call, employeeId) }
+            val result = context(authContext) { api.sessions(call, employeeId) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/employees/sessions/terminate") {
+            val authContext = employeeJwt(call)
             val body = call.receive<TerminateEmployeeSessionRequest>()
-            context(employeeJwt(call)) { api.sessionsTerminate(call, body) }
+            context(authContext) { api.sessionsTerminate(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/employees/unblock") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UnblockEmployeeRequest>()
-            context(employeeJwt(call)) { api.unblock(call, body) }
+            context(authContext) { api.unblock(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/employees/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateEmployeeRequest>()
-            context(employeeJwt(call)) { api.update(call, body) }
+            context(authContext) { api.update(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

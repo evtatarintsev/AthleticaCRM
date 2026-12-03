@@ -20,15 +20,17 @@ interface CustomFieldsApi {
 fun Route.customFieldsRoutes(api: CustomFieldsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/custom-fields/list") {
+            val authContext = employeeJwt(call)
             val entityType = param("entityType", call.request.queryParameters["entityType"], { it })
-            val result = context(employeeJwt(call)) { api.list(call, entityType) }
+            val result = context(authContext) { api.list(call, entityType) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/custom-fields/save") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SaveCustomFieldsRequest>()
-            val result = context(employeeJwt(call)) { api.save(call, body) }
+            val result = context(authContext) { api.save(call, body) }
             call.respond(result)
         }
     }

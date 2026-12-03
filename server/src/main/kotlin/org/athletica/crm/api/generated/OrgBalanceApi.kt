@@ -17,7 +17,8 @@ interface OrgBalanceApi {
 fun Route.orgBalanceRoutes(api: OrgBalanceApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/org-balance/detail") {
-            val result = context(employeeJwt(call)) { api.detail(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.detail(call) }
             call.respond(result)
         }
     }

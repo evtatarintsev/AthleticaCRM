@@ -31,53 +31,61 @@ interface OrgApi {
 fun Route.orgRoutes(api: OrgApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/org/attendance-control") {
-            val result = context(employeeJwt(call)) { api.attendanceControl(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.attendanceControl(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/org/attendance-control/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateAttendanceControlSettingsRequest>()
-            val result = context(employeeJwt(call)) { api.attendanceControlUpdate(call, body) }
+            val result = context(authContext) { api.attendanceControlUpdate(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/org/client-card") {
-            val result = context(employeeJwt(call)) { api.clientCard(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.clientCard(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/org/client-card/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateClientCardSectionsRequest>()
-            val result = context(employeeJwt(call)) { api.clientCardUpdate(call, body) }
+            val result = context(authContext) { api.clientCardUpdate(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/org/medical-certificates") {
-            val result = context(employeeJwt(call)) { api.medicalCertificates(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.medicalCertificates(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/org/medical-certificates/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateMedicalCertificateSettingsRequest>()
-            val result = context(employeeJwt(call)) { api.medicalCertificatesUpdate(call, body) }
+            val result = context(authContext) { api.medicalCertificatesUpdate(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/org/settings") {
-            val result = context(employeeJwt(call)) { api.settings(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.settings(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/org/settings/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateOrgSettingsRequest>()
-            val result = context(employeeJwt(call)) { api.settingsUpdate(call, body) }
+            val result = context(authContext) { api.settingsUpdate(call, body) }
             call.respond(result)
         }
     }

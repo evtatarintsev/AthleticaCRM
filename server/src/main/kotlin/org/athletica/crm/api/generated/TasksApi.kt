@@ -33,64 +33,73 @@ interface TasksApi {
 fun Route.tasksRoutes(api: TasksApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/tasks/assign") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AssignTaskRequest>()
-            val result = context(employeeJwt(call)) { api.assign(call, body) }
+            val result = context(authContext) { api.assign(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tasks/attach") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AttachTaskUploadRequest>()
-            val result = context(employeeJwt(call)) { api.attach(call, body) }
+            val result = context(authContext) { api.attach(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tasks/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateTaskRequest>()
-            val result = context(employeeJwt(call)) { api.create(call, body) }
+            val result = context(authContext) { api.create(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tasks/detach") {
+            val authContext = employeeJwt(call)
             val body = call.receive<DetachTaskUploadRequest>()
-            val result = context(employeeJwt(call)) { api.detach(call, body) }
+            val result = context(authContext) { api.detach(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tasks/detail") {
+            val authContext = employeeJwt(call)
             val body = call.receive<TaskDetailRequest>()
-            val result = context(employeeJwt(call)) { api.detail(call, body) }
+            val result = context(authContext) { api.detail(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tasks/list") {
+            val authContext = employeeJwt(call)
             val body = call.receive<TaskListRequest>()
-            val result = context(employeeJwt(call)) { api.list(call, body) }
+            val result = context(authContext) { api.list(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tasks/status") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateTaskStatusRequest>()
-            val result = context(employeeJwt(call)) { api.status(call, body) }
+            val result = context(authContext) { api.status(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tasks/unassign") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UnassignTaskRequest>()
-            val result = context(employeeJwt(call)) { api.unassign(call, body) }
+            val result = context(authContext) { api.unassign(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/tasks/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateTaskRequest>()
-            val result = context(employeeJwt(call)) { api.update(call, body) }
+            val result = context(authContext) { api.update(call, body) }
             call.respond(result)
         }
     }

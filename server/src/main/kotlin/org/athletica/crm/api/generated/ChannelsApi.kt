@@ -25,35 +25,40 @@ interface ChannelsApi {
 fun Route.channelsRoutes(api: ChannelsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/channels/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateChannelIntegrationRequest>()
-            context(employeeJwt(call)) { api.create(call, body) }
+            context(authContext) { api.create(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/channels/delete") {
+            val authContext = employeeJwt(call)
             val body = call.receive<DeleteChannelIntegrationRequest>()
-            context(employeeJwt(call)) { api.delete(call, body) }
+            context(authContext) { api.delete(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/channels/list") {
-            val result = context(employeeJwt(call)) { api.list(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.list(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/channels/set-enabled") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SetChannelEnabledRequest>()
-            context(employeeJwt(call)) { api.setEnabled(call, body) }
+            context(authContext) { api.setEnabled(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/channels/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateChannelIntegrationRequest>()
-            context(employeeJwt(call)) { api.update(call, body) }
+            context(authContext) { api.update(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

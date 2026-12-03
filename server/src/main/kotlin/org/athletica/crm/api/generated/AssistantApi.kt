@@ -31,53 +31,61 @@ interface AssistantApi {
 fun Route.assistantRoutes(api: AssistantApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/assistant/dialogs/create") {
-            val result = context(employeeJwt(call)) { api.dialogsCreate(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.dialogsCreate(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/assistant/dialogs/current") {
-            val result = context(employeeJwt(call)) { api.dialogsCurrent(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.dialogsCurrent(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/assistant/drafts/confirm") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AssistantConfirmRequest>()
-            val result = context(employeeJwt(call)) { api.draftsConfirm(call, body) }
+            val result = context(authContext) { api.draftsConfirm(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/assistant/imports/confirm") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AssistantImportConfirmRequest>()
-            val result = context(employeeJwt(call)) { api.importsConfirm(call, body) }
+            val result = context(authContext) { api.importsConfirm(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/assistant/messages/send") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AssistantSendRequest>()
-            val result = context(employeeJwt(call)) { api.messagesSend(call, body) }
+            val result = context(authContext) { api.messagesSend(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/assistant/settings") {
-            val result = context(employeeJwt(call)) { api.settings(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.settings(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/assistant/settings/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AssistantSettingsRequest>()
-            val result = context(employeeJwt(call)) { api.settingsUpdate(call, body) }
+            val result = context(authContext) { api.settingsUpdate(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/assistant/status") {
-            val result = context(employeeJwt(call)) { api.status(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.status(call) }
             call.respond(result)
         }
     }

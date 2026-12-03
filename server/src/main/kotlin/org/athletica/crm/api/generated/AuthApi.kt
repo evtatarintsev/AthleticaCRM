@@ -54,13 +54,15 @@ fun Route.authRoutes(api: AuthApi, employeeJwt: suspend (RoutingCall) -> Employe
     }
     authenticate("EmployeeJwt") {
         post("/api/auth/logout") {
-            context(employeeJwt(call)) { api.logout(call) }
+            val authContext = employeeJwt(call)
+            context(authContext) { api.logout(call) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/auth/my-branches") {
-            val result = context(employeeJwt(call)) { api.myBranches(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.myBranches(call) }
             call.respond(result)
         }
     }
@@ -75,20 +77,23 @@ fun Route.authRoutes(api: AuthApi, employeeJwt: suspend (RoutingCall) -> Employe
     }
     authenticate("EmployeeJwt") {
         get("/api/auth/sessions") {
-            val result = context(employeeJwt(call)) { api.sessions(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.sessions(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/auth/sessions/terminate") {
+            val authContext = employeeJwt(call)
             val body = call.receive<TerminateSessionRequest>()
-            context(employeeJwt(call)) { api.sessionsTerminate(call, body) }
+            context(authContext) { api.sessionsTerminate(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/auth/sessions/terminate-others") {
-            context(employeeJwt(call)) { api.sessionsTerminateOthers(call) }
+            val authContext = employeeJwt(call)
+            context(authContext) { api.sessionsTerminateOthers(call) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
@@ -99,8 +104,9 @@ fun Route.authRoutes(api: AuthApi, employeeJwt: suspend (RoutingCall) -> Employe
     }
     authenticate("EmployeeJwt") {
         post("/api/auth/switch-branch") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SwitchBranchRequest>()
-            val result = context(employeeJwt(call)) { api.switchBranch(call, body) }
+            val result = context(authContext) { api.switchBranch(call, body) }
             call.respond(result)
         }
     }

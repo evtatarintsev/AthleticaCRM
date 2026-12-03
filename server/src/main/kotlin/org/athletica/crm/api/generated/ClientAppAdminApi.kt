@@ -32,56 +32,64 @@ interface ClientAppAdminApi {
 fun Route.clientAppAdminRoutes(api: ClientAppAdminApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/client-app-admin/bulk-invite") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientAppBulkInviteRequest>()
-            val result = context(employeeJwt(call)) { api.bulkInvite(call, body) }
+            val result = context(authContext) { api.bulkInvite(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/client-app-admin/client") {
+            val authContext = employeeJwt(call)
             val clientId = param("clientId", call.request.queryParameters["clientId"], { decodeJson<ClientId>(it) })
-            val result = context(employeeJwt(call)) { api.client(call, clientId) }
+            val result = context(authContext) { api.client(call, clientId) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/client-app-admin/disable") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientAppPhoneRequest>()
-            context(employeeJwt(call)) { api.disable(call, body) }
+            context(authContext) { api.disable(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/client-app-admin/invite") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientAppClientRequest>()
-            val result = context(employeeJwt(call)) { api.invite(call, body) }
+            val result = context(authContext) { api.invite(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/client-app-admin/invite-preview") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientAppBulkInviteRequest>()
-            val result = context(employeeJwt(call)) { api.invitePreview(call, body) }
+            val result = context(authContext) { api.invitePreview(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/client-app-admin/remind") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientAppPhoneRequest>()
-            val result = context(employeeJwt(call)) { api.remind(call, body) }
+            val result = context(authContext) { api.remind(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/client-app-admin/set-enabled") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SetClientAppEnabledRequest>()
-            val result = context(employeeJwt(call)) { api.setEnabled(call, body) }
+            val result = context(authContext) { api.setEnabled(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/client-app-admin/settings") {
-            val result = context(employeeJwt(call)) { api.settings(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.settings(call) }
             call.respond(result)
         }
     }

@@ -37,72 +37,82 @@ interface GroupsApi {
 fun Route.groupsRoutes(api: GroupsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/groups/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<GroupCreateRequest>()
-            val result = context(employeeJwt(call)) { api.create(call, body) }
+            val result = context(authContext) { api.create(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/groups/detail") {
+            val authContext = employeeJwt(call)
             val id = param("id", call.request.queryParameters["id"], { decodeJson<GroupId>(it) })
-            val result = context(employeeJwt(call)) { api.detail(call, id) }
+            val result = context(authContext) { api.detail(call, id) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/groups/edit") {
+            val authContext = employeeJwt(call)
             val body = call.receive<EditGroupRequest>()
-            val result = context(employeeJwt(call)) { api.edit(call, body) }
+            val result = context(authContext) { api.edit(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/groups/list") {
+            val authContext = employeeJwt(call)
             val body = call.receive<GroupListRequest>()
-            val result = context(employeeJwt(call)) { api.list(call, body) }
+            val result = context(authContext) { api.list(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/groups/list-for-select") {
-            val result = context(employeeJwt(call)) { api.listForSelect(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.listForSelect(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/groups/roster") {
+            val authContext = employeeJwt(call)
             val groupId = param("groupId", call.request.queryParameters["groupId"], { decodeJson<GroupId>(it) })
-            val result = context(employeeJwt(call)) { api.roster(call, groupId) }
+            val result = context(authContext) { api.roster(call, groupId) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/groups/sessions") {
+            val authContext = employeeJwt(call)
             val groupId = param("groupId", call.request.queryParameters["groupId"], { decodeJson<GroupId>(it) })
             val from = param("from", call.request.queryParameters["from"], { runCatching { LocalDate.parse(it) }.getOrNull() })
             val to = param("to", call.request.queryParameters["to"], { runCatching { LocalDate.parse(it) }.getOrNull() })
-            val result = context(employeeJwt(call)) { api.sessions(call, groupId, from, to) }
+            val result = context(authContext) { api.sessions(call, groupId, from, to) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/groups/set-disciplines") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SetGroupDisciplinesRequest>()
-            context(employeeJwt(call)) { api.setDisciplines(call, body) }
+            context(authContext) { api.setDisciplines(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/groups/set-employees") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SetGroupEmployeesRequest>()
-            context(employeeJwt(call)) { api.setEmployees(call, body) }
+            context(authContext) { api.setEmployees(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/groups/set-schedule") {
+            val authContext = employeeJwt(call)
             val body = call.receive<SetGroupScheduleRequest>()
-            val result = context(employeeJwt(call)) { api.setSchedule(call, body) }
+            val result = context(authContext) { api.setSchedule(call, body) }
             call.respond(result)
         }
     }

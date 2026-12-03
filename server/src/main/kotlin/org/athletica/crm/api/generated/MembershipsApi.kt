@@ -35,71 +35,81 @@ interface MembershipsApi {
 fun Route.membershipsRoutes(api: MembershipsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/memberships/close") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CloseMembershipRequest>()
-            context(employeeJwt(call)) { api.close(call, body) }
+            context(authContext) { api.close(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/memberships/extend") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ExtendMembershipRequest>()
-            context(employeeJwt(call)) { api.extend(call, body) }
+            context(authContext) { api.extend(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/memberships/freeze") {
+            val authContext = employeeJwt(call)
             val body = call.receive<FreezeMembershipRequest>()
-            context(employeeJwt(call)) { api.freeze(call, body) }
+            context(authContext) { api.freeze(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/memberships/history") {
+            val authContext = employeeJwt(call)
             val body = call.receive<MembershipHistoryRequest>()
-            val result = context(employeeJwt(call)) { api.history(call, body) }
+            val result = context(authContext) { api.history(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/memberships/issue") {
+            val authContext = employeeJwt(call)
             val body = call.receive<IssueMembershipRequest>()
-            context(employeeJwt(call)) { api.issue(call, body) }
+            context(authContext) { api.issue(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/memberships/list") {
+            val authContext = employeeJwt(call)
             val body = call.receive<MembershipListRequest>()
-            val result = context(employeeJwt(call)) { api.list(call, body) }
+            val result = context(authContext) { api.list(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/memberships/repay-debt") {
+            val authContext = employeeJwt(call)
             val body = call.receive<RepayDebtRequest>()
-            context(employeeJwt(call)) { api.repayDebt(call, body) }
+            context(authContext) { api.repayDebt(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/memberships/revoke") {
+            val authContext = employeeJwt(call)
             val body = call.receive<RevokeMembershipRequest>()
-            context(employeeJwt(call)) { api.revoke(call, body) }
+            context(authContext) { api.revoke(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/memberships/unfreeze") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UnfreezeMembershipRequest>()
-            context(employeeJwt(call)) { api.unfreeze(call, body) }
+            context(authContext) { api.unfreeze(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/memberships/unpaid-sessions") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UnpaidSessionsRequest>()
-            val result = context(employeeJwt(call)) { api.unpaidSessions(call, body) }
+            val result = context(authContext) { api.unpaidSessions(call, body) }
             call.respond(result)
         }
     }

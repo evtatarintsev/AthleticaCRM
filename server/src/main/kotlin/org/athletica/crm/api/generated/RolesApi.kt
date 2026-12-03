@@ -21,21 +21,24 @@ interface RolesApi {
 fun Route.rolesRoutes(api: RolesApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/employees/roles") {
-            val result = context(employeeJwt(call)) { api.list(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.list(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/employees/roles/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateRoleRequest>()
-            val result = context(employeeJwt(call)) { api.create(call, body) }
+            val result = context(authContext) { api.create(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/employees/roles/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateRoleRequest>()
-            val result = context(employeeJwt(call)) { api.update(call, body) }
+            val result = context(authContext) { api.update(call, body) }
             call.respond(result)
         }
     }

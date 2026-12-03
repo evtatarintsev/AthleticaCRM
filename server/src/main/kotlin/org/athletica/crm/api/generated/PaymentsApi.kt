@@ -17,8 +17,9 @@ interface PaymentsApi {
 fun Route.paymentsRoutes(api: PaymentsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/payments/initiate") {
+            val authContext = employeeJwt(call)
             val body = call.receive<InitiatePaymentRequest>()
-            val result = context(employeeJwt(call)) { api.initiate(call, body) }
+            val result = context(authContext) { api.initiate(call, body) }
             call.respond(result)
         }
     }

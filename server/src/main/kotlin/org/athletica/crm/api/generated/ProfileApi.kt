@@ -23,27 +23,31 @@ interface ProfileApi {
 fun Route.profileRoutes(api: ProfileApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         get("/api/auth/me") {
-            val result = context(employeeJwt(call)) { api.get(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.get(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/auth/me/change-password") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ChangePasswordRequest>()
-            context(employeeJwt(call)) { api.changePassword(call, body) }
+            context(authContext) { api.changePassword(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/auth/me/resend-email-confirmation") {
-            val result = context(employeeJwt(call)) { api.resendEmailConfirmation(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.resendEmailConfirmation(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/auth/me/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateMeRequest>()
-            context(employeeJwt(call)) { api.update(call, body) }
+            context(authContext) { api.update(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

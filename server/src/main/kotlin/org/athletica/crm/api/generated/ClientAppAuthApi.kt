@@ -31,7 +31,8 @@ interface ClientAppAuthApi {
 fun Route.clientAppAuthRoutes(api: ClientAppAuthApi, clientJwt: suspend (RoutingCall) -> ClientAccountContext) {
     authenticate("ClientJwt") {
         post("/api/client-app/account/delete") {
-            context(clientJwt(call)) { api.accountDelete(call) }
+            val authContext = clientJwt(call)
+            context(authContext) { api.accountDelete(call) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
@@ -42,7 +43,8 @@ fun Route.clientAppAuthRoutes(api: ClientAppAuthApi, clientJwt: suspend (Routing
     }
     authenticate("ClientJwt") {
         post("/api/client-app/auth/logout") {
-            context(clientJwt(call)) { api.logout(call) }
+            val authContext = clientJwt(call)
+            context(authContext) { api.logout(call) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
@@ -72,20 +74,23 @@ fun Route.clientAppAuthRoutes(api: ClientAppAuthApi, clientJwt: suspend (Routing
     }
     authenticate("ClientJwt") {
         get("/api/client-app/sessions") {
-            val result = context(clientJwt(call)) { api.sessions(call) }
+            val authContext = clientJwt(call)
+            val result = context(authContext) { api.sessions(call) }
             call.respond(result)
         }
     }
     authenticate("ClientJwt") {
         post("/api/client-app/sessions/terminate") {
+            val authContext = clientJwt(call)
             val body = call.receive<ClientAppTerminateSessionRequest>()
-            context(clientJwt(call)) { api.sessionsTerminate(call, body) }
+            context(authContext) { api.sessionsTerminate(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("ClientJwt") {
         post("/api/client-app/sessions/terminate-others") {
-            context(clientJwt(call)) { api.sessionsTerminateOthers(call) }
+            val authContext = clientJwt(call)
+            context(authContext) { api.sessionsTerminateOthers(call) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

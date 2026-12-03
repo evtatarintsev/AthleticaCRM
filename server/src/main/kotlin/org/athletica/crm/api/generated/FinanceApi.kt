@@ -43,99 +43,113 @@ interface FinanceApi {
 fun Route.financeRoutes(api: FinanceApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/finance/advance/adjust") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AdjustAdvanceRequest>()
-            context(employeeJwt(call)) { api.advanceAdjust(call, body) }
+            context(authContext) { api.advanceAdjust(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/advance/payout") {
+            val authContext = employeeJwt(call)
             val body = call.receive<PayoutAdvanceRequest>()
-            context(employeeJwt(call)) { api.advancePayout(call, body) }
+            context(authContext) { api.advancePayout(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/advance/top-up") {
+            val authContext = employeeJwt(call)
             val body = call.receive<TopUpAdvanceRequest>()
-            context(employeeJwt(call)) { api.advanceTopUp(call, body) }
+            context(authContext) { api.advanceTopUp(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/cash-flow") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CashFlowReportRequest>()
-            val result = context(employeeJwt(call)) { api.cashFlow(call, body) }
+            val result = context(authContext) { api.cashFlow(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/cash-flow/export") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CashFlowReportRequest>()
-            val result = context(employeeJwt(call)) { api.cashFlowExport(call, body) }
+            val result = context(authContext) { api.cashFlowExport(call, body) }
             call.respondBytes(result, ContentType.parse("application/octet-stream"), HttpStatusCode.OK)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/client-ledger") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientLedgerRequest>()
-            val result = context(employeeJwt(call)) { api.clientLedger(call, body) }
+            val result = context(authContext) { api.clientLedger(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/client-payment-options") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ClientLedgerRequest>()
-            val result = context(employeeJwt(call)) { api.clientPaymentOptions(call, body) }
+            val result = context(authContext) { api.clientPaymentOptions(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/expense") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CashOperationRequest>()
-            context(employeeJwt(call)) { api.expense(call, body) }
+            context(authContext) { api.expense(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/income") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CashOperationRequest>()
-            context(employeeJwt(call)) { api.income(call, body) }
+            context(authContext) { api.income(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/journal") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CashJournalRequest>()
-            val result = context(employeeJwt(call)) { api.journal(call, body) }
+            val result = context(authContext) { api.journal(call, body) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/journal/export") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CashJournalRequest>()
-            val result = context(employeeJwt(call)) { api.journalExport(call, body) }
+            val result = context(authContext) { api.journalExport(call, body) }
             call.respondBytes(result, ContentType.parse("application/octet-stream"), HttpStatusCode.OK)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/operations/reverse") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ReverseTransactionRequest>()
-            context(employeeJwt(call)) { api.operationsReverse(call, body) }
+            context(authContext) { api.operationsReverse(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/payments/reverse") {
+            val authContext = employeeJwt(call)
             val body = call.receive<ReverseTransactionRequest>()
-            context(employeeJwt(call)) { api.paymentsReverse(call, body) }
+            context(authContext) { api.paymentsReverse(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/finance/transfer") {
+            val authContext = employeeJwt(call)
             val body = call.receive<TransferCashRequest>()
-            context(employeeJwt(call)) { api.transfer(call, body) }
+            context(authContext) { api.transfer(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

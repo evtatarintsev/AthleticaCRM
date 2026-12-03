@@ -149,18 +149,21 @@ class ClientAppRoutes(
     }
 
     /**
-     * Результат [body] над профилем [orgId]/[clientId] аккаунта запроса в одной транзакции: нет подключённого
-     * доступа — `CLIENT_NOT_FOUND`; иначе отмечает активность доступа в [accesses].
+     * Результат [body] над профилем [orgId]/[clientId] аккаунта запроса: нет подключённого доступа —
+     * `CLIENT_NOT_FOUND`; после успешного [body] отмечает активность доступа в [accesses] отдельной транзакцией.
      */
     context(ctx: ClientAccountContext)
     private suspend fun <T> profile(
         orgId: OrgId,
         clientId: ClientId,
         body: suspend context(ClientProfileContext, Transaction) () -> T,
-    ): T =
-        db.transaction {
-            context(ClientProfileContexts.profile(orgId, clientId)) {
-                body().also { accesses.touch(Clock.System.now()) }
+    ): T {
+        val (profile, result) =
+            db.transaction {
+                val profile = ClientProfileContexts.profile(orgId, clientId)
+                profile to context(profile) { body() }
             }
-        }
+        context(profile) { db.transaction { accesses.touch(Clock.System.now()) } }
+        return result
+    }
 }

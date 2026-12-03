@@ -25,36 +25,41 @@ interface AttendanceLabelsApi {
 fun Route.attendanceLabelsRoutes(api: AttendanceLabelsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/attendance-labels/archive") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AttendanceLabelRequest>()
-            context(employeeJwt(call)) { api.archive(call, body) }
+            context(authContext) { api.archive(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/attendance-labels/create") {
+            val authContext = employeeJwt(call)
             val body = call.receive<CreateAttendanceLabelRequest>()
-            context(employeeJwt(call)) { api.create(call, body) }
+            context(authContext) { api.create(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/attendance-labels/list") {
+            val authContext = employeeJwt(call)
             val includeArchived = optParam("includeArchived", call.request.queryParameters["includeArchived"], String::toBooleanStrictOrNull) ?: false
-            val result = context(employeeJwt(call)) { api.list(call, includeArchived) }
+            val result = context(authContext) { api.list(call, includeArchived) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/attendance-labels/restore") {
+            val authContext = employeeJwt(call)
             val body = call.receive<AttendanceLabelRequest>()
-            context(employeeJwt(call)) { api.restore(call, body) }
+            context(authContext) { api.restore(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }
     authenticate("EmployeeJwt") {
         post("/api/attendance-labels/update") {
+            val authContext = employeeJwt(call)
             val body = call.receive<UpdateAttendanceLabelRequest>()
-            context(employeeJwt(call)) { api.update(call, body) }
+            context(authContext) { api.update(call, body) }
             call.respond(HttpStatusCode.OK, Unit)
         }
     }

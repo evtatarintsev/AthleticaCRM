@@ -3,7 +3,6 @@ package org.athletica.crm.routes
 import io.ktor.http.HttpHeaders
 import io.ktor.server.response.header
 import io.ktor.server.routing.RoutingCall
-import io.ktor.server.routing.get
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.api.generated.PublicScheduleApi
 import org.athletica.crm.api.generated.models.PublicScheduleResponse

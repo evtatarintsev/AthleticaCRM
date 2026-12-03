@@ -20,14 +20,16 @@ interface UploadsApi {
 fun Route.uploadsRoutes(api: UploadsApi, employeeJwt: suspend (RoutingCall) -> EmployeeRequestContext) {
     authenticate("EmployeeJwt") {
         post("/api/upload") {
-            val result = context(employeeJwt(call)) { api.upload(call) }
+            val authContext = employeeJwt(call)
+            val result = context(authContext) { api.upload(call) }
             call.respond(result)
         }
     }
     authenticate("EmployeeJwt") {
         get("/api/upload/info") {
+            val authContext = employeeJwt(call)
             val id = param("id", call.request.queryParameters["id"], { decodeJson<UploadId>(it) })
-            val result = context(employeeJwt(call)) { api.info(call, id) }
+            val result = context(authContext) { api.info(call, id) }
             call.respond(result)
         }
     }

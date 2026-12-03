@@ -69,7 +69,7 @@ import kotlin.test.assertTrue
 class FinanceTest {
     private val fixture = MembershipFixture()
     private val calendar = DbOrgCalendar(fixture.clock)
-    private val ledger = Ledger(calendar)
+    private val ledger = Ledger(calendar, fixture.clock)
     private val accounts = CashAccounts(ledger, calendar)
     private val articles = CashArticles()
     private val sales = Sales(ledger, calendar)

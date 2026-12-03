@@ -21,7 +21,7 @@ import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 
 /** Прочие приходы, расходы и переводы между кассами и их отмена. */
-class CashOperations(private val ledger: Ledger = Ledger(), private val accounts: CashAccounts = CashAccounts(), private val articles: CashArticles = CashArticles()) {
+class CashOperations(private val ledger: Ledger, private val accounts: CashAccounts, private val articles: CashArticles = CashArticles()) {
     /** Записывает приход или расход [direction] по статье из [request]; системные статьи недоступны. */
     context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun record(request: CashOperationRequest, direction: CashDirection): LedgerTransactionId {

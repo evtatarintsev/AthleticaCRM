@@ -34,6 +34,8 @@ data class DbEmployee(
     private val roleCatalog: Roles,
     private val orgId: OrgId,
     private val sessions: AuthSessions,
+    /** Часы для момента блокировки. */
+    private val clock: Clock,
 ) : Employee {
     override val roles: List<EmployeeRole> get() = permissionSettings.roles
 
@@ -144,7 +146,7 @@ data class DbEmployee(
         if (access is EmployeeAccess.Blocked) {
             return
         }
-        updateBlockedAt(Clock.System.now())
+        updateBlockedAt(clock.now())
         userId?.let { sessions.deleteOthers(it, keep = null) }
     }
 

@@ -1,5 +1,6 @@
 package org.athletica.crm
 
+import org.athletica.crm.core.time.TestClock
 import org.athletica.crm.domain.audit.PostgresAuditLog
 import org.athletica.crm.domain.branch.DbBranches
 import org.athletica.crm.domain.clients.DbClients
@@ -16,8 +17,8 @@ import org.athletica.crm.domain.payment.Payments
 import org.athletica.crm.security.ClientAppJwtConfig
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.security.PasswordHasher
-import org.athletica.crm.usecases.finance.ClientPayments
 import org.athletica.infra.yookassa.YookassaConfig
+import kotlin.time.Clock
 
 /** Ключ подписи токенов в тестах — общий для CRM и кабинета, как в проде: контуры различает аудитория. */
 private const val TEST_JWT_SECRET = "test-secret-key-for-unit-tests"
@@ -35,9 +36,10 @@ val testJwtConfig =
  * [emailDispatcher] и [testHooksToken] (пусто — тестовых маршрутов нет).
  */
 fun testDi(
-    payments: Payments = DbPayments(),
+    payments: Payments = DbPayments(Clock.System),
     emailDispatcher: EmailDispatcher = FakeEmailDispatcher(),
     testHooksToken: String = "",
+    clock: Clock = if (testHooksToken.isBlank()) Clock.System else TestClock(),
 ): Di {
     val audit = PostgresAuditLog()
     return Di(
@@ -53,7 +55,6 @@ fun testDi(
         emailDispatcher = emailDispatcher,
         orgBalances = DbOrgBalances(),
         organizations = DbOrganizations(),
-        clientPayments = ClientPayments(audit = audit),
         clients = DbClients(),
         branches = DbBranches(),
         customFieldDefinitions = DbCustomFieldDefinitions(),
@@ -64,5 +65,6 @@ fun testDi(
                 override suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult = throw UnsupportedOperationException("PaymentGateway not available in tests")
             },
         testHooksToken = testHooksToken,
+        clock = clock,
     )
 }

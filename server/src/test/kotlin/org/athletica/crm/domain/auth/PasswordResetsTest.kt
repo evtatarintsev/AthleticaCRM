@@ -54,7 +54,7 @@ class PasswordResetsTest {
     ): PasswordResets {
         val emails = DbOrgEmails()
         val sessions = DbAuthSessions()
-        return PasswordResets(emails, sessions, EmailVerifications(emails, DbNotifications(), audit, config), audit, PasswordHasher(), config, clock)
+        return PasswordResets(emails, sessions, EmailVerifications(emails, DbNotifications(Clock.System), audit, config), audit, PasswordHasher(), config, clock)
     }
 
     private suspend fun request(

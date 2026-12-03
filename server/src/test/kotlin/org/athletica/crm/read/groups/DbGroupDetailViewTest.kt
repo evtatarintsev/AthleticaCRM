@@ -2,7 +2,9 @@ package org.athletica.crm.read.groups
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.todayIn
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.generated.models.GroupDetailResponse
 import org.athletica.crm.core.DayOfWeek
@@ -26,6 +28,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** Тесты read-проекции карточки группы: расписание, дисциплины, тренеры и участники. */
@@ -151,7 +154,7 @@ class DbGroupDetailViewTest {
             )
         return run {
             TestPostgres.db.transaction {
-                context(context, this) { view.byId(id) }
+                context(context, this) { view.byId(id, Clock.System.todayIn(TimeZone.UTC)) }
             }
         }
     }

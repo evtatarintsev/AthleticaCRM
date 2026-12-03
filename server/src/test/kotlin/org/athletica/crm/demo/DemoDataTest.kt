@@ -130,7 +130,7 @@ class DemoDataTest {
     /** Все абонементы наполненной организации. */
     private suspend fun allMemberships(): List<Membership> {
         val ids = clientIds()
-        return asOwner { ids.flatMap { DbMemberships().forClient(it) } }
+        return asOwner { ids.flatMap { DbMemberships(Clock.System).forClient(it) } }
     }
 
     @Test
@@ -189,9 +189,9 @@ class DemoDataTest {
             checkNotNull(saleId)
             asOwner {
                 assertTrue(views.clientList.page(ClientListQuery(today = today)).total > 0, "клиенты")
-                val groups = views.groupList.list(GroupListQuery()).groups
+                val groups = views.groupList.list(GroupListQuery(today = today)).groups
                 assertTrue(groups.isNotEmpty(), "группы")
-                groups.forEach { views.groupDetail.byId(it.id) }
+                groups.forEach { views.groupDetail.byId(it.id, today) }
                 assertTrue(views.todaySchedule.sessionsOn(today).sessions.isNotEmpty(), "сегодня")
                 assertTrue(views.schedule.list(ScheduleQuery(today, today.plus(7, DateTimeUnit.DAY))).sessions.isNotEmpty(), "расписание")
                 assertTrue(views.cashFlowReport.report(CashFlowReportQuery(start, today)).receipts.isPositive, "движение денег")
@@ -287,7 +287,7 @@ class DemoDataTest {
                         """.trimIndent(),
                     ).bind("org", filled.orgId).bind("start", filled.start).bind("today", today).list { it.asUuid("id").toClientId() }
                 }
-            val memberships = asOwner { churned.associateWith { DbMemberships().forClient(it) } }
+            val memberships = asOwner { churned.associateWith { DbMemberships(Clock.System).forClient(it) } }
             val gone =
                 memberships.values.any { list ->
                     list.none { it is InactiveMembership || (it is ActiveMembership && it.statusAt(today).termPosition == TermPosition.IN_TERM) }
@@ -475,7 +475,7 @@ class DemoDataTest {
         runTest(timeout = 10.minutes) {
             filled
             val orgId = DemoFixture.signup("Сбой")
-            val result = assertFailsWith<AppError> { DemoFixture.fill(orgId, history = DatePeriod(days = 21), demoData = DemoData(tasks = DemoFixture.failingTasks)) }
+            val result = assertFailsWith<AppError> { DemoFixture.fill(orgId, history = DatePeriod(days = 21), demoData = DemoData(Clock.System, tasks = DemoFixture.failingTasks)) }
             assertEquals("BOOM", assertIs<CommonDomainError>(result).code)
             listOf("clients", "groups", "sales", "sessions", "tasks").forEach { table ->
                 assertEquals(0, num("SELECT count(*) AS n FROM $table WHERE org_id = :org", orgId), table)

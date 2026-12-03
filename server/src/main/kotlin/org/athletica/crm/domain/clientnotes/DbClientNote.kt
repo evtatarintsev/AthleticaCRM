@@ -19,6 +19,8 @@ internal data class DbClientNote(
     override val text: ClientNoteText,
     override val createdAt: Instant,
     override val updatedAt: Instant?,
+    /** Часы для моментов правки и удаления. */
+    private val clock: Clock,
 ) : ClientNote {
     context(tr: Transaction)
     override suspend fun save() {
@@ -39,7 +41,7 @@ internal data class DbClientNote(
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun delete() {
         requireAuthor()
-        val now = Clock.System.now()
+        val now = clock.now()
         tr.sql(
             """
             UPDATE client_notes
@@ -56,7 +58,7 @@ internal data class DbClientNote(
     context(ctx: EmployeeRequestContext)
     override fun withText(newText: ClientNoteText): ClientNote {
         requireAuthor()
-        return copy(text = newText, updatedAt = Clock.System.now())
+        return copy(text = newText, updatedAt = clock.now())
     }
 
     /** Проверяет, что заметку правит/удаляет её автор. Иначе — `PERMISSION_DENIED`. */

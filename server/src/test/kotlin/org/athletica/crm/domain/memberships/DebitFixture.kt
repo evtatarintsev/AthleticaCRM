@@ -19,6 +19,7 @@ import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.usecases.memberships.DebitReconciliation
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /**
@@ -35,11 +36,12 @@ class DebitFixture(val base: MembershipFixture) {
             db = TestPostgres.db,
             memberships = base.memberships,
             participations = DbParticipations(),
-            notifications = DbNotifications(),
-            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+            notifications = DbNotifications(Clock.System),
+            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
             calendar = DbOrgCalendar(base.clock),
             unpaidSessions = DbUnpaidSessionsView(),
-            tasks = DbTasks(),
+            tasks = DbTasks(Clock.System),
+            clock = base.clock,
         )
 
     /** Создаёт зал; вызывать после `base.setUp()`. */

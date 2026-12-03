@@ -16,12 +16,12 @@ import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 import kotlin.time.Clock
 
-/** Реализация инбокса входящих на PostgreSQL через R2DBC. */
-class DbInboundReceipts : InboundReceipts {
+/** Реализация инбокса входящих на PostgreSQL через R2DBC; момент получения — по [clock]. */
+class DbInboundReceipts(private val clock: Clock) : InboundReceipts {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun record(integrationId: ChannelIntegrationId, fromAddress: String, body: String): InboundReceipt {
         val id = InboundReceiptId.new()
-        val now = Clock.System.now()
+        val now = clock.now()
         tr.sql(
             """
             INSERT INTO inbound_receipts (id, org_id, integration_id, from_address, body, state, received_at)

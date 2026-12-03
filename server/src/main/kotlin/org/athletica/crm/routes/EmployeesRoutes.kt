@@ -37,17 +37,17 @@ import kotlin.time.Clock
 import org.athletica.crm.domain.employees.EmployeeRole as DomainEmployeeRole
 
 /** Реализация [EmployeesApi]: сотрудники организации, их доступ и сессии. */
-context(db: Database, jwtConfig: JwtConfig)
+context(db: Database, jwtConfig: JwtConfig, clock: Clock)
 fun employeesApi(
     employees: Employees,
     views: ReadViews,
 ): EmployeesApi =
     object : EmployeesApi {
         context(ctx: EmployeeRequestContext)
-        override suspend fun list(call: RoutingCall): EmployeeListResponse = db.transaction { views.employeeList.list(EmployeeListQuery(Clock.System.now())) }
+        override suspend fun list(call: RoutingCall): EmployeeListResponse = db.transaction { views.employeeList.list(EmployeeListQuery(clock.now())) }
 
         context(ctx: EmployeeRequestContext)
-        override suspend fun detail(call: RoutingCall, id: EmployeeId): EmployeeDetailResponse = db.transaction { views.employeeDetail.byId(EmployeeDetailQuery(id, Clock.System.now())) }
+        override suspend fun detail(call: RoutingCall, id: EmployeeId): EmployeeDetailResponse = db.transaction { views.employeeDetail.byId(EmployeeDetailQuery(id, clock.now())) }
 
         context(ctx: EmployeeRequestContext)
         override suspend fun create(call: RoutingCall, body: CreateEmployeeRequest): EmployeeListItem =
@@ -96,7 +96,7 @@ fun employeesApi(
         }
 
         context(ctx: EmployeeRequestContext)
-        override suspend fun sessions(call: RoutingCall, employeeId: EmployeeId): SessionListResponse = db.transaction { views.sessionList.list(SessionListQuery(employeeId, Clock.System.now(), jwtConfig.refreshTokenTtl)) }
+        override suspend fun sessions(call: RoutingCall, employeeId: EmployeeId): SessionListResponse = db.transaction { views.sessionList.list(SessionListQuery(employeeId, jwtConfig.now(), jwtConfig.refreshTokenTtl)) }
 
         context(ctx: EmployeeRequestContext)
         override suspend fun sessionsTerminate(call: RoutingCall, body: TerminateEmployeeSessionRequest) {

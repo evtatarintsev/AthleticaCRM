@@ -29,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /**
@@ -36,8 +37,8 @@ import kotlin.uuid.Uuid
  * явный состав тренеров без признака замены и принадлежность зала филиалу группы.
  */
 class CreateSessionTest {
-    private val sessions = DbSessions(DomainEventBus())
-    private val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles())
+    private val sessions = DbSessions(DomainEventBus(), Clock.System)
+    private val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System)
     private val fixture = ScheduleFixture()
     private val date = LocalDate(2026, 10, 22)
 

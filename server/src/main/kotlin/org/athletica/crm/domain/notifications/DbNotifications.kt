@@ -11,10 +11,11 @@ import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
-/** Реализация [Notifications] поверх таблиц `notifications` и `notification_recipients`. */
-class DbNotifications : Notifications {
-    override fun new(content: NotificationContent, recipients: List<EmployeeId>): Notification = DbNotification(NotificationId.new(), content, recipients = recipients)
+/** Реализация [Notifications] поверх таблиц `notifications` и `notification_recipients`; время новых уведомлений — по [clock]. */
+class DbNotifications(private val clock: Clock) : Notifications {
+    override fun new(content: NotificationContent, recipients: List<EmployeeId>): Notification = DbNotification(NotificationId.new(), content, recipients = recipients, createdAt = clock.now())
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun of(isRead: Boolean?): List<Notification> {
@@ -70,7 +71,7 @@ class DbNotifications : Notifications {
             .sql(
                 """
                 UPDATE notification_recipients nr
-                SET is_read = true, read_at = now()
+                SET is_read = true, read_at = :now
                 WHERE nr.notification_id = ANY(:ids)
                   AND nr.employee_id = :employeeId
                   AND EXISTS (
@@ -82,6 +83,7 @@ class DbNotifications : Notifications {
             .bind("ids", ids)
             .bind("employeeId", ctx.employee.id)
             .bind("orgId", ctx.orgId)
+            .bind("now", clock.now())
             .execute()
     }
 
@@ -91,7 +93,7 @@ class DbNotifications : Notifications {
             .sql(
                 """
                 UPDATE notification_recipients nr
-                SET is_read = true, read_at = now()
+                SET is_read = true, read_at = :now
                 WHERE nr.employee_id = :employeeId
                   AND nr.is_read = false
                   AND EXISTS (
@@ -102,6 +104,7 @@ class DbNotifications : Notifications {
             )
             .bind("employeeId", ctx.employee.id)
             .bind("orgId", ctx.orgId)
+            .bind("now", clock.now())
             .execute()
     }
 }

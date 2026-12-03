@@ -16,10 +16,11 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 
 /** Тесты сценария [initiatePayment]: проверка суммы до обращения к шлюзу и сбой шлюза. */
 class InitiatePaymentTest {
-    private val payments = DbPayments()
+    private val payments = DbPayments(Clock.System)
     private val audit = PostgresAuditLog()
 
     @Before

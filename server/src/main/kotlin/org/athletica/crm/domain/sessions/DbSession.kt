@@ -24,6 +24,7 @@ import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
 /** Данные занятия, прочитанные из строки `sessions`; общие для всех состояний. */
 internal data class StoredSessionData(
@@ -53,11 +54,12 @@ internal class DbCancelledSession(private val data: StoredSessionData) :
  * Запланированное занятие из PostgreSQL с данными [data].
  * Каждый переход обновляет строку только при `status = 'scheduled'`: если занятие уже
  * изменено параллельно, переход отклоняется и событие не публикуется.
- * [events] публикует события о проведении и отмене занятия.
+ * [events] публикует события о проведении и отмене занятия; [clock] — моменты переходов и «началось ли».
  */
 internal class DbScheduledSession(
     private val data: StoredSessionData,
     private val events: DomainEvents,
+    private val clock: Clock,
 ) : ScheduledSession,
     SessionData by data {
     context(ctx: EmployeeRequestContext, tr: Transaction)
@@ -66,10 +68,11 @@ internal class DbScheduledSession(
             tr
                 .sql(
                     """
-                    UPDATE sessions SET status = 'cancelled', cancelled_at = now()
+                    UPDATE sessions SET status = 'cancelled', cancelled_at = :now
                     WHERE id = :id AND org_id = :orgId AND status = 'scheduled'
                     """.trimIndent(),
                 )
+                .bind("now", clock.now())
                 .bind("id", id)
                 .bind("orgId", ctx.orgId)
                 .execute()
@@ -105,7 +108,7 @@ internal class DbScheduledSession(
                 .execute()
         requireTransition(updated, cannotReschedule())
         val moved = data.copy(date = newDate, startTime = newStartTime, endTime = newEndTime, hallId = newHallId, isRescheduled = true)
-        return DbScheduledSession(moved, events)
+        return DbScheduledSession(moved, events, clock)
     }
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
@@ -121,10 +124,11 @@ internal class DbScheduledSession(
             tr
                 .sql(
                     """
-                    UPDATE sessions SET status = 'completed', completed_at = now()
+                    UPDATE sessions SET status = 'completed', completed_at = :now
                     WHERE id = :id AND org_id = :orgId AND status = 'scheduled'
                     """.trimIndent(),
                 )
+                .bind("now", clock.now())
                 .bind("id", id)
                 .bind("orgId", ctx.orgId)
                 .execute()
@@ -155,12 +159,13 @@ internal class DbScheduledSession(
         tr
             .sql(
                 """
-                SELECT (s.date + s.start_time) AT TIME ZONE o.timezone <= now() AS started
+                SELECT (s.date + s.start_time) AT TIME ZONE o.timezone <= :now AS started
                 FROM sessions s
                 JOIN organizations o ON o.id = s.org_id
                 WHERE s.id = :id AND s.org_id = :orgId
                 """.trimIndent(),
             )
+            .bind("now", clock.now())
             .bind("id", id)
             .bind("orgId", ctx.orgId)
             .firstOrNull { it.asBoolean("started") } ?: false
@@ -197,7 +202,7 @@ internal class DbScheduledSession(
                 .execute()
         }
         val assigned = data.copy(employeeIds = distinctEmployees.map { it.id }, isEmployeeAssignmentOverridden = true)
-        return DbScheduledSession(assigned, events)
+        return DbScheduledSession(assigned, events, clock)
     }
 }
 

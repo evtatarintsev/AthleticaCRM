@@ -20,6 +20,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 class OrgEmailsTest {
@@ -40,7 +41,7 @@ class OrgEmailsTest {
                     context(SystemContexts.forOrg(first)) {
                         emails.schedule(listOf(EmailAddress("owner@example.com")), "Welcome", "Text", "<p>Text</p>")
                     }
-                    val employees = EmailEmployees(DbEmployees(DbUsers(PasswordHasher()), DbRoles()), emails)
+                    val employees = EmailEmployees(DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System), emails)
                     context(employeeContext(second)) {
                         val employee = employees.new(EmployeeId.new(), testName("Trainer"), null, null, null, EmployeePermissionSelection(), EmployeeBranchAccess.All)
                         employee.invite(EmailAddress("trainer@example.com"), "invitePassword")

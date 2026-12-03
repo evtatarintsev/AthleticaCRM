@@ -11,7 +11,6 @@ import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.employees.Employee
-import org.athletica.crm.domain.sessions.DbScheduleSync
 import org.athletica.crm.domain.sessions.ScheduleSync
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
@@ -20,7 +19,7 @@ import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 
 /** Реализация [Groups] с доступом к PostgreSQL через R2DBC. */
-class DbGroups(private val sync: ScheduleSync = DbScheduleSync()) : Groups {
+class DbGroups(private val sync: ScheduleSync) : Groups {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(
         id: GroupId,

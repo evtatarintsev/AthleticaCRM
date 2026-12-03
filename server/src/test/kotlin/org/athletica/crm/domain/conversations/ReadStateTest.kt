@@ -29,7 +29,7 @@ class ReadStateTest {
     private val clientId = ClientId.new()
     private val integrationId = ChannelIntegrationId.new()
 
-    private val conversations = DbConversations()
+    private val conversations = DbConversations(Clock.System)
     private val readStates = DbConversationReadStates()
 
     private val ctx =

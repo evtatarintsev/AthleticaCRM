@@ -12,12 +12,13 @@ import org.athletica.crm.employeeContext
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Clock
 
 /** Тесты сообщений неразобранного чата [DbTriageChatView]. */
 class DbTriageChatViewTest {
     private val orgId = OrgId.new()
     private val integrationId = ChannelIntegrationId.new()
-    private val receipts = DbInboundReceipts()
+    private val receipts = DbInboundReceipts(Clock.System)
 
     @Before
     fun setUp() {

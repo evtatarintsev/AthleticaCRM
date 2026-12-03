@@ -28,6 +28,7 @@ import org.athletica.crm.storage.asLocalTime
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
+import org.athletica.crm.systemCalendar
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,8 +41,8 @@ import kotlin.time.Instant
  * неприкосновенность изменённых человеком и прошедших, идемпотентность и граничные даты.
  */
 class DbScheduleSyncTest {
-    private val sync = DbScheduleSync()
-    private val schedule = DbGroupSchedule()
+    private val sync = DbScheduleSync(systemCalendar())
+    private val schedule = DbGroupSchedule(systemCalendar())
     private val fixture = ScheduleFixture()
     private val today = java.time.LocalDate.now().toKotlinLocalDate()
 
@@ -273,7 +274,7 @@ class DbScheduleSyncTest {
                 val future = sessions(group).first { it.date >= today }
                 assertEquals(listOf(oldCoach), employeesOf(future.id))
 
-                val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles())
+                val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System)
                 fixture.inContext {
                     DbGroups(sync).byId(group).withNewEmployees(employees.byIds(listOf(newCoach))).save()
                 }

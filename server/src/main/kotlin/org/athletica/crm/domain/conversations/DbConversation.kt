@@ -24,6 +24,8 @@ import kotlin.time.Instant
 /** Диалог с клиентом: агрегирует сообщения по всем каналам. Один на клиента. */
 class DbConversation(
     override val id: ConversationId,
+    /** Часы для моментов сообщений. */
+    private val clock: Clock,
 ) : Conversation {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun touch() {
@@ -43,7 +45,7 @@ class DbConversation(
     override suspend fun appendOutbound(author: Author, body: String): OutboundMessage {
         ensure(body.isNotBlank()) { CommonDomainError("MESSAGE_EMPTY", "Сообщение не может быть пустым") }
         val messageId = MessageId.new()
-        val now = Clock.System.now()
+        val now = clock.now()
         val (authorKind, authorEmployeeId) =
             when (author) {
                 is Author.Employee -> "EMPLOYEE" to author.id

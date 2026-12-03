@@ -27,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** Тесты read-проекции карточки задачи: подстановка имён и сборка вложений. */
@@ -37,7 +38,7 @@ class DbTaskDetailViewTest {
     private val employeeId = EmployeeId.new()
     private val otherEmployeeId = EmployeeId.new()
 
-    private val tasks = DbTasks()
+    private val tasks = DbTasks(Clock.System)
     private val view = DbTaskDetailView()
 
     private val ctx =

@@ -24,11 +24,12 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 class AddClientsToGroupTest {
     private val userId = UserId.new()
-    private val enrollments = DbEnrollments()
+    private val enrollments = DbEnrollments(Clock.System)
 
     @Before
     fun setUp() {

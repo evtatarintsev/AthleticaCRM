@@ -39,6 +39,8 @@ data class StoredMembershipTerms(
     override val closeMode: CloseMode,
     override val issuedOn: LocalDate,
     override val issuedBy: EmployeeId?,
+    /** Часы для моментов операций абонемента (возврат списания). */
+    val clock: Clock,
 ) : MembershipTerms
 
 /** Неактивированный абонемент «с даты» поверх строки `memberships`. */
@@ -216,7 +218,7 @@ data class DbActiveMembership(
 
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun reverse(debit: MembershipDebit, today: LocalDate): ActiveMembership {
-        reverseDebit(this, debit)
+        reverseDebit(this, debit, terms.clock.now())
         val returned = copy(sessionsRemaining = sessionsRemaining?.plus(1))
         if (returned.closeNotifiedAt == null || returned.statusAt(today).closePending) {
             return returned
@@ -345,8 +347,7 @@ data class DbActiveMembership(
     }
 
     context(ctx: RequestContext, tr: Transaction)
-    override suspend fun markCloseNotified(): ActiveMembership {
-        val now = Clock.System.now()
+    override suspend fun markCloseNotified(now: Instant): ActiveMembership {
         val updated =
             tr
                 .sql(
@@ -384,7 +385,7 @@ data class DbClosedMembership(
     MembershipTerms by terms {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun reverse(debit: MembershipDebit): ClosedMembership {
-        reverseDebit(this, debit)
+        reverseDebit(this, debit, terms.clock.now())
         return copy(sessionsRemaining = sessionsRemaining?.plus(1))
     }
 }
@@ -451,19 +452,20 @@ enum class MembershipEventKind {
 private const val CLEAR_FREEZE = "freeze_start = NULL, freeze_end = NULL, freeze_reason = NULL, freeze_by = NULL"
 
 /**
- * Возвращает занятие списания [debit] на абонемент [membership]: отменяет списание,
+ * Возвращает занятие списания [debit] на абонемент [membership] в момент [now]: отменяет списание,
  * увеличивает остаток (кроме безлимита) и пишет возврат в историю.
  */
 context(ctx: RequestContext, tr: Transaction)
-private suspend fun reverseDebit(membership: Membership, debit: MembershipDebit) {
+private suspend fun reverseDebit(membership: Membership, debit: MembershipDebit, now: Instant) {
     val reversed =
         tr
             .sql(
                 """
-                UPDATE membership_debits SET reversed_at = now()
+                UPDATE membership_debits SET reversed_at = :now
                 WHERE id = :id AND membership_id = :membershipId AND org_id = :orgId AND reversed_at IS NULL
                 """.trimIndent(),
             )
+            .bind("now", now)
             .bind("id", debit.id)
             .bind("membershipId", membership.id)
             .bind("orgId", ctx.orgId)

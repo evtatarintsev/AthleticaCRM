@@ -27,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 /** DB-тесты проекции истории абонемента. */
 class DbMembershipHistoryViewTest {
@@ -36,11 +37,11 @@ class DbMembershipHistoryViewTest {
         MembershipScheduler(
             db = TestPostgres.db,
             memberships = fixture.memberships,
-            notifications = DbNotifications(),
-            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+            notifications = DbNotifications(Clock.System),
+            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
             calendar = DbOrgCalendar(fixture.clock),
             unpaidSessions = DbUnpaidSessionsView(),
-            tasks = DbTasks(),
+            tasks = DbTasks(Clock.System),
             clock = fixture.clock,
         )
 

@@ -26,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.time.Clock
 
 /** Тесты доступов к кабинету клиента ([DbClientAppAccesses]) и их синхронизации с контактами. */
 class DbClientAppAccessesTest {
@@ -34,8 +35,8 @@ class DbClientAppAccessesTest {
     private val ivan = ClientId.new()
     private val maria = ClientId.new()
     private val otherIvan = ClientId.new()
-    private val accesses = DbClientAppAccesses()
-    private val contacts = DbClientContacts()
+    private val accesses = DbClientAppAccesses(Clock.System)
+    private val contacts = DbClientContacts(Clock.System)
     private val clients = DbClients()
     private val ctx = employeeContext(orgId = orgId)
     private val otherCtx = employeeContext(orgId = otherOrgId)

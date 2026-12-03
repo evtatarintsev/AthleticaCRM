@@ -35,6 +35,7 @@ import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.attendance.ClientAttendanceQuery
 import org.athletica.crm.read.attendance.GroupAttendanceQuery
 import org.athletica.crm.storage.Database
+import kotlin.time.Clock
 
 /** Предельная длина периода отчёта о посещаемости в днях, включая обе границы. */
 internal const val MAX_ATTENDANCE_PERIOD_DAYS = 366
@@ -71,7 +72,7 @@ fun attendanceLabelsApi(labels: AttendanceLabels): AttendanceLabelsApi =
  * Реализация [AttendanceApi]: журнал занятия, проведение занятия и сводки посещаемости. Команды над
  * журналом отвечают обновлённым журналом, чтобы карточка занятия не делала повторный запрос.
  */
-context(db: Database)
+context(db: Database, clock: Clock)
 fun attendanceApi(
     journals: SessionJournals,
     sessions: Sessions,
@@ -79,17 +80,17 @@ fun attendanceApi(
 ): AttendanceApi =
     object : AttendanceApi {
         context(ctx: EmployeeRequestContext)
-        override suspend fun journal(call: RoutingCall, sessionId: SessionId): SessionJournalResponse = db.transaction { views.sessionJournal.journal(sessionId) }
+        override suspend fun journal(call: RoutingCall, sessionId: SessionId): SessionJournalResponse = db.transaction { views.sessionJournal.journal(sessionId, clock.now()) }
 
         context(ctx: EmployeeRequestContext)
-        override suspend fun debitPreview(call: RoutingCall, sessionId: SessionId): SessionDebitPreviewResponse = db.transaction { views.sessionDebitPreview.preview(sessionId) }
+        override suspend fun debitPreview(call: RoutingCall, sessionId: SessionId): SessionDebitPreviewResponse = db.transaction { views.sessionDebitPreview.preview(sessionId, clock.now()) }
 
         context(ctx: EmployeeRequestContext)
         override suspend fun journalMark(call: RoutingCall, body: MarkAttendanceRequest): SessionJournalResponse {
             val mark = AttendanceMark.from(body.presence, body.labelIds)
             return db.transaction {
                 journals.byId(body.sessionId).mark(body.clientId, mark)
-                views.sessionJournal.journal(body.sessionId)
+                views.sessionJournal.journal(body.sessionId, clock.now())
             }
         }
 
@@ -97,28 +98,28 @@ fun attendanceApi(
         override suspend fun journalMarkRemainingAbsent(call: RoutingCall, body: MarkRemainingAbsentRequest): SessionJournalResponse =
             db.transaction {
                 journals.byId(body.sessionId).markRemainingAbsent(body.labelId)
-                views.sessionJournal.journal(body.sessionId)
+                views.sessionJournal.journal(body.sessionId, clock.now())
             }
 
         context(ctx: EmployeeRequestContext)
         override suspend fun journalAddParticipant(call: RoutingCall, body: JournalParticipantRequest): SessionJournalResponse =
             db.transaction {
                 journals.byId(body.sessionId).addOneTime(body.clientId)
-                views.sessionJournal.journal(body.sessionId)
+                views.sessionJournal.journal(body.sessionId, clock.now())
             }
 
         context(ctx: EmployeeRequestContext)
         override suspend fun journalRemoveParticipant(call: RoutingCall, body: JournalParticipantRequest): SessionJournalResponse =
             db.transaction {
                 journals.byId(body.sessionId).removeOneTime(body.clientId)
-                views.sessionJournal.journal(body.sessionId)
+                views.sessionJournal.journal(body.sessionId, clock.now())
             }
 
         context(ctx: EmployeeRequestContext)
         override suspend fun complete(call: RoutingCall, body: CompleteSessionRequest): SessionJournalResponse =
             db.transaction {
                 sessions.byId(body.sessionId).complete()
-                views.sessionJournal.journal(body.sessionId)
+                views.sessionJournal.journal(body.sessionId, clock.now())
             }
 
         context(ctx: EmployeeRequestContext)

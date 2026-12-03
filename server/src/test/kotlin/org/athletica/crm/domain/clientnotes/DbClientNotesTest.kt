@@ -22,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 class DbClientNotesTest {
     private val orgId = OrgId.new()
@@ -35,7 +36,7 @@ class DbClientNotesTest {
     private val clientId = ClientId.new()
     private val otherOrgClientId = ClientId.new()
 
-    private val notes = DbClientNotes()
+    private val notes = DbClientNotes(Clock.System)
 
     private fun ctx(
         id: EmployeeId = authorId,

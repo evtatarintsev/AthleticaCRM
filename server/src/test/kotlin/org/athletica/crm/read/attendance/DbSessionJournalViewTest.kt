@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** DB-тесты проекции журнала занятия: состав с отметками и метками с учётом статуса занятия. */
 class DbSessionJournalViewTest {
@@ -47,7 +48,7 @@ class DbSessionJournalViewTest {
                 }
                 TestPostgres.db.sql("UPDATE attendance_labels SET archived_at = now() WHERE id = :id").bind("id", sick).execute()
 
-                val journal = fixture.inContext { view.journal(session) }
+                val journal = fixture.inContext { view.journal(session, Clock.System.now()) }
 
                 assertEquals(SessionStatus.SCHEDULED, journal.status)
                 assertTrue(journal.hasStarted)
@@ -76,7 +77,7 @@ class DbSessionJournalViewTest {
             val newcomer = fixture.insertClient("Новичок")
             fixture.enroll(newcomer, fixture.yesterday.plusDays(-10))
 
-            val journal = fixture.inContext { view.journal(session) }
+            val journal = fixture.inContext { view.journal(session, Clock.System.now()) }
 
             assertEquals(SessionStatus.COMPLETED, journal.status)
             assertEquals(listOf(anna), journal.participants.map { it.clientId })
@@ -88,7 +89,7 @@ class DbSessionJournalViewTest {
             fixture.setUp()
             val session = fixture.insertSession(date = fixture.today.plusDays(2))
 
-            assertFalse(fixture.inContext { view.journal(session) }.hasStarted)
+            assertFalse(fixture.inContext { view.journal(session, Clock.System.now()) }.hasStarted)
         }
 
     @Test
@@ -99,6 +100,6 @@ class DbSessionJournalViewTest {
             val other = AttendanceFixture()
             other.setUp()
 
-            assertEquals("SESSION_NOT_FOUND", other.errorCode { other.inContext { view.journal(session) } })
+            assertEquals("SESSION_NOT_FOUND", other.errorCode { other.inContext { view.journal(session, Clock.System.now()) } })
         }
 }

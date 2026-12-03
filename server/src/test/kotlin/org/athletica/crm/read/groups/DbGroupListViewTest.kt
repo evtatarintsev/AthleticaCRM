@@ -3,7 +3,9 @@ package org.athletica.crm.read.groups
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.todayIn
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.generated.models.GroupListResponse
 import org.athletica.crm.api.generated.models.GroupSelectItem
@@ -27,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** Тесты read-проекции списка групп: фильтры, изоляция по организации и сборка расписания. */
@@ -177,7 +180,7 @@ class DbGroupListViewTest {
         name: String? = null,
         disciplineIds: List<DisciplineId> = emptyList(),
         employeeIds: List<EmployeeId> = emptyList(),
-    ): GroupListResponse = inContext(orgId) { view.list(GroupListQuery(name, disciplineIds, employeeIds)) }
+    ): GroupListResponse = inContext(orgId) { view.list(GroupListQuery(name, disciplineIds, employeeIds, Clock.System.todayIn(TimeZone.UTC))) }
 
     private suspend fun forSelect(orgId: Uuid): List<GroupSelectItem> = inContext(orgId) { view.forSelect() }
 

@@ -18,8 +18,8 @@ import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 import kotlin.time.Clock
 
-/** Реализация репозитория заметок о клиентах на основе PostgreSQL через R2DBC. */
-class DbClientNotes : ClientNotes {
+/** Реализация репозитория заметок о клиентах на основе PostgreSQL через R2DBC; время заметок — по [clock]. */
+class DbClientNotes(private val clock: Clock) : ClientNotes {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: ClientNoteId): ClientNote {
         val note =
@@ -54,7 +54,7 @@ class DbClientNotes : ClientNotes {
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun add(clientId: ClientId, text: ClientNoteText): ClientNote {
-        val now = Clock.System.now()
+        val now = clock.now()
         val id = ClientNoteId.new()
         tr.sql(
             """
@@ -79,6 +79,7 @@ class DbClientNotes : ClientNotes {
             text = text,
             createdAt = now,
             updatedAt = null,
+            clock = clock,
         )
     }
 
@@ -98,6 +99,7 @@ class DbClientNotes : ClientNotes {
             text = parsedText,
             createdAt = asInstant("created_at"),
             updatedAt = asInstantOrNull("updated_at"),
+            clock = clock,
         )
     }
 }

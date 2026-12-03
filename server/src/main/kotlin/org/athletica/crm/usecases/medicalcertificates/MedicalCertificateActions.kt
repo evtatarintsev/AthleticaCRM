@@ -34,12 +34,13 @@ import org.athletica.crm.storage.MinioService
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.usecases.upload.UploadAuthor
 import org.athletica.crm.usecases.upload.storedUpload
+import kotlin.time.Clock
 
 /**
  * Действия с медицинскими справками: срок и документ от сотрудника, загрузка клиентом из кабинета,
  * подтверждение и отклонение справки на проверке, включение и выключение настройки.
  * Документы справки — документы агрегата `Client`, поэтому каждое действие меняет оба агрегата
- * в одной транзакции.
+ * в одной транзакции. Время добавления документов — по [clock].
  */
 class MedicalCertificateActions(
     private val db: Database,
@@ -49,6 +50,7 @@ class MedicalCertificateActions(
     private val tasks: Tasks,
     private val minio: MinioService,
     private val audit: AuditLog,
+    private val clock: Clock,
 ) {
     /**
      * Включает или выключает настройку организации. Выключение при открытых задачах на подтверждение
@@ -75,7 +77,7 @@ class MedicalCertificateActions(
     suspend fun set(clientId: ClientId, validUntil: LocalDate, uploadId: UploadId?) {
         db.transaction {
             settings.requireEnabled()
-            val doc = uploadId?.let { clientDoc(it, ClientDocName.from(Messages.MedicalCertificateDocName.localize())) }
+            val doc = uploadId?.let { clientDoc(it, ClientDocName.from(Messages.MedicalCertificateDocName.localize()), clock.now()) }
             val client = clients.activeById(clientId).let { if (doc == null) it else it.attachDoc(doc) }
             certificates.byClient(clientId).withValidUntil(validUntil, doc?.id).applyTo(client)
         }
@@ -101,7 +103,7 @@ class MedicalCertificateActions(
             settings.requireEnabled()
             val certificate = certificates.byClient(clientId)
             val pending = ensureNotNull(certificate.pendingUploadId) { noPendingCertificate() }
-            val doc = clientDoc(pending, ClientDocName.from(Messages.MedicalCertificateDocName.localize()))
+            val doc = clientDoc(pending, ClientDocName.from(Messages.MedicalCertificateDocName.localize()), clock.now())
             certificate.confirm(validUntil, doc.id).applyTo(clients.activeById(clientId).attachDoc(doc))
             certificate.completeTask()
         }

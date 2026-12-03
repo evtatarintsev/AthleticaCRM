@@ -21,7 +21,7 @@ import org.athletica.crm.storage.asUuid
 import kotlin.time.Clock
 
 /** Реализация репозитория доставок на PostgreSQL через R2DBC. */
-class DbDeliveries : Deliveries {
+class DbDeliveries(private val clock: Clock) : Deliveries {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun create(
         messageId: MessageId,
@@ -37,7 +37,7 @@ class DbDeliveries : Deliveries {
         ensure(enabled) { CommonDomainError("CHANNEL_DISABLED", "Канал отключён") }
         val recipientAddress = resolveRecipientAddress()
         val id = DeliveryId.new()
-        val now = Clock.System.now()
+        val now = clock.now()
         tr.sql(
             """
             INSERT INTO message_deliveries (
@@ -124,12 +124,13 @@ class DbDeliveries : Deliveries {
         tr.sql(
             """
             UPDATE message_deliveries
-            SET state = 'SENT', provider_message_ref = :ref, sent_at = now(), error_code = NULL, error_message = NULL
+            SET state = 'SENT', provider_message_ref = :ref, sent_at = :now, error_code = NULL, error_message = NULL
             WHERE id = :id AND state = 'PENDING'
             """.trimIndent(),
         )
             .bind("id", id)
             .bind("ref", ref.value)
+            .bind("now", clock.now())
             .execute()
             .let { requirePending(it) }
     }

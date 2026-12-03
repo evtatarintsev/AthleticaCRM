@@ -13,6 +13,7 @@ import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.groups.DbGroupSchedule
 import org.athletica.crm.domain.groups.NewSlot
 import org.athletica.crm.domain.groups.ScheduleSlot
+import org.athletica.crm.systemCalendar
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,7 +25,7 @@ import kotlin.test.assertTrue
  * отмена отложенных изменений, закрытие и возобновление расписания.
  */
 class DbGroupScheduleTest {
-    private val schedule = DbGroupSchedule()
+    private val schedule = DbGroupSchedule(systemCalendar())
     private val fixture = ScheduleFixture()
     private val today = java.time.LocalDate.now().toKotlinLocalDate()
 

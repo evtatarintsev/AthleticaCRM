@@ -10,6 +10,7 @@ import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLocalDate
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
 /**
  * Реализация [SessionJournals] поверх PostgreSQL.
@@ -18,6 +19,7 @@ import org.athletica.crm.storage.asUuid
 class DbSessionJournals(
     private val labels: AttendanceLabels,
     private val events: DomainEvents,
+    private val clock: Clock,
 ) : SessionJournals {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(sessionId: SessionId): SessionJournal {
@@ -43,6 +45,7 @@ class DbSessionJournals(
             participants = SessionRoster.load(sessionId, groupId, date, status),
             labels = labels,
             events = events,
+            clock = clock,
         )
     }
 }

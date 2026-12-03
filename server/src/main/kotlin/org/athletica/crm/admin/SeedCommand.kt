@@ -40,7 +40,7 @@ class SeedCommand : SuspendingCliktCommand(name = "seed") {
             try {
                 di.database.transaction {
                     context(ownerContext(OrgId(info.id), di.employees)) {
-                        di.demoData.fill(size, Random(seed), DbOrgCalendar().today())
+                        di.demoData.fill(size, Random(seed), DbOrgCalendar(di.clock).today())
                     }
                 }
             } catch (error: AppError) {

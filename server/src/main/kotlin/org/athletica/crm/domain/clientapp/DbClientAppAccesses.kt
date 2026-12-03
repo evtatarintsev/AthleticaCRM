@@ -27,8 +27,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-/** Реализация репозитория доступов к кабинету клиента на PostgreSQL. */
-class DbClientAppAccesses : ClientAppAccesses {
+/** Реализация репозитория доступов к кабинету клиента на PostgreSQL; моменты приглашений и переходов — по [clock]. */
+class DbClientAppAccesses(private val clock: Clock) : ClientAppAccesses {
     context(ctx: RequestContext, tr: Transaction)
     override suspend fun byClient(clientId: ClientId): List<ClientAppAccess> =
         tr.sql(
@@ -73,7 +73,7 @@ class DbClientAppAccesses : ClientAppAccesses {
             .bind("orgId", ctx.orgId)
             .bind("allGroups", groupIds == null)
             .bind("groupIds", groupIds.orEmpty())
-            .list { DbNotInvited(ctx.orgId, it.asUuid("client_id").toClientId(), it.phoneDigits()) }
+            .list { DbNotInvited(clock, ctx.orgId, it.asUuid("client_id").toClientId(), it.phoneDigits()) }
 
     context(tr: Transaction)
     override suspend fun byPhone(phone: PhoneDigits): List<StoredClientAppAccess> =
@@ -143,7 +143,7 @@ class DbClientAppAccesses : ClientAppAccesses {
     /** Доступ из строки выборки; строка без `id` — номер без приглашения. */
     private fun Row.toAccess(): ClientAppAccess =
         if (asUuidOrNull("id") == null) {
-            DbNotInvited(asUuid("org_id").toOrgId(), asUuid("client_id").toClientId(), phoneDigits())
+            DbNotInvited(clock, asUuid("org_id").toOrgId(), asUuid("client_id").toClientId(), phoneDigits())
         } else {
             toStoredAccess()
         }
@@ -161,6 +161,7 @@ class DbClientAppAccesses : ClientAppAccesses {
                 asStringOrNull("invite_channel"),
                 asInstant("status_changed_at"),
                 asInstantOrNull("last_seen_at"),
+                clock,
             )
         return when (ClientAppAccessStatus.valueOf(asString("status"))) {
             ClientAppAccessStatus.INVITED -> DbInvited(stored)
@@ -190,10 +191,13 @@ private data class StoredFields(
     override val inviteChannel: String?,
     override val statusChangedAt: Instant,
     override val lastSeenAt: Instant?,
+    /** Часы, по которым ставятся моменты переходов доступа. */
+    val clock: Clock,
 ) : ClientAppAccessRecord
 
 /** Доступ без приглашения: строки ещё нет. */
 private data class DbNotInvited(
+    private val clock: Clock,
     override val orgId: OrgId,
     override val clientId: ClientId,
     override val phone: PhoneDigits,
@@ -202,7 +206,7 @@ private data class DbNotInvited(
     override suspend fun invite(channel: String?): InvitedClientAppAccess {
         ensurePhoneInContacts(orgId, clientId, phone)
         val id = ClientAppAccessId.new()
-        val at = Clock.System.now()
+        val at = clock.now()
         tr.sql(
             """
             INSERT INTO client_app_access (id, org_id, client_id, phone_digits, status, invited_at, invite_channel, status_changed_at)
@@ -217,7 +221,7 @@ private data class DbNotInvited(
             .bind("channel", channel)
             .onViolation("uq_client_app_access_org_client_phone") { accessChanged() }
             .execute()
-        return DbInvited(StoredFields(id, orgId, clientId, phone, at, channel, at, null))
+        return DbInvited(StoredFields(id, orgId, clientId, phone, at, channel, at, null, clock))
     }
 }
 
@@ -237,7 +241,7 @@ private suspend fun StoredFields.moved(
     if (reinvite != null) {
         ensurePhoneInContacts(orgId, clientId, phone)
     }
-    val at = Clock.System.now()
+    val at = clock.now()
     val updated =
         tr.sql(
             """
@@ -279,7 +283,7 @@ private class DbInvited(private val fields: StoredFields) :
 
     context(tr: Transaction)
     override suspend fun remind(channel: String?): InvitedClientAppAccess {
-        val at = Clock.System.now()
+        val at = fields.clock.now()
         ensure(at >= remindAvailableAt) {
             CommonDomainError("CLIENT_APP_REMIND_TOO_SOON", "Напомнить о приглашении можно не чаще раза в сутки")
         }

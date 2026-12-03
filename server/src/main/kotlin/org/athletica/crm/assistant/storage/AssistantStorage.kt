@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
 /** SQL только по таблицам помощника; контекст организации и сотрудника обязателен. */
-class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clock = Clock.System) {
+class AssistantStorage(private val calendar: OrgCalendar, private val clock: Clock) {
     /** Настройки по умолчанию выключены; строка блокируется перед проверкой квоты. */
     context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun settings(available: Boolean, lock: Boolean = false): AssistantSettingsResponse {

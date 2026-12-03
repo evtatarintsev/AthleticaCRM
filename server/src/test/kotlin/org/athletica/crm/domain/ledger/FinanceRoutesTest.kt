@@ -33,18 +33,18 @@ import org.athletica.crm.core.subscription.ActivationMode
 import org.athletica.crm.core.subscription.CloseMode
 import org.athletica.crm.core.subscription.DurationUnit
 import org.athletica.crm.domain.auth.SignUp
-import org.athletica.crm.domain.cashaccounts.CashAccounts
 import org.athletica.crm.domain.casharticles.seedCashArticles
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.domain.memberships.MembershipFixture
 import org.athletica.crm.employeeContext
 import org.athletica.crm.sessionAccessToken
 import org.athletica.crm.storage.asInt
+import org.athletica.crm.testCashAccounts
+import org.athletica.crm.testClientPayments
 import org.athletica.crm.testDi
 import org.athletica.crm.testJwtConfig
 import org.athletica.crm.testName
 import org.athletica.crm.testPositiveInt
-import org.athletica.crm.usecases.finance.ClientPayments
 import org.dhatim.fastexcel.reader.CellType
 import org.dhatim.fastexcel.reader.ReadableWorkbook
 import org.junit.Before
@@ -76,7 +76,7 @@ class FinanceRoutesTest {
             run {
                 TestPostgres.db.transaction {
                     seedCashArticles(fixture.orgId, Lang.RU)
-                    context(ctx) { CashAccounts().save(cash, "Cash", CashAccountKind.CASH, null, null, null) }
+                    context(ctx) { testCashAccounts().save(cash, "Cash", CashAccountKind.CASH, null, null, null) }
                 }
             }
         }
@@ -151,7 +151,7 @@ class FinanceRoutesTest {
         testApplication {
             fixture.tx {
                 context(ctx) {
-                    listOf("=1+1", " -1+1").forEach { comment -> ClientPayments().pay(null, clientId, PaymentInput(listOf(CashPaymentInput(cash, rub(1000)))), date, comment) }
+                    listOf("=1+1", " -1+1").forEach { comment -> testClientPayments().pay(null, clientId, PaymentInput(listOf(CashPaymentInput(cash, rub(1000)))), date, comment) }
                 }
             }
             val di = testDi()

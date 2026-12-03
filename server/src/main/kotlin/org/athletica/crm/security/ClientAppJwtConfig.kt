@@ -6,9 +6,11 @@ import com.auth0.jwt.algorithms.Algorithm
 import org.athletica.crm.core.entityids.ClientAppAccountId
 import org.athletica.crm.domain.clientapp.auth.IssuedClientAppSession
 import java.util.Date
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /**
  * Токены кабинета клиента. Аудитория [AUDIENCE] отличается от токенов сотрудников, поэтому
@@ -23,6 +25,12 @@ class ClientAppJwtConfig(secret: String, accessTokenTtlMinutes: Long, refreshTok
 
     /** Время жизни refresh токена; столько же живёт cookie с ним и неактивный сеанс. */
     val refreshTokenTtl: Duration = refreshTokenTtlDays.days
+
+    /**
+     * Системное «сейчас» для сроков сессий и токенов. Бизнес-часы (`Di.clock`) сюда не подставляются:
+     * сдвиг времени на стенде не должен разлогинивать и просрочивать токены.
+     */
+    fun now(): Instant = Clock.System.now()
 
     /** Верификатор подписи, издателя и аудитории клиентских токенов. */
     val verifier: JWTVerifier =

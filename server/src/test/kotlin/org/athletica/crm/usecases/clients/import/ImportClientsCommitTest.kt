@@ -34,8 +34,8 @@ import org.athletica.crm.domain.leadSource.DbLeadSources
 import org.athletica.crm.employeeContext
 import org.athletica.crm.storage.asDouble
 import org.athletica.crm.storage.asString
+import org.athletica.crm.testClientPayments
 import org.athletica.crm.testName
-import org.athletica.crm.usecases.finance.ClientPayments
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -130,7 +130,7 @@ class ImportClientsCommitTest {
                 importClientsCommit(
                     request = request,
                     clients = DbClients(),
-                    balances = ClientPayments(),
+                    balances = testClientPayments(),
                     leadSources = DbLeadSources(),
                     definitions = DbCustomFieldDefinitions(),
                 )

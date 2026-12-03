@@ -16,7 +16,6 @@ import org.athletica.crm.domain.ledger.ledgerError
 import org.athletica.crm.domain.memberships.Memberships
 import org.athletica.crm.domain.memberships.RevokedMembership
 import org.athletica.crm.domain.memberships.revokeManually
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.domain.sales.SaleLine
 import org.athletica.crm.domain.sales.Sales
@@ -26,11 +25,11 @@ import org.athletica.crm.storage.asMoney
 /** Продажа, возврат и отмена; каждая команда выполняется внутри одной транзакции БД вызывающего. */
 class SaleActions(
     private val memberships: Memberships,
-    private val ledger: Ledger = Ledger(),
-    private val sales: Sales = Sales(),
-    private val payments: ClientPayments = ClientPayments(),
-    private val cashAccounts: CashAccounts = CashAccounts(),
-    private val calendar: OrgCalendar = DbOrgCalendar(),
+    private val ledger: Ledger,
+    private val sales: Sales,
+    private val payments: ClientPayments,
+    private val cashAccounts: CashAccounts,
+    private val calendar: OrgCalendar,
 ) {
     /** Оформляет продажу из [request] и, если в нём есть оплата, сразу принимает её датой продажи. */
     context(ctx: EmployeeRequestContext, tr: Transaction)

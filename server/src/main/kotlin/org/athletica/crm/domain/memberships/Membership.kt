@@ -176,9 +176,9 @@ interface ActiveMembership : Membership {
     context(ctx: RequestContext, tr: Transaction)
     suspend fun extend(newEndDate: LocalDate, reason: String, today: LocalDate): ActiveMembership
 
-    /** Отмечает отправку уведомления «к закрытию» в текущем эпизоде и пишет её в историю. */
+    /** Отмечает отправку уведомления «к закрытию» в момент [now] в текущем эпизоде и пишет её в историю. */
     context(ctx: RequestContext, tr: Transaction)
-    suspend fun markCloseNotified(): ActiveMembership
+    suspend fun markCloseNotified(now: Instant): ActiveMembership
 
     /**
      * Списывает с абонемента одно занятие по [participation] клиента-владельца и пишет

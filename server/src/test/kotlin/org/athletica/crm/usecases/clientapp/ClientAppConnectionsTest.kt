@@ -16,11 +16,12 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 
 /** Тесты ответа на приглашение ([ClientAppConnections]): «Подключить» и «Это не я». */
 class ClientAppConnectionsTest {
     private val mom = "+7 903 123-45-67"
-    private val connections = ClientAppConnections(TestPostgres.db, DbClientAppAccounts(), DbClientAppAccesses(), DbTasks())
+    private val connections = ClientAppConnections(TestPostgres.db, DbClientAppAccounts(), DbClientAppAccesses(Clock.System), DbTasks(Clock.System))
 
     @Before
     fun setUp() {

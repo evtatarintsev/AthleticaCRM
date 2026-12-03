@@ -16,7 +16,7 @@ data class DbAttendanceControl(
             .sql(
                 """
                 INSERT INTO attendance_control_settings (org_id, overdue_task_enabled, overdue_task_delay_minutes, updated_at)
-                VALUES (:orgId, :enabled, :delayMinutes, now())
+                VALUES (:orgId, :enabled, :delayMinutes, DEFAULT)
                 ON CONFLICT (org_id) DO UPDATE
                 SET overdue_task_enabled = EXCLUDED.overdue_task_enabled,
                     overdue_task_delay_minutes = EXCLUDED.overdue_task_delay_minutes,

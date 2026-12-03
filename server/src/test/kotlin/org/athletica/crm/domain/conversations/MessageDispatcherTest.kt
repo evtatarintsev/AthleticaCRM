@@ -36,6 +36,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.time.Clock
 
 /** Тесты фонового диспетчера исходящих доставок ([MessageDispatcher]). */
 class MessageDispatcherTest {
@@ -46,8 +47,8 @@ class MessageDispatcherTest {
     private val clientId = ClientId.new()
     private val integrationId = ChannelIntegrationId.new()
 
-    private val conversations = DbConversations()
-    private val deliveries = DbDeliveries()
+    private val conversations = DbConversations(Clock.System)
+    private val deliveries = DbDeliveries(Clock.System)
 
     private val ctx =
         employeeContext(
@@ -71,7 +72,7 @@ class MessageDispatcherTest {
                         override suspend fun send(address: String, body: String): SendResult = result
                     }
             },
-            DbClientContacts(),
+            DbClientContacts(Clock.System),
             DbChannelBindings(),
         )
 
@@ -278,7 +279,7 @@ class MessageDispatcherTest {
                                 }
                             }
                     },
-                    DbClientContacts(),
+                    DbClientContacts(Clock.System),
                     DbChannelBindings(),
                 )
 

@@ -38,7 +38,7 @@ import kotlin.time.Duration.Companion.minutes
 class OverdueJournalScheduler(
     private val db: Database,
     private val tasks: Tasks,
-    private val clock: Clock = Clock.System,
+    private val clock: Clock,
     private val interval: Duration = 5.minutes,
 ) {
     private val logger = LoggerFactory.getLogger(OverdueJournalScheduler::class.java)

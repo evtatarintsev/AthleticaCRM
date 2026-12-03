@@ -14,6 +14,7 @@ import org.athletica.crm.domain.attendance.AttendanceMark
 import org.athletica.crm.domain.sessions.DbScheduleSync
 import org.athletica.crm.storage.asLocalTime
 import org.athletica.crm.storage.asUuid
+import org.athletica.crm.systemCalendar
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +26,7 @@ import kotlin.test.assertNotNull
  */
 class ScheduleSyncAttendanceTest {
     private val fixture = AttendanceFixture()
-    private val sync = DbScheduleSync()
+    private val sync = DbScheduleSync(systemCalendar())
 
     /** Ближайший понедельник строго после сегодняшнего дня. */
     private val nextMonday = generateSequence(fixture.today.plusDays(1)) { it.plusDays(1) }.first { it.dayOfWeek.name == "MONDAY" }

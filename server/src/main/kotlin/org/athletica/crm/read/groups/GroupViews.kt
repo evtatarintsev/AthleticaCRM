@@ -24,6 +24,8 @@ data class GroupListQuery(
     val disciplineIds: List<DisciplineId> = emptyList(),
     /** Оставить группы, у которых есть хотя бы один из тренеров. */
     val employeeIds: List<EmployeeId> = emptyList(),
+    /** «Сегодня» организации: по нему выбирается действующая версия расписания. */
+    val today: LocalDate,
 )
 
 /**
@@ -49,9 +51,12 @@ interface GroupListView {
  * тренеры и активные участники — одним запросом.
  */
 interface GroupDetailView {
-    /** Возвращает карточку группы [id]; ошибка, если группа не найдена в организации. */
+    /**
+     * Возвращает карточку группы [id] с расписанием, действующим на дату [today];
+     * ошибка, если группа не найдена в организации.
+     */
     context(ctx: EmployeeRequestContext, tr: Transaction)
-    suspend fun byId(id: GroupId): GroupDetailResponse
+    suspend fun byId(id: GroupId, today: LocalDate): GroupDetailResponse
 }
 
 /** Параметры выборки занятий группы; период проверен маршрутом. */
@@ -62,6 +67,8 @@ data class GroupSessionsQuery(
     val from: LocalDate,
     /** Последний день периода включительно. */
     val to: LocalDate,
+    /** Момент «сейчас»: по нему выбираются последнее прошедшее и ближайшее занятия. */
+    val now: Instant,
 )
 
 /**

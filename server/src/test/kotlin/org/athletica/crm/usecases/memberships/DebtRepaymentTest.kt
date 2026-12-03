@@ -44,6 +44,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /** DB-тесты неоплаченных занятий, погашения долга и задачи «Проверить клиента». */
@@ -213,6 +214,7 @@ class DebtRepaymentTest {
             val real = DbParticipations()
             val manual =
                 DbMemberships(
+                    Clock.System,
                     object : Participations {
                         context(ctx: RequestContext, tr: Transaction)
                         override suspend fun lock(sessionId: SessionId, clientId: ClientId): Participation? {
@@ -306,7 +308,7 @@ class DebtRepaymentTest {
             val issued = fixture.issue(client, Activation.OnFirstVisit(null), issuedOn = date(5))
             fixture.at(date(10))
             val failingTasks =
-                object : Tasks by DbTasks() {
+                object : Tasks by DbTasks(Clock.System) {
                     context(ctx: RequestContext, tr: Transaction)
                     override suspend fun new(
                         id: TaskId,
@@ -322,11 +324,12 @@ class DebtRepaymentTest {
                     TestPostgres.db,
                     fixture.memberships,
                     DbParticipations(),
-                    DbNotifications(),
-                    DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+                    DbNotifications(Clock.System),
+                    DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
                     calendar,
                     unpaid,
                     failingTasks,
+                    fixture.clock,
                 )
             val session = debits.session(date(10))
             debits.mark(session, client, "present")
@@ -341,11 +344,11 @@ class DebtRepaymentTest {
         MembershipScheduler(
             db = TestPostgres.db,
             memberships = fixture.memberships,
-            notifications = DbNotifications(),
-            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+            notifications = DbNotifications(Clock.System),
+            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
             calendar = calendar,
             unpaidSessions = unpaid,
-            tasks = DbTasks(),
+            tasks = DbTasks(Clock.System),
             clock = fixture.clock,
         )
 }

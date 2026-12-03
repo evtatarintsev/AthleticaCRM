@@ -18,11 +18,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** Интеграционные тесты репозитория [DbPayments]. */
 class DbPaymentsTest {
-    private val payments = DbPayments()
+    private val payments = DbPayments(Clock.System)
     private val userId = UserId.new()
     private val employeeId = EmployeeId.new()
 

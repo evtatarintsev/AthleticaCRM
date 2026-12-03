@@ -13,12 +13,13 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** DB-тесты справочника меток: жизненный цикл метки, уникальность названия и аудит. */
 class DbAttendanceLabelsTest {
     private val fixture = AttendanceFixture()
     private val audit = AuditLogStub()
-    private val labels = AuditAttendanceLabels(DbAttendanceLabels(), audit)
+    private val labels = AuditAttendanceLabels(DbAttendanceLabels(Clock.System), audit)
 
     @Before
     fun setUp() {

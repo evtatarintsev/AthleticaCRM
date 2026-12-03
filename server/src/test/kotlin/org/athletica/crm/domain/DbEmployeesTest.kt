@@ -39,6 +39,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 class DbEmployeesTest {
@@ -51,7 +52,7 @@ class DbEmployeesTest {
     private val otherCtx = employeeContext(lang = Lang.EN, orgId = otherOrgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = otherEmployeeId, username = "other@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission())
     private val users = DbUsers(PasswordHasher())
     private val roles = DbRoles()
-    private val employees = DbEmployees(users, roles)
+    private val employees = DbEmployees(users, roles, Clock.System)
 
     private val emptyPermission = EmployeePermissionSelection()
 

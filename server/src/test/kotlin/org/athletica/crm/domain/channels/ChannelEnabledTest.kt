@@ -17,13 +17,14 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 
 /** Тесты включения и выключения интеграции [DbChannelIntegrations.setEnabled]. */
 class ChannelEnabledTest {
     private val orgId = OrgId.new()
     private val otherOrgId = OrgId.new()
     private val integrations =
-        DbChannelIntegrations(ProviderChannelTransports(telegramTestApi { error("Bot API не вызывается") }, smsAeroTestApi { error("SMS Aero не вызывается") }), DbClientContacts(), DbChannelBindings())
+        DbChannelIntegrations(ProviderChannelTransports(telegramTestApi { error("Bot API не вызывается") }, smsAeroTestApi { error("SMS Aero не вызывается") }), DbClientContacts(Clock.System), DbChannelBindings())
 
     @Before
     fun setUp() {

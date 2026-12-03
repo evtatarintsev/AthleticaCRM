@@ -149,7 +149,7 @@ class EmployeeAccessRoutesTest {
         }
 
     @Test
-    fun `владельца и себя заблокировать нельзя`() =
+    fun `владелец себя не блокирует, сотрудник не блокирует никого`() =
         runTest {
             val owner = signUpOwner()
             testApplication {
@@ -159,13 +159,15 @@ class EmployeeAccessRoutesTest {
                 invite(ownerToken, id, "anna@example.com")
                 val employeeToken = json.decodeFromString<LoginResponse>(login(owner, "anna@example.com").bodyAsText()).accessToken
 
-                val ownerBlock = post(employeeToken, "employees/block", """{"employeeId":"${owner.employeeId}"}""")
-                assertEquals(HttpStatusCode.BadRequest, ownerBlock.status)
-                assertTrue("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED" in ownerBlock.bodyAsText())
+                val ownerSelfBlock = post(ownerToken, "employees/block", """{"employeeId":"${owner.employeeId}"}""")
+                assertEquals(HttpStatusCode.BadRequest, ownerSelfBlock.status)
+                assertTrue("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED" in ownerSelfBlock.bodyAsText())
 
-                val selfBlock = post(employeeToken, "employees/block", """{"employeeId":"$id"}""")
-                assertEquals(HttpStatusCode.BadRequest, selfBlock.status)
-                assertTrue("EMPLOYEE_CANNOT_BLOCK_SELF" in selfBlock.bodyAsText())
+                listOf(owner.employeeId.toString(), id.toString()).forEach { target ->
+                    val denied = post(employeeToken, "employees/block", """{"employeeId":"$target"}""")
+                    assertEquals(HttpStatusCode.BadRequest, denied.status)
+                    assertTrue("PERMISSION_DENIED" in denied.bodyAsText())
+                }
             }
         }
 }

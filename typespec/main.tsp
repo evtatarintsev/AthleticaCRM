@@ -449,6 +449,7 @@ model AuthMeResponse {
   permissions?: UserPermission[] = #[];
   emailVerificationPending?: boolean = false;
   demo?: boolean = false;
+  isOwner?: boolean = false;
 }
 
 scalar AuthSessionId extends Uuid;

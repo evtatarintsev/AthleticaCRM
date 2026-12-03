@@ -57,7 +57,8 @@ export function EmployeesPage({
 }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
-  const branchId = useSession(api).currentBranch.id;
+  const session = useSession(api);
+  const branchId = session.currentBranch.id;
   const employeesQuery = apiQuery(api, branchId, "employees/list");
   const employees = useQuery(employeesQuery);
   const [search, setSearch] = useState("");
@@ -78,12 +79,14 @@ export function EmployeesPage({
       <PageHeader
         title={t("employees.title")}
         actions={
-          <Button asChild>
-            <Link to="/employees" search={{ create: true }} replace>
-              <PlusIcon aria-hidden />
-              {t("employees.add")}
-            </Link>
-          </Button>
+          session.isOwner && (
+            <Button asChild>
+              <Link to="/employees" search={{ create: true }} replace>
+                <PlusIcon aria-hidden />
+                {t("employees.add")}
+              </Link>
+            </Button>
+          )
         }
       />
       {employees.isPending && (
@@ -143,9 +146,13 @@ export function EmployeesPage({
                     <EmployeeCard
                       api={api}
                       employee={employee}
-                      onSendAccess={() => {
-                        setSendAccessFor(employee);
-                      }}
+                      onSendAccess={
+                        session.isOwner
+                          ? () => {
+                              setSendAccessFor(employee);
+                            }
+                          : null
+                      }
                     />
                   </li>
                 ))}
@@ -170,9 +177,13 @@ export function EmployeesPage({
                         key={employee.id}
                         api={api}
                         employee={employee}
-                        onSendAccess={() => {
-                          setSendAccessFor(employee);
-                        }}
+                        onSendAccess={
+                          session.isOwner
+                            ? () => {
+                                setSendAccessFor(employee);
+                              }
+                            : null
+                        }
                       />
                     ))}
                   </tbody>
@@ -223,16 +234,19 @@ export function EmployeesPage({
   );
 }
 
-/** Кнопка отправки доступа сотруднику [employee] без доступа; для остальных — `null`. */
+/**
+ * Кнопка отправки доступа сотруднику [employee] без доступа; для остальных и без права
+ * управлять сотрудниками ([onSendAccess] — `null`) — `null`.
+ */
 function SendAccessButton({
   employee,
   onSendAccess,
 }: {
   employee: EmployeeListItem;
-  onSendAccess: () => void;
+  onSendAccess: (() => void) | null;
 }) {
   const { t } = useI18n();
-  if (employee.status !== "NO_ACCESS") {
+  if (employee.status !== "NO_ACCESS" || onSendAccess === null) {
     return null;
   }
   return (
@@ -255,7 +269,7 @@ function EmployeeRow({
 }: {
   api: ApiClient;
   employee: EmployeeListItem;
-  onSendAccess: () => void;
+  onSendAccess: (() => void) | null;
 }) {
   return (
     <tr className="hover:bg-muted/30">
@@ -312,7 +326,7 @@ function EmployeeCard({
 }: {
   api: ApiClient;
   employee: EmployeeListItem;
-  onSendAccess: () => void;
+  onSendAccess: (() => void) | null;
 }) {
   const contact = employee.email ?? employee.phoneNo;
   return (

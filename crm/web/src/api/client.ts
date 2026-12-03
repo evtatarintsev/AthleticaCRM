@@ -187,7 +187,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           typeof payload === "object" &&
           payload !== null &&
           !Array.isArray(payload)
-          ? { emailVerificationPending: false, demo: false, ...payload }
+          ? { emailVerificationPending: false, demo: false, isOwner: false, ...payload }
           : payload,
       );
       if (!decoded.success) {

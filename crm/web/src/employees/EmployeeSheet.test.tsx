@@ -9,7 +9,7 @@ import {
   UpdateEmployeeRequestSchema,
 } from "@/api/generated/contracts";
 import { ru } from "@/i18n/ru";
-import { appServer, center, json, openApp } from "@/test/app";
+import { appServer, center, json, openApp, session } from "@/test/app";
 
 const coachRole = {
   id: "0199a0b2-7c3e-7d2a-9f10-000000000301",
@@ -119,6 +119,7 @@ function formServer({
   };
   const conflict = () => json({ code: "EMAIL_TAKEN", message: "Email уже занят" }, 409);
   return appServer({
+    "auth/me": () => json({ ...session(), isOwner: true }),
     "employees/list": () => json({ employees: [...detailsById.values()], total: detailsById.size }),
     "employees/roles": () => json({ roles: orgRoles }),
     "employees/roles/create": ({ body }) => {

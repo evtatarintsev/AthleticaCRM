@@ -122,6 +122,7 @@ export function session(
     permissions,
     emailVerificationPending: false,
     demo: false,
+    isOwner: false,
   };
 }
 

@@ -14,6 +14,7 @@ import org.athletica.crm.core.entityids.toUploadId
 import org.athletica.crm.core.entityids.toUserId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.UserPermission
+import org.athletica.crm.core.permissions.requireManageEmployees
 import org.athletica.crm.core.toEmailAddress
 import org.athletica.crm.domain.auth.AuthSessions
 import org.athletica.crm.domain.auth.DbAuthSessions
@@ -62,6 +63,7 @@ class DbEmployees(
         permissions: EmployeePermissionSelection,
         availableBranches: EmployeeBranchAccess,
     ): Employee {
+        requireManageEmployees()
         val permissionSettings = roles.resolve(permissions)
         val (allBranchesAccess, branchIds) =
             when (availableBranches) {

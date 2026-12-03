@@ -58,6 +58,7 @@ fun profileApi(
                 permissions = grantedPermissions().toList(),
                 emailVerificationPending = db.transaction { emailVerifications.pending(user.id) },
                 demo = demo,
+                isOwner = ctx.employee.isOwner,
             )
         }
 

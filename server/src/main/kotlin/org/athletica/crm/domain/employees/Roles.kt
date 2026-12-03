@@ -9,6 +9,7 @@ import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.storage.Transaction
 import kotlin.uuid.Uuid
 
+/** Каталог ролей организации; создание и изменение ролей — только владельцу (`PERMISSION_DENIED`). */
 interface Roles {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun new(role: EmployeeRole)

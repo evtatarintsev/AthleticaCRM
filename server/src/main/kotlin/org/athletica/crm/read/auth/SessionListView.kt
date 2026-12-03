@@ -11,7 +11,8 @@ import kotlin.time.Instant
 interface SessionListView {
     /**
      * Сеансы по запросу [query], от недавних к давним; сеанс запроса отмечен текущим.
-     * Ошибка `EMPLOYEE_NOT_FOUND`, если сотрудника нет в организации.
+     * Ошибка `EMPLOYEE_NOT_FOUND`, если сотрудника нет в организации; чужие сеансы видит
+     * только владелец, иначе ошибка `PERMISSION_DENIED`.
      */
     context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun list(query: SessionListQuery): SessionListResponse

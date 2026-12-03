@@ -116,7 +116,7 @@ function EmployeeCard({
   const [sendAccessOpen, setSendAccessOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const canBlock = !employee.isOwner && employee.id !== session.employeeId;
+  const canBlock = session.isOwner && !employee.isOwner && employee.id !== session.employeeId;
   const blocked = employee.status === "BLOCKED";
 
   const refresh = () =>
@@ -160,7 +160,7 @@ function EmployeeCard({
         </div>
         {failure !== null && <FormAlert message={failure} />}
         <div className="flex flex-wrap justify-center gap-2">
-          {employee.status === "NO_ACCESS" && (
+          {session.isOwner && employee.status === "NO_ACCESS" && (
             <Button
               type="button"
               variant="outline"
@@ -173,16 +173,18 @@ function EmployeeCard({
               {t("employees.sendAccess")}
             </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              onEditOpenChange(true);
-            }}
-          >
-            <PencilIcon aria-hidden />
-            {t("action.edit")}
-          </Button>
+          {session.isOwner && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                onEditOpenChange(true);
+              }}
+            >
+              <PencilIcon aria-hidden />
+              {t("action.edit")}
+            </Button>
+          )}
           {canBlock && blocked && (
             <Button
               type="button"
@@ -245,7 +247,7 @@ function EmployeeCard({
         </section>
       )}
       <BranchAccessSection api={api} employee={employee} />
-      {employee.status !== "NO_ACCESS" && (
+      {session.isOwner && employee.status !== "NO_ACCESS" && (
         <EmployeeSessionsSection api={api} employeeId={employee.id} canTerminate={canBlock} />
       )}
       <ConfirmDialog

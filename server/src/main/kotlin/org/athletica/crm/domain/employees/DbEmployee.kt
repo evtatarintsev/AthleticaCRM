@@ -11,6 +11,7 @@ import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.permissions.UserPermission
+import org.athletica.crm.core.permissions.requireManageEmployees
 import org.athletica.crm.domain.auth.AuthSessions
 import org.athletica.crm.domain.auth.Users
 import org.athletica.crm.domain.branch.DbBranches
@@ -131,6 +132,7 @@ data class DbEmployee(
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun invite(email: EmailAddress, password: String) {
+        requireManageEmployees()
         when (access) {
             is EmployeeAccess.NoLogin -> {}
             is EmployeeAccess.Active -> throw CommonDomainError("EMPLOYEE_ACCESS_ALREADY_SENT", Messages.EmployeeAccessAlreadySent.localize())
@@ -156,15 +158,20 @@ data class DbEmployee(
         sessions.delete(sessionId, userId ?: throw CommonDomainError("AUTH_SESSION_NOT_FOUND", Messages.AuthSessionNotFound.localize()))
     }
 
-    /** Проверяет, что сотрудник не владелец и не автор запроса: только такого можно блокировать и лишать сессий. */
+    /**
+     * Проверяет, что запрос делает владелец, а сотрудник не владелец и не автор запроса:
+     * только такого можно блокировать и лишать сессий.
+     */
     context(ctx: EmployeeRequestContext)
     private fun ensureBlockable() {
+        requireManageEmployees()
         ensure(!isOwner) { CommonDomainError("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED", Messages.EmployeeOwnerCannotBeBlocked.localize()) }
         ensure(id != ctx.employee.id) { CommonDomainError("EMPLOYEE_CANNOT_BLOCK_SELF", Messages.EmployeeCannotBlockSelf.localize()) }
     }
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun unblock() {
+        requireManageEmployees()
         if (access is EmployeeAccess.Blocked) {
             updateBlockedAt(null)
         }
@@ -191,6 +198,7 @@ data class DbEmployee(
         newEmail: EmailAddress?,
         newAvailableBranches: EmployeeBranchAccess,
     ): Employee {
+        requireManageEmployees()
         ensure(ctx.orgId == orgId) { CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()) }
         return copy(
             name = newName.value,

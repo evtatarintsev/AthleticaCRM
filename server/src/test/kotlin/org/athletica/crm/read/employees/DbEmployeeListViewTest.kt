@@ -122,6 +122,21 @@ class DbEmployeeListViewTest {
         }
 
     @Test
+    fun `отдаёт телефон и email сотрудника`() =
+        runTest {
+            val id = insertEmployee("Анна")
+            TestPostgres.db
+                .sql("UPDATE employees SET phone_no = '+79990001122', email = 'anna@example.com' WHERE id = :id")
+                .bind("id", id)
+                .execute()
+            insertEmployee("Борис")
+
+            val response = list()
+
+            assertEquals(listOf("+79990001122" to "anna@example.com", null to null), response.employees.map { it.phoneNo to it.email })
+        }
+
+    @Test
     fun `включает названия ролей каждого сотрудника`() =
         runTest {
             val withRole = insertEmployee("Сотрудник")

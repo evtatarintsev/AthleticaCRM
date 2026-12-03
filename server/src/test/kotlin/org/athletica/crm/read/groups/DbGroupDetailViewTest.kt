@@ -139,13 +139,14 @@ class DbGroupDetailViewTest {
             .execute()
     }
 
-    private suspend fun detail(orgId: Uuid, id: GroupId): GroupDetailResponse {
+    /** Карточка группы [id], запрошенная в филиале [branchId] организации [orgId]. */
+    private suspend fun detail(orgId: Uuid, id: GroupId, branchId: Uuid? = null): GroupDetailResponse {
         val context =
             employeeContext(
                 lang = Lang.RU,
                 userId = UserId.new(),
                 orgId = OrgId(orgId),
-                branchId = ensureBranch(orgId).toBranchId(),
+                branchId = (branchId ?: ensureBranch(orgId)).toBranchId(),
                 employeeId = EmployeeId.new(),
                 username = "test@example.com",
                 clientIp = null,
@@ -206,6 +207,20 @@ class DbGroupDetailViewTest {
             val foreign = insertGroup(orgB, "Чужая")
 
             assertFailsWith<AppError> { detail(orgA, foreign) }
+        }
+
+    @Test
+    fun `группа другого филиала не находится`() =
+        runTest {
+            val orgId = insertOrg()
+            val groupId = insertGroup(orgId, "Йога")
+            val second = Uuid.generateV7()
+            TestPostgres.db
+                .sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", second).bind("orgId", orgId).bind("name", "Второй")
+                .execute()
+
+            assertEquals("GROUP_NOT_FOUND", assertFailsWith<AppError> { detail(orgId, groupId, second) }.code)
         }
 
     @Test

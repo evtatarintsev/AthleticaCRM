@@ -42,7 +42,7 @@ class OrgEmailsTest {
                         emails.schedule(listOf(EmailAddress("owner@example.com")), "Welcome", "Text", "<p>Text</p>")
                     }
                     val employees = EmailEmployees(DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System), emails)
-                    context(employeeContext(second)) {
+                    context(employeeContext(second, isOwner = true)) {
                         val employee = employees.new(EmployeeId.new(), testName("Trainer"), null, null, null, EmployeePermissionSelection(), EmployeeBranchAccess.All)
                         employee.invite(EmailAddress("trainer@example.com"), "invitePassword")
                     }

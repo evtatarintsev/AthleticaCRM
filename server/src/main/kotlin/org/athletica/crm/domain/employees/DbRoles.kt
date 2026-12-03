@@ -6,6 +6,7 @@ import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.permissions.UserPermission
+import org.athletica.crm.core.permissions.requireManageEmployees
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asStringOrNull
@@ -17,6 +18,7 @@ import kotlin.uuid.Uuid
 class DbRoles : Roles {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(role: EmployeeRole) {
+        requireManageEmployees()
         tr.sql("INSERT INTO roles (id, org_id, name) VALUES (:id, :orgId, :name)")
             .bind("id", role.id)
             .bind("orgId", ctx.orgId)
@@ -33,6 +35,7 @@ class DbRoles : Roles {
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun update(role: EmployeeRole) {
+        requireManageEmployees()
         val updated =
             tr.sql("UPDATE roles SET name = :name WHERE id = :id AND org_id = :orgId")
                 .bind("id", role.id)

@@ -40,12 +40,13 @@ export function RolesSheet({
 
 /**
  * Роли организации карточками с правами-ярлыками; создание и изменение роли открываются
- * панелью поверх.
+ * панелью поверх — только владельцу, остальным роли видны без правки.
  */
 function RolesPanel({ api }: { api: ApiClient }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
-  const branchId = useSession(api).currentBranch.id;
+  const session = useSession(api);
+  const branchId = session.currentBranch.id;
   const rolesQuery = apiQuery(api, branchId, "employees/roles");
   const roles = useQuery(rolesQuery);
   const [editing, setEditing] = useState<Editing>({ kind: "create" });
@@ -71,16 +72,18 @@ function RolesPanel({ api }: { api: ApiClient }) {
   return (
     <>
       <EditSheetBody>
-        <div className="flex justify-end">
-          <Button
-            onClick={() => {
-              openEditor({ kind: "create" });
-            }}
-          >
-            <PlusIcon aria-hidden />
-            {t("roles.add")}
-          </Button>
-        </div>
+        {session.isOwner && (
+          <div className="flex justify-end">
+            <Button
+              onClick={() => {
+                openEditor({ kind: "create" });
+              }}
+            >
+              <PlusIcon aria-hidden />
+              {t("roles.add")}
+            </Button>
+          </div>
+        )}
         {roles.isPending && <Skeleton className="h-32 w-full" />}
         {roles.isError && <FormAlert message={t("directory.loadError")} />}
         {roles.data?.roles.length === 0 && (
@@ -92,11 +95,12 @@ function RolesPanel({ api }: { api: ApiClient }) {
               <li key={role.id}>
                 <button
                   type="button"
+                  disabled={!session.isOwner}
                   aria-label={t("directory.edit", { name: role.name })}
                   onClick={() => {
                     openEditor({ kind: "edit", role });
                   }}
-                  className="w-full space-y-2 rounded-lg border bg-card p-4 text-left outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="w-full space-y-2 rounded-lg border bg-card p-4 text-left outline-none enabled:hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   <span className="block font-medium break-words">{role.name}</span>
                   <span className="flex flex-wrap gap-1.5">

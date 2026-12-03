@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { CreateRoleRequestSchema, UpdateRoleRequestSchema } from "@/api/generated/contracts";
 import { ru } from "@/i18n/ru";
-import { appServer, json, openApp } from "@/test/app";
+import { appServer, json, openApp, session } from "@/test/app";
 
 const coach = {
   id: "0199a0b2-7c3e-7d2a-9f10-000000000301",
@@ -19,6 +19,7 @@ function rolesServer({
   let roles = initial;
   const conflict = () => json({ code: "ROLE_EXISTS", message: "Роль уже есть" }, 409);
   return appServer({
+    "auth/me": () => json({ ...session(), isOwner: true }),
     "employees/roles": () => json({ roles }),
     "employees/roles/create": ({ body }) => {
       if (failSave) {

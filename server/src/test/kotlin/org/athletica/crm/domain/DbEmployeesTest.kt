@@ -6,6 +6,7 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
+import org.athletica.crm.core.entityids.AuthSessionId
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
@@ -48,8 +49,8 @@ class DbEmployeesTest {
     private val employeeId = EmployeeId.new()
     private val otherEmployeeId = EmployeeId.new()
 
-    private val ctx = employeeContext(lang = Lang.EN, orgId = orgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = employeeId, username = "owner@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission())
-    private val otherCtx = employeeContext(lang = Lang.EN, orgId = otherOrgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = otherEmployeeId, username = "other@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission())
+    private val ctx = employeeContext(lang = Lang.EN, orgId = orgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = employeeId, username = "owner@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission(), isOwner = true)
+    private val otherCtx = employeeContext(lang = Lang.EN, orgId = otherOrgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = otherEmployeeId, username = "other@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission(), isOwner = true)
     private val users = DbUsers(PasswordHasher())
     private val roles = DbRoles()
     private val employees = DbEmployees(users, roles, Clock.System)
@@ -771,6 +772,30 @@ class DbEmployeesTest {
 
             attempt { employees.byId(id).block() }
             assertEquals(blockedAt, assertIs<EmployeeAccess.Blocked>(attempt { employees.byId(id) }.access).blockedAt)
+        }
+
+    @Test
+    fun `не владелец не управляет сотрудниками, даже со всеми правами`() =
+        runTest {
+            val id = EmployeeId.new()
+            invitedEmployee(id, "managed@example.com")
+            val staff = employeeContext(orgId = orgId, permissions = EmployeePermission(emptyList(), UserPermission.entries.toSet(), emptySet()))
+            val denied: List<
+                suspend context(EmployeeRequestContext, Transaction)
+                () -> Unit,
+            > =
+                listOf(
+                    { employees.new(EmployeeId.new(), testName("Помощник"), null, null, null, emptyPermission) },
+                    { employees.byId(id).withNew(testName("Сотрудник"), EmployeePermissionSelection(grantedPermissions = setOf(UserPermission.CAN_MANAGE_FINANCE)), null, null, null, EmployeeBranchAccess.All) },
+                    { employees.byId(id).invite("other-login@example.com".toEmailAddress(), "secret123") },
+                    { employees.byId(id).block() },
+                    { employees.byId(id).unblock() },
+                    { employees.byId(id).terminateSession(AuthSessionId.new()) },
+                )
+            denied.forEach { command ->
+                val error = assertFailsWith<AppError> { TestPostgres.db.transaction { context(staff) { command() } } }
+                assertEquals("PERMISSION_DENIED", error.code)
+            }
         }
 
     @Test

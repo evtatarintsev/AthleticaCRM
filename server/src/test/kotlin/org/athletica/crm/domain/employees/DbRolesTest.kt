@@ -27,8 +27,8 @@ class DbRolesTest {
     private val employeeId = EmployeeId.new()
     private val otherEmployeeId = EmployeeId.new()
 
-    private val ctx = employeeContext(lang = Lang.EN, orgId = orgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = employeeId, username = "user@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission())
-    private val otherCtx = employeeContext(lang = Lang.EN, orgId = otherOrgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = otherEmployeeId, username = "user@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission())
+    private val ctx = employeeContext(lang = Lang.EN, orgId = orgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = employeeId, username = "user@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission(), isOwner = true)
+    private val otherCtx = employeeContext(lang = Lang.EN, orgId = otherOrgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = otherEmployeeId, username = "user@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission(), isOwner = true)
 
     private lateinit var roles: DbRoles
 
@@ -165,5 +165,20 @@ class DbRolesTest {
             assertEquals("ROLE_NOT_FOUND", error.code)
             val kept = TestPostgres.db.transaction { context(otherCtx) { roles.list() } }.single()
             assertEquals(setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE), kept.permissions)
+        }
+
+    @Test
+    fun `не владелец не создаёт и не меняет роли, даже со всеми правами`() =
+        runTest {
+            val role = EmployeeRole(Uuid.random(), testName("Тренер"), emptySet())
+            TestPostgres.db.transaction { context(ctx) { roles.new(role) } }
+            val staff = employeeContext(orgId = orgId, permissions = EmployeePermission(emptyList(), UserPermission.entries.toSet(), emptySet()))
+
+            val created = assertFailsWith<CommonDomainError> { TestPostgres.db.transaction { context(staff) { roles.new(EmployeeRole(Uuid.random(), testName("Своя"), UserPermission.entries.toSet())) } } }
+            val updated = assertFailsWith<CommonDomainError> { TestPostgres.db.transaction { context(staff) { roles.update(role.copy(permissions = setOf(UserPermission.CAN_MANAGE_FINANCE))) } } }
+
+            assertEquals("PERMISSION_DENIED", created.code)
+            assertEquals("PERMISSION_DENIED", updated.code)
+            assertEquals(listOf(role), TestPostgres.db.transaction { context(ctx) { roles.list() } })
         }
 }

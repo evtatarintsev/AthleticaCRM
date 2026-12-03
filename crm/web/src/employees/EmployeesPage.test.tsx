@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { SendEmployeeAccessRequestSchema } from "@/api/generated/contracts";
 import { ru } from "@/i18n/ru";
-import { appServer, center, empty, json, openApp } from "@/test/app";
+import { appServer, center, empty, json, openApp, session } from "@/test/app";
 
 /** Первый элемент [items] или ошибка, если список пуст — для строгого `noUncheckedIndexedAccess`. */
 function first<T>(items: readonly T[]): T {
@@ -68,9 +68,10 @@ function detailOf(employee: typeof anna | typeof boris) {
   };
 }
 
-/** Сервер со списком сотрудников, ролями и филиалами в памяти. */
-function employeesServer() {
+/** Сервер со списком сотрудников, ролями и филиалами в памяти; сессия владельца при [isOwner]. */
+function employeesServer(isOwner = true) {
   return appServer({
+    "auth/me": () => json({ ...session(), isOwner }),
     "employees/list": () => json({ employees: [anna, boris, vera, gleb], total: 4 }),
     "employees/roles": () => json({ roles: [] }),
     "branches/list": () => json({ branches: [center] }),
@@ -171,6 +172,18 @@ describe("список сотрудников", () => {
       .to("employees/send-access")
       .map((r) => SendEmployeeAccessRequestSchema.parse(r.body));
     expect(sent).toMatchObject({ employeeId: boris.id, email: boris.email, password: "secret123" });
+  });
+
+  it("не-владельцу не показывает добавление сотрудника и отправку доступа", async () => {
+    openApp("/employees", employeesServer(false).fetch);
+
+    await screen.findAllByText(boris.name);
+    expect(screen.queryByRole("link", { name: ru["employees.add"] })).not.toBeInTheDocument();
+    expect(
+      screen.queryAllByRole("button", {
+        name: ru["employees.sendAccessFor"].replace("{name}", boris.name),
+      }),
+    ).toHaveLength(0);
   });
 
   it("клик по сотруднику открывает панель карточки с контактами и ролями", async () => {

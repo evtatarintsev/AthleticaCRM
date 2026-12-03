@@ -6,6 +6,7 @@ import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toAuthSessionId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
+import org.athletica.crm.core.permissions.requireManageEmployees
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
@@ -19,6 +20,9 @@ import org.athletica.crm.storage.asUuidOrNull
 class DbSessionListView : SessionListView {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(query: SessionListQuery): SessionListResponse {
+        if (query.employeeId != ctx.employee.id) {
+            requireManageEmployees()
+        }
         val rows =
             tr
                 .sql(SQL)

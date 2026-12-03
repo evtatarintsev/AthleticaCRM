@@ -30,5 +30,6 @@
     "CAN_MANAGE_CLIENT_APP"
   ],
   "emailVerificationPending": true,
-  "demo": false
+  "demo": false,
+  "isOwner": true
 }

@@ -286,7 +286,7 @@ class AuthSessionsRoutesTest {
         }
 
     @Test
-    fun `сеанс сотрудника завершается из карточки, сеанс владельца — нет`() =
+    fun `владелец завершает сеанс сотрудника из карточки, сотруднику чужие сеансы недоступны`() =
         runTest {
             val owner = signUpOwner()
             testApplication {
@@ -302,10 +302,13 @@ class AuthSessionsRoutesTest {
                 assertEquals(HttpStatusCode.Unauthorized, get(anna.accessToken, "auth/me").status)
 
                 val annaAgain = login(owner, "anna@example.com")
-                val ownerSession = sessions(annaAgain.accessToken, "employees/sessions?employeeId=${owner.employeeId}").items.first().id
+                val ownerSession = sessions(ownerToken, "auth/sessions").items.first().id
+                val listed = get(annaAgain.accessToken, "employees/sessions?employeeId=${owner.employeeId}")
+                assertEquals(HttpStatusCode.BadRequest, listed.status)
+                assertTrue("PERMISSION_DENIED" in listed.bodyAsText())
                 val rejected = post(annaAgain.accessToken, "employees/sessions/terminate", """{"employeeId":"${owner.employeeId}","sessionId":"$ownerSession"}""")
                 assertEquals(HttpStatusCode.BadRequest, rejected.status)
-                assertTrue("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED" in rejected.bodyAsText())
+                assertTrue("PERMISSION_DENIED" in rejected.bodyAsText())
             }
         }
 

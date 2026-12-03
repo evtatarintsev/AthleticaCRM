@@ -35363,6 +35363,10 @@
           "demo": {
             "type": "boolean",
             "default": false
+          },
+          "isOwner": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

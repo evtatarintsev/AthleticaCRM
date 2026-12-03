@@ -1,0 +1,17 @@
+{
+  "id": "<id:1>",
+  "name": "Старший тренер",
+  "avatarId": null,
+  "isOwner": false,
+  "status": "ACTIVE",
+  "lastSeenAt": "<ts>",
+  "online": true,
+  "joinedAt": "<ts>",
+  "roles": [],
+  "phoneNo": "+79990001122",
+  "email": "<email:1>",
+  "grantedPermissions": [],
+  "revokedPermissions": [],
+  "allBranchesAccess": true,
+  "branchIds": []
+}

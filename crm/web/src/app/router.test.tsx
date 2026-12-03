@@ -22,6 +22,7 @@ const me = {
   permissions: [],
   emailVerificationPending: false,
   demo: false,
+  isOwner: false,
 };
 
 /** JSON-ответ с кодом [status]. */

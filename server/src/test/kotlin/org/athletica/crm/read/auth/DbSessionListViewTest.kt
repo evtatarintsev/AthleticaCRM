@@ -49,11 +49,11 @@ class DbSessionListViewTest {
         TestPostgres.db.transaction { DbAuthSessions().new(userId, orgId, null, null, at, Instant.DISTANT_PAST) }
             .id
 
-    /** Сеансы сотрудника [employee], запрошенные из сеанса [current]. */
-    private suspend fun list(employee: EmployeeId, current: AuthSessionId?): SessionListResponse =
+    /** Сеансы сотрудника [employee], запрошенные из сеанса [current]; [isOwner] — запрос делает владелец. */
+    private suspend fun list(employee: EmployeeId, current: AuthSessionId?, isOwner: Boolean = false): SessionListResponse =
         run {
             TestPostgres.db.transaction {
-                context(employeeContext(orgId = orgId, userId = userId, employeeId = employeeId, sessionId = current)) {
+                context(employeeContext(orgId = orgId, userId = userId, employeeId = employeeId, sessionId = current, isOwner = isOwner)) {
                     view.list(SessionListQuery(employee, now, 30.days))
                 }
             }
@@ -80,6 +80,12 @@ class DbSessionListViewTest {
     @Test
     fun `сотрудник другой организации не найден`() =
         runTest {
-            assertEquals("EMPLOYEE_NOT_FOUND", assertFailsWith<AppError> { list(foreignEmployeeId, null) }.code)
+            assertEquals("EMPLOYEE_NOT_FOUND", assertFailsWith<AppError> { list(foreignEmployeeId, null, isOwner = true) }.code)
+        }
+
+    @Test
+    fun `чужие сеансы видит только владелец`() =
+        runTest {
+            assertEquals("PERMISSION_DENIED", assertFailsWith<AppError> { list(EmployeeId.new(), null) }.code)
         }
 }

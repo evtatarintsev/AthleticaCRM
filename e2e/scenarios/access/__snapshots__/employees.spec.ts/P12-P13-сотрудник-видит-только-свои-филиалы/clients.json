@@ -1,0 +1,43 @@
+{
+  "clients": [
+    {
+      "id": "<id:2>",
+      "name": "Клиент второго",
+      "avatarId": null,
+      "birthday": null,
+      "gender": "FEMALE",
+      "groups": [],
+      "balance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "customFields": [],
+      "contacts": [],
+      "state": "ACTIVE",
+      "memberships": [],
+      "unpaidSessions": 0,
+      "medicalCertificate": null,
+      "medicalCertificatePending": false
+    },
+    {
+      "id": "<id:3>",
+      "name": "Клиент основного",
+      "avatarId": null,
+      "birthday": null,
+      "gender": "FEMALE",
+      "groups": [],
+      "balance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "customFields": [],
+      "contacts": [],
+      "state": "ACTIVE",
+      "memberships": [],
+      "unpaidSessions": 0,
+      "medicalCertificate": null,
+      "medicalCertificatePending": false
+    }
+  ],
+  "total": 2
+}

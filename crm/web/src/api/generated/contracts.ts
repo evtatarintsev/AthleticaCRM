@@ -580,6 +580,7 @@ export const AuthMeResponseSchema = z
     permissions: z.array(UserPermissionSchema).readonly(),
     emailVerificationPending: z.boolean(),
     demo: z.boolean(),
+    isOwner: z.boolean(),
   })
   .readonly();
 export type AuthMeResponse = z.output<typeof AuthMeResponseSchema>;

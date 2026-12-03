@@ -1,0 +1,27 @@
+{
+  "clientDetail": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "CLIENT_NOT_FOUND"
+  },
+  "clientEdit": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "CLIENT_NOT_FOUND"
+  },
+  "groupDetail": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "GROUP_NOT_FOUND"
+  },
+  "employeeDetail": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "EMPLOYEE_NOT_FOUND"
+  },
+  "cashAccountArchive": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "CASH_ACCOUNT_NOT_FOUND"
+  }
+}

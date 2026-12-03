@@ -28,4 +28,6 @@ data class AuthMeResponse(
     val emailVerificationPending: Boolean = false,
     @SerialName("demo")
     val demo: Boolean = false,
+    @SerialName("isOwner")
+    val isOwner: Boolean = false,
 )

@@ -11,6 +11,18 @@ Before reporting any task as done, always run inside `server/` (Gradle-прое�
 ```
 Never propose changes that fail to compile or violate the linter.
 
+When touching `server/`, additionally run from the root:
+```bash
+mise run check-clock   # бизнес-время только через Di.clock
+```
+«Сейчас» и «сегодня» продукта берутся из `Di.clock` (на стенде e2e — `TestClock`, см. `e2e/README.md`):
+в конструктор или запрос проекции, в SQL — привязанные `:now` / `:today`. Задача запрещает `Clock.System`
+вне корней сборки (`Di.kt`, `admin/AdminDi.kt`), `TestClock`, безопасности (`security/`, `domain/auth/`,
+`domain/clientapp/codes/` — сроки токенов, сессий и кодов входа идут по системному времени) и метаданных
+сообщений LLM, а также `now()` / `CURRENT_DATE` / `CURRENT_TIMESTAMP` в `domain/`, `read/`, `usecases/`
+(кроме очередей outbox `domain/events/`, `domain/mail/`). Технические `created_at` / `updated_at`
+остаются на `DEFAULT now()` колонки.
+
 When touching `crm/web/` (React-фронтенд), additionally run inside `crm/web/`:
 ```bash
 npm run format

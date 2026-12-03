@@ -6,6 +6,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.SystemContexts
+import org.athletica.crm.core.entityids.TariffPlanId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
@@ -245,6 +246,27 @@ class DbMembershipsTest {
         }
 
     @Test
+    fun `выдача с тарифом другой организации отклоняется и не сохраняет абонемент`() =
+        runTest {
+            val other = MembershipFixture()
+            other.setUp()
+            val tariffId = TariffPlanId.new()
+            TestPostgres.db
+                .sql(
+                    "INSERT INTO subscription_tariffs (id, org_id, name, duration_value, duration_unit, price) " +
+                        "VALUES (:id, :orgId, 'Чужой', 1, 'MONTHS', 1000)",
+                ).bind("id", tariffId)
+                .bind("orgId", other.orgId)
+                .execute()
+            val clientId = fixture.insertClient()
+
+            val result = assertFailsWith<AppError> { runCatchingIssue(clientId, listOf(fixture.groupId), tariffId) }
+
+            assertEquals("TARIFF_NOT_FOUND", result.code)
+            assertEquals(emptyList(), fixture.tx { fixture.memberships.forClient(clientId) })
+        }
+
+    @Test
     fun `группы хранятся с абонементом и отдаются с названиями`() =
         runTest {
             val issued = fixture.issue(fixture.insertClient())
@@ -253,24 +275,27 @@ class DbMembershipsTest {
         }
 
     /** Пытается выдать абонемент клиенту [clientId] с группами [groupIds]. */
-    private suspend fun runCatchingIssue(clientId: org.athletica.crm.core.entityids.ClientId, groupIds: List<org.athletica.crm.core.entityids.GroupId>) =
-        fixture.attempt {
-            org.athletica.crm.usecases.memberships.issueMembership(
-                fixture.memberships,
-                org.athletica.crm.core.entityids.MembershipId.new(),
-                clientId,
-                null,
-                "8 занятий",
-                testPositiveInt(8),
-                groupIds,
-                MembershipDuration(testPositiveInt(1), org.athletica.crm.core.subscription.DurationUnit.MONTHS),
-                Money(1_000_00, Currency.RUB),
-                Activation.Immediate,
-                CloseMode.MANUAL,
-                LocalDate(2026, 10, 16),
-                sales = testSales(),
-            )
-        }
+    private suspend fun runCatchingIssue(
+        clientId: org.athletica.crm.core.entityids.ClientId,
+        groupIds: List<org.athletica.crm.core.entityids.GroupId>,
+        tariffPlanId: TariffPlanId? = null,
+    ) = fixture.attempt {
+        org.athletica.crm.usecases.memberships.issueMembership(
+            fixture.memberships,
+            org.athletica.crm.core.entityids.MembershipId.new(),
+            clientId,
+            tariffPlanId,
+            "8 занятий",
+            testPositiveInt(8),
+            groupIds,
+            MembershipDuration(testPositiveInt(1), org.athletica.crm.core.subscription.DurationUnit.MONTHS),
+            Money(1_000_00, Currency.RUB),
+            Activation.Immediate,
+            CloseMode.MANUAL,
+            LocalDate(2026, 10, 16),
+            sales = testSales(),
+        )
+    }
 
     @Test
     fun `forClient возвращает только абонементы своей организации`() =

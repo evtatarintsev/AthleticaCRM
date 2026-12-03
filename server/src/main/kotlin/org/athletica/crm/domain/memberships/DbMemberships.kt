@@ -70,6 +70,12 @@ class DbMemberships(private val clock: Clock, private val participations: Partic
         ) {
             throw CommonDomainError("SALE_ITEM_NOT_FOUND", Messages.MembershipSaleItemNotFound.localize())
         }
+        if (tariffPlanId != null &&
+            tr.sql("SELECT 1 FROM subscription_tariffs WHERE id = :id AND org_id = :orgId")
+                .bind("id", tariffPlanId).bind("orgId", ctx.orgId).firstOrNull { 1 } == null
+        ) {
+            throw CommonDomainError("TARIFF_NOT_FOUND", Messages.MembershipTariffNotFound.localize())
+        }
         val outcome = issueOutcome(activation, closeMode, sessions?.value, groupIds, issuedOn)
         val startDate = (outcome as? IssueOutcome.Active)?.startDate
         val endDate = startDate?.let { duration.endDateFrom(it) }

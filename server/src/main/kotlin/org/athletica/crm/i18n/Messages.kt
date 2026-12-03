@@ -876,6 +876,12 @@ object Messages {
         override val en = "Select at least one group the membership is valid in"
     }
 
+    /** Тариф выдаваемого абонемента не найден в организации. */
+    object MembershipTariffNotFound : LocalizationKey {
+        override val ru = "Тариф абонемента не найден"
+        override val en = "Membership tariff not found"
+    }
+
     object MembershipGroupNotFound : LocalizationKey {
         override val ru = "Группа абонемента не найдена"
         override val en = "Membership group not found"

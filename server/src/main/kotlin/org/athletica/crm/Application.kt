@@ -138,6 +138,7 @@ import org.athletica.crm.routes.sessionsApi
 import org.athletica.crm.routes.sportCatalogApi
 import org.athletica.crm.routes.tariffsApi
 import org.athletica.crm.routes.tasks.tasksApi
+import org.athletica.crm.routes.testHooksRoutes
 import org.athletica.crm.routes.uploadsApi
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.storage.InvalidValue
@@ -284,6 +285,10 @@ fun Application.configureServer() {
             // Webhook ЮKassa — вне спеки и без аутентификации: вызывается платёжным шлюзом напрямую
             route("/api") {
                 checkoutRoutes(di.database, di.payments, di.orgBalances, di.yookassaConfig)
+            }
+            // тестовые хуки стенда e2e — вне спеки, только при заданном токене
+            if (di.testHooksToken.isNotBlank()) {
+                testHooksRoutes(di.testHooksToken)
             }
 
             // маршруты спеки typespec/main.tsp: префикс /api и аутентификация генерируются вместе с ними

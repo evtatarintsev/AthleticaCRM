@@ -1,13 +1,25 @@
 import { defineConfig, devices } from "@playwright/test";
 
-/** Прогон смоук-набора на стенде e2e (`e2e/stand`): CRM доступна раннеру по `app.e2e.test`. */
+/** Файлы сценариев, меняющих время стенда: идут отдельным последовательным проектом `time`. */
+const TIME_SCENARIOS = "**/*.time.spec.ts";
+
+/**
+ * Прогон на стенде e2e (`e2e/stand`): CRM доступна раннеру по `app.e2e.test`. Проекты: `ui` — браузерный
+ * смоук `tests/`, `scenarios` — API-сценарии `scenarios/`, `time` — сценарии со временем (`--workers 1`).
+ */
 export default defineConfig({
-  testDir: "tests",
   globalSetup: "./support/globalSetup.ts",
   fullyParallel: true,
   forbidOnly: true,
   retries: 0,
-  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+  // снимки пишутся только явным `--update-snapshots`; недостающий снимок — падение
+  updateSnapshots: "none",
+  // снимки сценариев лежат рядом со спекой и не зависят от проекта и платформы
+  snapshotPathTemplate: "{testDir}/{testFileDir}/__snapshots__/{testFileName}/{arg}{ext}",
+  reporter: [
+    ["list"],
+    ["html", { open: "never", outputFolder: process.env["E2E_REPORT_DIR"] ?? "playwright-report" }],
+  ],
   use: {
     baseURL: "https://app.e2e.test",
     ignoreHTTPSErrors: true,
@@ -20,7 +32,19 @@ export default defineConfig({
   },
   projects: [
     {
-      name: "chromium",
+      name: "scenarios",
+      testDir: "scenarios",
+      testIgnore: TIME_SCENARIOS,
+    },
+    {
+      name: "time",
+      testDir: "scenarios",
+      testMatch: TIME_SCENARIOS,
+      fullyParallel: false,
+    },
+    {
+      name: "ui",
+      testDir: "tests",
       use: {
         ...devices["Desktop Chrome"],
         // Сертификат стенда самоподписанный: без флага Chromium засыпает лог ошибками рукопожатия.

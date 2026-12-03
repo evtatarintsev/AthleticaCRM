@@ -30,14 +30,7 @@ export async function call(
   data: unknown,
 ): Promise<unknown> {
   const definition = endpoints[path];
-  const url = `/api/${path}`;
-  const response =
-    definition.in === "query"
-      ? await request.fetch(url, { method: definition.method, params: queryParams(data) })
-      : await request.fetch(url, {
-          method: definition.method,
-          ...(definition.in === "body" ? { data } : {}),
-        });
+  const response = await send(request, path, data);
   const text = await response.text();
   expect(response.status(), `${path}: ${text}`).toBe(200);
   if (definition.out !== "json") {
@@ -51,6 +44,56 @@ export async function call(
       ? { emailVerificationPending: false, ...payload }
       : payload,
   );
+}
+
+/** Отказ API: HTTP-статус, тип содержимого и код ошибки (`null`, если тело — не `ErrorResponse`). */
+export interface ApiRefusal {
+  /** HTTP-статус ответа. */
+  readonly status: number;
+  /** Тип содержимого ответа без параметров, например `application/json`. */
+  readonly contentType: string;
+  /** Код ошибки из тела `ErrorResponse` или `null`, если тело — не JSON (например, 401). */
+  readonly code: string | null;
+}
+
+/** Тело ошибки сервера: нужен только код. */
+const ErrorBodySchema = z.object({ code: z.string() });
+
+/**
+ * Вызывает эндпоинт [path] с данными [data], как [call], но ожидает отказ: на 200 тест падает.
+ * Для негативных путей сценариев — статус и код ошибки входят в проверку.
+ */
+export function callError<P extends EndpointPath>(
+  request: APIRequestContext,
+  path: P,
+  data: RequestOf<P>,
+): Promise<ApiRefusal>;
+export async function callError(
+  request: APIRequestContext,
+  path: EndpointPath,
+  data: unknown,
+): Promise<ApiRefusal> {
+  const response = await send(request, path, data);
+  const text = await response.text();
+  expect(response.status(), `${path} ожидался отказ: ${text}`).not.toBe(200);
+  const contentType = (response.headers()["content-type"] ?? "").split(";")[0] ?? "";
+  let code: string | null = null;
+  if (contentType === "application/json") {
+    code = z.parse(ErrorBodySchema, JSON.parse(text)).code;
+  }
+  return { status: response.status(), contentType, code };
+}
+
+/** Отправляет запрос эндпоинта [path] с данными [data] так, как их кодирует веб-клиент. */
+async function send(request: APIRequestContext, path: EndpointPath, data: unknown) {
+  const definition = endpoints[path];
+  const url = `/api/${path}`;
+  return definition.in === "query"
+    ? request.fetch(url, { method: definition.method, params: queryParams(data) })
+    : request.fetch(url, {
+        method: definition.method,
+        ...(definition.in === "body" ? { data } : {}),
+      });
 }
 
 /** Плоские query-параметры из [data], как их кодирует веб-клиент. */

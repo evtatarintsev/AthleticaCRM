@@ -5,6 +5,7 @@ import org.athletica.crm.domain.branch.DbBranches
 import org.athletica.crm.domain.clients.DbClients
 import org.athletica.crm.domain.customfields.DbCustomFieldDefinitions
 import org.athletica.crm.domain.mail.DbOrgEmails
+import org.athletica.crm.domain.mail.EmailDispatcher
 import org.athletica.crm.domain.org.DbOrganizations
 import org.athletica.crm.domain.orgbalance.DbOrgBalances
 import org.athletica.crm.domain.payment.DbPayments
@@ -29,8 +30,15 @@ val testJwtConfig =
         refreshTokenTtlDays = 30L,
     )
 
-/** Создаёт [Di] с тестовой БД и заглушками инфраструктурных сервисов; [payments] можно подменить. */
-fun testDi(payments: Payments = DbPayments()): Di {
+/**
+ * Создаёт [Di] с тестовой БД и заглушками инфраструктурных сервисов; можно подменить [payments],
+ * [emailDispatcher] и [testHooksToken] (пусто — тестовых маршрутов нет).
+ */
+fun testDi(
+    payments: Payments = DbPayments(),
+    emailDispatcher: EmailDispatcher = FakeEmailDispatcher(),
+    testHooksToken: String = "",
+): Di {
     val audit = PostgresAuditLog()
     return Di(
         databaseConfig = TestPostgres.dbConfig,
@@ -42,7 +50,7 @@ fun testDi(payments: Payments = DbPayments()): Di {
         passwordHasher = PasswordHasher(),
         audit = audit,
         orgEmails = DbOrgEmails(),
-        emailDispatcher = FakeEmailDispatcher(),
+        emailDispatcher = emailDispatcher,
         orgBalances = DbOrgBalances(),
         organizations = DbOrganizations(),
         clientPayments = ClientPayments(audit = audit),
@@ -55,5 +63,6 @@ fun testDi(payments: Payments = DbPayments()): Di {
             object : PaymentGateway {
                 override suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult = throw UnsupportedOperationException("PaymentGateway not available in tests")
             },
+        testHooksToken = testHooksToken,
     )
 }

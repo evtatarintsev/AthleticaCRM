@@ -2,12 +2,12 @@
 
 ## 1. Каркас API-сценариев
 
-- [ ] 1.1 Добавить в `e2e/playwright.config.ts` проекты `ui`, `scenarios`, `time` (design, решение 6), а в `e2e/stand/run.sh` — два запуска Playwright и флаги `--only-scenarios` и `--update-snapshots`. Проверка: `mise run e2e --only-ui` проходит как раньше, пустой `scenarios/` не ломает прогон.
-- [ ] 1.2 Написать `e2e/support/normalize.ts` и хелпер `snap()` по правилам из решения 2. Проверка: самопроверка на фиксированном объекте (связанные id получают одну метку, `createdAt` → `<ts>`, порядок массива сохраняется) зелёная в `npm run check`.
-- [ ] 1.3 Добавить `callError()` в `e2e/support/api.ts`: возвращает `{ status, code }`, падает на 200. Проверка: сценарий-образец «список клиентов без сессии → 401» проходит.
-- [ ] 1.4 Сервер: `E2E_TEST_HOOKS_TOKEN` в `application.conf`, `deploy/docker-compose.prod.yaml` (пустое значение по умолчанию) и `deploy/.env.prod.example` (с комментарием «не задавать в проде»); значение в `e2e/stand/e2e.env`; регистрация `/api/test/*` по токену и заголовку. Проверка: route-тест в `server/src/test` (без переменной 404, с неверным токеном 404, с верным 200), `./gradlew build ktlintFormat`.
-- [ ] 1.5 Сервер: метод одного прохода у диспетчеров писем, доменных событий и сообщений; `POST /api/test/drain` гоняет их, пока очереди не опустеют. Проверка: сервер-тест «письмо в очереди → после drain отправлено»; `mailFor` в e2e после `drain()` находит письмо без ожидания.
-- [ ] 1.6 Добавить `e2e/support/hooks.ts` (`drain`, затем `setClock`, `runJob`) и описать в `e2e/README.md` проекты, снимки, политику `--update-snapshots` и тестовые хуки. Проверка: `npm run format && npm run check` в `e2e/`.
+- [x] 1.1 Добавить в `e2e/playwright.config.ts` проекты `ui`, `scenarios`, `time` (design, решение 6), а в `e2e/stand/run.sh` — два запуска Playwright и флаги `--only-scenarios` и `--update-snapshots`. Проверка: `mise run e2e --only-ui` проходит как раньше, пустой `scenarios/` не ломает прогон.
+- [x] 1.2 Написать `e2e/support/normalize.ts` и хелпер `snap()` по правилам из решения 2. Проверка: самопроверка на фиксированном объекте (связанные id получают одну метку, `createdAt` → `<ts>`, порядок массива сохраняется) зелёная в `npm run check`.
+- [x] 1.3 Добавить `callError()` в `e2e/support/api.ts`: возвращает `{ status, code }`, падает на 200. Проверка: сценарий-образец «список клиентов без сессии → 401» проходит.
+- [x] 1.4 Сервер: `E2E_TEST_HOOKS_TOKEN` в `application.conf`, `deploy/docker-compose.prod.yaml` (пустое значение по умолчанию) и `deploy/.env.prod.example` (с комментарием «не задавать в проде»); значение в `e2e/stand/e2e.env`; регистрация `/api/test/*` по токену и заголовку. Проверка: route-тест в `server/src/test` (без переменной 404, с неверным токеном 404, с верным 200), `./gradlew build ktlintFormat`.
+- [x] 1.5 Сервер: метод одного прохода у диспетчеров писем, доменных событий и сообщений; `POST /api/test/drain` гоняет их, пока очереди не опустеют. Проверка: сервер-тест «письмо в очереди → после drain отправлено»; `mailFor` в e2e после `drain()` находит письмо без ожидания.
+- [x] 1.6 Добавить `e2e/support/hooks.ts` (`drain`, затем `setClock`, `runJob`) и описать в `e2e/README.md` проекты, снимки, политику `--update-snapshots` и тестовые хуки. Проверка: `npm run format && npm run check` в `e2e/`.
 
 ## 2. Каталог сценариев
 

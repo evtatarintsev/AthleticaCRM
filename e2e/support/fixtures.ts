@@ -32,25 +32,45 @@ export function uniqueEmail(prefix: string): string {
 export const test = base.extend<{ owner: Owner }>({
   owner: async ({ request, context }, use) => {
     const id = randomUUID().slice(0, 8);
-    const owner: Owner = {
-      email: uniqueEmail("owner"),
-      password: OWNER_PASSWORD,
-      name: `Владелец ${id}`,
-      companyName: `Клуб ${id}`,
-      api: request,
-    };
-    await call(request, "auth/sign-up", {
-      companyName: owner.companyName,
-      userName: owner.name,
-      login: owner.email,
-      password: owner.password,
-      timezone: "Europe/Moscow",
-      currency: "RUB",
-    });
+    const owner = await signUp(request, `Владелец ${id}`, `Клуб ${id}`);
     await context.addCookies((await request.storageState()).cookies);
     await use(owner);
   },
 });
+
+/**
+ * Тест API-сценария (`scenarios/`): та же организация на тест, что у [test], но без браузера.
+ * Имена владельца и организации постоянны, чтобы попадать в снимки без нормализации.
+ */
+export const scenario = base.extend<{ owner: Owner }>({
+  owner: async ({ request }, use) => {
+    await use(await signUp(request, "Владелец", "Клуб"));
+  },
+});
+
+/** Регистрирует организацию [companyName] с владельцем [name]; сессия владельца остаётся в [request]. */
+async function signUp(
+  request: APIRequestContext,
+  name: string,
+  companyName: string,
+): Promise<Owner> {
+  const owner: Owner = {
+    email: uniqueEmail("owner"),
+    password: OWNER_PASSWORD,
+    name,
+    companyName,
+    api: request,
+  };
+  await call(request, "auth/sign-up", {
+    companyName,
+    userName: name,
+    login: owner.email,
+    password: owner.password,
+    timezone: "Europe/Moscow",
+    currency: "RUB",
+  });
+  return owner;
+}
 
 /** Вход по логину [email] и паролю [password] на открытой странице входа. */
 export async function logIn(page: Page, email: string, password: string): Promise<void> {

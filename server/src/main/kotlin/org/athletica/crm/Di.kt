@@ -260,6 +260,8 @@ data class Di(
     val clientAppConfig: ClientAppConfig = ClientAppConfig("http://localhost:5174", "dev", secureCookies = false),
     /** Токены кабинета клиента. */
     val clientAppJwtConfig: ClientAppJwtConfig = ClientAppJwtConfig("dev-jwt-secret", accessTokenTtlMinutes = 15, refreshTokenTtlDays = 60),
+    /** Токен тестовых хуков стенда e2e (маршруты `/api/test/…`); пусто — маршрутов нет. */
+    val testHooksToken: String = "",
 ) {
     /** Фоновые задачи вне запроса (доставка кодов кабинета); отменяется при остановке приложения. */
     val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -450,6 +452,7 @@ fun Application.di(): Di {
                 accessTokenTtlMinutes = environment.config.property("clientApp.accessTokenTtlMinutes").getString().toLong(),
                 refreshTokenTtlDays = environment.config.property("clientApp.refreshTokenTtlDays").getString().toLong(),
             ),
+        testHooksToken = environment.config.property("testHooks.token").getString(),
     )
 }
 

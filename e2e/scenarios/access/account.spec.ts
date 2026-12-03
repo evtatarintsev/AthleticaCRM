@@ -1,21 +1,14 @@
 import type { APIRequestContext } from "@playwright/test";
-import { anonymous } from "../../support/actors";
+import { anonymous, logIn } from "../../support/actors";
 import { call, callError } from "../../support/api";
 import { expect, scenario, type Owner } from "../../support/fixtures";
 import { drain } from "../../support/hooks";
 import { mailFor } from "../../support/mailbox";
 import { snap } from "../../support/snap";
 
-/** Новая сессия владельца [owner] с паролем [password] в текущем филиале. */
-async function logIn(owner: Owner, password = owner.password): Promise<APIRequestContext> {
-  const api = await anonymous();
-  const { branches } = await call(api, "auth/branches", { username: owner.email, password });
-  await call(api, "auth/login", {
-    username: owner.email,
-    password,
-    branchId: branches[0]?.id ?? "",
-  });
-  return api;
+/** Новая сессия владельца [owner] с паролем [password]. */
+function logInOwner(owner: Owner, password = owner.password): Promise<APIRequestContext> {
+  return logIn(owner.email, password);
 }
 
 /** Статус `auth/me` для сессии [api]. */
@@ -45,7 +38,7 @@ scenario(
 );
 
 scenario("P03 P04 вход, обновление токена и выход", async ({ owner }) => {
-  const session = await logIn(owner);
+  const session = await logInOwner(owner);
   expect(await meStatus(session)).toBe(200);
   await call(session, "auth/refresh-token", undefined);
   expect(await meStatus(session)).toBe(200);
@@ -66,8 +59,8 @@ scenario("P03 P04 вход, обновление токена и выход", as
 });
 
 scenario("P05 свои сессии: список и завершение", async ({ owner, request }) => {
-  const second = await logIn(owner);
-  const third = await logIn(owner);
+  const second = await logInOwner(owner);
+  const third = await logInOwner(owner);
   const { items } = await call(request, "auth/sessions", undefined);
   expect(items.length).toBe(3);
   expect(items.filter((item) => item.current).length).toBe(1);
@@ -121,7 +114,7 @@ scenario("P07 сброс пароля по письму", async ({ owner, reques
       branchId: currentBranch.id,
     }),
   );
-  expect(await meStatus(await logIn(owner, "New-password-2"))).toBe(200);
+  expect(await meStatus(await logInOwner(owner, "New-password-2"))).toBe(200);
   snap(
     "повторный сброс",
     await callError(await anonymous(), "auth/reset-password", {
@@ -147,6 +140,6 @@ scenario("P08 профиль и смена пароля", async ({ owner, reques
     newPassword: "New-password-2",
   });
 
-  expect(await meStatus(await logIn(owner, "New-password-2"))).toBe(200);
+  expect(await meStatus(await logInOwner(owner, "New-password-2"))).toBe(200);
   snap("me", await call(request, "auth/me", undefined));
 });

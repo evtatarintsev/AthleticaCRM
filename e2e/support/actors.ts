@@ -19,23 +19,33 @@ export async function otherOrganization(): Promise<Owner> {
   return signUp(await anonymous(), "Чужой владелец", "Чужой клуб");
 }
 
-/** Сотрудник сценария: его id и клиент API с его сессией. */
+/** Сотрудник сценария: его id, почта, пароль и клиент API с его сессией. */
 export interface Employee {
   /** Идентификатор сотрудника. */
   readonly id: string;
+  /** Логин сотрудника. */
+  readonly email: string;
+  /** Пароль сотрудника. */
+  readonly password: string;
   /** Клиент API с сессией сотрудника. */
   readonly api: APIRequestContext;
 }
 
+/** Доступ создаваемого сотрудника. */
+export interface Access {
+  /** Права сверх ролей. */
+  readonly permissions?: Permissions;
+  /** Роли сотрудника. */
+  readonly roleIds?: string[];
+  /** Филиалы; без них — доступ ко всем филиалам. */
+  readonly branchIds?: string[];
+}
+
 /**
- * Создаёт в организации [owner] сотрудника [name] с правами [permissions] сверх базовых, выдаёт ему
- * доступ и входит под ним в текущий филиал владельца.
+ * Создаёт в организации [owner] сотрудника [name] с доступом [access], выдаёт ему доступ
+ * и входит под ним в первый доступный ему филиал.
  */
-export async function employee(
-  owner: Owner,
-  name: string,
-  permissions: Permissions = [],
-): Promise<Employee> {
+export async function employee(owner: Owner, name: string, access: Access = {}): Promise<Employee> {
   const id = uuidv7();
   const email = uniqueEmail("employee");
   const password = "Employee-pass-1";
@@ -43,12 +53,19 @@ export async function employee(
     id,
     name,
     email,
-    grantedPermissions: permissions,
-    allBranchesAccess: true,
+    grantedPermissions: access.permissions ?? [],
+    roleIds: access.roleIds ?? [],
+    allBranchesAccess: access.branchIds === undefined,
+    branchIds: access.branchIds ?? [],
   });
   await call(owner.api, "employees/send-access", { employeeId: id, email, password });
-  const { currentBranch } = await call(owner.api, "auth/me", undefined);
+  return { id, email, password, api: await logIn(email, password) };
+}
+
+/** Новая сессия пользователя [username] с паролем [password] в первом доступном филиале. */
+export async function logIn(username: string, password: string): Promise<APIRequestContext> {
   const api = await anonymous();
-  await call(api, "auth/login", { username: email, password, branchId: currentBranch.id });
-  return { id, api };
+  const { branches } = await call(api, "auth/branches", { username, password });
+  await call(api, "auth/login", { username, password, branchId: branches[0]?.id ?? "" });
+  return api;
 }

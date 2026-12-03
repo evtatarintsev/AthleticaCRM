@@ -494,6 +494,7 @@ fun Application.yookassaConfig() =
         secretKey = environment.config.property("yookassa.secretKey").getString(),
         testMode = environment.config.property("yookassa.testMode").getString().toBoolean(),
         returnUrl = environment.config.property("yookassa.returnUrl").getString(),
+        endpointUrl = environment.config.property("yookassa.apiUrl").getString(),
     )
 
 fun Application.databaseConfig() =

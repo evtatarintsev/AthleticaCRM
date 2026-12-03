@@ -27,11 +27,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useI18n } from "@/i18n/context";
 import { LocaleSchema } from "@/i18n/locale";
+import { hasPermission } from "@/query/session";
 import { Avatar } from "@/ui/Avatar";
 
 /**
  * Меню аккаунта пользователя [me]: профиль, справка, баланс организации, язык и выход ([onLogout]).
- * Профиль и баланс открываются панелью поверх текущей страницы. На узком экране первым
+ * Профиль и баланс открываются панелью поверх текущей страницы; баланс — только с правом на него,
+ * без права меню показывает лишь название организации. На узком экране первым
  * пунктом идёт помощник ([onOpenAssistant]), если он доступен сотруднику. Помощник открывается
  * после того, как меню вернуло фокус на свою кнопку: туда же панель вернёт его при закрытии.
  */
@@ -51,6 +53,7 @@ export function AccountMenu({
   const assistantRequested = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [balanceOpen, setBalanceOpen] = useState(false);
+  const canManageBalance = hasPermission(me, "CAN_MANAGE_ORG_BALANCE");
   return (
     <>
       <DropdownMenu>
@@ -101,22 +104,29 @@ export function AccountMenu({
             </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="flex-col items-start gap-0.5"
-            onSelect={() => {
-              setBalanceOpen(true);
-            }}
-          >
-            <span className="flex w-full items-center gap-2 truncate">
-              <WalletIcon aria-hidden />
-              {me.orgInfo.name}
-            </span>
-            {me.orgInfo.balance !== null && (
-              <span className="pl-6 text-xs text-muted-foreground">
-                {t("account.orgBalance", { amount: format.money(me.orgInfo.balance) })}
+          {canManageBalance ? (
+            <DropdownMenuItem
+              className="flex-col items-start gap-0.5"
+              onSelect={() => {
+                setBalanceOpen(true);
+              }}
+            >
+              <span className="flex w-full items-center gap-2 truncate">
+                <WalletIcon aria-hidden />
+                {me.orgInfo.name}
               </span>
-            )}
-          </DropdownMenuItem>
+              {me.orgInfo.balance !== null && (
+                <span className="pl-6 text-xs text-muted-foreground">
+                  {t("account.orgBalance", { amount: format.money(me.orgInfo.balance) })}
+                </span>
+              )}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuLabel className="flex items-center gap-2 truncate font-normal">
+              <WalletIcon aria-hidden className="size-4 text-muted-foreground" />
+              {me.orgInfo.name}
+            </DropdownMenuLabel>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
             {t("account.language")}
@@ -144,7 +154,9 @@ export function AccountMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       <ProfileSheet api={api} open={profileOpen} onOpenChange={setProfileOpen} />
-      <OrgBalanceSheet api={api} open={balanceOpen} onOpenChange={setBalanceOpen} />
+      {canManageBalance && (
+        <OrgBalanceSheet api={api} open={balanceOpen} onOpenChange={setBalanceOpen} />
+      )}
     </>
   );
 }

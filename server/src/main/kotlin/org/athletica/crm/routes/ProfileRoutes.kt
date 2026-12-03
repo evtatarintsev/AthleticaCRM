@@ -41,9 +41,16 @@ fun profileApi(
             val info =
                 db.transaction {
                     coroutineScope {
-                        val balance = async { orgBalances.current() }
+                        val balance =
+                            async {
+                                if (ctx.hasPermission(UserPermission.CAN_MANAGE_ORG_BALANCE)) {
+                                    orgBalances.current().totalAmount
+                                } else {
+                                    null
+                                }
+                            }
                         val org = async { organizations.current() }
-                        OrgInfo(org.await().name, balance.await().totalAmount, org.await().timezone)
+                        OrgInfo(org.await().name, balance.await(), org.await().timezone)
                     }
                 }
 

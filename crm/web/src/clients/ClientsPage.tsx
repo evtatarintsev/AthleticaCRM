@@ -20,7 +20,7 @@ import { useI18n, type PlainMessageKey } from "@/i18n/context";
 import { cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/query/apiErrorMessage";
 import { apiQuery } from "@/query/queries";
-import { useSession } from "@/query/session";
+import { hasPermission, useSession } from "@/query/session";
 import { PageHeader } from "@/ui/PageHeader";
 import { SelectionBar } from "@/ui/SelectionBar";
 import { resolveClientColumns } from "./clientColumns";
@@ -67,7 +67,8 @@ export function ClientsPage({
 }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
-  const branchId = useSession(api).currentBranch.id;
+  const session = useSession(api);
+  const branchId = session.currentBranch.id;
   const filters = useMemo(() => clientListFilters(search), [search]);
   const pages = useClientPages(api, branchId, filters);
   const customFields = useQuery(clientCustomFieldsQuery(api, branchId));
@@ -424,6 +425,7 @@ export function ClientsPage({
       <ClientExportDialog
         api={api}
         customFields={customFields.data ?? []}
+        canViewBalance={hasPermission(session, "CAN_VIEW_CLIENT_BALANCE")}
         open={exportOpen}
         onOpenChange={setExportOpen}
       />

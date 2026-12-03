@@ -44,6 +44,8 @@ import org.athletica.crm.core.entityids.ClientContactId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.Money
+import org.athletica.crm.core.permissions.UserPermission
+import org.athletica.crm.core.permissions.requireFinancePermission
 import org.athletica.crm.domain.clientcontacts.ClientContact
 import org.athletica.crm.domain.clientcontacts.ClientContacts
 import org.athletica.crm.domain.clients.ActiveClient
@@ -97,6 +99,9 @@ fun clientsApi(
 
         context(ctx: EmployeeRequestContext)
         override suspend fun export(call: RoutingCall, body: ClientExportRequest): ByteArray {
+            if (ClientField.BALANCE.apiKey in body.fields) {
+                requireFinancePermission(UserPermission.CAN_VIEW_CLIENT_BALANCE)
+            }
             val (items, customDefs) =
                 db.transaction {
                     val items = views.clientList.page(ClientListQuery(today = calendar.today(), withMemberships = false, limit = null)).clients

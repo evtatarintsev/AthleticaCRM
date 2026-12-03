@@ -135,6 +135,7 @@ const SETTINGS: readonly SettingSection[] = [
         keywords: "settings.itemOrgBalanceKeywords",
         icon: WalletIcon,
         target: panel("org-balance"),
+        permission: "CAN_MANAGE_ORG_BALANCE",
       },
       {
         title: "settings.itemBranches",

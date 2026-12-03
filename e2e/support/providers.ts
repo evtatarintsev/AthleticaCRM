@@ -3,7 +3,7 @@ import { z } from "zod";
 
 /**
  * Заглушка внешних провайдеров стенда (WireMock, `stand/wiremock/`, спека `e2e-test-hooks`):
- * Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru и OpenAI-совместимый LLM.
+ * Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru, API ЮKassa и OpenAI-совместимый LLM.
  */
 const ADMIN = "http://wiremock:8080/__admin";
 
@@ -13,6 +13,7 @@ export const PROVIDER = {
   telegramGateway: "/telegram-gateway",
   smsAero: "/smsaero/v2",
   smsRu: "/smsru",
+  yookassa: "/yookassa",
   llm: "/v1/chat/completions",
 } as const;
 

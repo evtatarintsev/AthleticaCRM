@@ -24,24 +24,28 @@ const EXPORT_FIELDS: readonly { readonly key: string; readonly label: PlainMessa
 ];
 
 /**
- * Диалог экспорта клиентов: выбор полей для CSV-файла. Экспортируются клиенты
+ * Диалог экспорта клиентов: выбор полей для CSV-файла. Баланс предлагается только при
+ * [canViewBalance] — без права на баланс клиентов сервер его не выгружает. Экспортируются клиенты
  * организации целиком (сервер не фильтрует по выбранным строкам списка) —
  * паритет с `ExportScreen` KMP-клиента, где выбор строк тоже не влияет на выгрузку.
  */
 export function ClientExportDialog({
   api,
   customFields,
+  canViewBalance,
   open,
   onOpenChange,
 }: {
   readonly api: ApiClient;
   readonly customFields: readonly CustomFieldDefinition[];
+  readonly canViewBalance: boolean;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useI18n();
+  const standardFields = EXPORT_FIELDS.filter((field) => canViewBalance || field.key !== "balance");
   const orderedKeys: readonly string[] = [
-    ...EXPORT_FIELDS.map((field) => field.key),
+    ...standardFields.map((field) => field.key),
     ...customFields.map((field) => field.fieldKey),
   ];
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(orderedKeys));
@@ -87,7 +91,7 @@ export function ClientExportDialog({
         </DialogHeader>
         <div className="space-y-2">
           {failure !== null && <p className="text-sm text-destructive">{failure}</p>}
-          {EXPORT_FIELDS.map((field) => (
+          {standardFields.map((field) => (
             <ExportFieldRow
               key={field.key}
               fieldKey={field.key}

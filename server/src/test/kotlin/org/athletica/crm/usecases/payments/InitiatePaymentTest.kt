@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.time.Clock
 
-/** Тесты сценария [initiatePayment]: проверка суммы до обращения к шлюзу и сбой шлюза. */
+/** Тесты сценария [initiatePayment]: право на баланс организации и проверка суммы до обращения к шлюзу, сбой шлюза. */
 class InitiatePaymentTest {
     private val payments = DbPayments(Clock.System)
     private val audit = PostgresAuditLog()
@@ -33,6 +33,19 @@ class InitiatePaymentTest {
 
     @Test
     fun `отрицательная сумма отклоняется без вызова шлюза`() = assertRejectedWithoutGateway(Money(-100_00, Currency.RUB))
+
+    @Test
+    fun `без права на баланс организации — отказ без вызова шлюза`() =
+        runTest {
+            val ctx = paymentTestContext(permitted = false)
+            val gateway = RecordingGateway()
+
+            val error = assertFailsWith<AppError> { initiate(ctx, gateway, Money(1_000_00, Currency.RUB)) }
+
+            assertEquals("PERMISSION_DENIED", error.code)
+            assertEquals(0, gateway.calls)
+            assertEquals(0, paymentCount(ctx.orgId))
+        }
 
     @Test
     fun `положительная сумма создаёт ожидающий платёж`() =

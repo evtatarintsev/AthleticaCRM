@@ -23,7 +23,7 @@ import {
   type Type,
   type Union,
 } from "@typespec/compiler";
-import { getAllHttpServices, type HttpOperation } from "@typespec/http";
+import { getAllHttpServices, type HttpOperation, type HttpOperationMultipartBody } from "@typespec/http";
 
 export interface ZodEmitterOptions {
   // namespace name of an operation (or of its interface) -> output file; unset: everything goes to contracts.ts
@@ -294,6 +294,7 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
     let request: Expr | undefined;
     if (body?.bodyKind === "multipart") {
       input = "multipart";
+      request = multipartRequest(body, op);
     } else if (body) {
       input = "body";
       request = expr(body.type, op.operation);
@@ -322,6 +323,22 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
       }
     }
     return { path, method, input, request, output, response };
+  }
+
+  // multipart body -> object of named parts: a file part is a Blob, any other part a scalar sent as a form field
+  function multipartRequest(body: HttpOperationMultipartBody, op: HttpOperation): Expr {
+    if (body.multipartKind !== "model" || isRecordModelType(body.type)) {
+      unsupported("multipart body other than a model of named parts", op.operation);
+      return { kind: "inline", zod: "z.unknown()" };
+    }
+    const fields = body.parts.map((part): Field => {
+      if (part.multi) unsupported("multipart part with several values", part.property);
+      const type = part.body.type;
+      if (part.body.bodyKind === "file") return { name: part.name, type: { kind: "inline", zod: "z.instanceof(Blob)" }, optional: part.optional };
+      if (type.kind !== "Scalar" && type.kind !== "Enum") unsupported("multipart part that is not a file, scalar or enum", part.property);
+      return { name: part.name, type: expr(type, part.property), optional: part.optional };
+    });
+    return { kind: "object", fields };
   }
 
   // ---- printing ----
@@ -419,7 +436,7 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
     };
     instances.sort(byName).forEach(emit);
 
-    const payloadless = (format: string) => (format === "multipart" ? "z.instanceof(FormData)" : format === "file" ? "z.instanceof(Blob)" : "z.undefined()");
+    const payloadless = (format: string) => (format === "file" ? "z.instanceof(Blob)" : "z.undefined()");
     const endpointsText = [...endpoints]
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
       .map(

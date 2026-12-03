@@ -92,4 +92,4 @@ model SaveItem {
 @route("/items/save") @post op save(@bodyRoot body: SaveItem): void | BadRequest;
 @route("/items/{id}/archive") @post op archive(@path id: string): void | BadRequest;
 @route("/items/export") @post op export(): { @header contentType: "application/octet-stream"; @body body: bytes } | BadRequest;
-@route("/items/upload") @post op upload(@header contentType: "multipart/form-data", @multipartBody body: Record<HttpPart<File>>): Item | BadRequest;
+@route("/items/upload") @post op upload(@header contentType: "multipart/form-data", @multipartBody body: { itemId: HttpPart<ItemId>; note?: HttpPart<string>; file: HttpPart<File> }): Item | BadRequest;

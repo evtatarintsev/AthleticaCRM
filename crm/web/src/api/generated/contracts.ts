@@ -5741,7 +5741,7 @@ export const endpoints = {
   "upload": {
     method: "POST",
     in: "multipart",
-    request: z.instanceof(FormData),
+    request: z.object({ file: z.instanceof(Blob) }).readonly(),
     out: "json",
     response: UploadResponseSchema,
   },

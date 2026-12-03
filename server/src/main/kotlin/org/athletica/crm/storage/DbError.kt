@@ -22,17 +22,34 @@ data class ConstraintViolation(
 ) : DbError("CONSTRAINT_VIOLATION", message)
 
 /**
- * Значение запроса, которое PostgreSQL отверг как данные (SQLSTATE класса 22): слишком длинная строка,
- * переполнение числа, неразбираемая дата или JSON, символ NUL. Значение пришло от клиента, поэтому HTTP 400.
- * [message] — текст ошибки драйвера, только для лога.
+ * Значение запроса, которое PostgreSQL отверг как данные (SQLSTATE из [INPUT_DATA_EXCEPTIONS]): слишком длинная
+ * строка, переполнение числа, неразбираемая дата или JSON, символ NUL, отрицательный LIMIT. Значение пришло
+ * от клиента, поэтому HTTP 400. [message] — текст ошибки драйвера, только для лога.
  */
 data class InvalidValue(
     override val message: String,
 ) : DbError("INVALID_VALUE", message)
 
-/** Отвергнуто ли значение запроса как данные: SQLSTATE класса 22 (data exception). */
+/**
+ * SQLSTATE класса 22, которые означают негодное входное значение. Прочие ошибки данных (деление на ноль,
+ * неизвестный параметр `AT TIME ZONE`) — ошибка самого запроса и остаются HTTP 500 с записью в лог.
+ */
+private val INPUT_DATA_EXCEPTIONS =
+    setOf(
+        "22001",
+        "22003",
+        "22007",
+        "22008",
+        "22021",
+        "22P02",
+        "22P05",
+        "2201W",
+        "2201X",
+    )
+
+/** Отвергнуто ли входное значение запроса как данные: SQLSTATE из [INPUT_DATA_EXCEPTIONS]. */
 internal val R2dbcException.isDataException: Boolean
-    get() = sqlState?.startsWith("22") == true
+    get() = sqlState in INPUT_DATA_EXCEPTIONS
 
 /** Ошибка [ConstraintViolation], соответствующая исключению драйвера. */
 internal fun R2dbcDataIntegrityViolationException.toConstraintViolation(): ConstraintViolation =

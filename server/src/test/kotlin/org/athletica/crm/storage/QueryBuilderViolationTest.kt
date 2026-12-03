@@ -1,5 +1,6 @@
 package org.athletica.crm.storage
 
+import io.r2dbc.spi.R2dbcException
 import kotlinx.coroutines.runBlocking
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.errors.AppError
@@ -61,5 +62,29 @@ class QueryBuilderViolationTest {
                 }
 
             assertEquals("INVALID_VALUE", assertIs<InvalidValue>(error).code)
+        }
+
+    @Test
+    fun `ошибка данных самого запроса не становится InvalidValue`() =
+        runBlocking {
+            val error = assertFailsWith<Exception> { TestPostgres.db.sql("SELECT 1 / 0 AS v").list { _ -> Unit } }
+
+            assertIs<R2dbcException>(error)
+
+            Unit
+        }
+
+    @Test
+    fun `неизвестный базе часовой пояс организации нарушает ck_organizations_timezone`() =
+        runBlocking {
+            val error =
+                assertFailsWith<AppError> {
+                    TestPostgres.db
+                        .sql("INSERT INTO organizations (id, name, timezone) VALUES (:id, 'Org', 'Mars/Olympus')")
+                        .bind("id", Uuid.generateV7())
+                        .execute()
+                }
+
+            assertEquals("ck_organizations_timezone", assertIs<ConstraintViolation>(error).constraint)
         }
 }

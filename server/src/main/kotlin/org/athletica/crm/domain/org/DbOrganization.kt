@@ -3,6 +3,7 @@ package org.athletica.crm.domain.org
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.OrgId
+import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.storage.Transaction
 
@@ -22,6 +23,7 @@ class DbOrganization(
             .bind("id", id)
             .bind("name", name)
             .bind("timezone", timezone)
+            .onViolation("ck_organizations_timezone") { CommonDomainError("INVALID_TIMEZONE", "Неизвестный часовой пояс") }
             .execute()
     }
 }

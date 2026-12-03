@@ -12,7 +12,7 @@ import java.io.IOException
  * Обходит части multipart-формы запроса, передавая каждую в [block]. Битая форма (нет boundary,
  * недопустимый заголовок части, обрыв тела) — [BadRequestException], то есть HTTP 400, а не 500. Ошибку
  * разбора заголовков части [io.ktor.http.cio.ParserException] парсер бросает из своей корутины мимо [block],
- * её переводит в 400 `StatusPages`.
+ * её у multipart-запроса переводит в 400 `StatusPages`.
  */
 suspend fun RoutingCall.forEachMultipartPart(block: suspend (PartData) -> Unit) =
     try {

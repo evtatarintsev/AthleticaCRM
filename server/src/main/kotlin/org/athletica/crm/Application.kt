@@ -20,6 +20,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.ApplicationRequest
 import io.ktor.server.request.header
+import io.ktor.server.request.isMultipart
 import io.ktor.server.response.respond
 import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.route
@@ -217,8 +218,12 @@ fun Application.configureServer() {
             when (cause) {
                 is EmployeeBlocked, is SessionRevoked -> call.respond(HttpStatusCode.Unauthorized, "Token expired or invalid")
                 is DomainError -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = cause.code, message = cause.message))
-                is InvalidValue -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = cause.code, message = "Invalid value"))
-                is BadRequestException, is ContentTransformationException, is ParserException -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = "INVALID_REQUEST", message = "Invalid request"))
+                is InvalidValue -> {
+                    logger.warn("Rejected value: {}", cause.message)
+                    call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = cause.code, message = "Invalid value"))
+                }
+                is ParserException if call.request.isMultipart() -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = "INVALID_REQUEST", message = "Invalid request"))
+                is BadRequestException, is ContentTransformationException -> call.respond(HttpStatusCode.BadRequest, ErrorResponse(code = "INVALID_REQUEST", message = "Invalid request"))
                 else -> {
                     logger.error("Unhandled exception", cause)
                     call.respond(

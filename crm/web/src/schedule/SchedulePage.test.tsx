@@ -246,7 +246,7 @@ describe("расписание", () => {
         startTime: request.startTime,
         endTime: request.endTime,
         hallId: request.hallId,
-        status: "scheduled",
+        status: "SCHEDULED",
         isManual: true,
         isRescheduled: false,
         notes: request.notes ?? null,

@@ -45,8 +45,10 @@
 ### Статус в `SessionDetailResponse` — через enum с `uppercase()`
 В спеке `status: SessionStatus`; в `DbSessionDetailView` — тот же приём, что в соседних проекциях:
 `SessionStatus.valueOf(row.asString("status").uppercase())`. Значение в ответе меняется с
-`scheduled` на `SCHEDULED`. Веб-клиент CRM `SessionDetailResponse` не использует (карточка занятия
-строится из журнала), поэтому ломать нечего; это проверяется `npm run check` после перегенерации.
+`scheduled` на `SCHEDULED`. Веб-клиент CRM получает `SessionDetailResponse` только как ответ
+`/sessions/create` и поле `status` не читает (карточка занятия строится из журнала); после
+перегенерации zod-схема отклоняет нижний регистр, поэтому мок в `SchedulePage.test.tsx` переведён
+на `SCHEDULED`.
 
 ## Risks / Trade-offs
 

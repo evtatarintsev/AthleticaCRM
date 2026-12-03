@@ -2,9 +2,14 @@ package org.athletica.crm.routes
 
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
+import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.EmailAddress
@@ -18,7 +23,11 @@ import org.athletica.crm.testDi
 import org.athletica.infra.mail.Email
 import org.junit.Before
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /** Тестовые маршруты стенда e2e: доступность по токену и дожим отложенных эффектов. */
 class TestHooksRoutesTest {
@@ -83,4 +92,39 @@ class TestHooksRoutesTest {
             val status = TestPostgres.db.sql("SELECT status FROM org_emails").firstOrNull { it.asString("status") }
             assertEquals("SENT", status)
         }
+
+    /** Отправляет `POST /api/test/[path]` с телом [body] на сервер [di] с верным токеном; статус и тело ответа. */
+    private fun hook(
+        di: Di,
+        path: String,
+        body: String,
+    ): Pair<HttpStatusCode, String> {
+        var result: Pair<HttpStatusCode, String>? = null
+        testApplication {
+            application { context(di) { configureServer() } }
+            val response =
+                client.post("/api/test/$path") {
+                    header(TEST_HOOKS_HEADER, "secret")
+                    contentType(ContentType.Application.Json)
+                    setBody(body)
+                }
+            result = response.status to response.bodyAsText()
+        }
+        return checkNotNull(result)
+    }
+
+    @Test
+    fun `часы стенда переводятся вперёд, назад — отказ`() {
+        val di = testDi(testHooksToken = "secret")
+        val target = Instant.parse("2030-02-01T09:00:00Z")
+
+        assertEquals(HttpStatusCode.OK, hook(di, "clock", """{"now":"$target"}""").first)
+        assertTrue(di.clock.now() >= target)
+        assertTrue(di.clock.now() < target + 1.minutes)
+
+        val (status, body) = hook(di, "clock", """{"now":"2030-01-31T09:00:00Z"}""")
+        assertEquals(HttpStatusCode.BadRequest, status)
+        assertContains(body, "TEST_CLOCK_BACKWARDS")
+        assertTrue(di.clock.now() >= target)
+    }
 }

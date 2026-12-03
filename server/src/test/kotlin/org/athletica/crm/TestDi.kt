@@ -1,5 +1,6 @@
 package org.athletica.crm
 
+import org.athletica.crm.core.time.TestClock
 import org.athletica.crm.domain.audit.PostgresAuditLog
 import org.athletica.crm.domain.branch.DbBranches
 import org.athletica.crm.domain.clients.DbClients
@@ -38,6 +39,7 @@ fun testDi(
     payments: Payments = DbPayments(Clock.System),
     emailDispatcher: EmailDispatcher = FakeEmailDispatcher(),
     testHooksToken: String = "",
+    clock: Clock = if (testHooksToken.isBlank()) Clock.System else TestClock(),
 ): Di {
     val audit = PostgresAuditLog()
     return Di(
@@ -63,5 +65,6 @@ fun testDi(
                 override suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult = throw UnsupportedOperationException("PaymentGateway not available in tests")
             },
         testHooksToken = testHooksToken,
+        clock = clock,
     )
 }

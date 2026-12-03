@@ -1,13 +1,18 @@
 package org.athletica.crm.routes
 
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import kotlinx.serialization.Serializable
 import org.athletica.crm.Di
 import org.athletica.crm.api.generated.models.ErrorResponse
+import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.time.TestClock
+import kotlin.time.Instant
 
 /** Заголовок, в котором стенд e2e передаёт токен тестовых хуков. */
 const val TEST_HOOKS_HEADER = "X-Test-Hooks-Token"
@@ -18,7 +23,8 @@ private const val MAX_DRAIN_ROUNDS = 50
 /**
  * Тестовые маршруты стенда e2e (`/api/test/…`, openspec-изменение `regression-suite`).
  * Не входят в спеку API и регистрируются, только если задан [token]; запрос без заголовка
- * [TEST_HOOKS_HEADER] с этим значением получает 404, как будто маршрута нет.
+ * [TEST_HOOKS_HEADER] с этим значением получает 404, как будто маршрута нет. `clock` переводит бизнес-часы
+ * ([TestClock]), `drain` дожимает outbox.
  */
 context(di: Di)
 fun Route.testHooksRoutes(token: String) {
@@ -29,8 +35,22 @@ fun Route.testHooksRoutes(token: String) {
                 call.respond(HttpStatusCode.OK)
             }
         }
+        post("/clock") {
+            if (call.hasTestHooksToken(token)) {
+                val clock = di.clock as? TestClock ?: throw CommonDomainError("TEST_CLOCK_UNAVAILABLE", "Часы сервера не тестовые")
+                clock.set(call.receive<TestClockRequest>().now)
+                call.respond(HttpStatusCode.OK)
+            }
+        }
     }
 }
+
+/** Тело `POST /api/test/clock`: новый момент бизнес-часов. */
+@Serializable
+private data class TestClockRequest(
+    /** Момент, на который переводятся часы (ISO-8601). */
+    val now: Instant,
+)
 
 /** Проверяет токен тестовых хуков [token] в запросе; при несовпадении отвечает 404. */
 private suspend fun RoutingCall.hasTestHooksToken(token: String): Boolean {

@@ -19,6 +19,7 @@ import org.athletica.crm.assistant.storage.AssistantStorage
 import org.athletica.crm.assistant.tools.ClientDrafts
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
+import org.athletica.crm.core.time.TestClock
 import org.athletica.crm.demo.DemoAuth
 import org.athletica.crm.demo.DemoData
 import org.athletica.crm.domain.attendance.AttendanceLabels
@@ -409,7 +410,8 @@ fun Application.di(): Di {
     val orgEmails = DbOrgEmails()
     val audit = PostgresAuditLog()
     val telegramClients = createTelegramHttpClients(telegramProxies())
-    val clock: Clock = Clock.System
+    val testHooksToken = environment.config.property("testHooks.token").getString()
+    val clock: Clock = if (testHooksToken.isBlank()) Clock.System else TestClock()
     return Di(
         dbConfig,
         db,
@@ -459,7 +461,7 @@ fun Application.di(): Di {
                 accessTokenTtlMinutes = environment.config.property("clientApp.accessTokenTtlMinutes").getString().toLong(),
                 refreshTokenTtlDays = environment.config.property("clientApp.refreshTokenTtlDays").getString().toLong(),
             ),
-        testHooksToken = environment.config.property("testHooks.token").getString(),
+        testHooksToken = testHooksToken,
     )
 }
 

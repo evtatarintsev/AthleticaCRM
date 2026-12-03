@@ -174,7 +174,7 @@ private suspend inline fun RoutingCall.tokens(block: () -> Pair<AuthenticatedUse
  */
 fun String.verifiedJwtToken(jwtConfig: JwtConfig): DecodedJWT =
     runCatching { jwtConfig.verifier.verify(this) }
-        .getOrNull() ?: throw CommonDomainError("", "")
+        .getOrNull() ?: throw CommonDomainError("INVALID_REFRESH_TOKEN", "Refresh token is missing or invalid")
 
 /**
  * Извлекает refresh-токен из запроса.
@@ -184,7 +184,7 @@ fun String.verifiedJwtToken(jwtConfig: JwtConfig): DecodedJWT =
 fun ApplicationRequest.refreshToken(): String =
     call.request.header("X-Refresh-Token")
         ?: call.request.cookies[JwtConfig.COOKIE_REFRESH_TOKEN]
-        ?: throw CommonDomainError("", "")
+        ?: throw CommonDomainError("INVALID_REFRESH_TOKEN", "Refresh token is missing or invalid")
 
 /**
  * Извлекает идентификатор пользователя и филиал из claim-ов токена.
@@ -192,7 +192,7 @@ fun ApplicationRequest.refreshToken(): String =
  */
 fun DecodedJWT.userIdAndBranchClaim(): Pair<UserId, BranchId> {
     if (getClaim(JwtConfig.CLAIM_TYPE).asString() != JwtConfig.TYPE_REFRESH) {
-        throw CommonDomainError("", "")
+        throw CommonDomainError("INVALID_REFRESH_TOKEN", "Refresh token is missing or invalid")
     }
     val userId = Uuid.parse(getClaim(JwtConfig.CLAIM_USER_ID).asString()).toUserId()
     val branchId = Uuid.parse(getClaim(JwtConfig.CLAIM_BRANCH_ID).asString()).toBranchId()

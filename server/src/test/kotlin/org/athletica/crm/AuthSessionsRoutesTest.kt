@@ -141,6 +141,21 @@ class AuthSessionsRoutesTest {
         }
 
     @Test
+    fun `обновление без токена или с испорченным токеном — ошибка с кодом`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+                val missing = client.post("/api/auth/refresh-token")
+                val broken = refresh("not-a-jwt")
+
+                listOf(missing, broken).forEach {
+                    assertEquals(HttpStatusCode.BadRequest, it.status)
+                    assertTrue("INVALID_REFRESH_TOKEN" in it.bodyAsText())
+                }
+            }
+        }
+
+    @Test
     fun `текущий сеанс завершается только выходом`() =
         runTest {
             val owner = signUpOwner()

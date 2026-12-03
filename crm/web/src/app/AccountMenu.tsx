@@ -1,6 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { ChevronDownIcon, LogOutIcon, SparklesIcon, UserIcon, WalletIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import {
+  ChevronDownIcon,
+  CircleHelpIcon,
+  LogOutIcon,
+  SparklesIcon,
+  UserIcon,
+  WalletIcon,
+} from "lucide-react";
 import type { ApiClient } from "@/api/client";
 import type { AuthMeResponse } from "@/api/generated/contracts";
 import { ProfileSheet } from "@/account/ProfileSheet";
@@ -22,7 +30,7 @@ import { LocaleSchema } from "@/i18n/locale";
 import { Avatar } from "@/ui/Avatar";
 
 /**
- * Меню аккаунта пользователя [me]: профиль, баланс организации, язык и выход ([onLogout]).
+ * Меню аккаунта пользователя [me]: профиль, справка, баланс организации, язык и выход ([onLogout]).
  * Профиль и баланс открываются панелью поверх текущей страницы. На узком экране первым
  * пунктом идёт помощник ([onOpenAssistant]), если он доступен сотруднику. Помощник открывается
  * после того, как меню вернуло фокус на свою кнопку: туда же панель вернёт его при закрытии.
@@ -85,6 +93,12 @@ export function AccountMenu({
           >
             <UserIcon aria-hidden />
             {t("account.profile")}
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link to="/help">
+              <CircleHelpIcon aria-hidden />
+              {t("account.help")}
+            </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem

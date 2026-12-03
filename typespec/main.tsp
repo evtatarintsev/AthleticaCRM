@@ -2885,6 +2885,27 @@ model SportCatalogResponse {
   sports: SportCatalogSportSchema[];
 }
 
+model HelpArticleLinkSchema {
+  id: string;
+  title: string;
+}
+
+model HelpSectionSchema {
+  title: string;
+  articles: HelpArticleLinkSchema[];
+}
+
+model HelpListResponse {
+  sections: HelpSectionSchema[];
+}
+
+model HelpArticleResponse {
+  id: string;
+  title: string;
+  section: string;
+  markdown: string;
+}
+
 model SwitchBranchRequest {
   branchId: BranchId;
 }
@@ -3359,6 +3380,11 @@ namespace Crm {
     @route("/halls/delete") @post delete(@bodyRoot body: DeleteHallRequest): void | BadRequest | Unauthorized;
     @route("/halls/list") @get list(): HallListResponse | BadRequest | Unauthorized;
     @route("/halls/update") @post update(@bodyRoot body: UpdateHallRequest): void | BadRequest | Unauthorized;
+  }
+
+  interface Help {
+    @route("/help/list") @get list(): HelpListResponse | BadRequest | Unauthorized;
+    @route("/help/article") @get article(@query id: string): HelpArticleResponse | BadRequest | Unauthorized;
   }
 
   interface Home {

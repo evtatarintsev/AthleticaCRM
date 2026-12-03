@@ -329,6 +329,12 @@ export const ru = {
   "account.menu": "Меню аккаунта",
   "account.profile": "Профиль",
   "account.language": "Язык",
+  "account.help": "Справка",
+  "help.title": "Справка",
+  "help.search": "Поиск по заголовкам статей",
+  "help.noResults": "Ничего не найдено",
+  "help.notFound": "Статья не найдена",
+  "help.allArticles": "Все статьи справки",
   "account.logout": "Выйти",
   "account.orgBalance": "Баланс организации: {amount}",
 

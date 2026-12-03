@@ -626,6 +626,36 @@ const reportRoute = createRoute({
   },
 });
 
+/** Раздел «Справка»; `react-markdown` попадает только в чанк статьи. */
+const HelpPage = lazyRouteComponent(() => import("@/help/HelpPage"), "HelpPage");
+
+/** Статья справки; открывается по прямой ссылке. */
+const HelpArticlePage = lazyRouteComponent(
+  () => import("@/help/HelpArticlePage"),
+  "HelpArticlePage",
+);
+
+/** Оглавление справки. */
+const helpRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/help",
+  component: function HelpRoute() {
+    const { api } = helpRoute.useRouteContext();
+    return <HelpPage api={api} />;
+  },
+});
+
+/** Статья справки [articleId]. */
+const helpArticleRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/help/$articleId",
+  component: function HelpArticleRoute() {
+    const { api } = helpArticleRoute.useRouteContext();
+    const { articleId } = helpArticleRoute.useParams();
+    return <HelpArticlePage api={api} articleId={articleId} />;
+  },
+});
+
 const clientsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/clients",
@@ -773,6 +803,8 @@ const routeTree = rootRoute.addChildren([
     financeRoute,
     reportsRoute,
     reportRoute,
+    helpRoute,
+    helpArticleRoute,
     clientNewRoute,
     clientRoute,
     clientEditRoute,
@@ -839,6 +871,7 @@ const staticAppPaths: Readonly<Record<StaticAppPath, true>> = {
   "/clients": true,
   "/finance": true,
   "/reports": true,
+  "/help": true,
   "/clients/new": true,
   "/tasks": true,
 };

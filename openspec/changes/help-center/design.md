@@ -1,11 +1,12 @@
 ## Context
 
 Мотивация — proposal.md, требования — `specs/help-center/spec.md`. В проекте нет ни
-справки, ни библиотеки markdown (ни в `web/`, ни на сервере). Ответы, не зависящие от
+справки, ни библиотеки markdown (ни в `crm/web/`, ни на сервере). Ответы, не зависящие от
 организации и не читающие БД, уже есть: `/api/sport-catalog/list`
-(`routes/SportCatalogRoutes.kt`) отдаёт каталог из кода. GET с query-параметрами
-регистрируется через `get<XxxRequest, XxxResponse>` (как `AuditRoutes`), и контракт для web
-генерируется автоматически. Языки — `Lang` (`ru`, `en`), язык сотрудника — `ctx.lang`.
+(`routes/SportCatalogRoutes.kt`) отдаёт каталог из кода. Операция описывается в
+`typespec/main.tsp`, а `mise run generate` даёт интерфейс `XxxApi`, маршрут `Route.xxxRoutes()`
+и zod-контракты для `crm/web` и `cabinet/web`; образец — интерфейс `SportCatalog` в спеке и
+`sportCatalogApi()`. Языки — `Lang` (`ru`, `en`), язык сотрудника — `ctx.lang`.
 
 ## Goals / Non-Goals
 
@@ -44,7 +45,7 @@ server/src/main/resources/help/
 
 - *Альтернатива — frontmatter в каждой статье:* порядок разделов всё равно нужно где-то
   задавать, и тогда метаданные лежат в двух местах.
-- *Альтернатива — статьи в бандле `web/`:* ассистенту на сервере пришлось бы получать их
+- *Альтернатива — статьи в бандле `crm/web/`:* ассистенту на сервере пришлось бы получать их
   копию из другого модуля.
 
 ### 2. `HelpArticles` загружается один раз при старте
@@ -55,22 +56,33 @@ server/src/main/resources/help/
 Если набор не целостный (id из `index.json` без файла, файл без заголовка, на одном из
 языков нет `index.json`, состав `id` на языках различается), конструктор бросает исключение,
 и сервер не стартует. Тест `HelpArticlesTest` создаёт `HelpArticles` и дополнительно сверяет
-файлы каталога `src/main/resources/help/<lang>` с `index.json`: это ловит файл, забытый в
+файлы каталога `src/main/resources/help/<lang>` (относительно `server/`, Gradle-проекта) с `index.json`: это ловит файл, забытый в
 оглавлении. Ещё он проверяет, что каждая ссылка `/help/<id>` в статьях ведёт на существующую
 статью. Так сборка падает раньше, чем деплой.
 
 ### 3. Маршруты
 
-`routes/HelpRoutes.kt`, по образцу `sportCatalogRoutes`, но под сессией сотрудника:
-- `get<Unit, HelpListResponse>("/help/list")` — разделы `{title, articles: [{id, title}]}`;
-- `get<HelpArticleRequest, HelpArticleResponse>("/help/article")` — `{id, title, section, markdown}`;
-  если статьи нет — `CommonDomainError("HELP_ARTICLE_NOT_FOUND")`, т.е. HTTP 400 по общим правилам.
+В `typespec/main.tsp` — интерфейс по образцу `SportCatalog`:
 
-Язык — `ctx.lang`.
+```
+interface Help {
+  @route("/help/list") @get list(): HelpListResponse | BadRequest | Unauthorized;
+  @route("/help/article") @get article(@query id: string): HelpArticleResponse | BadRequest | Unauthorized;
+}
+```
+
+- `HelpListResponse` — разделы `{title, articles: [{id, title}]}`;
+- `HelpArticleResponse` — `{id, title, section, markdown}`.
+
+`mise run generate` даёт `HelpApi` и `helpRoutes()`. Реализация — `helpApi(helpArticles): HelpApi`
+в `routes/HelpRoutes.kt`, регистрация в `Application.kt` под сессией сотрудника, как
+`sportCatalogRoutes(sportCatalogApi(), employee)`. Если статьи нет —
+`CommonDomainError("HELP_ARTICLE_NOT_FOUND")`, т.е. HTTP 400 по общим правилам. Язык — `ctx.lang`.
 
 ### 4. Web: `react-markdown` без HTML
 
-Маршруты `/help` и `/help/$articleId` в `app/router.tsx`, код — в `web/src/help/`. Пункт
+Маршруты `/help` и `/help/$articleId` в `crm/web/src/app/router.tsx` (lazy через
+`lazyRouteComponent`, как `ReportsPage`), код — в `crm/web/src/help/`. Пункт
 «Справка» — в `AccountMenu`, а не в основной навигации: это не рабочий раздел. Поиск
 фильтрует уже загруженное оглавление на клиенте. Статья показывается через `react-markdown`
 без `rehype-raw`: встроенный HTML не исполняется, этого достаточно для требования о
@@ -80,11 +92,11 @@ server/src/main/resources/help/
 остальные — обычной ссылкой.
 
 - *Альтернатива — HTML с сервера:* пришлось бы добавить markdown-библиотеку и sanitizer на
-  JVM, а `dangerouslySetInnerHTML` противоречит строгим правилам `web/`.
+  JVM, а `dangerouslySetInnerHTML` противоречит строгим правилам `crm/web/`.
 
 ### 5. Статьи пишутся по коду и openspec, названия — из `ru.ts`
 
-Для каждой статьи автор сверяет пункты меню, кнопки и поля со словарём `web/src/i18n/ru.ts`
+Для каждой статьи автор сверяет пункты меню, кнопки и поля со словарём `crm/web/src/i18n/ru.ts`
 и с маршрутами, а поведение — со спеками `openspec/specs/*` и кодом. Стартовый набор:
 
 | id | о чём |

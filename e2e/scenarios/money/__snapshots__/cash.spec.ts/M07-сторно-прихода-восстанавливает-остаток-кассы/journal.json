@@ -1,0 +1,44 @@
+{
+  "entries": [
+    {
+      "id": "<id:1>",
+      "kind": "INCOME",
+      "occurredOn": "2026-01-15",
+      "cashAccountId": "<id:2>",
+      "cashAccountName": "Касса",
+      "articleId": "<id:3>",
+      "articleName": "Аренда зала",
+      "amount": {
+        "minorUnits": 50000,
+        "currency": "RUB"
+      },
+      "clientId": null,
+      "clientName": null,
+      "saleId": null,
+      "counterparty": "Арендатор",
+      "comment": null,
+      "performedBy": {
+        "id": "<id:4>",
+        "name": "Владелец"
+      },
+      "reversed": true,
+      "reversalReason": "Ошибка",
+      "reversedBy": {
+        "id": "<id:4>",
+        "name": "Владелец"
+      },
+      "counterCashAccountId": null,
+      "counterCashAccountName": null,
+      "canReverse": false
+    }
+  ],
+  "count": 1,
+  "receipts": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "expenses": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  }
+}

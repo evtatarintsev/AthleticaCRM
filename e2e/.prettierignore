@@ -7,3 +7,5 @@ stand/.letsencrypt
 openapi
 fuzz/.run
 fuzz-report
+# снимки API-сценариев пишет Playwright (support/snap.ts), форматирование их ломает
+**/__snapshots__

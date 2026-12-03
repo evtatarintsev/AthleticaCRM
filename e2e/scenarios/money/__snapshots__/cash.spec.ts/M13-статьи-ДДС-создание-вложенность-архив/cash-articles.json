@@ -1,0 +1,112 @@
+{
+  "articles": [
+    {
+      "id": "<id:1>",
+      "name": "Аренда",
+      "direction": "EXPENSE",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": null,
+      "archived": false
+    },
+    {
+      "id": "<id:2>",
+      "name": "Возвраты клиентам",
+      "direction": "EXPENSE",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": "client_refunds",
+      "archived": false
+    },
+    {
+      "id": "<id:3>",
+      "name": "Зарплата",
+      "direction": "EXPENSE",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": null,
+      "archived": false
+    },
+    {
+      "id": "<id:4>",
+      "name": "Инвентарь",
+      "direction": "EXPENSE",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": null,
+      "archived": false
+    },
+    {
+      "id": "<id:5>",
+      "name": "Комиссия эквайринга",
+      "direction": "EXPENSE",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": null,
+      "archived": false
+    },
+    {
+      "id": "<id:6>",
+      "name": "Налоги",
+      "direction": "EXPENSE",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": null,
+      "archived": false
+    },
+    {
+      "id": "<id:7>",
+      "name": "Прочие расходы",
+      "direction": "EXPENSE",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": null,
+      "archived": false
+    },
+    {
+      "id": "<id:8>",
+      "name": "Реклама",
+      "direction": "EXPENSE",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": null,
+      "archived": false
+    },
+    {
+      "id": "<id:9>",
+      "name": "Поступления от клиентов",
+      "direction": "INCOME",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": "client_receipts",
+      "archived": false
+    },
+    {
+      "id": "<id:10>",
+      "name": "Прочие доходы",
+      "direction": "INCOME",
+      "parentId": null,
+      "isGroup": false,
+      "systemCode": null,
+      "archived": false
+    },
+    {
+      "id": "<id:11>",
+      "name": "Сдача помещений",
+      "direction": "INCOME",
+      "parentId": null,
+      "isGroup": true,
+      "systemCode": null,
+      "archived": false
+    },
+    {
+      "id": "<id:12>",
+      "name": "Аренда зала",
+      "direction": "INCOME",
+      "parentId": "<id:11>",
+      "isGroup": false,
+      "systemCode": null,
+      "archived": true
+    }
+  ]
+}

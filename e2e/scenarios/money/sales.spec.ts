@@ -1,47 +1,10 @@
-import type { APIRequestContext } from "@playwright/test";
 import { uuidv7 } from "../../../crm/web/src/lib/uuid";
 import { employee, otherOrganization } from "../../support/actors";
 import { call, callError } from "../../support/api";
 import { createCashAccount, createClient, rub } from "../../support/data";
+import { balance, sell, SOLD_ON } from "./helpers";
 import { expect, scenario } from "../../support/fixtures";
 import { snap } from "../../support/snap";
-
-/** Дата продаж сценариев: постоянная, чтобы снимки не зависели от дня прогона. */
-const SOLD_ON = "2026-01-15";
-
-/** Продаёт клиенту [clientId] услугу «Разовое занятие» на [price] рублей; с [cashAccountId] — сразу оплачивает [paid]. */
-async function sell(
-  request: APIRequestContext,
-  clientId: string,
-  price: number,
-  payment?: { cashAccountId: string; paid: number },
-): Promise<string> {
-  const id = uuidv7();
-  await call(request, "sales/create", {
-    id,
-    clientId,
-    soldOn: SOLD_ON,
-    items: [{ name: "Разовое занятие", quantity: 1, unitPrice: rub(price) }],
-    payment:
-      payment === undefined
-        ? null
-        : { cash: [{ cashAccountId: payment.cashAccountId, amount: rub(payment.paid) }] },
-  });
-  return id;
-}
-
-/** Баланс клиента [clientId]: итог, долг, аванс в рублях. */
-async function balance(request: APIRequestContext, clientId: string) {
-  const ledger = await call(request, "finance/client-ledger", { clientId });
-  return {
-    ledger,
-    rubles: {
-      balance: ledger.balance.minorUnits / 100,
-      debt: ledger.debt.minorUnits / 100,
-      advance: ledger.advance.minorUnits / 100,
-    },
-  };
-}
 
 scenario("M01 продажа без оплаты даёт долг на сумму продажи", async ({ owner, request }) => {
   const clientId = await createClient(request, "Вера");

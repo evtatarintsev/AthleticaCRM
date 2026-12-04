@@ -11,39 +11,32 @@ import kotlinx.serialization.json.Json
 import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.domain.orgbalance.OrgBalances
 import org.athletica.crm.domain.payment.PaymentAlreadyProcessed
+import org.athletica.crm.domain.payment.PaymentGateway
+import org.athletica.crm.domain.payment.PaymentNotConfirmed
 import org.athletica.crm.domain.payment.Payments
 import org.athletica.crm.storage.Database
 import org.athletica.crm.usecases.payments.confirmPayment
-import org.athletica.infra.yookassa.YookassaConfig
 import org.athletica.infra.yookassa.YookassaWebhook
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 private val logger = KtorSimpleLogger("org.athletica.crm.routes.CheckoutRoutes")
 private val webhookJson = Json { ignoreUnknownKeys = true }
 
 /**
  * Маршруты webhook-уведомлений от платёжных шлюзов (ЮKassa — `POST /api/checkout/yookassa`).
- * Не входят в спеку API: это контракт шлюза, подпись проверяется по сырому телу до его разбора.
+ * Не входят в спеку API: это контракт шлюза. ЮKassa уведомления не подписывает, поэтому телу не доверяем:
+ * платёж из уведомления запрашивается у [gateway], и зачисляется только подтверждённая им оплата.
  * Регистрировать внутри `route("/api")` без аутентификации — вызываются ЮKassa напрямую.
  */
 fun Route.checkoutRoutes(
     db: Database,
     payments: Payments,
     orgBalances: OrgBalances,
-    yookassaConfig: YookassaConfig,
+    gateway: PaymentGateway,
 ) {
     post("/checkout/yookassa") {
         val payload = call.receiveText()
-        val signature = call.request.headers["X-HMAC-SHA256"]
 
-        // 1. Верификация подписи — защита от поддельных вызовов
-        if (signature == null || !verifySignature(payload, signature, yookassaConfig.secretKey)) {
-            call.respond(HttpStatusCode.Forbidden)
-            return@post
-        }
-
-        // 2. Парсинг тела webhook
+        // 1. Парсинг тела webhook
         val webhook =
             try {
                 webhookJson.decodeFromString<YookassaWebhook>(payload)
@@ -57,7 +50,7 @@ fun Route.checkoutRoutes(
                 return@post
             }
 
-        // 3. Обрабатываем только событие успешной оплаты; прочие события игнорируем
+        // 2. Обрабатываем только событие успешной оплаты; прочие события игнорируем
         if (webhook.event != "payment.succeeded") {
             call.respond(HttpStatusCode.OK)
             return@post
@@ -65,28 +58,20 @@ fun Route.checkoutRoutes(
 
         val externalId = webhook.paymentObject.id
 
+        // 3. Платёж по данным шлюза; сбой шлюза — 500, чтобы ЮKassa повторила доставку
+        val gatewayPayment = gateway.payment(externalId)
+
         // 4. Подтверждение и зачисление атомарны; при отказе зачисления — 500, чтобы ЮKassa повторила доставку
         try {
-            confirmPayment(db, payments, orgBalances, "yookassa", externalId)
+            confirmPayment(db, payments, orgBalances, "yookassa", externalId, gatewayPayment)
         } catch (error: PaymentAlreadyProcessed) {
             logger.warn("Webhook обработан ранее или платёж не найден: ${error.message}")
+        } catch (error: PaymentNotConfirmed) {
+            logger.warn("Уведомление ЮKassa не подтверждено шлюзом: ${error.message}")
         } catch (error: DomainError) {
             throw IllegalStateException("Зачисление платежа $externalId не удалось: ${error.code}", error)
         }
 
         call.respond(HttpStatusCode.OK)
     }
-}
-
-/** Верифицирует HMAC-SHA256 подпись webhook ЮKassa. */
-private fun verifySignature(payload: String, signature: String, secretKey: String): Boolean {
-    val expected = hmacSha256(payload, secretKey)
-    return expected.equals(signature, ignoreCase = true)
-}
-
-/** Вычисляет HMAC-SHA256 хеш строки [data] с ключом [key]; возвращает hex-строку в нижнем регистре. */
-private fun hmacSha256(data: String, key: String): String {
-    val mac = Mac.getInstance("HmacSHA256")
-    mac.init(SecretKeySpec(key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
-    return mac.doFinal(data.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }

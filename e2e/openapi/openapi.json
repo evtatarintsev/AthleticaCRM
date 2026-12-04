@@ -4515,6 +4515,7 @@
     "/api/auth/branches": {
       "post": {
         "operationId": "Auth_branches",
+        "description": "Филиалы по логину и паролю; после 10 неверных паролей подряд за 15 минут — `LOGIN_TEMPORARILY_LOCKED`.",
         "parameters": [],
         "responses": {
           "200": {
@@ -4568,6 +4569,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -4606,6 +4617,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -4651,6 +4672,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -4671,6 +4702,7 @@
     "/api/auth/login": {
       "post": {
         "operationId": "Auth_login",
+        "description": "Вход; после 10 неверных паролей подряд за 15 минут — `LOGIN_TEMPORARILY_LOCKED` даже с верным паролем.",
         "parameters": [],
         "responses": {
           "200": {
@@ -4689,6 +4721,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -4840,6 +4882,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -4921,6 +4973,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -25784,7 +25846,7 @@
             }
           },
           "429": {
-            "description": "Лимит запросов nginx на входе в кабинет: HTTP 429 со страницей nginx.",
+            "description": "Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx.",
             "content": {
               "text/html": {
                 "schema": {
@@ -25835,7 +25897,7 @@
             }
           },
           "429": {
-            "description": "Лимит запросов nginx на входе в кабинет: HTTP 429 со страницей nginx.",
+            "description": "Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx.",
             "content": {
               "text/html": {
                 "schema": {
@@ -25979,7 +26041,7 @@
             }
           },
           "429": {
-            "description": "Лимит запросов nginx на входе в кабинет: HTTP 429 со страницей nginx.",
+            "description": "Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx.",
             "content": {
               "text/html": {
                 "schema": {

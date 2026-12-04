@@ -16,25 +16,24 @@ import org.athletica.crm.read.uploads.uploadById
 import org.athletica.crm.storage.Database
 import org.athletica.crm.storage.MinioService
 import org.athletica.crm.usecases.upload.uploadFile
-import kotlin.time.Duration.Companion.days
 
 /**
  * Реализация [UploadsApi]: загрузка файла (`multipart/form-data` с полем `file`) в [minioService]
- * и сведения о загрузке с presigned URL.
+ * и сведения о загрузке с presigned URL на час. Ответ со ссылкой браузер не кеширует: срок свежести
+ * держит только CRM, иначе сроки кешей сложились бы и ссылка жила бы в интерфейсе дольше срока.
  */
 context(db: Database, minioService: MinioService, audit: AuditLog)
 fun uploadsApi(): UploadsApi =
     object : UploadsApi {
         context(ctx: EmployeeRequestContext)
         override suspend fun info(call: RoutingCall, id: UploadId): UploadResponse {
-            val cacheTTL = 7.days
-            call.response.cacheControl(CacheControl.MaxAge(maxAgeSeconds = cacheTTL.inWholeSeconds.toInt()))
+            call.response.cacheControl(CacheControl.NoStore(null))
             val upload =
                 db.transaction { uploadById(id) }
                     ?: throw CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize())
             return UploadResponse(
                 id = upload.id,
-                url = minioService.presignedGetUrl(upload.objectKey, ttlSeconds = cacheTTL.inWholeSeconds.toInt()),
+                url = minioService.presignedGetUrl(upload.objectKey),
                 originalName = upload.originalName,
                 contentType = upload.contentType,
                 sizeBytes = upload.sizeBytes,

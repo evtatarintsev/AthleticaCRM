@@ -18,9 +18,11 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.0
     environment:
-      RUSTFS_ACCESS_KEY: ${MINIO_ACCESS_KEY}
-      RUSTFS_SECRET_KEY: ${MINIO_SECRET_KEY}
-      RUSTFS_CONSOLE_ENABLE: "true"
+      # Root-ключи хранилища — только для storage-init; сервер работает отдельным пользователем
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ROOT_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_ROOT_SECRET_KEY}
+      # Консоль администрирования наружу не публикуется (openspec file-storage); доступ — SSH-туннелем
+      RUSTFS_CONSOLE_ENABLE: "false"
     volumes:
       - rustfs_data:/data
     healthcheck:
@@ -29,6 +31,31 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+
+  # Одноразовая настройка хранилища на каждом запуске (идемпотентна): бакет MINIO_BUCKET и пользователь
+  # сервера MINIO_ACCESS_KEY с доступом только к этому бакету (openspec file-storage).
+  storage-init:
+    image: rustfs/rc:v0.1.38
+    environment:
+      RUSTFS_ROOT_ACCESS_KEY: ${RUSTFS_ROOT_ACCESS_KEY}
+      RUSTFS_ROOT_SECRET_KEY: ${RUSTFS_ROOT_SECRET_KEY}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET:-athletica-crm}
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        rc alias set root http://rustfs:9000 "$$RUSTFS_ROOT_ACCESS_KEY" "$$RUSTFS_ROOT_SECRET_KEY" >/dev/null
+        rc mb --ignore-existing "root/$$MINIO_BUCKET"
+        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::%s/*"]},{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::%s"]}]}' "$$MINIO_BUCKET" "$$MINIO_BUCKET" > /tmp/policy.json
+        rc admin policy create root athletica-server /tmp/policy.json
+        rc admin user add root "$$MINIO_ACCESS_KEY" "$$MINIO_SECRET_KEY"
+        rc admin policy attach root athletica-server --user "$$MINIO_ACCESS_KEY"
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    restart: "no"
 
   server:
     image: ghcr.io/${GITHUB_REPOSITORY}/server:latest
@@ -77,8 +104,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      rustfs:
-        condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   # Веб-фронтенд (React), доступен с корня
@@ -92,14 +119,18 @@ services:
     restart: unless-stopped
 
   nginx:
-    image: nginx:alpine
+    image: nginx:1.30.8-alpine3.24
     ports:
       - "80:80"
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN}
+      # Лимиты nginx на вход и прочие публичные маршруты аутентификации CRM, запросов в минуту с одного IP
+      CRM_LOGIN_RATE: ${CRM_LOGIN_RATE:-40r/m}
+      CRM_AUTH_RATE: ${CRM_AUTH_RATE:-10r/m}
     volumes:
       - ./nginx/prod.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro
       - letsencrypt:/etc/letsencrypt:ro
       - certbot_www:/var/www/certbot:ro
     depends_on:
@@ -109,7 +140,7 @@ services:
     restart: unless-stopped
 
   certbot:
-    image: certbot/certbot:latest
+    image: certbot/certbot:v5.10.0
     # Выпуск — setup-server.sh, автопродление — cron через scripts/renew-certificates.sh.
     # Профиль не даёт одноразовому контейнеру стартовать на `up`.
     profiles: ["tools"]

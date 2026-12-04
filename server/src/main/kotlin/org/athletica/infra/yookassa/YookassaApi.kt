@@ -5,12 +5,15 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.appendPathSegments
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
@@ -54,6 +57,26 @@ class YookassaApi(
             response.throwYookassaError()
         }
 
+        return response.body()
+    }
+
+    /**
+     * Платёж [id] по данным ЮKassa (`GET /payments/{id}`); `null` — ЮKassa ответила 404.
+     * Идентификатор приходит из уведомления, поэтому кодируется как сегмент пути.
+     * При прочей HTTP-ошибке выбрасывает [YookassaApiException].
+     */
+    suspend fun payment(id: String): YookassaPaymentResponse? {
+        val response =
+            httpClient.get(config.endpointUrl) {
+                url { appendPathSegments("payments", id, encodeSlash = true) }
+                header(HttpHeaders.Authorization, config.basicAuthHeader)
+            }
+        if (response.status == HttpStatusCode.NotFound) {
+            return null
+        }
+        if (!response.status.isSuccess()) {
+            response.throwYookassaError()
+        }
         return response.body()
     }
 }
@@ -103,7 +126,7 @@ data class YookassaPaymentResponse(
     val id: String,
     val status: String,
     val amount: YookassaAmount,
-    val confirmation: YookassaConfirmationResponse?,
+    val confirmation: YookassaConfirmationResponse? = null,
 )
 
 /** Поле `confirmation` в ответе API ЮKassa. */

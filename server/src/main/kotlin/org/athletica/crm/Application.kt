@@ -289,7 +289,7 @@ fun Application.configureServer() {
         routing {
             // Webhook ЮKassa — вне спеки и без аутентификации: вызывается платёжным шлюзом напрямую
             route("/api") {
-                checkoutRoutes(di.database, di.payments, di.orgBalances, di.yookassaConfig)
+                checkoutRoutes(di.database, di.payments, di.orgBalances, di.paymentGateway)
             }
             // тестовые хуки стенда e2e — вне спеки, только при заданном токене
             if (di.testHooksToken.isNotBlank()) {
@@ -326,7 +326,7 @@ fun Application.configureServer() {
             )
             publicScheduleRoutes(publicScheduleApi(di.views))
             context(di.jwtConfig) {
-                authRoutes(authApi(di.auth, di.emailVerifications, di.passwordResets, di.authSessions, di.branches, di.views), employee)
+                authRoutes(authApi(di.auth, di.emailVerifications, di.passwordResets, di.authSessions, di.branches, di.views, di.secureCookies), employee)
                 employeesRoutes(employeesApi(di.employees, di.views), employee)
             }
             context(di.minio) {

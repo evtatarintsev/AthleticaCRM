@@ -3,6 +3,7 @@ package org.athletica.crm.routes
 import com.auth0.jwt.interfaces.Payload
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal
+import io.ktor.server.request.ApplicationRequest
 import io.ktor.server.request.header
 import io.ktor.server.routing.RoutingCall
 import org.athletica.crm.core.EmployeeRequestContext
@@ -51,7 +52,7 @@ fun RoutingCall.langFromRequest(): Lang {
 /**
  * Собирает [EmployeeRequestContext] из JWT-токена и заголовков запроса.
  * Извлекает [UserId], [EmployeeId] и [OrgId] из claims токена, язык — из `Accept-Language`,
- * IP-адрес клиента — из `X-Forwarded-For` или прямого подключения.
+ * IP-адрес клиента — [clientIp].
  * Заблокированный сотрудник получает [EmployeeBlocked], а токен завершённой сессии из [sessions] или
  * несуществующего сотрудника — [SessionRevoked] (оба HTTP 401); активность сотрудника отмечается в [presence] в транзакции
  * контекста моментом [clock], независимо от исхода самого запроса.
@@ -91,7 +92,7 @@ suspend fun RoutingCall.contextFromRequest(
         branchId = branchId,
         lang = langFromRequest(),
         username = principal.payload.getClaim(JwtConfig.CLAIM_USERNAME).asString(),
-        clientIp = clientIp(),
+        clientIp = request.clientIp(),
         currency = currency,
         employee = employee,
         sessionId = sessionId,
@@ -101,9 +102,7 @@ suspend fun RoutingCall.contextFromRequest(
 fun Payload.claimAsUuid(claim: String) = Uuid.parse(getClaim(claim).asString())
 
 /**
- * Возвращает IP-адрес клиента из заголовка X-Forwarded-For (для запросов через прокси)
- * или из локального адреса прямого подключения.
+ * IP клиента: последний адрес `X-Forwarded-For` — его дописывает наш nginx (`$proxy_add_x_forwarded_for`),
+ * а начало заголовка клиент может подделать. Без заголовка — адрес соединения.
  */
-fun RoutingCall.clientIp(): String? =
-    request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()
-        ?: request.local.remoteHost
+fun ApplicationRequest.clientIp(): String? = header("X-Forwarded-For")?.substringAfterLast(',')?.trim()?.ifEmpty { null } ?: local.remoteAddress

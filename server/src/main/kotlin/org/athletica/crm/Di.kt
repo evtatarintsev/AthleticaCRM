@@ -3,6 +3,7 @@ package org.athletica.crm
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.application.Application
 import io.ktor.server.application.log
+import io.ktor.server.config.ApplicationConfig
 import io.minio.MinioClient
 import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.pool.ConnectionPoolConfiguration
@@ -262,8 +263,10 @@ data class Di(
     val callCheck: CallCheck,
     /** Цены подтверждения входа и порог долга. */
     val verificationPrices: VerificationPrices = VerificationPrices(Money.zero(Currency.RUB), Money.zero(Currency.RUB), Money(50_000, Currency.RUB)),
+    /** Ставить ли cookie с токенами CRM и кабинета с `Secure`: выключается только в режиме разработки по HTTP. */
+    val secureCookies: Boolean = false,
     /** Настройки кабинета клиента. */
-    val clientAppConfig: ClientAppConfig = ClientAppConfig("http://localhost:5174", "dev", secureCookies = false),
+    val clientAppConfig: ClientAppConfig = ClientAppConfig("http://localhost:5174", "dev", secureCookies),
     /** Токены кабинета клиента. */
     val clientAppJwtConfig: ClientAppJwtConfig = ClientAppJwtConfig("dev-jwt-secret", accessTokenTtlMinutes = 15, refreshTokenTtlDays = 60),
     /** Токен тестовых хуков стенда e2e (маршруты `/api/test/…`); пусто — маршрутов нет. */
@@ -404,6 +407,7 @@ data class DatabaseConfig(
 )
 
 fun Application.di(): Di {
+    checkSecrets(environment.config, developmentMode)
     val dbConfig = databaseConfig()
     val db = createDatabase(dbConfig)
     val mb = mailbox()
@@ -456,6 +460,7 @@ fun Application.di(): Di {
                 termsVersion = environment.config.property("clientApp.termsVersion").getString(),
                 secureCookies = !developmentMode,
             ),
+        secureCookies = !developmentMode,
         clientAppJwtConfig =
             ClientAppJwtConfig(
                 secret = environment.config.property("jwt.secret").getString(),
@@ -464,6 +469,27 @@ fun Application.di(): Di {
             ),
         testHooksToken = testHooksToken,
     )
+}
+
+/**
+ * Останавливает запуск вне режима разработки ([developmentMode]), если секреты [config] пусты, коротки или
+ * остались значениями по умолчанию из `application.conf`. Сообщение называет переменную, но не значение.
+ */
+fun checkSecrets(config: ApplicationConfig, developmentMode: Boolean) {
+    val jwtSecret = config.property("jwt.secret").getString()
+    check(developmentMode || (jwtSecret.toByteArray().size >= 32 && jwtSecret != "dev-jwt-secret")) {
+        "JWT_SECRET не задан или короче 32 байт"
+    }
+    check(developmentMode || config.property("minio.accessKey").getString() != "minio_access_key") {
+        "MINIO_ACCESS_KEY не задан: ключ хранилища по умолчанию"
+    }
+    check(developmentMode || config.property("minio.secretKey").getString() != "minio_secret_key") {
+        "MINIO_SECRET_KEY не задан: ключ хранилища по умолчанию"
+    }
+    val yookassaKey = config.property("yookassa.secretKey").getString()
+    check(developmentMode || (yookassaKey.isNotBlank() && yookassaKey != "test_secret_key")) {
+        "YOOKASSA_SECRET_KEY не задан"
+    }
 }
 
 /**

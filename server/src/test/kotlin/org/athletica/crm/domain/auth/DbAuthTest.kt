@@ -6,6 +6,7 @@ import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
+import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.security.UserNotFound
 import org.junit.Before
@@ -97,5 +98,69 @@ class DbAuthTest {
     fun `availableBranches returns UserNotFound for non-existent user`() =
         runTest {
             assertFailsWith<UserNotFound> { availableBranches("ghost_user", "any_password") }
+        }
+
+    /** Попытка входа [username] с паролем [password]; неверный пароль засчитывается отдельной транзакцией, как в маршруте. */
+    private suspend fun attempt(username: String, password: String) {
+        try {
+            availableBranches(username, password)
+        } catch (e: UserNotFound) {
+            TestPostgres.db.transaction { TestPostgres.auth.recordFailedLogin(username) }
+            throw e
+        }
+    }
+
+    /** [times] неверных паролей для логина [username]. */
+    private suspend fun failTimes(username: String, times: Int) = repeat(times) { assertFailsWith<UserNotFound> { attempt(username, "wrong_password") } }
+
+    /** Сдвигает последнюю неудачу логина [username] в прошлое на [LOGIN_LOCK_DURATION] с запасом. */
+    private suspend fun expireLock(username: String) {
+        TestPostgres.db
+            .sql("UPDATE login_failures SET last_failed_at = last_failed_at - interval '16 minutes' WHERE login = :login")
+            .bind("login", username)
+            .execute()
+    }
+
+    @Test
+    fun `после 10 неверных паролей вход блокируется даже с верным паролем`() =
+        runTest {
+            insertUser("admin", "correct_password")
+            failTimes("admin", MAX_FAILED_LOGINS)
+
+            val error = assertFailsWith<CommonDomainError> { attempt("admin", "correct_password") }
+            assertEquals("LOGIN_TEMPORARILY_LOCKED", error.code)
+        }
+
+    @Test
+    fun `через 15 минут после блокировки вход проходит и обнуляет счётчик`() =
+        runTest {
+            insertUser("admin", "correct_password")
+            failTimes("admin", MAX_FAILED_LOGINS)
+            expireLock("admin")
+
+            attempt("admin", "correct_password")
+
+            failTimes("admin", MAX_FAILED_LOGINS - 1)
+            attempt("admin", "correct_password")
+        }
+
+    @Test
+    fun `успешный вход сбрасывает счётчик`() =
+        runTest {
+            insertUser("admin", "correct_password")
+            failTimes("admin", 3)
+            attempt("admin", "correct_password")
+
+            failTimes("admin", MAX_FAILED_LOGINS - 1)
+            attempt("admin", "correct_password")
+        }
+
+    @Test
+    fun `несуществующий логин блокируется так же, как существующий`() =
+        runTest {
+            failTimes("nobody", MAX_FAILED_LOGINS)
+
+            val error = assertFailsWith<CommonDomainError> { attempt("nobody", "any_password") }
+            assertEquals("LOGIN_TEMPORARILY_LOCKED", error.code)
         }
 }

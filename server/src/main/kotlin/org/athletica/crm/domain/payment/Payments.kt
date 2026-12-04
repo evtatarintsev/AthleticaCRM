@@ -34,6 +34,12 @@ interface Payments {
     suspend fun markAsPaid(gatewayName: String, externalPaymentId: String): Payment
 }
 
+/** Шлюз не подтвердил оплату платежа [externalPaymentId]: не знает его, не оплачен или сумма расходится; [reason] — для лога. */
+class PaymentNotConfirmed(
+    externalPaymentId: String,
+    reason: String,
+) : DomainError("PAYMENT_NOT_CONFIRMED", "Шлюз не подтвердил оплату $externalPaymentId: $reason")
+
 /** Транзакция не найдена или уже обработана (статус != PENDING). */
 class PaymentAlreadyProcessed(
     externalPaymentId: String,

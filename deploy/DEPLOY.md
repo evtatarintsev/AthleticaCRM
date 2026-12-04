@@ -42,6 +42,12 @@ ssh-copy-id -i ~/.ssh/id_ed25519.pub root@<IP сервера>
 
 Скрипт начинается с проверки этого доступа и, если ключа нет, печатает команду и ждёт.
 
+Когда вход по ключу проверен и у `root`, и у пользователя деплоя, скрипт отключает вход по SSH
+с паролем: пишет `/etc/ssh/sshd_config.d/10-athletica-hardening.conf` (`PasswordAuthentication no`,
+`KbdInteractiveAuthentication no`, `PermitRootLogin prohibit-password`), проверяет `sshd -t`
+и перечитывает sshd. `root` по ключу входить может — повторный запуск скрипта заходит под ним.
+Имя `10-…` выбрано, чтобы файл читался раньше `50-cloud-init.conf`: sshd берёт первое значение.
+
 ### DNS
 
 A-записи на IP сервера. Все имена нужны для одного общего TLS-сертификата:
@@ -53,7 +59,6 @@ A-записи на IP сервера. Все имена нужны для од�
 | `app.yourdomain.com` | A | CRM: веб-клиент и API |
 | `clients.yourdomain.com` | A | кабинет клиента |
 | `minio.yourdomain.com` | A | S3 API хранилища (ссылки на файлы) |
-| `console.minio.yourdomain.com` | A | веб-консоль хранилища |
 
 Прочие домены продукта (например, прежний основной) можно направить на тот же сервер:
 nginx перенаправляет любой незнакомый хост на тот же путь в `app.yourdomain.com`.
@@ -82,12 +87,17 @@ Docker-образы приватные, серверу нужен PAT с пра�
 письма новых регистраций идут через ту же SMTP-очередь, что приглашения сотрудников.
 
 Скрипт спросит хост, логин, пароль и адрес отправителя SMTP (панель почтового провайдера)
-и, опционально, `shopId` с секретным ключом ЮKassa (панель ЮKassa → Настройки → Магазин).
-Приём платежей можно отложить: оставить поля пустыми и включить тестовый режим.
+и `shopId` с секретным ключом ЮKassa (панель ЮKassa → Настройки → Магазин). Секретный ключ обязателен:
+с пустым `YOOKASSA_SECRET_KEY` сервер вне режима разработки не стартует. Приём платежей можно отложить,
+указав ключ тестового магазина и включив тестовый режим.
 
 В панели ЮKassa (Интеграция → HTTP-уведомления) указать адрес уведомлений
 `https://app.yourdomain.com/api/checkout/yookassa` и событие `payment.succeeded`.
-Без этого платёж проходит, но баланс организации не пополняется. Адрес возврата после оплаты
+Без этого платёж проходит, но баланс организации не пополняется.
+ЮKassa уведомления не подписывает, поэтому сервер содержимому уведомления не доверяет: по идентификатору
+из уведомления он запрашивает платёж в API ЮKassa (`GET /v3/payments/{id}` с ключом магазина) и зачисляет его,
+только если ЮKassa подтверждает статус `succeeded`, а сумма и валюта совпадают с ожидающим платежом.
+Если API ЮKassa недоступно, сервер отвечает ошибкой, и ЮKassa повторяет уведомление. Адрес возврата после оплаты
 (`YOOKASSA_RETURN_URL`) скрипт задаёт сам: `https://app.yourdomain.com/settings/org-balance/complete`.
 
 Пароли PostgreSQL, S3-хранилища и JWT-секрет скрипт генерирует сам — вводить их не нужно.
@@ -119,8 +129,8 @@ cd deploy
 | 3 | Проверка A-записей через `dig` |
 | 4 | Генерация паролей, вопросы про SMTP/ЮKassa/Sentry, GitHub PAT |
 | 5 | Создание `~/.ssh/athletica_deploy` и алиаса в `~/.ssh/config` |
-| 6 | Установка Docker, пользователь `deploy`, каталоги, порты в ufw |
-| 7 | Копирование `docker-compose.prod.yaml`, `nginx/prod.conf.template`, `postgres/init/`, `.env` |
+| 6 | Установка Docker, пользователь `deploy`, каталоги, порты в ufw; после проверки входа ключом деплоя — запрет входа по SSH с паролем |
+| 7 | Копирование `docker-compose.prod.yaml`, `nginx/prod.conf.template`, `nginx/security-headers.conf`, `postgres/init/`, `.env` |
 | 8 | Логин в ghcr.io, выпуск сертификата, файлы TLS, `pull` + `up -d`, cron автопродления |
 | 9 | Запись секретов в GitHub (через `gh`, либо инструкция для ручного ввода) |
 | 10 | Проверка `https://домен/`, `https://app.домен/` и `https://app.домен/api/` |
@@ -137,6 +147,7 @@ cd deploy
 ├── .env                        секреты и параметры (600, владелец deploy)
 ├── docker-compose.prod.yaml    обновляется автодеплоем
 ├── nginx/prod.conf.template    обновляется автодеплоем
+├── nginx/security-headers.conf защитные заголовки HTTPS-хостов, обновляется автодеплоем
 ├── scripts/renew-certificates.sh  автопродление TLS, обновляется автодеплоем
 ├── postgres/init/              init-скрипты БД, копируются только скриптом
 └── ssl/options-ssl-nginx.conf  исходник для тома letsencrypt
@@ -151,7 +162,18 @@ cd deploy
 | `athletica-crm_letsencrypt` | сертификаты, `options-ssl-nginx.conf`, `ssl-dhparams.pem` |
 | `athletica-crm_certbot_www` | ACME-challenge для продления |
 
-Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `server`, `frontend` (React-клиент, `/`), `nginx`.
+Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server`, `frontend` (React-клиент, `/`), `nginx`.
+
+Хранилище: root-ключи RustFS (`RUSTFS_ROOT_ACCESS_KEY/SECRET_KEY`) знает только одноразовый сервис
+`storage-init`. При каждом `up` он идемпотентно создаёт бакет `MINIO_BUCKET` и пользователя
+`MINIO_ACCESS_KEY` с политикой `athletica-server` (чтение, запись, удаление и список только этого бакета);
+сервер стартует после него и работает этим пользователем. Веб-консоль RustFS выключена
+(`RUSTFS_CONSOLE_ENABLE=false`) и наружу не публикуется; администрировать хранилище — CLI `rc`
+из образа `rustfs/rc` внутри сети compose с root-ключами.
+
+На сервере, настроенном до разделения ключей, в `.env` добавить `RUSTFS_ROOT_ACCESS_KEY` и
+`RUSTFS_ROOT_SECRET_KEY` со **старыми** значениями `MINIO_ACCESS_KEY/SECRET_KEY` (ими создан том хранилища),
+а `MINIO_ACCESS_KEY/SECRET_KEY` заменить новыми (`athletica-server` и `openssl rand -hex 20`).
 Сервис `certbot` в профиле `tools` — на `up` не стартует. Его запускают скрипт первичной
 настройки и cron-задача через `scripts/renew-certificates.sh`.
 
@@ -213,7 +235,7 @@ gunzip -c dump.sql.gz | docker compose -f docker-compose.prod.yaml exec -T postg
 Основной домен задаёт только `DOMAIN` в `.env` (и производные от него значения) — код и
 шаблоны менять не нужно.
 
-1. A-записи нового домена: сам домен, `www.`, `app.`, `clients.`, `minio.`, `console.minio.`.
+1. A-записи нового домена: сам домен, `www.`, `app.`, `clients.`, `minio.`.
 2. Прогнать `./scripts/setup-server.sh` с новым основным доменом. Прежние адреса
    перестанут открываться: сертификат на них не выпускается.
    Сертификат выпускается заново: его каталог называется по основному домену.
@@ -358,6 +380,7 @@ install -d -o deploy -g deploy /opt/athletica-crm /opt/athletica-crm/nginx /opt/
 # 3. Файлы (с локальной машины, из каталога deploy/)
 scp docker-compose.prod.yaml        deploy@SERVER:/opt/athletica-crm/
 scp nginx/prod.conf.template        deploy@SERVER:/opt/athletica-crm/nginx/
+scp nginx/security-headers.conf     deploy@SERVER:/opt/athletica-crm/nginx/
 ssh deploy@SERVER 'mkdir -p /opt/athletica-crm/scripts'
 scp scripts/renew-certificates.sh   deploy@SERVER:/opt/athletica-crm/scripts/
 scp .env.prod.example               deploy@SERVER:/opt/athletica-crm/.env   # затем заполнить
@@ -367,7 +390,7 @@ cd /opt/athletica-crm
 echo "<PAT>" | docker login ghcr.io -u <github-user> --password-stdin
 docker compose -f docker-compose.prod.yaml run --rm -p 80:80 certbot certonly --standalone \
   -d yourdomain.com -d www.yourdomain.com -d app.yourdomain.com \
-  -d minio.yourdomain.com -d console.minio.yourdomain.com \
+  -d minio.yourdomain.com \
   --email admin@yourdomain.com --agree-tos --no-eff-email --non-interactive
 docker run --rm -v athletica-crm_letsencrypt:/le -v /opt/athletica-crm/ssl:/src:ro alpine sh -c '
   cp /src/options-ssl-nginx.conf /le/options-ssl-nginx.conf

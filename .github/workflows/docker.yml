@@ -113,7 +113,7 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
-          source: "deploy/docker-compose.prod.yaml,deploy/nginx/prod.conf.template,deploy/scripts/renew-certificates.sh"
+          source: "deploy/docker-compose.prod.yaml,deploy/nginx/prod.conf.template,deploy/nginx/security-headers.conf,deploy/scripts/renew-certificates.sh"
           target: ${{ secrets.DEPLOY_PATH }}
           strip_components: 1
 

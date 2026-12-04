@@ -276,6 +276,11 @@ object Messages {
         override val en = "Parameter id must be a valid UUID"
     }
 
+    object LoginTemporarilyLocked : LocalizationKey {
+        override val ru = "Слишком много неверных попыток входа. Попробуйте через 15 минут или восстановите пароль"
+        override val en = "Too many failed sign-in attempts. Try again in 15 minutes or reset your password"
+    }
+
     object WrongPassword : LocalizationKey {
         override val ru = "Неверный текущий пароль"
         override val en = "Incorrect current password"

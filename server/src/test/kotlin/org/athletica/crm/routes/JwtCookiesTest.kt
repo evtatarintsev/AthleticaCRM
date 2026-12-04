@@ -10,6 +10,7 @@ import io.ktor.server.testing.testApplication
 import org.athletica.crm.security.JwtConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -38,7 +39,7 @@ class JwtCookiesTest {
 
     @Test
     fun `cookies с токенами живут столько же, сколько токены`() {
-        val headers = setCookieHeaders { context(jwtConfig) { setJwtCookies("access", "refresh") } }
+        val headers = setCookieHeaders { context(jwtConfig) { setJwtCookies("access", "refresh", secure = false) } }
 
         val access = headers.single { it.startsWith("${JwtConfig.COOKIE_ACCESS_TOKEN}=") }
         val refresh = headers.single { it.startsWith("${JwtConfig.COOKIE_REFRESH_TOKEN}=") }
@@ -47,8 +48,27 @@ class JwtCookiesTest {
     }
 
     @Test
+    fun `при secureCookies cookies с токенами только для HTTPS`() {
+        val headers = setCookieHeaders { context(jwtConfig) { setJwtCookies("access", "refresh", secure = true) } }
+
+        assertEquals(2, headers.size)
+        headers.forEach {
+            assertTrue("Secure" in it, it)
+            assertTrue("HttpOnly" in it, it)
+            assertTrue("SameSite=Strict" in it, it)
+        }
+    }
+
+    @Test
+    fun `без secureCookies cookies без Secure`() {
+        val headers = setCookieHeaders { context(jwtConfig) { setJwtCookies("access", "refresh", secure = false) } }
+
+        headers.forEach { assertFalse("Secure" in it, it) }
+    }
+
+    @Test
     fun `logout удаляет обе cookies`() {
-        val headers = setCookieHeaders { clearJwtCookies() }
+        val headers = setCookieHeaders { clearJwtCookies(secure = false) }
 
         assertEquals(2, headers.size)
         headers.forEach { assertTrue("Max-Age=0" in it, it) }

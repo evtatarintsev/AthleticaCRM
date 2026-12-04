@@ -167,7 +167,7 @@ done
 # Docker Compose называет тома по имени каталога проекта.
 VOLUME_LETSENCRYPT="${PROJECT_NAME}_letsencrypt"
 
-CERT_DOMAINS="$DOMAIN www.$DOMAIN app.$DOMAIN clients.$DOMAIN minio.$DOMAIN console.minio.$DOMAIN"
+CERT_DOMAINS="$DOMAIN www.$DOMAIN app.$DOMAIN clients.$DOMAIN minio.$DOMAIN"
 
 printf '\n'
 ok "Том с сертификатами будет называться: $VOLUME_LETSENCRYPT"
@@ -235,13 +235,15 @@ if [ "$REMOTE_ENV_EXISTS" = "yes" ]; then
 fi
 
 if [ "$REUSE_ENV" = "no" ]; then
-    info "Пароли к PostgreSQL, MinIO и JWT-секрет генерируются автоматически."
+    info "Пароли к PostgreSQL, ключи хранилища и JWT-секрет генерируются автоматически."
     printf '\n'
 
     POSTGRES_USER=athletica
     POSTGRES_PASSWORD=$(openssl rand -hex 24)
     JWT_SECRET=$(openssl rand -hex 32)
-    MINIO_ACCESS_KEY=athletica
+    RUSTFS_ROOT_ACCESS_KEY=rustfs-admin
+    RUSTFS_ROOT_SECRET_KEY=$(openssl rand -hex 20)
+    MINIO_ACCESS_KEY=athletica-server
     MINIO_SECRET_KEY=$(openssl rand -hex 20)
 
     hint "SMTP — почта, с которой уходят письма пользователям (приглашения, сброс пароля)."
@@ -253,9 +255,13 @@ if [ "$REUSE_ENV" = "no" ]; then
 
     printf '\n'
     hint "ЮKassa — приём платежей. shopId и секретный ключ: панель ЮKassa → Настройки → Магазин."
-    hint "Если приём платежей пока не нужен, оставьте пустыми и включите тестовый режим."
+    hint "Секретный ключ обязателен: без него сервер не стартует. Если приём платежей пока не нужен —"
+    hint "укажите ключ тестового магазина и включите тестовый режим."
     YOOKASSA_SHOP_ID=$(ask "shopId ЮKassa" "")
-    YOOKASSA_SECRET_KEY=$(ask_secret "Секретный ключ ЮKassa (можно пустым)")
+    YOOKASSA_SECRET_KEY=""
+    while [ -z "$YOOKASSA_SECRET_KEY" ]; do
+        YOOKASSA_SECRET_KEY=$(ask_secret "Секретный ключ ЮKassa")
+    done
     if confirm "Тестовый режим ЮKassa?" y; then YOOKASSA_TEST_MODE=true; else YOOKASSA_TEST_MODE=false; fi
     YOOKASSA_RETURN_URL="https://app.$DOMAIN/settings/org-balance/complete"
 
@@ -278,6 +284,9 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 
 JWT_SECRET=$JWT_SECRET
 
+# Root-ключи хранилища — только для storage-init; сервер работает пользователем MINIO_ACCESS_KEY
+RUSTFS_ROOT_ACCESS_KEY=$RUSTFS_ROOT_ACCESS_KEY
+RUSTFS_ROOT_SECRET_KEY=$RUSTFS_ROOT_SECRET_KEY
 MINIO_ACCESS_KEY=$MINIO_ACCESS_KEY
 MINIO_SECRET_KEY=$MINIO_SECRET_KEY
 MINIO_BUCKET=athletica-crm
@@ -425,6 +434,13 @@ else
     die "Не удаётся зайти как $DEPLOY_USER с ключом $DEPLOY_KEY."
 fi
 
+# Вход по ключу проверен и у root (в начале), и у пользователя деплоя — пароли SSH больше не нужны.
+# Root оставляет вход по ключу: повторный запуск скрипта заходит под root.
+printf 'Отключаю вход по SSH с паролем… '
+ssh_root "printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n' > /etc/ssh/sshd_config.d/10-athletica-hardening.conf && sshd -t && (systemctl reload ssh 2>/dev/null || systemctl reload sshd)" \
+    || die "Не удалось применить настройки sshd (/etc/ssh/sshd_config.d/10-athletica-hardening.conf)."
+printf '%sок%s\n' "$GRN" "$N"
+
 # ================================================== 7. Копирование файлов
 
 step "Копирование конфигурации на сервер"
@@ -436,8 +452,10 @@ scp $SCP_OPTS -q docker-compose.prod.yaml "$DEPLOY_USER@$SERVER_HOST:$DEPLOY_PAT
 # shellcheck disable=SC2086
 scp $SCP_OPTS -q nginx/prod.conf.template "$DEPLOY_USER@$SERVER_HOST:$DEPLOY_PATH/nginx/prod.conf.template"
 # shellcheck disable=SC2086
+scp $SCP_OPTS -q nginx/security-headers.conf "$DEPLOY_USER@$SERVER_HOST:$DEPLOY_PATH/nginx/security-headers.conf"
+# shellcheck disable=SC2086
 scp $SCP_OPTS -q scripts/renew-certificates.sh "$DEPLOY_USER@$SERVER_HOST:$DEPLOY_PATH/scripts/renew-certificates.sh"
-ok "docker-compose.prod.yaml, nginx/prod.conf.template, scripts/renew-certificates.sh"
+ok "docker-compose.prod.yaml, nginx/prod.conf.template, nginx/security-headers.conf, scripts/renew-certificates.sh"
 
 if [ "$REUSE_ENV" = "no" ]; then
     # shellcheck disable=SC2086
@@ -599,7 +617,6 @@ done
 printf '\n%s━━━ Готово%s\n\n' "$B$GRN" "$N"
 info "Лендинг:   https://$DOMAIN"
 info "CRM:       https://app.$DOMAIN"
-info "MinIO:     https://console.minio.$DOMAIN"
 printf '\n'
 info "Адрес уведомлений ЮKassa (панель ЮKassa → Интеграция → HTTP-уведомления):"
 info "           https://app.$DOMAIN/api/checkout/yookassa"

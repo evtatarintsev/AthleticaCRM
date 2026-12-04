@@ -6,7 +6,7 @@ import java.util.Base64
 data class YookassaConfig(
     /** ID магазина в ЮKassa. */
     val shopId: String,
-    /** Секретный ключ из личного кабинета ЮKassa; используется для API и проверки подписей webhook. */
+    /** Секретный ключ из личного кабинета ЮKassa для API. */
     val secretKey: String,
     /** Тестовый режим: true — деньги не списываются, используется тестовый шлюз ЮKassa. */
     val testMode: Boolean,

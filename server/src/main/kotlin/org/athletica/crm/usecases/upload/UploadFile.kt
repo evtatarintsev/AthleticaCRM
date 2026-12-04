@@ -83,6 +83,8 @@ data class StoredUpload(
 /**
  * Сохраняет [bytes] файла организации [orgId] в объектном хранилище. Пустой файл — `EMPTY_FILE`
  * на языке [lang]. Метаданные записывает [StoredUpload.record].
+ * Файл, тип [contentType] которого браузер мог бы исполнить (не из [INLINE_CONTENT_TYPES]), хранилище отдаёт
+ * на скачивание: как `application/octet-stream` с `Content-Disposition: attachment`. В `uploads` остаётся объявленный тип.
  */
 context(minioService: MinioService)
 suspend fun storedUpload(
@@ -98,14 +100,34 @@ suspend fun storedUpload(
     val uploadId = UploadId.new()
     val sanitizedName = originalName.replace(Regex("[^a-zA-Z0-9._\\-]"), "_")
     val objectKey = "${orgId.value}/$uploadId/$sanitizedName"
+    val inline = contentType.substringBefore(';').trim().lowercase().let { it in INLINE_CONTENT_TYPES || it.startsWith("audio/") }
     minioService.uploadObject(
         key = objectKey,
         stream = bytes.inputStream(),
         size = bytes.size.toLong(),
-        contentType = contentType,
+        contentType = if (inline) contentType else "application/octet-stream",
+        headers = if (inline) emptyMap() else mapOf("Content-Disposition" to "attachment; filename=\"$sanitizedName\""),
     )
     return StoredUpload(uploadId, orgId, objectKey, originalName, contentType, bytes.size.toLong())
 }
+
+/**
+ * Типы, которые браузер показывает по ссылке на файл (openspec file-storage): растровые изображения, PDF и видео;
+ * плюс любой `audio/`. Остальные — HTML, SVG, XML, JavaScript, неизвестные — только скачиваются.
+ */
+private val INLINE_CONTENT_TYPES =
+    setOf(
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/heic",
+        "image/heif",
+        "application/pdf",
+        "video/mp4",
+        "video/webm",
+        "video/ogg",
+    )
 
 /** Логирует загрузку файла: тип сущности `"upload"`, данные — JSON-снапшот [result]. */
 context(ctx: EmployeeRequestContext, tr: Transaction)

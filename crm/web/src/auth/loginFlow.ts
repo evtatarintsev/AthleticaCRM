@@ -11,6 +11,10 @@ export interface Credentials {
 /** Причина неудачного входа; текст подбирает экран на языке интерфейса. */
 export type LoginFailure =
   | { readonly kind: "invalidCredentials" }
+  /** Вход под логином временно заблокирован после серии неверных паролей. */
+  | { readonly kind: "locked" }
+  /** Лимит запросов nginx с этого адреса: HTTP 429 без тела ошибки. */
+  | { readonly kind: "rateLimited" }
   | { readonly kind: "noBranches" }
   | { readonly kind: "unavailable" }
   /** Сервер отказал с сообщением [message] на языке запроса. */
@@ -58,10 +62,20 @@ export async function submitBranch(
   return { kind: "authenticated" };
 }
 
-/** Причина отказа при проверке логина и пароля: любой отказ сервера — неверные данные. */
+/** Код ошибки сервера: вход под логином временно заблокирован. */
+const LOGIN_LOCKED = "LOGIN_TEMPORARILY_LOCKED";
+
+/** HTTP-статус ответа nginx при превышении лимита запросов. */
+const TOO_MANY_REQUESTS = 429;
+
+/** Причина отказа при проверке логина и пароля: кроме блокировки и лимита, любой отказ сервера — неверные данные. */
 function credentialsFailure(error: ApiError): LoginFailure {
   switch (error.kind) {
     case "business":
+      if (error.status === TOO_MANY_REQUESTS) {
+        return { kind: "rateLimited" };
+      }
+      return error.code === LOGIN_LOCKED ? { kind: "locked" } : { kind: "invalidCredentials" };
     case "unauthenticated":
       return { kind: "invalidCredentials" };
     case "unavailable":
@@ -74,6 +88,12 @@ function credentialsFailure(error: ApiError): LoginFailure {
 function loginFailure(error: ApiError): LoginFailure {
   switch (error.kind) {
     case "business":
+      if (error.status === TOO_MANY_REQUESTS) {
+        return { kind: "rateLimited" };
+      }
+      if (error.code === LOGIN_LOCKED) {
+        return { kind: "locked" };
+      }
       return error.message === ""
         ? { kind: "invalidCredentials" }
         : { kind: "server", message: error.message };

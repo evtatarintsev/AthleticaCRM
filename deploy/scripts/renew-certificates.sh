@@ -27,7 +27,7 @@ DOMAIN=$("${COMPOSE[@]}" exec -T nginx printenv DOMAIN)
 
 # Все хосты из nginx/prod.conf.template; новый server_name — добавить и сюда.
 CERT_ARGS=(-d "$DOMAIN" -d "www.$DOMAIN" -d "app.$DOMAIN" -d "clients.$DOMAIN" \
-    -d "minio.$DOMAIN" -d "console.minio.$DOMAIN")
+    -d "minio.$DOMAIN")
 "${COMPOSE[@]}" run --rm -T certbot certonly \
     --webroot --webroot-path /var/www/certbot --cert-name "$DOMAIN" \
     --expand --keep-until-expiring --non-interactive "${CERT_ARGS[@]}" "$@"

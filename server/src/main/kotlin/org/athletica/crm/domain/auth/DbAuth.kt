@@ -31,10 +31,18 @@ import org.athletica.crm.i18n.Messages
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.security.UserNotFound
 import org.athletica.crm.storage.Transaction
+import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.sql.EmployeeAccessSql
+import org.slf4j.LoggerFactory
+import kotlin.time.Clock
 
+/**
+ * Вход, регистрация и профиль пользователя в БД. Неверные пароли считаются по логину в `login_failures`
+ * по системному времени, как сроки сессий; несуществующий логин проверяется против фиктивного хеша,
+ * чтобы время ответа не выдавало, есть ли такой логин.
+ */
 class DbAuth(
     private val passwordHasher: PasswordHasher,
     private val employees: Employees,
@@ -44,6 +52,12 @@ class DbAuth(
     private val emailVerifications: EmailVerifications,
     private val sessions: AuthSessions = DbAuthSessions(),
 ) : Auth {
+    /** Хеш, против которого проверяется пароль несуществующего логина. */
+    private val dummyHash by lazy { passwordHasher.hash("dummy-password") }
+
+    /** Журнал блокировок входа. */
+    private val logger = LoggerFactory.getLogger(DbAuth::class.java)
+
     context(tr: Transaction)
     override suspend fun login(
         username: String,
@@ -52,7 +66,7 @@ class DbAuth(
         lang: Lang,
         clientIp: String?,
     ): AuthenticatedUser {
-        val user = verifyCredentials(username, password, branchId)
+        val user = verifyCredentials(username, password, branchId, lang)
         context(user.bootstrapContext(lang, clientIp)) {
             if (branches.list().none { it.id == branchId }) {
                 throw CommonDomainError("BRANCH_ACCESS_DENIED", "Access to branch denied")
@@ -67,8 +81,30 @@ class DbAuth(
         password: String,
         lang: Lang,
         clientIp: String?,
-    ) = context(verifyCredentials(username, password, BranchId.notSelected()).bootstrapContext(lang, clientIp)) {
+    ) = context(verifyCredentials(username, password, BranchId.notSelected(), lang).bootstrapContext(lang, clientIp)) {
         branches.list()
+    }
+
+    context(tr: Transaction)
+    override suspend fun recordFailedLogin(username: String) {
+        val now = Clock.System.now()
+        tr.sql("DELETE FROM login_failures WHERE last_failed_at <= :since")
+            .bind("since", now - LOGIN_LOCK_DURATION)
+            .execute()
+        val failedCount =
+            tr.sql(
+                """
+                INSERT INTO login_failures (login, failed_count, last_failed_at) VALUES (:login, 1, :now)
+                ON CONFLICT (login) DO UPDATE SET failed_count = login_failures.failed_count + 1, last_failed_at = :now
+                RETURNING failed_count
+                """.trimIndent(),
+            )
+                .bind("login", username)
+                .bind("now", now)
+                .firstOrNull { it.asInt("failed_count") }
+        if (failedCount == MAX_FAILED_LOGINS) {
+            logger.warn("Вход под логином временно заблокирован после $MAX_FAILED_LOGINS неверных паролей")
+        }
     }
 
     context(tr: Transaction)
@@ -197,9 +233,25 @@ class DbAuth(
         return user
     }
 
+    /**
+     * Пользователь с логином [username] и паролем [password] в филиале [branchId]. Заблокированный логин
+     * отклоняется до проверки пароля; успешный вход обнуляет счётчик неверных паролей.
+     */
     context(tr: Transaction)
-    private suspend fun verifyCredentials(username: String, password: String, branchId: BranchId): AuthUser {
-        val (user, hash) =
+    private suspend fun verifyCredentials(
+        username: String,
+        password: String,
+        branchId: BranchId,
+        lang: Lang,
+    ): AuthUser {
+        val locked =
+            tr.sql("SELECT 1 FROM login_failures WHERE login = :login AND failed_count >= :max AND last_failed_at > :since")
+                .bind("login", username)
+                .bind("max", MAX_FAILED_LOGINS)
+                .bind("since", Clock.System.now() - LOGIN_LOCK_DURATION)
+                .firstOrNull { true } != null
+        ensure(!locked) { CommonDomainError("LOGIN_TEMPORARILY_LOCKED", Messages.LoginTemporarilyLocked.localize(lang)) }
+        val found =
             tr.sql(
                 """
                 SELECT u.id, u.login, u.password_hash, e.id AS employee_id, e.org_id
@@ -210,12 +262,14 @@ class DbAuth(
             )
                 .bind("username", username)
                 .firstOrNull { it.toAuthUser(branchId) to PasswordHash(it.asString("password_hash")) }
-                ?: throw UserNotFound("User with given credentials not found")
-
-        if (!passwordHasher.verify(password, hash)) {
+        val valid = passwordHasher.verify(password, found?.second ?: dummyHash)
+        if (found == null || !valid) {
             throw UserNotFound("User with given credentials not found")
         }
-        return user
+        tr.sql("DELETE FROM login_failures WHERE login = :login")
+            .bind("login", username)
+            .execute()
+        return found.first
     }
 
     context(tr: Transaction)

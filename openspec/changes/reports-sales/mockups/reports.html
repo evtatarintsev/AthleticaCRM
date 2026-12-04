@@ -61,17 +61,6 @@ td{padding:12px 18px;border-top:1px solid var(--line-2);font-variant-numeric:tab
 .how{padding:12px 14px;border-radius:12px;background:#fff;border:1px solid var(--line);font-size:13.5px;color:var(--text-2)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:40}
 @media (max-width:640px){.main{padding:20px 16px 64px}.h1{font-size:26px}.hero{padding:18px}}
-.pp{position:relative}
-.pbtn{display:inline-flex;align-items:center;gap:8px;font-weight:600}
-.pop{position:absolute;z-index:30;top:46px;right:0;box-sizing:border-box;background:#fff;border:1px solid #e3e5ee;border-radius:14px;box-shadow:0 12px 32px rgba(20,24,40,.14);padding:16px;display:flex;flex-wrap:wrap;gap:16px;width:max-content;max-width:calc(100vw - 32px)}
-@media (max-width:1100px){.pop{right:auto;left:0}}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px 0;font-size:13.5px;text-align:center}
-.cal .wd{color:var(--muted);font-size:12px;padding:4px 0}
-.cal button{all:unset;height:34px;line-height:34px;cursor:pointer;border-radius:8px}
-.cal button:hover{background:#f3f4f8}
-.cal button.in{background:#e9eeff;border-radius:0}.cal button.end{background:#2f55d4;color:#fff;font-weight:700;border-radius:8px}
-.cal button:disabled{color:#c4c6cf;cursor:default;background:none}
-.pop .sel:disabled{opacity:.4;cursor:default}
 </style>
 </head>
 <body>
@@ -112,47 +101,7 @@ const C = {
   compare: { main: '#ea580c', mid: '#f8bb96', tint: '#ffeedf', hero: '#c2410c', heroInk: '#ffe8d6', title: 'Сравнения' },
 };
 const AV = [['#e9eeff', '#2443b0'], ['#ddf5f1', '#0f766e'], ['#efe8fe', '#6d28d9'], ['#ffeedf', '#c2410c'], ['#fde7f1', '#be185d'], ['#f1f2f7', '#3f3f46']];
-const state = { view: 'cards', oneSport: false, finance: true, toast: '', cal: false, from: new Date(2026, 9, 1), to: new Date(2026, 9, 27), vm: 9, vy: 2026 };
-state.applied = { from: state.from, to: state.to };
-const TODAY = new Date(2026, 9, 27);
-const MON = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-const MONN = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const D = (y, m, d) => new Date(y, m, d);
-const addDays = (d, n) => D(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const monthBack = (d) => { const last = D(d.getFullYear(), d.getMonth(), 0).getDate(); return D(d.getFullYear(), d.getMonth() - 1, Math.min(d.getDate(), last)); };
-const lastDay = (d) => D(d.getFullYear(), d.getMonth() + 1, 0);
-const shiftMonths = (d, k, toEnd) => { const last = D(d.getFullYear(), d.getMonth() - k + 1, 0); return toEnd ? last : D(last.getFullYear(), last.getMonth(), Math.min(d.getDate(), last.getDate())); };
-function prevRange(f = state.from, t = state.to || state.from) {
-  return [shiftMonths(f, 1, false), shiftMonths(t, 1, +t === +lastDay(t))];
-}
-const prevLabel = () => { const [a, b] = prevRange(state.applied.from, state.applied.to); return fmtRange(a, b); };
-const fmtRange = (f, t) => { if (!t || +f === +t) return `${f.getDate()} ${MON[f.getMonth()]}`; return f.getMonth() === t.getMonth() ? `${f.getDate()}–${t.getDate()} ${MON[t.getMonth()]}` : `${f.getDate()} ${MON[f.getMonth()]} – ${t.getDate()} ${MON[t.getMonth()]}`; };
-function monthGrid(y, m) {
-  const first = (D(y, m, 1).getDay() + 6) % 7, days = D(y, m + 1, 0).getDate();
-  let cells = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((w) => `<div class="wd">${w}</div>`).join('') + '<div></div>'.repeat(first);
-  for (let d = 1; d <= days; d++) {
-    const x = D(y, m, d), t = state.to || state.from;
-    const cls = (+x === +state.from || +x === +t) ? 'end' : (x > state.from && x < t ? 'in' : '');
-    cells += `<button data-act="day" data-v="${y}-${m}-${d}" class="${cls}" ${x > TODAY ? 'disabled' : ''}>${d}</button>`;
-  }
-  const ms = MONN.map((n, i) => `<option value="${i}" ${i === m ? 'selected' : ''} ${y === TODAY.getFullYear() && i > TODAY.getMonth() ? 'disabled' : ''}>${n}</option>`).join('');
-  const ys = [2024, 2025, 2026].map((v) => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('');
-  const canNext = y < TODAY.getFullYear() || m < TODAY.getMonth();
-  return `<div><div style="display:flex;gap:6px;margin-bottom:10px;align-items:center"><button class="sel" data-act="mstep" data-v="-1" aria-label="Предыдущий месяц" style="height:36px;width:32px;flex:none;padding:0">‹</button><select class="sel" data-act="vm" aria-label="Месяц" style="flex:1 1 0;min-width:0;height:36px;padding:0 6px;font-weight:600">${ms}</select><select class="sel" data-act="vy" aria-label="Год" style="width:76px;flex:none;height:36px;padding:0 6px;font-weight:600">${ys}</select><button class="sel" data-act="mstep" data-v="1" aria-label="Следующий месяц" style="height:36px;width:32px;flex:none;padding:0" ${canNext ? '' : 'disabled'}>›</button></div><div class="cal">${cells}</div></div>`;
-}
-function periodPicker() {
-  const ap = state.applied;
-  const label = `${fmtRange(ap.from, ap.to)} ${ap.to.getFullYear()}`;
-  const pop = !state.cal ? '' : `<div class="pop" role="dialog" aria-label="Выбор периода">
-    <div style="display:flex;flex-direction:column;gap:12px;width:262px;max-width:100%;min-width:0">
-      ${monthGrid(state.vy, state.vm)}
-      <div style="display:flex;flex-direction:column;align-items:stretch;gap:10px;border-top:1px solid #eef0f5;padding-top:12px">
-        <span style="font-size:13.5px;line-height:1.4">${state.to ? `<b style="font-weight:700">${fmtRange(state.from, state.to)}</b>` : `<b style="font-weight:700">с ${fmtRange(state.from)}</b><br><span class="mut">выберите день конца</span>`}</span>
-        <button class="sel" data-act="calok" style="width:100%;background:#2f55d4;color:#fff;border-color:#2f55d4;font-weight:600" ${state.to ? '' : 'disabled'}>Показать</button>
-      </div>
-    </div></div>`;
-  return `<div class="pp"><button class="sel pbtn" data-act="cal" aria-expanded="${state.cal}">${svg(P.calendar, 17)}${label}<span class="mut" style="font-weight:400">▾</span></button>${pop}</div>`;
-}
+const state = { view: 'cards', oneSport: false, finance: true, toast: '' };
 
 const REPORTS = [
   { id: 'revenue', cat: 'money', money: true, name: 'Выручка', q: 'Сколько денег пришло от клиентов', value: '1 303 000 ₽', delta: '▲ 12,5%', good: true, icon: P.wallet, spark: [248, 262, 231, 270, 291, 296, 301, 318] },
@@ -187,7 +136,7 @@ function modebar() {
 }
 function filters(extra = '') {
   return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-    ${periodPicker()}
+    <select class="sel" aria-label="Период"><option>Октябрь 2026 (1–27)</option><option>Сентябрь 2026</option><option>Последние 30 дней</option><option>Квартал</option><option>Свой период…</option></select>
     <select class="sel" aria-label="Филиал"><option>Филиал «Центр»</option><option>Филиал «Север»</option><option>Филиал «Юг»</option><option>Все филиалы</option></select>${extra}</div>`;
 }
 
@@ -324,13 +273,13 @@ const CFG = {
     const cols = ['Тариф', 'Продано', ...(state.finance ? ['На сумму'] : []), 'Продлили'];
     const rows = T.map(([n, q, was, sum, ren]) => ({ cells: [`<b style="font-weight:600">${n}</b>`, `<b style="font-weight:700">${q} шт.</b>${d(q, was)}`, ...(state.finance ? [rub(sum)] : []), ren === null ? '<span class="mut">—</span>' : `<span style="font-weight:600;color:${ren < 70 ? 'var(--bad)' : 'inherit'}">${ren}%</span>`] }));
     return {
-    hero: { label: `Продано абонементов за ${fmtRange(state.applied.from, state.applied.to)}`, value: '174 шт.', pill: '▲ 8,1%', note: `за ${prevLabel()} было 161 шт.` },
+    hero: { label: 'Продано абонементов за 1–27 октября', value: '174 шт.', pill: '▲ 8,1%', note: 'за 1–27 сентября было 161 шт.' },
     tiles: [
       ...(state.finance ? [{ label: 'На сумму', value: '1 152 400 ₽', note: '▲ 11,8% к прошлому периоду', kind: 'good', icon: P.coins },
       { label: 'Средний чек', value: '6 623 ₽', note: '▲ 3,5% к прошлому периоду', kind: 'good', icon: P.coins, bg: '#ddf5f1', fg: '#0d9488' }] : []),
       { label: 'Новым клиентам', value: '50 шт.', note: '29% всех продаж', icon: P.user, bg: '#e9eeff', fg: '#2f55d4' },
     ],
-    body: card('Что покупают', tableHtml(cols, rows) + '<div style="font-size:14px;margin-top:12px">По клубу продлили <b style="font-weight:700">78%</b> <span class="pill p-bad" style="height:22px;font-size:12px">▼ 3 п.п.</span> <span class="mut">было 81%</span></div><div class="mut" style="font-size:13px;margin-top:6px">Изменение — к прошлому периоду, ' + prevLabel() + '. У разового занятия продления нет.</div>'),
+    body: card('Что покупают', tableHtml(cols, rows) + '<div style="font-size:14px;margin-top:12px">По клубу продлили <b style="font-weight:700">78%</b> <span class="pill p-bad" style="height:22px;font-size:12px">▼ 3 п.п.</span> <span class="mut">было 81%</span></div><div class="mut" style="font-size:13px;margin-top:6px">Изменение — к прошлому периоду, 1–27 сентября. У разового занятия продления нет.</div>'),
     how: 'абонементы, выданные за период; отменённые не считаются. «Средний чек» — сумма проданных абонементов, делённая на их число, по цене со скидкой; абонементы за 0 ₽ не считаются, способ и срок оплаты не влияют. «Продлили» — доля закончившихся за период абонементов, после которых клиент в течение 30 дней купил новый абонемент на любой тариф, например 124 из 159 закончившихся. Второй абонемент, купленный, пока первый ещё действует (например, ОФП к плаванию), продлением не считается. «Новым клиентам» — первый абонемент клиента в клубе. В таблице «Продлили» — та же доля по закончившимся абонементам этого тарифа (купил после «Плавания» безлимит — продление засчитано «Плаванию»), «по клубу» — по всем; суммы видны только с правом «Финансы». В Excel — только цифры отчёта, без списков клиентов.',
     };
   },
@@ -420,30 +369,14 @@ function render() {
 }
 let toastTimer;
 document.addEventListener('click', (e) => {
-  if (state.cal && !e.target.closest('.pp')) { state.cal = false; render(); }
-});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.cal) { state.cal = false; render(); } });
-document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act]');
   if (!t) return;
   const a = t.dataset.act, v = t.dataset.v;
   if (a === 'home') { e.preventDefault(); location.hash = ''; return; }
   if (a === 'toast') { e.preventDefault(); state.toast = v + ' — в макете не открывается'; clearTimeout(toastTimer); toastTimer = setTimeout(() => { state.toast = ''; render(); }, 2200); }
-  if (a === 'vm' || a === 'vy') return;
-  if (a === 'cal') { state.cal = !state.cal; if (state.cal) { Object.assign(state, state.applied); state.vm = state.to.getMonth(); state.vy = state.to.getFullYear(); } }
-  if (a === 'calok') { state.applied = { from: state.from, to: state.to }; state.cal = false; }
-  if (a === 'mstep') { const d = D(state.vy, state.vm + Number(v), 1); if (d <= TODAY) { state.vm = d.getMonth(); state.vy = d.getFullYear(); } }
-  if (a === 'day') { const [y, m, d] = v.split('-').map(Number), x = D(y, m, d); if (!state.from || state.to) { state.from = x; state.to = null; } else if (x < state.from) { state.to = state.from; state.from = x; } else { state.to = x; } }
   if (a === 'view') state.view = v;
   if (a === 'sport') state.oneSport = v === 'one';
   if (a === 'fin') state.finance = v === 'yes';
-  render();
-});
-document.addEventListener('change', (e) => {
-  const t = e.target.closest('select[data-act]');
-  if (!t) return;
-  if (t.dataset.act === 'vm') state.vm = Number(t.value);
-  if (t.dataset.act === 'vy') { state.vy = Number(t.value); if (state.vy === TODAY.getFullYear()) state.vm = Math.min(state.vm, TODAY.getMonth()); }
   render();
 });
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });

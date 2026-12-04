@@ -15,11 +15,12 @@
 
 ## Адрес API
 
-`BuildConfig.API_URL`: debug-сборка ходит в `http://10.0.2.2:8080/api/` — это `mise run server` на
-компьютере разработчика, видимый из эмулятора. Другой адрес — gradle-свойство:
+`BuildConfig.API_URL`: любая сборка ходит в прод `https://clients.athletictools.ru/api/` — новый
+функционал удобнее разрабатывать в веб-кабинете. Локальный сервер (`mise run server`) — gradle-свойство,
+из эмулятора он виден как `10.0.2.2`:
 
 ```bash
-./gradlew installDebug -Pathletica.cabinet.apiUrl=http://localhost:8080/api/
+./gradlew installDebug -Pathletica.cabinet.apiUrl=http://10.0.2.2:8080/api/
 ```
 
 С устройства по USB локальный сервер доступен через `adb reverse tcp:8080 tcp:8080` и адрес

@@ -19,15 +19,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
-    }
-    buildTypes {
-        debug {
-            // локальный Ktor с эмулятора; cleartext к нему разрешён только в debug-манифесте
-            buildConfigField("String", "API_URL", apiUrl("http://10.0.2.2:8080/api/"))
-        }
-        release {
-            buildConfigField("String", "API_URL", apiUrl("https://clients.athletictools.ru/api/"))
-        }
+        buildConfigField("String", "API_URL", apiUrl("https://clients.athletictools.ru/api/"))
     }
     buildFeatures {
         buildConfig = true

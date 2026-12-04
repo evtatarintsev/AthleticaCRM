@@ -11,12 +11,17 @@ import {
   todayInOrg,
 } from "../../support/data";
 import { expect, scenario } from "../../support/fixtures";
+import { drain } from "../../support/hooks";
 import { snap } from "../../support/snap";
 
-/** Отмечает клиента [clientId] пришедшим на занятие [sessionId] и проводит занятие. */
+/**
+ * Отмечает клиента [clientId] пришедшим на занятие [sessionId], проводит занятие и дожимает сверку
+ * списаний: иначе она может дойти до занятия уже после выдачи абонемента и списать его сама.
+ */
 async function attend(request: APIRequestContext, sessionId: string, clientId: string) {
   await call(request, "sessions/journal/mark", { sessionId, clientId, presence: "PRESENT" });
   await call(request, "sessions/complete", { sessionId });
+  await drain(request);
 }
 
 /** Неоплаченные занятия клиента [clientId] без даты: дата занятия — сегодняшняя, она проверяется отдельно. */

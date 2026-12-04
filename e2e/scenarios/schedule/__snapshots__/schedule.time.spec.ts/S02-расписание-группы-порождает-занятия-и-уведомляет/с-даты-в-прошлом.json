@@ -1,0 +1,5 @@
+{
+  "status": 400,
+  "contentType": "application/json",
+  "code": "SCHEDULE_EFFECTIVE_FROM_IN_PAST"
+}

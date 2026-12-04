@@ -14,6 +14,7 @@ import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
 import org.athletica.crm.read.audit.ActivityLogQuery
 import org.athletica.crm.read.audit.DbActivityLogView
+import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asStringOrNull
@@ -86,6 +87,24 @@ class PostgresAuditLogTest {
                     )
                 }
                 assertEquals(1L, countRows())
+            }
+        }
+
+    @Test
+    fun `log сохраняет удаление без снапшота как пустые данные`() =
+        run {
+            runTest {
+                TestPostgres.db.transaction {
+                    context(ctx, this) {
+                        auditLog.logDelete("hall", Uuid.generateV7(), "")
+                    }
+                }
+                val dataIsNull =
+                    TestPostgres.db
+                        .sql("SELECT data IS NULL AS empty FROM audit_logs WHERE org_id = :orgId")
+                        .bind("orgId", orgId)
+                        .firstOrNull { row -> row.asBoolean(0) }
+                assertEquals(true, dataIsNull)
             }
         }
 

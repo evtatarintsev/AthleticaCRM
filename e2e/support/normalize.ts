@@ -31,6 +31,7 @@ const TOKEN_FIELDS = new Set([
   "hash",
   "signature",
   "secret",
+  "publicKey",
 ]);
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -61,6 +62,10 @@ function normalizeValue(value: unknown, key: string | undefined, labels: Labels)
   }
   if (key === "ip") {
     return "<ip>";
+  }
+  // цвет занятия выводится из id группы или дисциплины и меняется вместе с ним
+  if (key === "colorKey") {
+    return "<color>";
   }
   if (key !== undefined && key.endsWith("At") && !BUSINESS_TIME_FIELDS.has(key)) {
     return "<ts>";

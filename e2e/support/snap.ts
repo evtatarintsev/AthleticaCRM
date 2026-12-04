@@ -1,4 +1,5 @@
 import { expect, test, type TestInfo } from "@playwright/test";
+import { todayInOrg } from "./data";
 import { newLabels, normalize, type Labels } from "./normalize";
 
 /** Метки сценариев: у каждого теста свой счётчик, общий для всех его снимков. */
@@ -7,6 +8,7 @@ const labelsByTest = new WeakMap<TestInfo, Labels>();
 /**
  * Сверяет нормализованное [value] со снимком [name] рядом со спекой (`__snapshots__`).
  * Снимок пишется только при явном `mise run e2e -- --update-snapshots` (политика — в `e2e/README.md`).
+ * В проекте `scenarios` часы стенда не сдвинуты, поэтому сегодняшняя дата заменяется на `<today>`.
  */
 export function snap(name: string, value: unknown): void {
   const info = test.info();
@@ -15,5 +17,8 @@ export function snap(name: string, value: unknown): void {
     labels = newLabels();
     labelsByTest.set(info, labels);
   }
-  expect(`${JSON.stringify(normalize(value, labels), null, 2)}\n`).toMatchSnapshot(`${name}.json`);
+  const json = JSON.stringify(normalize(value, labels), null, 2);
+  const stable =
+    info.project.name === "scenarios" ? json.replaceAll(todayInOrg(), "<today>") : json;
+  expect(`${stable}\n`).toMatchSnapshot(`${name}.json`);
 }

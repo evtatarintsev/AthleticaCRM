@@ -1,0 +1,53 @@
+{
+  "sessions": [
+    {
+      "id": "<id:1>",
+      "date": "2035-01-09",
+      "startTime": "19:00",
+      "endTime": "20:00",
+      "hall": {
+        "id": "<id:3>",
+        "name": "Основной"
+      },
+      "coaches": [],
+      "coachesOverridden": false,
+      "status": "SCHEDULED",
+      "rescheduledFrom": "2035-01-08",
+      "isManual": false,
+      "attendance": null
+    },
+    {
+      "id": "<id:4>",
+      "date": "2035-01-10",
+      "startTime": "18:00",
+      "endTime": "19:00",
+      "hall": {
+        "id": "<id:3>",
+        "name": "Основной"
+      },
+      "coaches": [],
+      "coachesOverridden": false,
+      "status": "CANCELLED",
+      "rescheduledFrom": null,
+      "isManual": false,
+      "attendance": null
+    }
+  ],
+  "last": null,
+  "next": {
+    "id": "<id:5>",
+    "date": "2035-01-01",
+    "startTime": "18:00",
+    "endTime": "19:00",
+    "hall": {
+      "id": "<id:3>",
+      "name": "Основной"
+    },
+    "coaches": [],
+    "coachesOverridden": false,
+    "status": "SCHEDULED",
+    "rescheduledFrom": null,
+    "isManual": false,
+    "attendance": null
+  }
+}

@@ -18,20 +18,23 @@ export type ResponseOf<P extends EndpointPath> = z.output<Endpoints[P]["response
 /**
  * Вызывает эндпоинт [path] с данными [data] от имени сессии [request], ожидает 200
  * и декодирует ответ схемой того же эндпоинта: расхождение контракта со стендом — падение теста.
- * Поддерживает тело JSON и query; multipart — через `request.post` напрямую.
+ * Поддерживает тело JSON и query; multipart — через `request.post` напрямую. [params] — параметры пути,
+ * например `{ id }` для `sessions/{id}/cancel`.
  */
 export function call<P extends EndpointPath>(
   request: APIRequestContext,
   path: P,
   data: RequestOf<P>,
+  params?: PathParams,
 ): Promise<ResponseOf<P>>;
 export async function call(
   request: APIRequestContext,
   path: EndpointPath,
   data: unknown,
+  params: PathParams = {},
 ): Promise<unknown> {
   const definition = endpoints[path];
-  const response = await send(request, path, data);
+  const response = await send(request, path, data, params);
   const text = await response.text();
   expect(response.status(), `${path}: ${text}`).toBe(200);
   if (definition.out !== "json") {
@@ -68,13 +71,15 @@ export function callError<P extends EndpointPath>(
   request: APIRequestContext,
   path: P,
   data: RequestOf<P>,
+  params?: PathParams,
 ): Promise<ApiRefusal>;
 export async function callError(
   request: APIRequestContext,
   path: EndpointPath,
   data: unknown,
+  params: PathParams = {},
 ): Promise<ApiRefusal> {
-  const response = await send(request, path, data);
+  const response = await send(request, path, data, params);
   const text = await response.text();
   expect(response.status(), `${path} ожидался отказ: ${text}`).not.toBe(200);
   const contentType = (response.headers()["content-type"] ?? "").split(";")[0] ?? "";
@@ -118,10 +123,21 @@ export async function download(
   return { contentType, rows, size: body.length };
 }
 
-/** Отправляет запрос эндпоинта [path] с данными [data] так, как их кодирует веб-клиент. */
-async function send(request: APIRequestContext, path: EndpointPath, data: unknown) {
+/** Параметры пути эндпоинта: имя из `{…}` в пути → значение. */
+export type PathParams = Readonly<Record<string, string>>;
+
+/**
+ * Отправляет запрос эндпоинта [path] с данными [data] и параметрами пути [params] так, как их кодирует
+ * веб-клиент.
+ */
+async function send(
+  request: APIRequestContext,
+  path: EndpointPath,
+  data: unknown,
+  params: PathParams = {},
+) {
   const definition = endpoints[path];
-  const url = `/api/${path}`;
+  const url = `/api/${path.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? "")}`;
   return definition.in === "query"
     ? request.fetch(url, { method: definition.method, params: queryParams(data) })
     : request.fetch(url, {

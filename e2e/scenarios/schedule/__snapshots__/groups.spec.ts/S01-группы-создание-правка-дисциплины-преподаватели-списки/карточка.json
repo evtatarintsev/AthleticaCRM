@@ -1,0 +1,14 @@
+{
+  "id": "<id:1>",
+  "name": "Утренняя",
+  "schedule": [],
+  "scheduleChangeAt": null,
+  "disciplines": [
+    {
+      "id": "<id:4>",
+      "name": "Пилатес"
+    }
+  ],
+  "employees": [],
+  "shownInWidgets": false
+}

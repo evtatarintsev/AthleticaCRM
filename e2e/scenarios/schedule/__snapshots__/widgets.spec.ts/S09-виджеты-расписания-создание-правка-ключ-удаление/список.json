@@ -1,0 +1,9 @@
+{
+  "widgets": [
+    {
+      "id": "<id:1>",
+      "name": "Сайт клуба",
+      "enabled": true
+    }
+  ]
+}

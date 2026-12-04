@@ -15,7 +15,7 @@
     {
       "id": "<id:1>",
       "kind": "REVERSAL",
-      "occurredOn": "2026-12-03",
+      "occurredOn": "<today>",
       "createdAt": "<ts>",
       "amount": {
         "minorUnits": -100000,

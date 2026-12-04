@@ -1,0 +1,17 @@
+{
+  "id": "<id:1>",
+  "groupId": "<id:2>",
+  "groupName": "Взрослые",
+  "date": "2034-06-06",
+  "startTime": "10:00",
+  "endTime": "11:30",
+  "hallId": "<id:3>",
+  "status": "SCHEDULED",
+  "isManual": true,
+  "isRescheduled": false,
+  "notes": "Открытое занятие",
+  "employeeIds": [
+    "<id:5>"
+  ],
+  "isEmployeeAssignmentOverridden": true
+}

@@ -1,0 +1,43 @@
+{
+  "sessionId": "<id:1>",
+  "group": {
+    "id": "<id:2>",
+    "name": "Взрослые"
+  },
+  "date": "2030-03-05",
+  "startTime": "00:00",
+  "endTime": "00:01",
+  "hall": {
+    "id": "<id:3>",
+    "name": "Основной"
+  },
+  "coaches": [],
+  "status": "SCHEDULED",
+  "hasStarted": true,
+  "participants": [
+    {
+      "clientId": "<id:4>",
+      "name": "Вера",
+      "kind": "REGULAR",
+      "presence": "PRESENT",
+      "labels": [],
+      "absenceNotice": null
+    },
+    {
+      "clientId": "<id:5>",
+      "name": "Лев",
+      "kind": "REGULAR",
+      "presence": "ABSENT",
+      "labels": [
+        {
+          "id": "<id:6>",
+          "name": "Болеет",
+          "scope": "ABSENT",
+          "position": 3,
+          "isArchived": false
+        }
+      ],
+      "absenceNotice": null
+    }
+  ]
+}

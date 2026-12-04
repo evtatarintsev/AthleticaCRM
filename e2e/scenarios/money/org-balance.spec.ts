@@ -44,7 +44,7 @@ scenario(
   "M18 пополнение баланса организации создаёт платёж в ожидании",
   async ({ request, owner }) => {
     const payment = await call(request, "payments/initiate", {
-      amount: 1500_00,
+      amount: 150_000,
       description: "Пополнение баланса",
     });
     expect(payment.confirmationUrl).toMatch(/^https:\/\/yookassa\.e2e\.test\/checkout\//);
@@ -58,7 +58,7 @@ scenario(
     snap(
       "без права на баланс организации",
       await callError(cashier.api, "payments/initiate", {
-        amount: 100_00,
+        amount: 10_000,
         description: "Пополнение",
       }),
     );
@@ -67,7 +67,7 @@ scenario(
 
 scenario("M17 M19 вебхук ЮKassa зачисляет пополнение один раз", async ({ request, owner }) => {
   const payment = await call(request, "payments/initiate", {
-    amount: 1500_00,
+    amount: 150_000,
     description: "Пополнение баланса",
   });
   const paymentId = payment.confirmationUrl.split("/").at(-1) ?? "";
@@ -83,7 +83,7 @@ scenario("M17 M19 вебхук ЮKassa зачисляет пополнение �
 
   snap("баланс", await call(request, "org-balance/detail", undefined));
   const me = await call(request, "auth/me", undefined);
-  expect(me.orgInfo.balance?.minorUnits).toBe(1500_00);
+  expect(me.orgInfo.balance?.minorUnits).toBe(150_000);
   const cashier = await employee(owner, "Кассир", { permissions: ["CAN_ACCEPT_PAYMENTS"] });
   snap(
     "без права на баланс организации",

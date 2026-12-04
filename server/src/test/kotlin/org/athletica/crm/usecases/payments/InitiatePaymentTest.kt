@@ -32,7 +32,7 @@ class InitiatePaymentTest {
     fun `нулевая сумма отклоняется без вызова шлюза`() = assertRejectedWithoutGateway(Money(0, Currency.RUB))
 
     @Test
-    fun `отрицательная сумма отклоняется без вызова шлюза`() = assertRejectedWithoutGateway(Money(-100_00, Currency.RUB))
+    fun `отрицательная сумма отклоняется без вызова шлюза`() = assertRejectedWithoutGateway(Money(-10_000, Currency.RUB))
 
     @Test
     fun `без права на баланс организации — отказ без вызова шлюза`() =
@@ -40,7 +40,7 @@ class InitiatePaymentTest {
             val ctx = paymentTestContext(permitted = false)
             val gateway = RecordingGateway()
 
-            val error = assertFailsWith<AppError> { initiate(ctx, gateway, Money(1_000_00, Currency.RUB)) }
+            val error = assertFailsWith<AppError> { initiate(ctx, gateway, Money(100_000, Currency.RUB)) }
 
             assertEquals("PERMISSION_DENIED", error.code)
             assertEquals(0, gateway.calls)
@@ -53,7 +53,7 @@ class InitiatePaymentTest {
             val ctx = paymentTestContext()
             val gateway = RecordingGateway()
 
-            val result = initiate(ctx, gateway, Money(1_000_00, Currency.RUB))
+            val result = initiate(ctx, gateway, Money(100_000, Currency.RUB))
 
             val response = result
             assertEquals("https://yookassa.ru/pay/ext_1", response.confirmationUrl)
@@ -67,7 +67,7 @@ class InitiatePaymentTest {
             val ctx = paymentTestContext()
             val gateway = RecordingGateway(failure = PaymentGatewayError("шлюз недоступен"))
 
-            val result = assertFailsWith<PaymentGatewayError> { initiate(ctx, gateway, Money(1_000_00, Currency.RUB)) }
+            val result = assertFailsWith<PaymentGatewayError> { initiate(ctx, gateway, Money(100_000, Currency.RUB)) }
 
             result
             assertEquals(0, paymentCount(ctx.orgId))

@@ -102,7 +102,7 @@ class DbMembershipsTest {
                 usd.tx(usd.system) {
                     context(SystemContexts.forOrg(usd.orgId)) { usd.memberships.byId(issued.id).price }
                 }
-            assertEquals(Money(4_000_00, Currency.USD), price)
+            assertEquals(Money(400_000, Currency.USD), price)
         }
 
     @Test
@@ -208,7 +208,7 @@ class DbMembershipsTest {
                             null,
                             listOf(fixture.groupId),
                             MembershipDuration(testPositiveInt(1), org.athletica.crm.core.subscription.DurationUnit.MONTHS),
-                            Money(1_000_00, Currency.RUB),
+                            Money(100_000, Currency.RUB),
                             Activation.Immediate,
                             CloseMode.ON_LAST_SESSION,
                             LocalDate(2026, 10, 16),
@@ -289,7 +289,7 @@ class DbMembershipsTest {
             testPositiveInt(8),
             groupIds,
             MembershipDuration(testPositiveInt(1), org.athletica.crm.core.subscription.DurationUnit.MONTHS),
-            Money(1_000_00, Currency.RUB),
+            Money(100_000, Currency.RUB),
             Activation.Immediate,
             CloseMode.MANUAL,
             LocalDate(2026, 10, 16),

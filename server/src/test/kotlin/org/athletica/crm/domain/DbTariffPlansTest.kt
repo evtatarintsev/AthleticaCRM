@@ -66,7 +66,7 @@ class DbTariffPlansTest {
         sessions: Int? = 8,
         durationValue: Int = 1,
         durationUnit: DurationUnit = DurationUnit.MONTHS,
-        price: Money = Money(4_000_00, Currency.RUB),
+        price: Money = Money(400_000, Currency.RUB),
     ): TariffPlanId {
         tariffs.new(id, testName(name), sessions?.let(::testPositiveInt), testPositiveInt(durationValue), durationUnit, price).save()
         return id
@@ -91,7 +91,7 @@ class DbTariffPlansTest {
             run {
                 TestPostgres.db.transaction {
                     context(ctx) {
-                        saveNewPlan(id = id, name = "Безлимит", sessions = null, durationValue = 12, price = Money(60_000_00, Currency.RUB))
+                        saveNewPlan(id = id, name = "Безлимит", sessions = null, durationValue = 12, price = Money(6_000_000, Currency.RUB))
                     }
                 }
                 val list = TestPostgres.db.transaction { context(ctx) { tariffs.list(includeArchived = false) } }
@@ -102,7 +102,7 @@ class DbTariffPlansTest {
                 assertNull(actual.sessions)
                 assertEquals(12, actual.durationValue)
                 assertEquals(DurationUnit.MONTHS, actual.durationUnit)
-                assertEquals(Money(60_000_00, Currency.RUB), actual.price)
+                assertEquals(Money(6_000_000, Currency.RUB), actual.price)
                 assertTrue(!actual.archived)
             }
         }
@@ -121,7 +121,7 @@ class DbTariffPlansTest {
         runTest {
             val id = TariffPlanId.new()
             run {
-                TestPostgres.db.transaction { context(ctx) { saveNewPlan(id = id, name = "Старое", price = Money(1_000_00, Currency.RUB)) } }
+                TestPostgres.db.transaction { context(ctx) { saveNewPlan(id = id, name = "Старое", price = Money(100_000, Currency.RUB)) } }
                 TestPostgres.db.transaction {
                     context(ctx) {
                         tariffs.byId(id)
@@ -130,7 +130,7 @@ class DbTariffPlansTest {
                                 sessions = testPositiveInt(12),
                                 durationValue = testPositiveInt(2),
                                 durationUnit = DurationUnit.MONTHS,
-                                price = Money(5_500_00, Currency.RUB),
+                                price = Money(550_000, Currency.RUB),
                             ).save()
                     }
                 }
@@ -138,7 +138,7 @@ class DbTariffPlansTest {
                 assertEquals("Новое", actual.name)
                 assertEquals(12, actual.sessions)
                 assertEquals(2, actual.durationValue)
-                assertEquals(Money(5_500_00, Currency.RUB), actual.price)
+                assertEquals(Money(550_000, Currency.RUB), actual.price)
             }
         }
 
@@ -155,7 +155,7 @@ class DbTariffPlansTest {
                                     sessions = testPositiveInt(8),
                                     durationValue = testPositiveInt(1),
                                     durationUnit = DurationUnit.MONTHS,
-                                    price = Money(4_000_00, Currency.RUB),
+                                    price = Money(400_000, Currency.RUB),
                                 ).save()
                         }
                     }
@@ -218,7 +218,7 @@ class DbTariffPlansTest {
                                 sessions = testPositiveInt(8),
                                 durationValue = testPositiveInt(1),
                                 durationUnit = DurationUnit.MONTHS,
-                                price = Money(4_000_00, Currency.RUB),
+                                price = Money(400_000, Currency.RUB),
                             ).save()
                     }
                 }

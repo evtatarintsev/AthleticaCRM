@@ -24,7 +24,7 @@ class VerificationCodeDeliveryTest {
     private val phone = "+7 903 123-45-67"
     private val digits = checkNotNull(PhoneDigits.from(phone))
     private val codes = DbClientAppCodes()
-    private val price = Money(1_50, Currency.RUB)
+    private val price = Money(150, Currency.RUB)
 
     @Before
     fun setUp() {

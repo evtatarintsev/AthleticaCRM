@@ -50,7 +50,7 @@ class OrgBalanceChargeTest {
         runBlocking {
             val orgId = ClientAppFixture.org("Волна")
 
-            assertEquals(rub(-1_50), charge(orgId, rub(1_50)))
+            assertEquals(rub(-150), charge(orgId, rub(150)))
             assertEquals(listOf("login_verification" to "-1.50"), journal(orgId))
         }
 
@@ -60,7 +60,7 @@ class OrgBalanceChargeTest {
             val orgId = ClientAppFixture.org("Волна")
             ClientAppFixture.balance(orgId, "10.00")
 
-            withContext(Dispatchers.IO) { List(2) { async { charge(orgId, rub(1_50)) } }.awaitAll() }
+            withContext(Dispatchers.IO) { List(2) { async { charge(orgId, rub(150)) } }.awaitAll() }
 
             assertEquals(listOf("admin_credit" to "10.00", "login_verification" to "8.50", "login_verification" to "7.00"), journal(orgId))
         }

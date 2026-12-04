@@ -35,7 +35,7 @@ import kotlin.time.Instant
 class MembershipFixture(
     private val timezone: String = "UTC",
     private val currency: Currency = Currency.RUB,
-    private val membershipPrice: Money = Money(4_000_00, currency),
+    private val membershipPrice: Money = Money(400_000, currency),
 ) {
     /** Организация теста. */
     val orgId: OrgId = OrgId.new()

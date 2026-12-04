@@ -94,7 +94,7 @@ scenario("M10 приход и расход по статьям меняют ос
 
   expect(await cashBalance(request, cashAccountId)).toBe(1500);
   const journal = await call(request, "finance/journal", JANUARY);
-  expect(journal.receipts.minorUnits - journal.expenses.minorUnits).toBe(1500_00);
+  expect(journal.receipts.minorUnits - journal.expenses.minorUnits).toBe(150_000);
   snap("journal", journal);
 
   await call(request, "finance/cash-articles/archive", { id: expense, archived: true });
@@ -140,7 +140,7 @@ scenario("M11 перевод между кассами сохраняет общ
 
   expect([await cashBalance(request, cash), await cashBalance(request, bank)]).toEqual([700, 300]);
   const accounts = await call(request, "finance/cash-accounts", undefined);
-  expect(accounts.total.minorUnits).toBe(1000_00);
+  expect(accounts.total.minorUnits).toBe(100_000);
   snap("cash-accounts", accounts);
   snap(
     "перевод в ту же кассу",
@@ -247,7 +247,7 @@ scenario("M15 ДДС по месяцам и статьям", async ({ owner, req
     report.receipts.minorUnits,
     report.expenses.minorUnits,
     report.closing.minorUnits,
-  ]).toEqual([1000_00, 200_00, 800_00]);
+  ]).toEqual([100_000, 20_000, 80_000]);
   snap("cash-flow", report);
   const coach = await employee(owner, "Тренер");
   snap(

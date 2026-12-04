@@ -37,7 +37,7 @@ class OrgBalanceReplenishTest {
                             context(ctx) {
                                 val balance = orgBalances.current()
                                 balance.replenish(
-                                    amount = Money(500_00, Currency.RUB),
+                                    amount = Money(50_000, Currency.RUB),
                                     description = "Пополнение баланса, платёж #ext_001",
                                 )
                             }
@@ -66,7 +66,7 @@ class OrgBalanceReplenishTest {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             val balance = orgBalances.current()
-                            balance.replenish(Money(100_00, Currency.RUB), "Первое пополнение")
+                            balance.replenish(Money(10_000, Currency.RUB), "Первое пополнение")
                         }
                     }
                 }
@@ -74,7 +74,7 @@ class OrgBalanceReplenishTest {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             val balance = orgBalances.current()
-                            balance.replenish(Money(200_00, Currency.RUB), "Второе пополнение")
+                            balance.replenish(Money(20_000, Currency.RUB), "Второе пополнение")
                         }
                     }
                 }
@@ -119,7 +119,7 @@ class OrgBalanceReplenishTest {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             val balance = orgBalances.current()
-                            balance.replenish(Money(-100_00, Currency.RUB), "Отрицательное пополнение")
+                            balance.replenish(Money(-10_000, Currency.RUB), "Отрицательное пополнение")
                         }
                     }
                 }

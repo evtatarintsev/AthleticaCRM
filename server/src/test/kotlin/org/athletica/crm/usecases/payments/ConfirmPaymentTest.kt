@@ -29,21 +29,21 @@ class ConfirmPaymentTest {
     fun `успешная оплата отмечает платёж и зачисляет сумму`() =
         runTest {
             val ctx = paymentTestContext()
-            insertPendingPayment(ctx, "ext_ok", Money(1_000_00, Currency.RUB))
+            insertPendingPayment(ctx, "ext_ok", Money(100_000, Currency.RUB))
 
             val result = confirm("ext_ok")
 
             assertEquals("paid", paymentStatus("ext_ok"))
             assertEquals(1, orgBalanceEntryCount(ctx.orgId))
             val balance = TestPostgres.db.transaction { context(ctx) { orgBalances.current() } }
-            assertEquals(Money(1_000_00, Currency.RUB), balance.totalAmount)
+            assertEquals(Money(100_000, Currency.RUB), balance.totalAmount)
         }
 
     @Test
     fun `отказ зачисления откатывает отметку оплаты`() =
         runTest {
             val ctx = paymentTestContext()
-            insertPendingPayment(ctx, "ext_usd", Money(1_000_00, Currency.USD))
+            insertPendingPayment(ctx, "ext_usd", Money(100_000, Currency.USD))
 
             val result = assertFailsWith<AppError> { confirm("ext_usd") }
 
@@ -57,7 +57,7 @@ class ConfirmPaymentTest {
     fun `повторное уведомление не зачисляет второй раз`() =
         runTest {
             val ctx = paymentTestContext()
-            insertPendingPayment(ctx, "ext_twice", Money(500_00, Currency.RUB))
+            insertPendingPayment(ctx, "ext_twice", Money(50_000, Currency.RUB))
 
             confirm("ext_twice")
             val second = assertFailsWith<PaymentAlreadyProcessed> { confirm("ext_twice") }

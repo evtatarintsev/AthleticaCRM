@@ -51,7 +51,7 @@ class DbPaymentsTest {
                             payments.create(
                                 gatewayName = "yookassa",
                                 externalPaymentId = "ext_001",
-                                amount = Money(100_00, Currency.RUB),
+                                amount = Money(10_000, Currency.RUB),
                                 description = "Тестовый платёж",
                                 confirmationUrl = "https://yookassa.ru/pay/001",
                             )
@@ -64,7 +64,7 @@ class DbPaymentsTest {
             assertNull(p.confirmedAt)
             assertEquals("ext_001", p.externalPaymentId)
             assertEquals("yookassa", p.gatewayName)
-            assertEquals(Money(100_00, Currency.RUB), p.amount)
+            assertEquals(Money(10_000, Currency.RUB), p.amount)
             assertEquals(empId, p.createdBy)
         }
 
@@ -82,7 +82,7 @@ class DbPaymentsTest {
                         payments.create(
                             gatewayName = "yookassa",
                             externalPaymentId = "ext_002",
-                            amount = Money(50_00, Currency.RUB),
+                            amount = Money(5_000, Currency.RUB),
                             description = "Платёж для обновления",
                             confirmationUrl = "https://yookassa.ru/pay/002",
                         )
@@ -115,7 +115,7 @@ class DbPaymentsTest {
                         payments.create(
                             gatewayName = "yookassa",
                             externalPaymentId = "ext_003",
-                            amount = Money(75_00, Currency.RUB),
+                            amount = Money(7_500, Currency.RUB),
                             description = "Дублированный платёж",
                             confirmationUrl = "https://yookassa.ru/pay/003",
                         )

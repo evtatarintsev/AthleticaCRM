@@ -261,7 +261,7 @@ data class Di(
     /** Проверка входа звонком. */
     val callCheck: CallCheck,
     /** Цены подтверждения входа и порог долга. */
-    val verificationPrices: VerificationPrices = VerificationPrices(Money.zero(Currency.RUB), Money.zero(Currency.RUB), Money(500_00, Currency.RUB)),
+    val verificationPrices: VerificationPrices = VerificationPrices(Money.zero(Currency.RUB), Money.zero(Currency.RUB), Money(50_000, Currency.RUB)),
     /** Настройки кабинета клиента. */
     val clientAppConfig: ClientAppConfig = ClientAppConfig("http://localhost:5174", "dev", secureCookies = false),
     /** Токены кабинета клиента. */

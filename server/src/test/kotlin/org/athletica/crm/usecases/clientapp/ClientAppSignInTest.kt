@@ -136,4 +136,19 @@ class ClientAppSignInTest {
             val refreshed = assertFailsWith<AppError> { signIn().refresh(signedIn.accountId, signedIn.session.id, signedIn.session.refreshJti, null, Clock.System.now()) }
             refreshed
         }
+
+    @Test
+    fun `кривой номер — INVALID_PHONE на код и вход без траты лимита, номер с оформлением принимается`() =
+        runTest {
+            listOf("+796343s14676", "+796343146", "1234567890123456", "abc").forEach { raw ->
+                val requested = assertFailsWith<AppError> { signIn().requestCode(raw, Lang.RU, Clock.System.now()) }
+                assertEquals("INVALID_PHONE", requested.code)
+                assertEquals("Проверьте номер телефона", requested.message)
+                val loggedIn = assertFailsWith<AppError> { signIn().login(raw, "000000", null, "Safari", null, Lang.RU, Clock.System.now()) }
+                assertEquals("INVALID_PHONE", loggedIn.code)
+            }
+            assertEquals(0, TestPostgres.db.sql("SELECT count(*)::int AS n FROM client_app_codes").firstOrNull { it.asInt("n") })
+
+            issued("8 (963) 431-46-76")
+        }
 }

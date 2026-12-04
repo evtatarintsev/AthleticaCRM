@@ -47,6 +47,12 @@ fun formatPhone(digits: String): String {
     return "+7 $a $b-$c-$d"
 }
 
+/** Цифры номера [raw] по правилу сервера: российский номер из 11 цифр с ведущей `8` — с ведущей `7`. */
+fun phoneDigits(raw: String): String {
+    val digits = raw.filter { it in '0'..'9' }
+    return if (digits.length == 11 && digits.startsWith('8')) "7" + digits.drop(1) else digits
+}
+
 /** Вход в кабинет по номеру через [api]; [signIn] — открыть сеанс с полученными токенами. */
 @Composable
 fun SignInScreen(
@@ -115,7 +121,7 @@ fun SignInScreen(
                 val context = LocalContext.current
                 val callPhone = step.verification.callPhone.orEmpty()
                 Title(stringResource(R.string.signIn_callTitle))
-                Muted(stringResource(R.string.signIn_callHint, step.verification.phone))
+                Muted(stringResource(R.string.signIn_callHint, formatPhone(phoneDigits(step.verification.phone))))
                 TextButton({ context.startActivity(Intent(Intent.ACTION_DIAL, "tel:+$callPhone".toUri())) }) {
                     Text(formatPhone(callPhone), style = MaterialTheme.typography.headlineSmall)
                 }

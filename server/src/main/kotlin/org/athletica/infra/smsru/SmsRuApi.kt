@@ -37,7 +37,7 @@ class SmsRuApi(
 ) {
     private val logger = LoggerFactory.getLogger(SmsRuApi::class.java)
 
-    /** `callcheck/add`: запускает проверку номера [phone]; [ip] — IP человека. */
+    /** `callcheck/add`: запускает проверку номера [phone]; [ip] — IP человека. Номер для звонка — только цифры. */
     suspend fun add(phone: PhoneDigits, ip: String?): CallCheckStart {
         val response =
             when (val result = call("callcheck/add", mapOf("phone" to phone.value, "ip" to ip))) {
@@ -45,7 +45,7 @@ class SmsRuApi(
                 is Reply.Failed -> return failedStart(phone, result.reason)
             }
         val checkId = response.field("check_id")
-        val callPhone = response.field("call_phone")
+        val callPhone = response.field("call_phone")?.let { PhoneDigits.from(it) }?.value
         if (checkId == null || callPhone == null) {
             return failedStart(phone, "NO_CHECK_ID")
         }

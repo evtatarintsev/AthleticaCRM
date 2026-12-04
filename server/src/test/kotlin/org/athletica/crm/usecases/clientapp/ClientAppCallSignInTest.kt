@@ -84,6 +84,17 @@ class ClientAppCallSignInTest {
         }
 
     @Test
+    fun `кривой номер — INVALID_PHONE без обращения к провайдеру и без траты лимита`() =
+        runTest {
+            listOf("+796343s14676", "+796343146").forEach { raw ->
+                assertEquals("INVALID_PHONE", codeOf { requestCall(raw) })
+                assertEquals("INVALID_PHONE", codeOf { login(t0, rawPhone = raw) })
+            }
+            assertTrue(calls.started.isEmpty())
+            assertEquals(0, TestPostgres.db.sql("SELECT count(*)::int AS n FROM client_app_codes").firstOrNull { it.asInt("n") })
+        }
+
+    @Test
     fun `звонок не запустился — ошибка провайдера сохранена и учтена в лимите`() =
         runTest {
             calls.start = CallCheckStart.Failed("TIMEOUT")

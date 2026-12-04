@@ -1,0 +1,12 @@
+{
+  "clientId": "<id:3>",
+  "messages": [
+    {
+      "type": "inbound",
+      "id": "<id:4>",
+      "body": "Здравствуйте, можно записаться?",
+      "createdAt": "<ts>",
+      "receivedVia": "<id:1>"
+    }
+  ]
+}

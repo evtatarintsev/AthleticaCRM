@@ -1,0 +1,15 @@
+{
+  "sessions": [
+    {
+      "id": "<id:1>",
+      "browser": null,
+      "os": null,
+      "platform": "OTHER",
+      "ip": "<ip>",
+      "createdAt": "<ts>",
+      "lastSeenAt": "<ts>",
+      "current": true
+    }
+  ],
+  "phone": "<phone:1>"
+}

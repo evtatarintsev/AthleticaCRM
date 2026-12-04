@@ -1,0 +1,22 @@
+{
+  "totalAmount": {
+    "minorUnits": -60000,
+    "currency": "RUB"
+  },
+  "history": [
+    {
+      "id": "<id:1>",
+      "amount": {
+        "minorUnits": -60000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": -60000,
+        "currency": "RUB"
+      },
+      "operationType": "login_verification",
+      "description": "Вход в кабинет, звонок",
+      "createdAt": "<ts>"
+    }
+  ]
+}

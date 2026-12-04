@@ -1,0 +1,27 @@
+{
+  "balance": {
+    "minorUnits": -350000,
+    "currency": "RUB"
+  },
+  "unpaidSessions": 1,
+  "entries": [
+    {
+      "id": "<id:1>",
+      "occurredOn": "<today>",
+      "kind": "SALE",
+      "amount": {
+        "minorUnits": -300000,
+        "currency": "RUB"
+      }
+    },
+    {
+      "id": "<id:2>",
+      "occurredOn": "2026-01-15",
+      "kind": "SALE",
+      "amount": {
+        "minorUnits": -50000,
+        "currency": "RUB"
+      }
+    }
+  ]
+}

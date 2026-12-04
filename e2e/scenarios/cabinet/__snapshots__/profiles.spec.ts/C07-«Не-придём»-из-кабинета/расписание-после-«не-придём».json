@@ -1,0 +1,13 @@
+{
+  "sessionId": "<id:1>",
+  "date": "<tomorrow>",
+  "startTime": "00:00",
+  "endTime": "00:01",
+  "groupName": "Взрослые",
+  "hallName": "Основной",
+  "coaches": [],
+  "status": "SCHEDULED",
+  "movedFrom": null,
+  "hasStarted": false,
+  "absenceNoticeAt": "<ts>"
+}

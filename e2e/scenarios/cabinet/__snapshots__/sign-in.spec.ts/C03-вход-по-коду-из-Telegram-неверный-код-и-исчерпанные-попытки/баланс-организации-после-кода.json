@@ -1,0 +1,22 @@
+{
+  "totalAmount": {
+    "minorUnits": -100,
+    "currency": "RUB"
+  },
+  "history": [
+    {
+      "id": "<id:2>",
+      "amount": {
+        "minorUnits": -100,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": -100,
+        "currency": "RUB"
+      },
+      "operationType": "login_verification",
+      "description": "Код входа в кабинет, Telegram",
+      "createdAt": "<ts>"
+    }
+  ]
+}

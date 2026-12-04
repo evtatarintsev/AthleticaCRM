@@ -1,0 +1,11 @@
+{
+  "channels": [
+    {
+      "id": "<id:1>",
+      "name": "Бот",
+      "provider": "telegram_bot",
+      "available": true,
+      "contacts": []
+    }
+  ]
+}

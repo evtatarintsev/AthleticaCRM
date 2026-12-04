@@ -1,0 +1,5 @@
+{
+  "status": 400,
+  "contentType": "application/json",
+  "code": "CLIENT_HAS_NO_CONTACT"
+}

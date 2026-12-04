@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "type": "unresolved",
+      "integrationId": "<id:1>",
+      "channelName": "Бот",
+      "address": "5550001",
+      "displayName": "Мария",
+      "username": null,
+      "phone": null,
+      "unresolvedCount": 1,
+      "lastMessageBody": "Здравствуйте, можно записаться?",
+      "lastMessageAt": "<ts>"
+    }
+  ],
+  "total": 1
+}

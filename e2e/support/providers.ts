@@ -1,5 +1,8 @@
+import { randomInt } from "node:crypto";
 import { expect, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
+import { uuidv7 } from "../../crm/web/src/lib/uuid";
+import { call } from "./api";
 
 /**
  * Заглушка внешних провайдеров стенда (WireMock, `stand/wiremock/`, спека `e2e-test-hooks`):
@@ -122,4 +125,103 @@ function completion(reply: LlmReply, index: number): unknown {
     choices: [{ index: 0, message, finish_reason: "text" in reply ? "stop" : "tool_calls" }],
     usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
   };
+}
+
+/**
+ * Подключает организации сотрудника [request] канал SMS Aero с подписью `E2E`, которую заглушка отдаёт
+ * одобренной. Возвращает идентификатор канала.
+ */
+export async function smsAeroChannel(request: APIRequestContext, name = "SMS"): Promise<string> {
+  const id = uuidv7();
+  await call(request, "channels/create", {
+    id,
+    name,
+    config: { type: "sms_aero_sms", email: "sms@e2e.test", apiKey: "e2e", sign: "E2E" },
+  });
+  return id;
+}
+
+/** Тело вызова `sms/send` SMS Aero. */
+const SmsAeroSendSchema = z.object({ number: z.string(), text: z.string(), sign: z.string() });
+
+/** SMS, отправленные через заглушку SMS Aero на номер [phone] (только цифры), по порядку. */
+export async function smsSent(
+  request: APIRequestContext,
+  phone: string,
+): Promise<z.infer<typeof SmsAeroSendSchema>[]> {
+  const calls = await providerCalls(request, `${PROVIDER.smsAero}/sms/send`);
+  return calls
+    .map((it) => SmsAeroSendSchema.parse(JSON.parse(it.body)))
+    .filter((it) => it.number.replace(/\D/g, "") === phone);
+}
+
+/**
+ * Новый уникальный токен Telegram-бота: заглушка принимает любой, а канал не даст подключить токен дважды.
+ * Хвост постоянный: маска токена в списке каналов — последние символы.
+ */
+export function telegramToken(): string {
+  return `${String(randomInt(1_000_000, 2_000_000_000))}:${uuidv7()}-e2e`;
+}
+
+/** Личное сообщение боту: чат [chatId] собеседника [firstName] с текстом [text]. */
+export interface TelegramInbound {
+  /** Идентификатор личного чата. */
+  readonly chatId: number;
+  /** Имя собеседника. */
+  readonly firstName: string;
+  /** Текст сообщения. */
+  readonly text: string;
+}
+
+/**
+ * Регистрирует для бота [token] одно обновление `getUpdates` с сообщением [message]: первый опрос
+ * бота получает его, следующие — общий пустой ответ заглушки.
+ */
+export async function stubTelegramInbound(
+  request: APIRequestContext,
+  token: string,
+  message: TelegramInbound,
+): Promise<void> {
+  const update = {
+    update_id: 1,
+    message: {
+      message_id: 1,
+      date: 0,
+      from: { id: message.chatId, is_bot: false, first_name: message.firstName },
+      chat: { id: message.chatId, type: "private" },
+      text: message.text,
+    },
+  };
+  const response = await request.post(`${ADMIN}/mappings`, {
+    data: {
+      priority: 1,
+      scenarioName: token,
+      requiredScenarioState: "Started",
+      newScenarioState: "delivered",
+      request: { method: "POST", url: `${PROVIDER.telegramBot}/bot${token}/getUpdates` },
+      response: {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+        jsonBody: { ok: true, result: [update] },
+      },
+    },
+  });
+  expect(response.status(), `wiremock mappings: ${await response.text()}`).toBe(201);
+}
+
+/** Тело вызова `sendMessage` Telegram Bot API. */
+const TelegramSendSchema = z.object({
+  chat_id: z.union([z.string(), z.number()]),
+  text: z.string(),
+});
+
+/** Сообщения, отправленные ботом [token] через заглушку, по порядку. */
+export async function telegramSent(
+  request: APIRequestContext,
+  token: string,
+): Promise<z.infer<typeof TelegramSendSchema>[]> {
+  const calls = await providerCalls(request, `${PROVIDER.telegramBot}/bot[^/]+/sendMessage`);
+  return calls
+    .filter((it) => it.path === `${PROVIDER.telegramBot}/bot${token}/sendMessage`)
+    .map((it) => TelegramSendSchema.parse(JSON.parse(it.body)));
 }

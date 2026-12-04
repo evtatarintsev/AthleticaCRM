@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "phones": [
+    {
+      "phone": "<phone:1>",
+      "status": "CONNECTED",
+      "invitedAt": "<ts>",
+      "inviteChannel": null,
+      "statusChangedAt": "<ts>",
+      "lastSeenAt": null,
+      "remindAvailableAt": null
+    }
+  ]
+}

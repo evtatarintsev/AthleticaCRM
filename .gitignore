@@ -14,6 +14,7 @@ mise.local.toml
 .sdkmanrc
 **/nginx/certs/
 e2e/playwright-report/
+e2e/playwright-report-cabinet/
 e2e/playwright-report-time/
 e2e/test-results/
 e2e/stand/.letsencrypt/

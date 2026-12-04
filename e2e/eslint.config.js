@@ -11,6 +11,7 @@ export default tseslint.config(
     ignores: [
       "node_modules",
       "playwright-report",
+      "playwright-report-cabinet",
       "playwright-report-time",
       "test-results",
       "fuzz-report",

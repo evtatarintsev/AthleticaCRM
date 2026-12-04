@@ -1,0 +1,29 @@
+{
+  "channels": [
+    {
+      "id": "<id:1>",
+      "name": "Бот",
+      "settings": {
+        "type": "telegram_bot",
+        "tokenMask": "••••-e2e",
+        "botUsername": "e2e_bot"
+      },
+      "enabled": true,
+      "share": {
+        "url": "<url>"
+      }
+    },
+    {
+      "id": "<id:2>",
+      "name": "SMS",
+      "settings": {
+        "type": "sms_aero_sms",
+        "email": "sms@e2e.test",
+        "sign": "E2E",
+        "apiKeyMask": "••••"
+      },
+      "enabled": true,
+      "share": null
+    }
+  ]
+}

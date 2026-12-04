@@ -1,0 +1,15 @@
+{
+  "certificate": {
+    "state": {
+      "type": "missing"
+    },
+    "document": null,
+    "pendingDocument": {
+      "id": "<id:1>",
+      "url": "<url>",
+      "originalName": "spravka.jpg",
+      "contentType": "image/jpeg",
+      "sizeBytes": 10
+    }
+  }
+}

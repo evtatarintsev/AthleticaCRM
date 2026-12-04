@@ -1,0 +1,10 @@
+{
+  "invitations": [
+    {
+      "orgId": "<id:1>",
+      "orgName": "Клуб",
+      "invitedAt": "<ts>",
+      "clientCount": 1
+    }
+  ]
+}

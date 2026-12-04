@@ -10,11 +10,13 @@ export interface Labels {
   readonly ids: Map<string, string>;
   /** Метки адресов `uniqueEmail` по порядку первого появления. */
   readonly emails: Map<string, string>;
+  /** Метки случайных номеров `randomPhone` по порядку первого появления. */
+  readonly phones: Map<string, string>;
 }
 
 /** Пустой набор меток для нового сценария. */
 export function newLabels(): Labels {
-  return { ids: new Map(), emails: new Map() };
+  return { ids: new Map(), emails: new Map(), phones: new Map() };
 }
 
 /**
@@ -37,6 +39,8 @@ const TOKEN_FIELDS = new Set([
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const UNIQUE_EMAIL =
   /[a-z0-9-]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@e2e\.test/gi;
+/** Случайный номер `randomPhone` (`support/cabinet.ts`) — с плюсом или без: `7900` и семь цифр. */
+const RANDOM_PHONE = /(?<![\d-])\+?(7900\d{7})(?!\d)/g;
 const HTTP_URL = /^https?:\/\//;
 
 /** Нормализованная копия [value] с метками из [labels]; [labels] пополняется новыми значениями. */
@@ -75,7 +79,8 @@ function normalizeValue(value: unknown, key: string | undefined, labels: Labels)
   }
   return value
     .replace(UNIQUE_EMAIL, (email) => label(labels.emails, email.toLowerCase(), "email"))
-    .replace(UUID, (id) => label(labels.ids, id.toLowerCase(), "id"));
+    .replace(UUID, (id) => label(labels.ids, id.toLowerCase(), "id"))
+    .replace(RANDOM_PHONE, (_, digits: string) => label(labels.phones, digits, "phone"));
 }
 
 /** Метка значения [value] в [known]: существующая или новая `<[kind]:N>`. */

@@ -1,0 +1,19 @@
+{
+  "clientId": "<id:1>",
+  "messages": [
+    {
+      "type": "outbound",
+      "id": "<id:2>",
+      "body": "Занятие переносится на 19:00",
+      "createdAt": "<ts>",
+      "authorEmployeeId": "<id:3>",
+      "deliveries": [
+        {
+          "channelIntegrationId": "<id:4>",
+          "state": "PENDING",
+          "errorMessage": null
+        }
+      ]
+    }
+  ]
+}

@@ -4,7 +4,7 @@
 #                    [аргументы playwright test]
 # --keep оставляет стенд поднятым; повторный запуск с ним пересобирает только изменившиеся образы.
 # --only-ui / --only-scenarios / --only-fuzz запускают только браузерный смоук, только API-сценарии
-# (проекты scenarios и time) или только фаззер.
+# (проекты scenarios, cabinet и time) или только фаззер.
 # --update-snapshots перезаписывает снимки API-сценариев; без флага снимки только сверяются.
 # --explore запускает фаззер со случайным seed (по умолчанию seed фиксирован в e2e/fuzz/schemathesis.toml).
 set -euo pipefail
@@ -61,6 +61,8 @@ cleanup() {
   local reports=()
   [[ $((ui + scenarios)) -gt 0 && -f e2e/playwright-report/index.html ]] &&
     reports+=("Playwright: e2e/playwright-report/index.html (cd e2e && npx playwright show-report)")
+  [[ $scenarios -eq 1 && -f e2e/playwright-report-cabinet/index.html ]] &&
+    reports+=("Playwright, сценарии кабинета: e2e/playwright-report-cabinet/index.html")
   [[ $scenarios -eq 1 && -f e2e/playwright-report-time/index.html ]] &&
     reports+=("Playwright, сценарии со временем: e2e/playwright-report-time/index.html")
   [[ $fuzz -eq 1 && -f e2e/fuzz-report/crm/index.html ]] && reports+=("Фаззер CRM: e2e/fuzz-report/crm/index.html")
@@ -76,7 +78,7 @@ cleanup() {
 trap cleanup EXIT
 
 # отчёты прошлого прогона не должны выдавать себя за отчёты этого
-[[ $((ui + scenarios)) -gt 0 ]] && rm -rf e2e/playwright-report e2e/playwright-report-time
+[[ $((ui + scenarios)) -gt 0 ]] && rm -rf e2e/playwright-report e2e/playwright-report-cabinet e2e/playwright-report-time
 [[ $fuzz -eq 1 ]] && rm -rf e2e/fuzz/.run e2e/fuzz-report
 
 e2e/stand/certs.sh
@@ -88,7 +90,7 @@ fi
 
 # Этапы независимы: упавший смоук-набор не отменяет фаззер, код выхода — ненулевой, если упал любой.
 failed=0
-# Параллельная часть: браузерный смоук и API-сценарии; затем сценарии со временем по одному
+# Параллельная часть: браузерный смоук и API-сценарии; затем сценарии кабинета и сценарии со временем по одному
 # (они двигают часы стенда, design изменения openspec regression-suite, решение 6).
 projects=()
 [[ $ui -eq 1 ]] && projects+=(--project ui)
@@ -98,6 +100,9 @@ if [[ ${#projects[@]} -gt 0 ]]; then
     failed=1
 fi
 if [[ $scenarios -eq 1 ]]; then
+  # кабинет — после смоука: вход в кабинет ограничен nginx по IP, а IP раннера общий; до time — часы ещё не сдвинуты
+  "${compose[@]}" run --rm -e E2E_REPORT_DIR=playwright-report-cabinet playwright --project cabinet --workers 1 \
+    ${update[@]+"${update[@]}"} --pass-with-no-tests "$@" || failed=1
   "${compose[@]}" run --rm -e E2E_REPORT_DIR=playwright-report-time playwright --project time --workers 1 \
     ${update[@]+"${update[@]}"} --pass-with-no-tests "$@" || failed=1
 fi

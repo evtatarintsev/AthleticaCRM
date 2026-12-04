@@ -4,8 +4,15 @@ import { defineConfig, devices } from "@playwright/test";
 const TIME_SCENARIOS = "**/*.time.spec.ts";
 
 /**
+ * Сценарии кабинета клиента: идут отдельным последовательным проектом `cabinet`, потому что вход в кабинет
+ * ограничен nginx по IP (`deploy/nginx/prod.conf.template`), а у раннера один IP на все проекты.
+ */
+const CABINET_SCENARIOS = "cabinet/**/*.spec.ts";
+
+/**
  * Прогон на стенде e2e (`e2e/stand`): CRM доступна раннеру по `app.e2e.test`. Проекты: `ui` — браузерный
- * смоук `tests/`, `scenarios` — API-сценарии `scenarios/`, `time` — сценарии со временем (`--workers 1`).
+ * смоук `tests/`, `scenarios` — API-сценарии `scenarios/`, `cabinet` — сценарии кабинета клиента и `time` —
+ * сценарии со временем (оба `--workers 1`, отдельными запусками).
  */
 export default defineConfig({
   globalSetup: "./support/globalSetup.ts",
@@ -35,7 +42,15 @@ export default defineConfig({
     {
       name: "scenarios",
       testDir: "scenarios",
-      testIgnore: TIME_SCENARIOS,
+      testIgnore: [TIME_SCENARIOS, CABINET_SCENARIOS],
+    },
+    {
+      name: "cabinet",
+      testDir: "scenarios",
+      testMatch: CABINET_SCENARIOS,
+      fullyParallel: false,
+      // запросы входа ждут окна лимита nginx (support/api.ts), а C09 — минуту до второго кода номеру
+      timeout: 180_000,
     },
     {
       name: "time",

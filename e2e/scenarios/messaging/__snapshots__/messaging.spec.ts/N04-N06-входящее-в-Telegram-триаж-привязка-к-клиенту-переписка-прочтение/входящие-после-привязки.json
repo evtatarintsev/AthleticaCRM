@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "type": "client",
+      "clientId": "<id:3>",
+      "clientName": "Мария",
+      "lastMessageBody": "Здравствуйте, можно записаться?",
+      "lastMessageAt": "<ts>",
+      "lastMessageDirection": "INBOUND",
+      "unreadCount": 1
+    }
+  ],
+  "total": 1
+}

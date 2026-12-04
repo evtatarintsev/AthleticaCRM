@@ -22,6 +22,8 @@ assert.deepEqual(
       amount: 100,
       archived: null,
       ip: "172.20.0.9",
+      phone: "79001234567",
+      contacts: ["+79001234567", "+79007654321", "+79990001122"],
     },
     newLabels(),
   ),
@@ -38,6 +40,8 @@ assert.deepEqual(
     amount: 100,
     archived: null,
     ip: "<ip>",
+    phone: "<phone:1>",
+    contacts: ["<phone:1>", "<phone:2>", "+79990001122"],
   },
 );
 

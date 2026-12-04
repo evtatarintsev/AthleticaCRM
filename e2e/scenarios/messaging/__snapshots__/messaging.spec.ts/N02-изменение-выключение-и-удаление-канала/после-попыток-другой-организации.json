@@ -1,0 +1,16 @@
+{
+  "channels": [
+    {
+      "id": "<id:1>",
+      "name": "SMS клуба",
+      "settings": {
+        "type": "sms_aero_sms",
+        "email": "club@e2e.test",
+        "sign": "E2E",
+        "apiKeyMask": "••••"
+      },
+      "enabled": false,
+      "share": null
+    }
+  ]
+}

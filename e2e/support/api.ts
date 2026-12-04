@@ -1,9 +1,17 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { expect, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
-import { endpoints } from "../../crm/web/src/api/generated/contracts";
+import { endpoints as cabinetEndpoints } from "../../cabinet/web/src/api/generated/contracts";
+import { endpoints as crmEndpoints } from "../../crm/web/src/api/generated/contracts";
 import { parseCsv } from "./csv";
 
-/** Все эндпоинты API из сгенерированного манифеста веб-клиента. */
+/**
+ * Все эндпоинты API из сгенерированных манифестов CRM и кабинета клиента: пути не пересекаются
+ * (`client-app/*` — только кабинет). Эндпоинты кабинета вызываются с хоста кабинета (`support/cabinet.ts`).
+ */
+const endpoints = { ...crmEndpoints, ...cabinetEndpoints };
+
+/** Все эндпоинты API. */
 type Endpoints = typeof endpoints;
 
 /** Путь эндпоинта без префикса `/api/`, например `"clients/list"`. */
@@ -138,13 +146,29 @@ async function send(
 ) {
   const definition = endpoints[path];
   const url = `/api/${path.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? "")}`;
-  return definition.in === "query"
-    ? request.fetch(url, { method: definition.method, params: queryParams(data) })
-    : request.fetch(url, {
-        method: definition.method,
-        ...(definition.in === "body" ? { data } : {}),
-      });
+  const fetch = () =>
+    definition.in === "query"
+      ? request.fetch(url, { method: definition.method, params: queryParams(data) })
+      : request.fetch(url, {
+          method: definition.method,
+          ...(definition.in === "body" ? { data } : {}),
+        });
+  // Вход в кабинет nginx ограничивает по IP, а у раннера один IP: отказ 429 пережидается, а не проверяется.
+  for (let attempt = 0; attempt < THROTTLE_RETRIES; attempt++) {
+    const response = await fetch();
+    if (response.status() !== 429) {
+      return response;
+    }
+    await sleep(THROTTLE_WAIT_MS);
+  }
+  return fetch();
 }
+
+/** Сколько раз пережидается ответ 429 лимита nginx. */
+const THROTTLE_RETRIES = 20;
+
+/** Пауза перед повтором после 429: самый строгий лимит nginx — 10 запросов в минуту. */
+const THROTTLE_WAIT_MS = 6_000;
 
 /** Плоские query-параметры из [data], как их кодирует веб-клиент. */
 function queryParams(data: unknown): Record<string, string | number | boolean> {

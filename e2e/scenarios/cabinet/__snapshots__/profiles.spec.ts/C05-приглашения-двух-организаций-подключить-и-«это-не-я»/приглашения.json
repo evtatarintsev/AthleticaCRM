@@ -1,0 +1,14 @@
+[
+  {
+    "orgId": "<id:1>",
+    "orgName": "Чужой клуб",
+    "invitedAt": "<ts>",
+    "clientCount": 1
+  },
+  {
+    "orgId": "<id:2>",
+    "orgName": "Клуб",
+    "invitedAt": "<ts>",
+    "clientCount": 1
+  }
+]

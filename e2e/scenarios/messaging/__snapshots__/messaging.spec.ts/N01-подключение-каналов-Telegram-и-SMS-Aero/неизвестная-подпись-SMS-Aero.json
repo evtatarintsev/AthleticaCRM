@@ -1,0 +1,5 @@
+{
+  "status": 400,
+  "contentType": "application/json",
+  "code": "SMS_AERO_SIGN_NOT_FOUND"
+}

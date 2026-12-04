@@ -1,0 +1,8 @@
+{
+  "started": true,
+  "retryAfterSeconds": 60,
+  "callPhone": "78005008275",
+  "callPhoneHtml": "<a href=\"callto:78005008275\">+7 (800) 500-8275</a>",
+  "expiresInSeconds": 300,
+  "termsVersion": "2026-11-26"
+}

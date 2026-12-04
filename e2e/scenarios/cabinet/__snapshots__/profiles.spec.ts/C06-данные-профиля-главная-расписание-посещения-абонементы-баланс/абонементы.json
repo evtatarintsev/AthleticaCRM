@@ -1,0 +1,19 @@
+{
+  "memberships": [
+    {
+      "id": "<id:3>",
+      "name": "Месяц",
+      "state": "INACTIVE",
+      "sessionsTotal": 8,
+      "sessionsRemaining": 8,
+      "startDate": null,
+      "endDate": null,
+      "activateOn": "2030-01-01",
+      "endingSoon": [],
+      "ended": false,
+      "freeze": null,
+      "closedOn": null,
+      "debits": []
+    }
+  ]
+}

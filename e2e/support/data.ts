@@ -12,6 +12,12 @@ export function todayInOrg(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(new Date());
 }
 
+/** Завтрашняя дата в часовом поясе тестовых организаций (`Europe/Moscow`) в формате ISO. */
+export function tomorrowInOrg(): string {
+  const [year = 0, month = 1, day = 1] = todayInOrg().split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
 /** Создаёт дисциплину [name]. */
 export async function createDiscipline(request: APIRequestContext, name: string): Promise<string> {
   const id = uuidv7();

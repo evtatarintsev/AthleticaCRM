@@ -1,0 +1,30 @@
+{
+  "sessionId": "<id:1>",
+  "group": {
+    "id": "<id:2>",
+    "name": "Взрослые"
+  },
+  "date": "<tomorrow>",
+  "startTime": "00:00",
+  "endTime": "00:01",
+  "hall": {
+    "id": "<id:3>",
+    "name": "Основной"
+  },
+  "coaches": [],
+  "status": "SCHEDULED",
+  "hasStarted": false,
+  "participants": [
+    {
+      "clientId": "<id:4>",
+      "name": "Иван",
+      "kind": "REGULAR",
+      "presence": null,
+      "labels": [],
+      "absenceNotice": {
+        "phone": "<phone:1>",
+        "createdAt": "<ts>"
+      }
+    }
+  ]
+}

@@ -3,7 +3,8 @@
 Спека HTTP API на [TypeSpec](https://typespec.io) и собственные эмиттеры, которые генерируют
 по ней код сервера и клиентов. Цель — spec-first: роуты и схемы описываются здесь, а не в Kotlin.
 
-Из спеки генерируются zod-контракты `crm/web/` и `cabinet/web/`, Kotlin-модели сервера
+Из спеки генерируются zod-контракты `crm/web/` и `cabinet/web/`, клиент API Android-кабинета
+(`cabinet/android/.../api/generated`), Kotlin-модели сервера
 (`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и роуты Ktor: на каждый `interface`
 спеки — `XxxApi.kt` с интерфейсом и функцией `Route.xxxRoutes(api, …)` в `server/.../api/generated`.
 Сервер только реализует интерфейсы (`routes/*Routes.kt`) и подключает роуты в `Application.kt`.
@@ -22,6 +23,7 @@
 | `tspconfig.yaml` | Опции эмиттеров; какой эмиттер запускать, выбирает команда (`--emit`) |
 | `emitters/ktor/` | Эмиттер Kotlin/Ktor: модели, интерфейсы `<Сущность>Api` и `Route.<сущность>Routes()` на каждый `interface` |
 | `emitters/zod/` | Эмиттер TypeScript: zod-схемы и манифест `endpoints` — `contracts.ts` веб-клиента и кабинета |
+| `emitters/kotlin-client/` | Эмиттер Kotlin-клиента: модели и `CabinetApi` на Ktor client для `cabinet/android/` |
 | `emitters/fuzz/` | Эмиттер OpenAPI для фаззера e2e: `e2e/openapi/openapi.json` без `@noFuzz`-операций, со связями по id |
 
 Эмиттеры — npm workspaces; у каждого свои golden-тесты (`test/cases/<кейс>/main.tsp` → `expected/`).
@@ -32,6 +34,7 @@
 mise run generate:server   # Kotlin: модели, интерфейсы и роуты (server/.../api/generated)
 mise run generate:clients  # zod: crm/web/ и cabinet/web/src/api/generated/contracts.ts (= npm run contracts)
 mise run generate:fuzz     # OpenAPI для фаззера: e2e/openapi/openapi.json
+mise run generate:android  # Kotlin-клиент: cabinet/android/app/src/main/kotlin/org/athletica/cabinet/api/generated
 mise run generate          # все цели
 mise run typespec-test     # golden-тесты эмиттеров
 ```
@@ -56,6 +59,28 @@ cd typespec/emitters/<эмиттер> && npm run build && UPDATE=1 node --test d
   и формат над стандартным scalar'ом (`Uuid`). Поэтому id объявляются как `scalar XxxId extends Uuid`.
 - Query-параметры операции собираются в безымянный `z.object` в `endpoints`; path-параметры
   в схему запроса не входят.
+
+## Клиент Android-кабинета (kotlin-client)
+
+Эмиттер `typespec-kotlin-client-emitter` печатает по операциям namespace `Cabinet` (опция `namespaces`)
+три файла в пакет `org.athletica.cabinet.api.generated`:
+
+- `Models.kt` — только типы, достижимые из операций: `@Serializable data class` на model,
+  `enum class` с `@SerialName` на enum, `sealed interface` с `@JsonClassDiscriminator` на
+  `@discriminated` union (вариант без полей — `data object`). Scalar над объявленным scalar'ом
+  (`ClientId extends Uuid`) — `value class` над `String`; scalar с ограничением, шаблоном, форматом над
+  стандартным scalar'ом (`Uuid`) или над датой и временем — тип своей основы: `String`, `LocalDate`,
+  `LocalTime` (kotlinx-datetime), `Instant` (`kotlin.time`). `Money` — обычная модель, как в JSON.
+- `CabinetApi.kt` — `interface CabinetApi` с `suspend`-методом на операцию и `KtorCabinetApi(HttpClient)`:
+  query — аргументы (`T? = null` для необязательных), тело — `setBody`, multipart — `submitFormWithBinaryData`
+  с файлом `UploadFile`, `void` — `Unit`. Пути печатаются относительными (`client-app/home`, опция
+  `path-prefix`): базовый адрес `…/api/` задаёт `DefaultRequest` приложения. Операция с `@useAuth(NoAuth)`
+  помечается атрибутом `AuthCircuitBreaker` (как `markAsRefreshTokenRequest()`): плагин `Auth` не шлёт на ней токен и не обновляет сеанс на её 401.
+- `ApiResult.kt` — `ApiResult<T>` (`Success` | `Failure(ApiError)`) и `ApiError` (`Business(status, code, message)`,
+  `Unauthenticated`, `Unavailable`, `Contract`), как `ApiResult` веба: ошибки — значения, а не исключения.
+
+Конструкция спеки, которой нет в `Cabinet` (path-параметры, union без `@discriminated`, безымянные модели,
+query-параметр не scalar), — ошибка эмиттера, а не молчаливый пропуск.
 
 ## Дефолты полей
 

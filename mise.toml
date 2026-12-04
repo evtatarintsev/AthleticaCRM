@@ -41,10 +41,15 @@ description = "Сгенерировать OpenAPI для фаззера e2e из
 dir = "typespec"
 run = ["npm ci", "npm run generate:fuzz"]
 
+[tasks."generate:android"]
+description = "Сгенерировать клиент API Android-кабинета из спеки typespec/: cabinet/android/.../api/generated"
+dir = "typespec"
+run = ["npm ci", "npm run generate:android"]
+
 [tasks.generate]
 description = "Сгенерировать код из спеки typespec/ для всех целей"
 # по очереди: все задачи делают npm ci в typespec/
-run = [{ task = "generate:server" }, { task = "generate:clients" }, { task = "generate:fuzz" }]
+run = [{ task = "generate:server" }, { task = "generate:clients" }, { task = "generate:fuzz" }, { task = "generate:android" }]
 
 [tasks.typespec-test]
 description = "Golden-тесты эмиттеров спеки (typespec/emitters)"
@@ -71,6 +76,11 @@ run = "npm run dev"
 description = "Dev-сервер кабинета клиента"
 dir = "cabinet/web"
 run = "npm run dev"
+
+[tasks.cabinet-android]
+description = "Собрать и установить debug-сборку Android-кабинета на эмулятор или устройство (нужен Android SDK, см. cabinet/android/README.md)"
+dir = "cabinet/android"
+run = "./gradlew installDebug"
 
 [tasks.compose]
 description = "Поднять dev-окружение (dev/docker-compose.yaml) в фоне; после правки compose-файла пересоздаёт контейнеры"

@@ -15,7 +15,7 @@
     {
       "id": "<id:5>",
       "kind": "PAYOUT",
-      "occurredOn": "2026-12-03",
+      "occurredOn": "<today>",
       "createdAt": "<ts>",
       "amount": {
         "minorUnits": -40000,
@@ -40,7 +40,7 @@
     {
       "id": "<id:7>",
       "kind": "SALE_RETURN",
-      "occurredOn": "2026-12-03",
+      "occurredOn": "<today>",
       "createdAt": "<ts>",
       "amount": {
         "minorUnits": 40000,

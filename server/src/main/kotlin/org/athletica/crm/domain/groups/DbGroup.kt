@@ -45,16 +45,7 @@ internal data class DbGroup(
             .bind("groupId", id)
             .execute()
 
-        disciplines.forEach { disciplineId ->
-            tr
-                .sql(
-                    "INSERT INTO group_disciplines (group_id, discipline_id) VALUES (:groupId, :disciplineId)",
-                )
-                .bind("groupId", id)
-                .bind("disciplineId", disciplineId)
-                .onViolation("group_disciplines_discipline_id_fkey") { CommonDomainError("DISCIPLINE_NOT_FOUND", Messages.DisciplineNotFound.localize()) }
-                .execute()
-        }
+        insertDisciplines(id, disciplines)
 
         tr
             .sql("DELETE FROM group_employees WHERE group_id = :groupId")
@@ -90,4 +81,27 @@ internal data class DbGroup(
     override suspend fun withNewName(name: NonBlankName): Group = copy(name = name.value)
 
     override fun withShownInWidgets(shown: Boolean): Group = copy(shownInWidgets = shown)
+}
+
+/**
+ * Привязывает к группе [groupId] дисциплины [disciplines] организации запроса. Дисциплина другой
+ * организации или несуществующая — ошибка `DISCIPLINE_NOT_FOUND`.
+ */
+context(ctx: EmployeeRequestContext, tr: Transaction)
+internal suspend fun insertDisciplines(groupId: GroupId, disciplines: List<DisciplineId>) {
+    disciplines.distinct().forEach { disciplineId ->
+        val inserted =
+            tr
+                .sql(
+                    """
+                    INSERT INTO group_disciplines (group_id, discipline_id)
+                    SELECT :groupId, d.id FROM disciplines d WHERE d.id = :disciplineId AND d.org_id = :orgId
+                    """.trimIndent(),
+                )
+                .bind("groupId", groupId)
+                .bind("disciplineId", disciplineId)
+                .bind("orgId", ctx.orgId)
+                .execute()
+        ensure(inserted > 0L) { CommonDomainError("DISCIPLINE_NOT_FOUND", Messages.DisciplineNotFound.localize()) }
+    }
 }

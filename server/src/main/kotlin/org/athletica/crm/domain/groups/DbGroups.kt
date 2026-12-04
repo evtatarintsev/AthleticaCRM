@@ -39,16 +39,7 @@ class DbGroups(private val sync: ScheduleSync) : Groups {
             .onViolation("groups_pkey") { CommonDomainError("GROUP_ALREADY_EXISTS", Messages.GroupAlreadyExists.localize()) }
             .execute()
 
-        disciplineIds.forEach { disciplineId ->
-            tr
-                .sql(
-                    "INSERT INTO group_disciplines (group_id, discipline_id) VALUES (:groupId, :disciplineId)",
-                )
-                .bind("groupId", id)
-                .bind("disciplineId", disciplineId)
-                .onViolation("group_disciplines_discipline_id_fkey") { CommonDomainError("DISCIPLINE_NOT_FOUND", Messages.DisciplineNotFound.localize()) }
-                .execute()
-        }
+        insertDisciplines(id, disciplineIds)
         employees.forEach { employee ->
             ensure(employee.hasAccessTo(ctx.branchId)) { CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()) }
             tr

@@ -36,6 +36,12 @@ npm run check   # typecheck + eslint + type-coverage + prettier --check + vitest
 ```
 Правила те же, что у `crm/web/` (раздел «Web Client» ниже).
 
+When touching `cabinet/android/` (Android-кабинет клиента, прототип, см. `cabinet/android/README.md`), additionally run inside `cabinet/android/`:
+```bash
+./gradlew build ktlintFormat   # JVM-тесты, lint, ktlint; нужен Android SDK (ANDROID_HOME)
+```
+Каталог `api/generated/` не правится руками: его перегенерирует `mise run generate`.
+
 When touching `typespec/` (спека API и эмиттеры, см. `typespec/README.md`), additionally run:
 ```bash
 mise run typespec-test   # golden-тесты эмиттеров
@@ -45,9 +51,10 @@ mise run generate        # спека компилируется, код ген�
 Схемы запросов и ответов описываются в спеке `typespec/main.tsp`, а не в Kotlin: модели сервера
 (`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и контракты клиентов генерируются из неё.
 После изменения схем или маршрутов поправить спеку, перегенерировать и закоммитить `server/.../api/generated/`,
-`crm/web/src/api/generated/` и `cabinet/web/src/api/generated/` (CI job `contracts` fails otherwise):
+`crm/web/src/api/generated/`, `cabinet/web/src/api/generated/` и `cabinet/android/.../api/generated/`
+(CI job `contracts` fails otherwise; Android-контракт CI пока не сверяет):
 ```bash
-mise run generate   # модели сервера + zod-контракты web и cabinet
+mise run generate   # модели сервера + zod-контракты web и cabinet + Kotlin-клиент Android
 ```
 
 ### Environment Variables
@@ -122,6 +129,8 @@ mise run admin org find ЦР   # = server/bin/athletica admin org find ЦР
 - **server**: Ktor backend (REST API, database access, business logic) — общий для CRM и кабинета; самостоятельный Gradle-проект
 - **crm/web**: веб-фронтенд CRM (с лендингом) — TypeScript + React + Vite, отдаётся с `/`, см. `crm/web/README.md`
 - **cabinet/web**: веб-кабинет клиента, см. `cabinet/web/README.md`
+- **cabinet/android**: Android-кабинет клиента (прототип) — Kotlin + Jetpack Compose, самостоятельный Gradle-проект;
+  клиент API генерируется из спеки, см. `cabinet/android/README.md`
 - **typespec**: спека HTTP API на TypeSpec (`main.tsp`) и собственные эмиттеры (`emitters/`), по которым генерируется код сервера и клиентов; переход на spec-first в процессе, см. `typespec/README.md`
 - **e2e**: смоук-тесты Playwright на полном стенде (прод-compose + оверлей), см. `e2e/README.md`
 - **dev**: локальное окружение (compose, dev-nginx, сертификаты); **deploy**: всё, что уходит на сервер, в раскладке `/opt/athletica-crm`, см. `deploy/DEPLOY.md`

@@ -25,6 +25,13 @@ options:
     files:
       Crm: crm/web/src/api/generated/contracts.ts
       Cabinet: cabinet/web/src/api/generated/contracts.ts
+  typespec-kotlin-client-emitter:
+    # клиент API Android-кабинета: только операции namespace Cabinet; пути — от базового адреса `…/api/`
+    emitter-output-dir: "{project-root}/.."
+    output-dir: cabinet/android/app/src/main/kotlin/org/athletica/cabinet/api/generated
+    package: org.athletica.cabinet.api.generated
+    namespaces: [Cabinet]
+    path-prefix: "/api/"
   typespec-fuzz-emitter:
     # документ для фаззера e2e (Schemathesis): OpenAPI без @noFuzz-операций и со связями по id
     emitter-output-dir: "{project-root}/.."

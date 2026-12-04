@@ -28,18 +28,12 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
    (список задач — `mise tasks`).
 1. Переменные окружения — в `[env]` файла `mise.local.toml` в корне (в git не попадает). mise
    передаёт их в `mise run compose` и `mise run server`, а в обычном шелле — после `mise activate`.
-   Корневой `.env` больше не читается. Минимальный набор:
-   ```toml
-   [env]
-   POSTGRES_URL = "jdbc:postgresql://127.0.0.1:5433/athletica"   # порт dev-postgres
-   POSTGRES_USER = "athletica"
-   POSTGRES_PASSWORD = "..."
-   MINIO_ACCESS_KEY = "..."
-   MINIO_SECRET_KEY = "..."
-   MINIO_PUBLIC_ENDPOINT = "https://minio.athletica.crm"
+   Корневой `.env` больше не читается. Обязательные и необязательные переменные с рабочими
+   для dev значениями — в `mise.local.toml.example`:
+   ```bash
+   cp mise.local.toml.example mise.local.toml
    ```
-   Остальные переменные сервера (почта, ЮKassa, ИИ-ассистент, вход в кабинет) перечислены в
-   `server/src/main/resources/application.conf`.
+   Полный список переменных сервера с умолчаниями — `server/src/main/resources/application.conf`.
 2. Хосты в `/etc/hosts`:
    ```
    127.0.0.1 athletica.crm app.athletica.crm minio.athletica.crm console.minio.athletica.crm
@@ -61,7 +55,7 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
    ```
    После изменения `dev/docker-compose.yaml` контейнеры нужно пересоздать (`mise run compose`),
    `docker compose restart` новых томов и портов не подхватывает.
-6. Бэкенд с `MINIO_PUBLIC_ENDPOINT=https://minio.athletica.crm` (`MINIO_ENDPOINT` остаётся
+6. Бэкенд с `STORAGE_PUBLIC_ENDPOINT=https://minio.athletica.crm` (`STORAGE_ENDPOINT` остаётся
    `http://localhost:9000`):
    ```bash
    mise run server

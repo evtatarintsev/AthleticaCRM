@@ -165,15 +165,18 @@ cd deploy
 Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server`, `frontend` (React-клиент, `/`), `nginx`.
 
 Хранилище: root-ключи RustFS (`RUSTFS_ROOT_ACCESS_KEY/SECRET_KEY`) знает только одноразовый сервис
-`storage-init`. При каждом `up` он идемпотентно создаёт бакет `MINIO_BUCKET` и пользователя
-`MINIO_ACCESS_KEY` с политикой `athletica-server` (чтение, запись, удаление и список только этого бакета);
+`storage-init`. При каждом `up` он идемпотентно создаёт бакет `STORAGE_BUCKET` и пользователя
+`STORAGE_ACCESS_KEY` с политикой `athletica-server` (чтение, запись, удаление и список только этого бакета);
 сервер стартует после него и работает этим пользователем. Веб-консоль RustFS выключена
 (`RUSTFS_CONSOLE_ENABLE=false`) и наружу не публикуется; администрировать хранилище — CLI `rc`
 из образа `rustfs/rc` внутри сети compose с root-ключами.
 
-На сервере, настроенном до разделения ключей, в `.env` добавить `RUSTFS_ROOT_ACCESS_KEY` и
-`RUSTFS_ROOT_SECRET_KEY` со **старыми** значениями `MINIO_ACCESS_KEY/SECRET_KEY` (ими создан том хранилища),
-а `MINIO_ACCESS_KEY/SECRET_KEY` заменить новыми (`athletica-server` и `openssl rand -hex 20`).
+На сервере, настроенном до разделения ключей (в `.env` ещё переменные `MINIO_*`):
+1. добавить `RUSTFS_ROOT_ACCESS_KEY` и `RUSTFS_ROOT_SECRET_KEY` со **старыми** значениями
+   `MINIO_ACCESS_KEY/SECRET_KEY` (ими создан том хранилища);
+2. переименовать `MINIO_BUCKET` и `MINIO_PUBLIC_ENDPOINT` в `STORAGE_BUCKET` и `STORAGE_PUBLIC_ENDPOINT`;
+3. вместо `MINIO_ACCESS_KEY/SECRET_KEY` задать новые `STORAGE_ACCESS_KEY=athletica-server` и
+   `STORAGE_SECRET_KEY` (`openssl rand -hex 20`).
 Сервис `certbot` в профиле `tools` — на `up` не стартует. Его запускают скрипт первичной
 настройки и cron-задача через `scripts/renew-certificates.sh`.
 
@@ -240,7 +243,7 @@ gunzip -c dump.sql.gz | docker compose -f docker-compose.prod.yaml exec -T postg
    перестанут открываться: сертификат на них не выпускается.
    Сертификат выпускается заново: его каталог называется по основному домену.
    Существующий `.env` скрипт предлагает оставить как есть (новые пароли сломали бы доступ к базе),
-   поэтому в `/opt/athletica-crm/.env` поправить руками: `DOMAIN`, `MINIO_PUBLIC_ENDPOINT=https://minio.<домен>`,
+   поэтому в `/opt/athletica-crm/.env` поправить руками: `DOMAIN`, `STORAGE_PUBLIC_ENDPOINT=https://minio.<домен>`,
    `YOOKASSA_RETURN_URL=https://app.<домен>/settings/org-balance/complete`
    (`SMTP_FROM_ADDRESS` — только когда почта для нового домена настроена у провайдера).
 3. `docker compose -f docker-compose.prod.yaml up -d && docker compose -f docker-compose.prod.yaml restart nginx`.

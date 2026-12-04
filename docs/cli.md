@@ -55,7 +55,7 @@ athletica admin org find ЦР
 - `POSTGRES_USER` — имя пользователя
 - `POSTGRES_PASSWORD` — пароль
 
-Остальные переменные окружения сервера (`JWT_SECRET`, `MINIO_*`, `SMTP_*`, `YOOKASSA_*`)
+Остальные переменные окружения сервера (`JWT_SECRET`, `STORAGE_*`, `SMTP_*`, `YOOKASSA_*`)
 административным командам не требуются.
 
 ## Команды

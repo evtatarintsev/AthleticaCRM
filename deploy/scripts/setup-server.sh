@@ -243,8 +243,8 @@ if [ "$REUSE_ENV" = "no" ]; then
     JWT_SECRET=$(openssl rand -hex 32)
     RUSTFS_ROOT_ACCESS_KEY=rustfs-admin
     RUSTFS_ROOT_SECRET_KEY=$(openssl rand -hex 20)
-    MINIO_ACCESS_KEY=athletica-server
-    MINIO_SECRET_KEY=$(openssl rand -hex 20)
+    STORAGE_ACCESS_KEY=athletica-server
+    STORAGE_SECRET_KEY=$(openssl rand -hex 20)
 
     hint "SMTP — почта, с которой уходят письма пользователям (приглашения, сброс пароля)."
     hint "Данные берутся в панели вашего почтового провайдера (Unisender, Mailgun, Яндекс 360 и т.п.)."
@@ -284,13 +284,13 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 
 JWT_SECRET=$JWT_SECRET
 
-# Root-ключи хранилища — только для storage-init; сервер работает пользователем MINIO_ACCESS_KEY
+# Root-ключи хранилища — только для storage-init; сервер работает пользователем STORAGE_ACCESS_KEY
 RUSTFS_ROOT_ACCESS_KEY=$RUSTFS_ROOT_ACCESS_KEY
 RUSTFS_ROOT_SECRET_KEY=$RUSTFS_ROOT_SECRET_KEY
-MINIO_ACCESS_KEY=$MINIO_ACCESS_KEY
-MINIO_SECRET_KEY=$MINIO_SECRET_KEY
-MINIO_BUCKET=athletica-crm
-MINIO_PUBLIC_ENDPOINT=https://minio.$DOMAIN
+STORAGE_ACCESS_KEY=$STORAGE_ACCESS_KEY
+STORAGE_SECRET_KEY=$STORAGE_SECRET_KEY
+STORAGE_BUCKET=athletica-crm
+STORAGE_PUBLIC_ENDPOINT=https://minio.$DOMAIN
 
 SMTP_HOST=$SMTP_HOST
 SMTP_USERNAME=$SMTP_USERNAME

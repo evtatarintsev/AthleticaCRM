@@ -1,0 +1,40 @@
+{
+  "entries": [
+    {
+      "id": "<id:6>",
+      "occurredAt": "<ts>",
+      "actorId": "<id:7>",
+      "actorName": "Владелец",
+      "event": {
+        "type": "closed",
+        "reason": "MANUAL",
+        "closedOn": "2049-02-01"
+      }
+    },
+    {
+      "id": "<id:8>",
+      "occurredAt": "<ts>",
+      "actorId": "<id:7>",
+      "actorName": "Владелец",
+      "event": {
+        "type": "activated",
+        "reason": "ON_ISSUE",
+        "startDate": "2049-02-01",
+        "endDate": "2049-02-28"
+      }
+    },
+    {
+      "id": "<id:9>",
+      "occurredAt": "<ts>",
+      "actorId": "<id:7>",
+      "actorName": "Владелец",
+      "event": {
+        "type": "issued",
+        "activationMode": "IMMEDIATE",
+        "activateOn": null,
+        "activationDeadline": null,
+        "closeMode": "MANUAL"
+      }
+    }
+  ]
+}

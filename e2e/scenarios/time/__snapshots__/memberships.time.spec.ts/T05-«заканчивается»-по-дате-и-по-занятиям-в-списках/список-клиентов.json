@@ -1,0 +1,19 @@
+[
+  {
+    "id": "<id:1>",
+    "name": "Месяц",
+    "sessionsTotal": 2,
+    "sessionsRemaining": 1,
+    "state": {
+      "type": "active",
+      "startDate": "2047-04-01",
+      "endDate": "2047-04-30",
+      "termPosition": "IN_TERM",
+      "endingSoon": [
+        "BY_DATE",
+        "BY_SESSIONS"
+      ],
+      "closePending": false
+    }
+  }
+]

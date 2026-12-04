@@ -1,0 +1,13 @@
+{
+  "sessions": [
+    {
+      "sessionId": "<id:1>",
+      "groupName": "Взрослые",
+      "date": "2040-02-10",
+      "startTime": "00:05",
+      "endTime": "00:06",
+      "hallName": "Основной"
+    }
+  ],
+  "total": 1
+}

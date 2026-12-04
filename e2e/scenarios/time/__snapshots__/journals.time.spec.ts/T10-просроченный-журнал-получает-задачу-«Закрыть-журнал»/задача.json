@@ -1,0 +1,17 @@
+{
+  "id": "<id:1>",
+  "createdBy": null,
+  "createdByName": null,
+  "assigneeId": null,
+  "assigneeName": null,
+  "clientId": null,
+  "clientName": null,
+  "title": "Закрыть журнал: Взрослые",
+  "description": "Занятие группы «Взрослые» 05.06.2041 00:10–00:11 прошло, но журнал посещаемости не закрыт. Отметьте посещаемость и проведите занятие.",
+  "status": "PENDING",
+  "dueDate": null,
+  "dueDateEnd": null,
+  "completedAt": null,
+  "createdAt": "<ts>",
+  "attachments": []
+}

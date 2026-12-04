@@ -1,0 +1,28 @@
+{
+  "tariffs": [
+    {
+      "id": "<id:1>",
+      "name": "Безлимит",
+      "sessions": null,
+      "durationValue": 30,
+      "durationUnit": "DAYS",
+      "price": {
+        "minorUnits": 650000,
+        "currency": "RUB"
+      },
+      "archived": false
+    },
+    {
+      "id": "<id:2>",
+      "name": "8 занятий",
+      "sessions": 8,
+      "durationValue": 1,
+      "durationUnit": "MONTHS",
+      "price": {
+        "minorUnits": 450000,
+        "currency": "RUB"
+      },
+      "archived": true
+    }
+  ]
+}

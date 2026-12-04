@@ -1,0 +1,27 @@
+{
+  "totalRows": 3,
+  "imported": 1,
+  "skipped": 2,
+  "rows": [
+    {
+      "rowNumber": 1,
+      "status": "OK",
+      "errors": []
+    },
+    {
+      "rowNumber": 2,
+      "status": "ERROR",
+      "errors": [
+        "Не удалось распознать дату: 31.02.2011"
+      ]
+    },
+    {
+      "rowNumber": 3,
+      "status": "ERROR",
+      "errors": [
+        "Пустое имя"
+      ]
+    }
+  ],
+  "createdLeadSources": []
+}

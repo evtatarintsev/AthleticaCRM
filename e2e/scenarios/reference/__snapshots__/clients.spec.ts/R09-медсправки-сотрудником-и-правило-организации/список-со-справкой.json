@@ -1,0 +1,28 @@
+{
+  "clients": [
+    {
+      "id": "<id:2>",
+      "name": "Дина",
+      "avatarId": null,
+      "birthday": null,
+      "gender": "FEMALE",
+      "groups": [],
+      "balance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "customFields": [],
+      "contacts": [],
+      "state": "ACTIVE",
+      "memberships": [],
+      "unpaidSessions": 0,
+      "medicalCertificate": {
+        "type": "valid",
+        "until": "<tomorrow>",
+        "expiringSoon": true
+      },
+      "medicalCertificatePending": false
+    }
+  ],
+  "total": 1
+}

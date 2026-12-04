@@ -1,0 +1,24 @@
+[
+  {
+    "fieldType": "text",
+    "fieldKey": "school",
+    "label": "Школа",
+    "isRequired": false,
+    "isSearchable": true,
+    "isSortable": false,
+    "minLength": null,
+    "maxLength": null
+  },
+  {
+    "fieldType": "select",
+    "fieldKey": "level",
+    "label": "Уровень",
+    "isRequired": false,
+    "isSearchable": false,
+    "isSortable": false,
+    "options": [
+      "Новичок",
+      "Профи"
+    ]
+  }
+]

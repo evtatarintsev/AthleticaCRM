@@ -1,4 +1,5 @@
-import type { APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext } from "@playwright/test";
+import { z } from "zod";
 import { uuidv7 } from "../../crm/web/src/lib/uuid";
 import { call } from "./api";
 
@@ -112,3 +113,23 @@ export async function createEmployee(
   await call(request, "employees/create", { id, name, email, allBranchesAccess: true });
   return id;
 }
+
+/** Файл для загрузки: имя, тип и содержимое. */
+export interface UploadFile {
+  /** Имя файла. */
+  readonly name: string;
+  /** MIME-тип. */
+  readonly mimeType: string;
+  /** Содержимое. */
+  readonly buffer: Buffer;
+}
+
+/** Загружает файл [file] через `upload` (multipart) от имени [request]; возвращает id загрузки. */
+export async function upload(request: APIRequestContext, file: UploadFile): Promise<string> {
+  const response = await request.post("/api/upload", { multipart: { file } });
+  expect(response.status(), `upload: ${await response.text()}`).toBe(200);
+  return z.parse(UploadIdSchema, await response.json()).id;
+}
+
+/** Ответ `upload`: нужен только id. */
+const UploadIdSchema = z.object({ id: z.string() });

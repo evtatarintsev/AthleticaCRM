@@ -1,0 +1,52 @@
+{
+  "sections": [
+    {
+      "title": "Клиенты",
+      "articles": [
+        {
+          "id": "client-create",
+          "title": "Как добавить клиента"
+        },
+        {
+          "id": "client-extra-info",
+          "title": "Своя информация о клиенте: доп. атрибуты и заметки"
+        },
+        {
+          "id": "client-import",
+          "title": "Импорт клиентов из таблицы"
+        }
+      ]
+    },
+    {
+      "title": "Группы и занятия",
+      "articles": [
+        {
+          "id": "groups-schedule",
+          "title": "Группы, расписание и занятия"
+        }
+      ]
+    },
+    {
+      "title": "Абонементы и оплаты",
+      "articles": [
+        {
+          "id": "memberships",
+          "title": "Абонементы и тарифы"
+        },
+        {
+          "id": "payments",
+          "title": "Оплаты и баланс клиента"
+        }
+      ]
+    },
+    {
+      "title": "Сотрудники",
+      "articles": [
+        {
+          "id": "employees-roles",
+          "title": "Сотрудники, роли и права"
+        }
+      ]
+    }
+  ]
+}

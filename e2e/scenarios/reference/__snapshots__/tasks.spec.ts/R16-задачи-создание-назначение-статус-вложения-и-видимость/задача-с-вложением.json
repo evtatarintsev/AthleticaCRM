@@ -1,0 +1,25 @@
+{
+  "id": "<id:1>",
+  "createdBy": "<id:2>",
+  "createdByName": "Владелец",
+  "assigneeId": null,
+  "assigneeName": null,
+  "clientId": "<id:3>",
+  "clientName": "Зоя",
+  "title": "Позвонить Зое",
+  "description": "Уточнить расписание на март",
+  "status": "IN_PROGRESS",
+  "dueDate": "2030-01-16T09:00:00Z",
+  "dueDateEnd": "2030-01-16T10:00:00Z",
+  "completedAt": null,
+  "createdAt": "<ts>",
+  "attachments": [
+    {
+      "id": "<id:4>",
+      "url": "<url>",
+      "originalName": "plan.txt",
+      "contentType": "text/plain",
+      "sizeBytes": 8
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "clients": [
+    {
+      "id": "<id:1>",
+      "name": "Анна Сидорова",
+      "avatarId": null,
+      "birthday": "2010-03-15",
+      "gender": "FEMALE",
+      "groups": [],
+      "balance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "customFields": [],
+      "contacts": [
+        {
+          "id": "<id:2>",
+          "type": "PHONE",
+          "value": "+79991112233",
+          "label": null,
+          "isPrimary": true
+        },
+        {
+          "id": "<id:3>",
+          "type": "EMAIL",
+          "value": "anna@example.com",
+          "label": null,
+          "isPrimary": true
+        }
+      ],
+      "state": "ACTIVE",
+      "memberships": [],
+      "unpaidSessions": 0,
+      "medicalCertificate": null,
+      "medicalCertificatePending": false
+    },
+    {
+      "id": "<id:4>",
+      "name": "Борис",
+      "avatarId": null,
+      "birthday": null,
+      "gender": "MALE",
+      "groups": [],
+      "balance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "customFields": [],
+      "contacts": [],
+      "state": "ACTIVE",
+      "memberships": [],
+      "unpaidSessions": 0,
+      "medicalCertificate": null,
+      "medicalCertificatePending": false
+    }
+  ],
+  "total": 2
+}

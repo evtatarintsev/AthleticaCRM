@@ -1,0 +1,42 @@
+# Локальные переменные окружения разработчика.
+# Скопировать в mise.local.toml (в git не попадает): cp mise.local.toml.example mise.local.toml
+# mise передаёт их в `mise run compose` (dev/docker-compose.yaml) и `mise run server`.
+# Полный список переменных сервера с умолчаниями — server/src/main/resources/application.conf.
+
+[env]
+# --- Обязательные: без них не поднимется dev/docker-compose.yaml ---
+
+# PostgreSQL: dev-postgres слушает порт 5433
+POSTGRES_URL = "jdbc:postgresql://127.0.0.1:5433/athletica"
+POSTGRES_USER = "athletica"
+POSTGRES_PASSWORD = "secret"
+
+# Хранилище файлов RustFS: в dev сервер работает root-ключами контейнера rustfs (не короче 8 символов)
+STORAGE_ACCESS_KEY = "storage_access_key"
+STORAGE_SECRET_KEY = "storage_secret_key"
+# Адрес, которым подписываются ссылки на файлы для браузера (dev-nginx, см. README)
+STORAGE_PUBLIC_ENDPOINT = "https://minio.athletica.crm"
+
+# --- Необязательные: без них соответствующая функция выключена или работает заглушкой ---
+
+# Почта (подтверждение email, сброс пароля)
+# SMTP_HOST = "smtp.example.com"
+# SMTP_USERNAME = ""
+# SMTP_PASSWORD = ""
+
+# ЮKassa (тестовый магазин)
+# YOOKASSA_SHOP_ID = ""
+# YOOKASSA_SECRET_KEY = ""
+# YOOKASSA_TEST_MODE = "true"
+
+# ИИ-ассистент
+# AI_PROVIDER = ""
+# AI_MODEL = ""
+# AI_API_KEY = ""
+
+# Вход в кабинет клиента: Telegram Gateway и SMS
+# TELEGRAM_GATEWAY_TOKEN = ""
+# SMSRU_API_ID = ""
+
+# Демо-режим
+# DEMO_MODE = "false"

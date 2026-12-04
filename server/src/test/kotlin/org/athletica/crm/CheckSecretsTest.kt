@@ -11,8 +11,8 @@ class CheckSecretsTest {
     private fun config(vararg overrides: Pair<String, String>) =
         MapApplicationConfig(
             "jwt.secret" to "x".repeat(32),
-            "minio.accessKey" to "athletica-server",
-            "minio.secretKey" to "s3cr3t-s3cr3t",
+            "storage.accessKey" to "athletica-server",
+            "storage.secretKey" to "s3cr3t-s3cr3t",
             "yookassa.secretKey" to "live_key",
             *overrides,
         )
@@ -26,7 +26,7 @@ class CheckSecretsTest {
     @Test
     fun `значения по умолчанию в режиме разработки проходят`() =
         checkSecrets(
-            config("jwt.secret" to "dev-jwt-secret", "minio.accessKey" to "minio_access_key", "minio.secretKey" to "minio_secret_key", "yookassa.secretKey" to "test_secret_key"),
+            config("jwt.secret" to "dev-jwt-secret", "storage.accessKey" to "storage_access_key", "storage.secretKey" to "storage_secret_key", "yookassa.secretKey" to "test_secret_key"),
             developmentMode = true,
         )
 
@@ -34,8 +34,8 @@ class CheckSecretsTest {
     fun `вне режима разработки дефолтные и короткие секреты останавливают старт с именем переменной`() {
         assertContains(failure("jwt.secret" to "dev-jwt-secret"), "JWT_SECRET")
         assertContains(failure("jwt.secret" to "short"), "JWT_SECRET")
-        assertContains(failure("minio.accessKey" to "minio_access_key"), "MINIO_ACCESS_KEY")
-        assertContains(failure("minio.secretKey" to "minio_secret_key"), "MINIO_SECRET_KEY")
+        assertContains(failure("storage.accessKey" to "storage_access_key"), "STORAGE_ACCESS_KEY")
+        assertContains(failure("storage.secretKey" to "storage_secret_key"), "STORAGE_SECRET_KEY")
         assertContains(failure("yookassa.secretKey" to "test_secret_key"), "YOOKASSA_SECRET_KEY")
         assertContains(failure("yookassa.secretKey" to ""), "YOOKASSA_SECRET_KEY")
     }

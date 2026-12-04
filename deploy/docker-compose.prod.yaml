@@ -32,26 +32,26 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Одноразовая настройка хранилища на каждом запуске (идемпотентна): бакет MINIO_BUCKET и пользователь
-  # сервера MINIO_ACCESS_KEY с доступом только к этому бакету (openspec file-storage).
+  # Одноразовая настройка хранилища на каждом запуске (идемпотентна): бакет STORAGE_BUCKET и пользователь
+  # сервера STORAGE_ACCESS_KEY с доступом только к этому бакету (openspec file-storage).
   storage-init:
     image: rustfs/rc:v0.1.38
     environment:
       RUSTFS_ROOT_ACCESS_KEY: ${RUSTFS_ROOT_ACCESS_KEY}
       RUSTFS_ROOT_SECRET_KEY: ${RUSTFS_ROOT_SECRET_KEY}
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
-      MINIO_BUCKET: ${MINIO_BUCKET:-athletica-crm}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-athletica-crm}
     entrypoint:
       - sh
       - -ec
       - |
         rc alias set root http://rustfs:9000 "$$RUSTFS_ROOT_ACCESS_KEY" "$$RUSTFS_ROOT_SECRET_KEY" >/dev/null
-        rc mb --ignore-existing "root/$$MINIO_BUCKET"
-        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::%s/*"]},{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::%s"]}]}' "$$MINIO_BUCKET" "$$MINIO_BUCKET" > /tmp/policy.json
+        rc mb --ignore-existing "root/$$STORAGE_BUCKET"
+        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::%s/*"]},{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::%s"]}]}' "$$STORAGE_BUCKET" "$$STORAGE_BUCKET" > /tmp/policy.json
         rc admin policy create root athletica-server /tmp/policy.json
-        rc admin user add root "$$MINIO_ACCESS_KEY" "$$MINIO_SECRET_KEY"
-        rc admin policy attach root athletica-server --user "$$MINIO_ACCESS_KEY"
+        rc admin user add root "$$STORAGE_ACCESS_KEY" "$$STORAGE_SECRET_KEY"
+        rc admin policy attach root athletica-server --user "$$STORAGE_ACCESS_KEY"
     depends_on:
       rustfs:
         condition: service_healthy
@@ -64,11 +64,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
-      MINIO_ENDPOINT: http://rustfs:9000
-      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT}
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
-      MINIO_BUCKET: ${MINIO_BUCKET:-athletica-crm}
+      STORAGE_ENDPOINT: http://rustfs:9000
+      STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-athletica-crm}
       CRM_PUBLIC_URL: ${CRM_PUBLIC_URL:-https://app.${DOMAIN}}
       CABINET_PUBLIC_URL: ${CABINET_PUBLIC_URL:-https://clients.${DOMAIN}}
       DEMO_MODE: ${DEMO_MODE:-false}

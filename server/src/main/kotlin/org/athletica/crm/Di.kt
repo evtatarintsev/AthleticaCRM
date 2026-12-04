@@ -480,11 +480,11 @@ fun checkSecrets(config: ApplicationConfig, developmentMode: Boolean) {
     check(developmentMode || (jwtSecret.toByteArray().size >= 32 && jwtSecret != "dev-jwt-secret")) {
         "JWT_SECRET не задан или короче 32 байт"
     }
-    check(developmentMode || config.property("minio.accessKey").getString() != "minio_access_key") {
-        "MINIO_ACCESS_KEY не задан: ключ хранилища по умолчанию"
+    check(developmentMode || config.property("storage.accessKey").getString() != "storage_access_key") {
+        "STORAGE_ACCESS_KEY не задан: ключ хранилища по умолчанию"
     }
-    check(developmentMode || config.property("minio.secretKey").getString() != "minio_secret_key") {
-        "MINIO_SECRET_KEY не задан: ключ хранилища по умолчанию"
+    check(developmentMode || config.property("storage.secretKey").getString() != "storage_secret_key") {
+        "STORAGE_SECRET_KEY не задан: ключ хранилища по умолчанию"
     }
     val yookassaKey = config.property("yookassa.secretKey").getString()
     check(developmentMode || (yookassaKey.isNotBlank() && yookassaKey != "test_secret_key")) {
@@ -546,28 +546,28 @@ fun Application.mailbox(): Mailbox =
     )
 
 fun Application.minio(): MinioService {
-    val accessKey = environment.config.property("minio.accessKey").getString()
-    val secretKey = environment.config.property("minio.secretKey").getString()
-    val bucket = environment.config.property("minio.bucket").getString()
-    val region = environment.config.property("minio.region").getString()
+    val accessKey = environment.config.property("storage.accessKey").getString()
+    val secretKey = environment.config.property("storage.secretKey").getString()
+    val bucket = environment.config.property("storage.bucket").getString()
+    val region = environment.config.property("storage.region").getString()
     return MinioService(
         internalClient =
             MinioClient
                 .builder()
-                .endpoint(environment.config.property("minio.endpoint").getString())
+                .endpoint(environment.config.property("storage.endpoint").getString())
                 .credentials(accessKey, secretKey)
                 .region(region)
                 .build(),
         publicClient =
             MinioClient
                 .builder()
-                .endpoint(environment.config.property("minio.publicEndpoint").getString())
+                .endpoint(environment.config.property("storage.publicEndpoint").getString())
                 .credentials(accessKey, secretKey)
                 .region(region)
                 .build(),
         bucket = bucket,
     ).also {
-        log.info("Подключение к MinIO ${environment.config.property("minio.endpoint").getString()}, бакет $bucket...")
+        log.info("Подключение к MinIO ${environment.config.property("storage.endpoint").getString()}, бакет $bucket...")
         it.ensureBucketExists()
         log.info("MinIO доступен")
     }

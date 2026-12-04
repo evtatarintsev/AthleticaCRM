@@ -27,8 +27,8 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.0
     environment:
-      RUSTFS_ACCESS_KEY: ${MINIO_ACCESS_KEY}
-      RUSTFS_SECRET_KEY: ${MINIO_SECRET_KEY}
+      RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY}
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
       - "9000:9000"

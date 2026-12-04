@@ -180,22 +180,22 @@
 
 Сценарии — `e2e/scenarios/assistant/`.
 
-| id   | use case                                                                                              | негатив                                        | источник                                                                        | спека | статус |
-| ---- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------- | ----- | ------ |
-| AI01 | Статус и настройки помощника `assistant/status`, `assistant/settings*`                                | без права на настройки                         | AssistantConnectionTest, AssistantRoutesTest                                    |       | нет    |
-| AI02 | Диалог: создать, текущий, отправка сообщения `assistant/dialogs/*`, `messages/send` → диалог сохранён | сообщение в чужой диалог                       | AssistantServiceTest, AssistantStorageTest                                      |       | нет    |
-| AI03 | Вызов инструмента сценарной моделью → черновик, `assistant/drafts/confirm` → клиент создан            | инструмент без права → отказ, клиент не создан | AssistantGuardTest, AssistantServiceTest, ProviderProtocolTest                  |       | нет    |
-| AI04 | Импорт клиентов через помощника `assistant/imports/confirm`                                           | битый файл                                     | AssistantImportTest, ImportFilesTest, ImportRowsTest, AssistantImportBlocksTest |       | нет    |
+| id   | use case                                                                                              | негатив                                                                                           | источник                                                                        | спека                                   | статус |
+| ---- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------- | ------ |
+| AI01 | Статус и настройки помощника `assistant/status`, `assistant/settings*`                                | настройки и их изменение не владельцем — `ASSISTANT_FORBIDDEN`                                    | AssistantConnectionTest, AssistantRoutesTest                                    | `scenarios/assistant/assistant.spec.ts` | есть   |
+| AI02 | Диалог: создать, текущий, отправка сообщения `assistant/dialogs/*`, `messages/send` → диалог сохранён | сообщение в диалог другой организации — `ASSISTANT_DIALOG_UNAVAILABLE`                            | AssistantServiceTest, AssistantStorageTest                                      | `scenarios/assistant/assistant.spec.ts` | есть   |
+| AI03 | Вызов инструмента сценарной моделью → черновик, `assistant/drafts/confirm` → клиент создан            | подтверждение чужого черновика; подтверждение после отзыва `CAN_USE_ASSISTANT` — клиент не создан | AssistantGuardTest, AssistantServiceTest, ProviderProtocolTest                  | `scenarios/assistant/assistant.spec.ts` | есть   |
+| AI04 | Импорт клиентов через помощника `assistant/imports/confirm`                                           | неподдерживаемый файл — `ASSISTANT_IMPORT_UNSUPPORTED_FORMAT`                                     | AssistantImportTest, ImportFilesTest, ImportRowsTest, AssistantImportBlocksTest | `scenarios/assistant/assistant.spec.ts` | есть   |
 
 ## 10. Тестовые хуки стенда
 
 Сценарии — `e2e/scenarios/stand/`.
 
-| id  | use case                                                               | негатив                               | источник                                                          | спека                           | статус |
-| --- | ---------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------- | ------------------------------- | ------ |
-| H01 | `drain()` дожимает письмо: оно в Mailpit без ожидания фоновой рассылки | без токена → 404 (route-тест сервера) | TestHooksRoutesTest, DbEmailDispatcherTest, DomainEventWorkerTest | `scenarios/stand/drain.spec.ts` | есть   |
-| H02 | `setClock()` двигает «сейчас» только вперёд                            | время назад → отказ                   | —                                                                 |                                 | нет    |
-| H03 | `runJob()` выполняет проход задачи                                     | неизвестная задача → ошибка           | —                                                                 |                                 | нет    |
+| id  | use case                                                               | негатив                                                       | источник                                                          | спека                                | статус |
+| --- | ---------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------ | ------ |
+| H01 | `drain()` дожимает письмо: оно в Mailpit без ожидания фоновой рассылки | без токена → 404 (route-тест сервера)                         | TestHooksRoutesTest, DbEmailDispatcherTest, DomainEventWorkerTest | `scenarios/stand/drain.spec.ts`      | есть   |
+| H02 | `setClock()` двигает «сейчас» только вперёд                            | время назад → отказ, «сейчас» не сдвинулось                   | —                                                                 | `scenarios/stand/hooks.time.spec.ts` | есть   |
+| H03 | `runJob()` выполняет проход задачи                                     | неизвестная задача → отказ; эффект проходов — S11, T-сценарии | —                                                                 | `scenarios/stand/hooks.time.spec.ts` | есть   |
 
 ## Группы операций спеки
 

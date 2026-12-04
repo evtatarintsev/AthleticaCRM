@@ -1,0 +1,23 @@
+{
+  "id": "<id:1>",
+  "messages": [
+    {
+      "id": "<id:2>",
+      "role": "user",
+      "text": "Привет e2e-<id:3>",
+      "status": "completed",
+      "blocks": [],
+      "errorCode": null,
+      "attachments": []
+    },
+    {
+      "id": "<id:4>",
+      "role": "assistant",
+      "text": "Здравствуйте! Чем помочь?",
+      "status": "completed",
+      "blocks": [],
+      "errorCode": null,
+      "attachments": []
+    }
+  ]
+}

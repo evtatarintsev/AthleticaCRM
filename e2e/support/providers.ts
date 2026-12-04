@@ -64,8 +64,19 @@ export async function providerCalls(
     });
 }
 
-/** Ход сценарной модели: текстовый ответ или вызов инструмента [name] с аргументами [arguments]. */
+/**
+ * Ход сценарной модели: текстовый ответ или вызов инструмента [name] с аргументами [arguments].
+ * Строковые аргументы могут содержать шаблоны WireMock (например [SOURCE_ID]): ответ проходит через
+ * `response-template`, и шаблон подставляет значение из запроса сервера.
+ */
 export type LlmReply = { text: string } | { tool: string; arguments: Record<string, unknown> };
+
+/**
+ * Шаблон WireMock: `sourceId` источника импорта из сообщения, которое сервер отправил модели.
+ * Сервер выдаёт его сам, поэтому сценарий узнаёт его только так.
+ */
+export const SOURCE_ID =
+  "{{regexExtract request.body 'sourceId[^0-9a-f]{1,8}([0-9a-f-]{36})' 'found'}}{{found.0}}";
 
 /**
  * Регистрирует для сценарной модели ответы [replies], которые она отдаёт по очереди на запросы,
@@ -94,6 +105,7 @@ export async function stubLlm(
           status: 200,
           headers: { "Content-Type": "application/json" },
           jsonBody: completion(reply, index),
+          transformers: ["response-template"],
         },
       },
     });

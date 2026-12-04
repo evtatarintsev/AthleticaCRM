@@ -1,0 +1,19 @@
+{
+  "id": "<id:5>",
+  "name": "Кира Новикова",
+  "createdAt": "<ts>",
+  "avatarId": null,
+  "birthday": "2012-05-04",
+  "gender": "FEMALE",
+  "groups": [],
+  "balance": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "docs": [],
+  "leadSourceId": null,
+  "customFields": [],
+  "contacts": [],
+  "state": "ACTIVE",
+  "medicalCertificate": null
+}

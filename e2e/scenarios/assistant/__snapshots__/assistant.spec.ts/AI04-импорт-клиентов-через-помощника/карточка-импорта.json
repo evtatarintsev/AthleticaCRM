@@ -1,0 +1,76 @@
+[
+  {
+    "type": "import_draft",
+    "draftId": "<id:1>",
+    "status": "pending",
+    "counts": {
+      "total": 2,
+      "ready": 2,
+      "exists": 0,
+      "duplicateInFile": 0,
+      "possibleDuplicate": 0,
+      "error": 0,
+      "warnings": 0
+    },
+    "problems": [],
+    "preview": [
+      {
+        "row": 2,
+        "sheet": "",
+        "photo": null,
+        "line": 2,
+        "status": "ready",
+        "name": "Лев Орлов",
+        "client": {
+          "name": "Лев Орлов",
+          "gender": "MALE",
+          "birthday": null,
+          "contacts": [
+            {
+              "type": "PHONE",
+              "value": "+79990000001",
+              "label": null,
+              "isPrimary": true
+            }
+          ],
+          "customFields": [],
+          "customFieldLabels": {}
+        },
+        "error": null,
+        "errorField": null,
+        "warnings": [],
+        "uncertainFields": [],
+        "existingClientId": null
+      },
+      {
+        "row": 3,
+        "sheet": "",
+        "photo": null,
+        "line": 3,
+        "status": "ready",
+        "name": "Марк Орлов",
+        "client": {
+          "name": "Марк Орлов",
+          "gender": "MALE",
+          "birthday": null,
+          "contacts": [
+            {
+              "type": "PHONE",
+              "value": "+79990000002",
+              "label": null,
+              "isPrimary": true
+            }
+          ],
+          "customFields": [],
+          "customFieldLabels": {}
+        },
+        "error": null,
+        "errorField": null,
+        "warnings": [],
+        "uncertainFields": [],
+        "existingClientId": null
+      }
+    ],
+    "customFieldLabels": {}
+  }
+]

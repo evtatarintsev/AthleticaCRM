@@ -1,0 +1,5 @@
+// Настройки сборки кабинета. Адрес API по умолчанию — прод; `$()` не даёт `//` стать комментарием.
+ATHLETICA_API_URL = https:/$()/clients.athletictools.ru/api/
+
+// Локальное переопределение (не коммитится), см. README.md.
+#include? "Local.xcconfig"

@@ -1,6 +1,6 @@
 ## 1. Проба сборки
 
-- [ ] 1.1 Пустой `cabinet/ios/Cabinet.xcodeproj` с синхронизированной папкой `Cabinet/` и таргетом `CabinetTests` (Swift Testing): `xcodebuild build` и `xcodebuild test` на симуляторе проходят без открытия Xcode, новый `.swift`-файл в папке подхватывается без правки `project.pbxproj`; если нет — записать в design.md переход на XcodeGen и поправить задачу 3.1
+- [x] 1.1 Пустой `cabinet/ios/Cabinet.xcodeproj` с синхронизированной папкой `Cabinet/` и таргетом `CabinetTests` (Swift Testing): `xcodebuild build` и `xcodebuild test` на симуляторе проходят без открытия Xcode, новый `.swift`-файл в папке подхватывается без правки `project.pbxproj`; если нет — записать в design.md переход на XcodeGen и поправить задачу 3.1
 
 ## 2. Эмиттер `swift-client`
 

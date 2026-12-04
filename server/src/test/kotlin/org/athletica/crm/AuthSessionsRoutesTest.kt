@@ -65,11 +65,17 @@ class AuthSessionsRoutesTest {
         return result
     }
 
-    /** Входит логином [login] в филиал владельца [owner] с User-Agent [userAgent]. */
-    private suspend fun ApplicationTestBuilder.login(owner: AuthenticatedUser, login: String = OWNER_LOGIN, userAgent: String = CHROME_MAC): LoginResponse {
+    /** Входит логином [login] в филиал владельца [owner] с User-Agent [userAgent] и заголовком `X-Forwarded-For` [forwardedFor]. */
+    private suspend fun ApplicationTestBuilder.login(
+        owner: AuthenticatedUser,
+        login: String = OWNER_LOGIN,
+        userAgent: String = CHROME_MAC,
+        forwardedFor: String? = null,
+    ): LoginResponse {
         val response =
             client.post("/api/auth/login") {
                 header(HttpHeaders.UserAgent, userAgent)
+                forwardedFor?.let { header("X-Forwarded-For", it) }
                 contentType(ContentType.Application.Json)
                 setBody("""{"username":"$login","password":"$PASSWORD","branchId":"${owner.branchId}"}""")
             }
@@ -119,6 +125,39 @@ class AuthSessionsRoutesTest {
                 assertEquals("Chrome 142", current.browser)
                 assertEquals("macOS", current.os)
                 assertEquals(DevicePlatform.ANDROID, items.single { !it.current }.platform)
+            }
+        }
+
+    @Test
+    fun `IP сеанса — адрес, дописанный прокси, а не переданный клиентом`() =
+        runTest {
+            val owner = signUpOwner()
+            testApplication {
+                application { context(di) { configureServer() } }
+                login(owner, forwardedFor = "10.0.0.1, 203.0.113.7")
+
+                val ip = di.database.sql("SELECT ip FROM auth_sessions").firstOrNull { row -> row.get("ip", String::class.java) }
+                assertEquals("203.0.113.7", ip)
+            }
+        }
+
+    @Test
+    fun `после 10 неверных паролей вход отклоняется с LOGIN_TEMPORARILY_LOCKED`() =
+        runTest {
+            val owner = signUpOwner()
+            testApplication {
+                application { context(di) { configureServer() } }
+
+                suspend fun attempt(password: String) =
+                    client.post("/api/auth/login") {
+                        contentType(ContentType.Application.Json)
+                        setBody("""{"username":"$OWNER_LOGIN","password":"$password","branchId":"${owner.branchId}"}""")
+                    }
+                repeat(10) { assertTrue("USER_NOT_FOUND" in attempt("wrong-password").bodyAsText()) }
+
+                val locked = attempt(PASSWORD)
+                assertEquals(HttpStatusCode.BadRequest, locked.status)
+                assertTrue("LOGIN_TEMPORARILY_LOCKED" in locked.bodyAsText(), locked.bodyAsText())
             }
         }
 

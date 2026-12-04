@@ -33,12 +33,13 @@ class MinioService(
         }
     }
 
-    /** Загружает объект в хранилище по [key]. */
+    /** Загружает объект в хранилище по [key]; [headers] хранилище отдаёт вместе с объектом (например, `Content-Disposition`). */
     suspend fun uploadObject(
         key: String,
         stream: InputStream,
         size: Long,
         contentType: String,
+        headers: Map<String, String> = emptyMap(),
     ): Unit =
         withContext(Dispatchers.IO) {
             internalClient.putObject(
@@ -48,6 +49,7 @@ class MinioService(
                     .`object`(key)
                     .stream(stream, size, -1)
                     .contentType(contentType)
+                    .headers(headers)
                     .build(),
             )
         }

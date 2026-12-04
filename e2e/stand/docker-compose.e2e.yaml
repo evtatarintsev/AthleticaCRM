@@ -33,7 +33,6 @@ services:
           - app.e2e.test
           - clients.e2e.test
           - minio.e2e.test
-          - console.minio.e2e.test
 
   mailpit:
     image: axllent/mailpit:v1.29
@@ -71,8 +70,6 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       # токен тестовых хуков сервера для support/hooks.ts
       E2E_TEST_HOOKS_TOKEN: ${E2E_TEST_HOOKS_TOKEN}
-      # секрет подписи вебхука ЮKassa для сценария M19 (scenarios/money/org-balance.spec.ts)
-      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY}
       # каталог HTML-отчёта: у второго запуска (проект time) свой, см. stand/run.sh
       E2E_REPORT_DIR: ${E2E_REPORT_DIR:-playwright-report}
     volumes:

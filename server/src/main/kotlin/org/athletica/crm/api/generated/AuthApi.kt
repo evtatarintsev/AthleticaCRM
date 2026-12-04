@@ -9,9 +9,11 @@ import org.athletica.crm.api.generated.models.*
 import org.athletica.crm.core.EmployeeRequestContext
 
 interface AuthApi {
+    /** Филиалы по логину и паролю; после 10 неверных паролей подряд за 15 минут — `LOGIN_TEMPORARILY_LOCKED`. */
     suspend fun branches(call: RoutingCall, body: AuthBranchesRequest): AuthBranchesResponse
     suspend fun confirmEmail(call: RoutingCall, body: ConfirmEmailRequest): ConfirmEmailResponse
     suspend fun forgotPassword(call: RoutingCall, body: ForgotPasswordRequest)
+    /** Вход; после 10 неверных паролей подряд за 15 минут — `LOGIN_TEMPORARILY_LOCKED` даже с верным паролем. */
     suspend fun login(call: RoutingCall, body: LoginRequest): LoginResponse
     context(ctx: EmployeeRequestContext)
     suspend fun logout(call: RoutingCall)

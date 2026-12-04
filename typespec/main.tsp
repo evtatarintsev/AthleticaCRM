@@ -17,7 +17,7 @@ model BadRequest {
   @bodyRoot body: ErrorResponse;
 }
 
-/** Лимит запросов nginx на входе в кабинет: HTTP 429 со страницей nginx. */
+/** Лимит запросов nginx на входе в кабинет и публичных маршрутах аутентификации CRM: HTTP 429 со страницей nginx. */
 @error
 model TooManyRequests {
   @statusCode statusCode: 429;
@@ -3230,18 +3230,20 @@ namespace Crm {
   }
 
   interface Auth {
-    @route("/auth/branches") @useAuth(NoAuth) @post branches(@bodyRoot body: AuthBranchesRequest): AuthBranchesResponse | BadRequest;
-    @route("/auth/confirm-email") @useAuth(NoAuth) @post confirmEmail(@bodyRoot body: ConfirmEmailRequest): ConfirmEmailResponse | BadRequest;
-    @route("/auth/forgot-password") @useAuth(NoAuth) @post forgotPassword(@bodyRoot body: ForgotPasswordRequest): void | BadRequest;
-    @route("/auth/login") @useAuth(NoAuth) @post login(@bodyRoot body: LoginRequest): LoginResponse | BadRequest;
+    /** Филиалы по логину и паролю; после 10 неверных паролей подряд за 15 минут — `LOGIN_TEMPORARILY_LOCKED`. */
+    @route("/auth/branches") @useAuth(NoAuth) @post branches(@bodyRoot body: AuthBranchesRequest): AuthBranchesResponse | BadRequest | TooManyRequests;
+    @route("/auth/confirm-email") @useAuth(NoAuth) @post confirmEmail(@bodyRoot body: ConfirmEmailRequest): ConfirmEmailResponse | BadRequest | TooManyRequests;
+    @route("/auth/forgot-password") @useAuth(NoAuth) @post forgotPassword(@bodyRoot body: ForgotPasswordRequest): void | BadRequest | TooManyRequests;
+    /** Вход; после 10 неверных паролей подряд за 15 минут — `LOGIN_TEMPORARILY_LOCKED` даже с верным паролем. */
+    @route("/auth/login") @useAuth(NoAuth) @post login(@bodyRoot body: LoginRequest): LoginResponse | BadRequest | TooManyRequests;
     @route("/auth/logout") @noFuzz("завершает сессию прогона") @post logout(): void | BadRequest | Unauthorized;
     @route("/auth/my-branches") @get myBranches(): AuthBranchesResponse | BadRequest | Unauthorized;
     @route("/auth/refresh-token") @useAuth(NoAuth) @post refreshToken(): LoginResponse | BadRequest;
-    @route("/auth/reset-password") @useAuth(NoAuth) @post resetPassword(@bodyRoot body: ResetPasswordRequest): void | BadRequest;
+    @route("/auth/reset-password") @useAuth(NoAuth) @post resetPassword(@bodyRoot body: ResetPasswordRequest): void | BadRequest | TooManyRequests;
     @route("/auth/sessions") @get sessions(): SessionListResponse | BadRequest | Unauthorized;
     @route("/auth/sessions/terminate") @noFuzz("может завершить сессию прогона") @post sessionsTerminate(@bodyRoot body: TerminateSessionRequest): void | BadRequest | Unauthorized;
     @route("/auth/sessions/terminate-others") @noFuzz("завершает параллельные сессии прогона") @post sessionsTerminateOthers(): void | BadRequest | Unauthorized;
-    @route("/auth/sign-up") @useAuth(NoAuth) @post signUp(@bodyRoot body: SignUpRequest): LoginResponse | BadRequest;
+    @route("/auth/sign-up") @useAuth(NoAuth) @post signUp(@bodyRoot body: SignUpRequest): LoginResponse | BadRequest | TooManyRequests;
     @route("/auth/switch-branch") @noFuzz("меняет филиал сессии прогона") @post switchBranch(@bodyRoot body: SwitchBranchRequest): LoginResponse | BadRequest | Unauthorized;
   }
 

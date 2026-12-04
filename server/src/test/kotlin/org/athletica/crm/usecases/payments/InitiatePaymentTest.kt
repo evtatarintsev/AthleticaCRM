@@ -8,6 +8,7 @@ import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.audit.PostgresAuditLog
 import org.athletica.crm.domain.payment.DbPayments
+import org.athletica.crm.domain.payment.GatewayPayment
 import org.athletica.crm.domain.payment.PaymentCreateRequest
 import org.athletica.crm.domain.payment.PaymentCreateResult
 import org.athletica.crm.domain.payment.PaymentGateway
@@ -107,5 +108,7 @@ class InitiatePaymentTest {
             }
             return PaymentCreateResult("ext_$calls", "https://yookassa.ru/pay/ext_$calls")
         }
+
+        override suspend fun payment(externalPaymentId: String): GatewayPayment? = null
     }
 }

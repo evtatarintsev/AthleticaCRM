@@ -11,6 +11,7 @@ import org.athletica.crm.domain.mail.EmailDispatcher
 import org.athletica.crm.domain.org.DbOrganizations
 import org.athletica.crm.domain.orgbalance.DbOrgBalances
 import org.athletica.crm.domain.payment.DbPayments
+import org.athletica.crm.domain.payment.GatewayPayment
 import org.athletica.crm.domain.payment.PaymentCreateRequest
 import org.athletica.crm.domain.payment.PaymentCreateResult
 import org.athletica.crm.domain.payment.PaymentGateway
@@ -41,6 +42,12 @@ fun testDi(
     emailDispatcher: EmailDispatcher = FakeEmailDispatcher(),
     testHooksToken: String = "",
     clock: Clock = if (testHooksToken.isBlank()) Clock.System else TestClock(),
+    paymentGateway: PaymentGateway =
+        object : PaymentGateway {
+            override suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult = throw UnsupportedOperationException("PaymentGateway not available in tests")
+
+            override suspend fun payment(externalPaymentId: String): GatewayPayment? = null
+        },
 ): Di {
     val audit = PostgresAuditLog()
     return Di(
@@ -61,10 +68,7 @@ fun testDi(
         customFieldDefinitions = DbCustomFieldDefinitions(),
         yookassaConfig = YookassaConfig(shopId = "test", secretKey = "test", testMode = true, returnUrl = "https://test.example.com/return"),
         payments = payments,
-        paymentGateway =
-            object : PaymentGateway {
-                override suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult = throw UnsupportedOperationException("PaymentGateway not available in tests")
-            },
+        paymentGateway = paymentGateway,
         callCheck = StubCallCheck(),
         testHooksToken = testHooksToken,
         clock = clock,

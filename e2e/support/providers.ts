@@ -17,6 +17,34 @@ export const PROVIDER = {
   llm: "/v1/chat/completions",
 } as const;
 
+/**
+ * Регистрирует в заглушке ответ API ЮKassa на запрос платежа [paymentId]: статус `succeeded` и сумма
+ * [rubles] рублей. Без него заглушка отвечает на запрос платежа `404`, как на неизвестный.
+ */
+export async function stubYookassaPaidPayment(
+  request: APIRequestContext,
+  paymentId: string,
+  rubles: number,
+): Promise<void> {
+  const response = await request.post(`${ADMIN}/mappings`, {
+    data: {
+      request: { method: "GET", urlPath: `${PROVIDER.yookassa}/payments/${paymentId}` },
+      response: {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+        jsonBody: {
+          id: paymentId,
+          status: "succeeded",
+          paid: true,
+          amount: { value: rubles.toFixed(2), currency: "RUB" },
+          test: true,
+        },
+      },
+    },
+  });
+  expect(response.status(), `wiremock mappings: ${await response.text()}`).toBe(201);
+}
+
 /** Запрос из журнала WireMock. */
 const LoggedRequestSchema = z.object({
   method: z.string(),

@@ -11,7 +11,19 @@ interface PaymentGateway {
      * Сбой шлюза (сеть, отказ API, некорректный ответ) поднимает как [PaymentGatewayError].
      */
     suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult
+
+    /**
+     * Платёж [externalPaymentId] по данным самого шлюза; `null` — шлюз такого платежа не знает.
+     * Сбой шлюза поднимает как [PaymentGatewayError].
+     */
+    suspend fun payment(externalPaymentId: String): GatewayPayment?
 }
+
+/** Платёж по данным шлюза: [succeeded] — шлюз подтверждает оплату, [amount] — сумма и валюта у шлюза. */
+data class GatewayPayment(
+    val succeeded: Boolean,
+    val amount: Money,
+)
 
 /**
  * Запрос на создание платежа.

@@ -298,6 +298,8 @@ export const ru = {
 
   "error.invalidCredentials": "Неверный логин или пароль",
   "error.noBranches": "У аккаунта нет доступа ни к одному филиалу",
+  "error.loginLocked":
+    "Слишком много неверных попыток входа. Попробуйте через 15 минут или восстановите пароль",
   "error.serviceUnavailable": "Сервис недоступен. Проверьте соединение",
   "error.registrationFailed": "Ошибка регистрации. Попробуйте ещё раз",
   "error.required": "Заполните поле",

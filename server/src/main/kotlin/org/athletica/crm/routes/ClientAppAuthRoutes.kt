@@ -176,12 +176,6 @@ fun ApplicationRequest.clientAppAuthHeader(): HttpAuthHeader? =
     cookies[ClientAppJwtConfig.COOKIE_ACCESS_TOKEN]?.let { HttpAuthHeader.Single("Bearer", it) }
         ?: header(HttpHeaders.Authorization)?.let { runCatching { parseAuthorizationHeader(it) }.getOrNull() }
 
-/**
- * IP клиента: последний адрес `X-Forwarded-For` — его дописывает наш nginx (`$proxy_add_x_forwarded_for`),
- * а начало заголовка клиент может подделать. Без заголовка — адрес соединения.
- */
-private fun ApplicationRequest.clientIp(): String? = header("X-Forwarded-For")?.substringAfterLast(',')?.trim()?.ifEmpty { null } ?: local.remoteAddress
-
 /** Вход по коду или звонку из [request]: сеанс запоминает `User-Agent` и IP. */
 context(jwt: ClientAppJwtConfig)
 private suspend fun RoutingCall.signIn(

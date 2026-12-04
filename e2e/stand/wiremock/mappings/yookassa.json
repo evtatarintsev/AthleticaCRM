@@ -9,6 +9,16 @@
         "body": "{\"id\":\"{{request.headers.[Idempotence-Key]}}\",\"status\":\"pending\",\"paid\":false,\"amount\":{{jsonPath request.body '$.amount'}},\"confirmation\":{\"type\":\"redirect\",\"confirmation_url\":\"https://yookassa.e2e.test/checkout/{{request.headers.[Idempotence-Key]}}\"},\"test\":true}",
         "transformers": ["response-template"]
       }
+    },
+    {
+      "name": "ЮKassa: запрос платежа — неизвестен; оплаченный платёж сценарий регистрирует сам через /__admin/mappings",
+      "priority": 10,
+      "request": { "method": "GET", "urlPathPattern": "/yookassa/payments/.+" },
+      "response": {
+        "status": 404,
+        "headers": { "Content-Type": "application/json" },
+        "body": "{\"type\":\"error\",\"code\":\"not_found\",\"description\":\"Payment not found\"}"
+      }
     }
   ]
 }

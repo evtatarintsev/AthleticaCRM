@@ -45,6 +45,7 @@ import org.athletica.crm.i18n.Messages
 import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.auth.SessionListQuery
 import org.athletica.crm.security.JwtConfig
+import org.athletica.crm.security.UserNotFound
 import org.athletica.crm.storage.Database
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Duration
@@ -53,7 +54,8 @@ import kotlin.uuid.Uuid
 /**
  * Реализация [AuthApi]: вход, регистрация, обновление токенов, подтверждение почты и сброс пароля — без
  * токена; выход, сеансы пользователя из [sessions] (проекция [views]), его филиалы из [branches] и смена
- * филиала — под токеном сотрудника. Выпущенные токены уходят и в cookie, и в тело ответа.
+ * филиала — под токеном сотрудника. Выпущенные токены уходят и в cookie (с `Secure` при [secureCookies]),
+ * и в тело ответа.
  */
 context(db: Database, jwtConfig: JwtConfig)
 fun authApi(
@@ -63,10 +65,11 @@ fun authApi(
     sessions: AuthSessions,
     branches: Branches,
     views: ReadViews,
+    secureCookies: Boolean,
 ): AuthApi =
     object : AuthApi {
         override suspend fun confirmEmail(call: RoutingCall, body: ConfirmEmailRequest): ConfirmEmailResponse {
-            val result = db.transaction { emailVerifications.confirm(body.token, call.langFromRequest(), call.clientIp()) }
+            val result = db.transaction { emailVerifications.confirm(body.token, call.langFromRequest(), call.request.clientIp()) }
             return ConfirmEmailResponse(
                 when (result) {
                     ConfirmResult.CONFIRMED -> EmailConfirmationStatus.CONFIRMED
@@ -80,44 +83,48 @@ fun authApi(
         }
 
         override suspend fun resetPassword(call: RoutingCall, body: ResetPasswordRequest) {
-            db.transaction { passwordResets.reset(body.token, body.newPassword, call.langFromRequest(), call.clientIp()) }
+            db.transaction { passwordResets.reset(body.token, body.newPassword, call.langFromRequest(), call.request.clientIp()) }
         }
 
         override suspend fun branches(call: RoutingCall, body: AuthBranchesRequest): AuthBranchesResponse =
-            db.transaction {
-                val available = auth.availableBranches(body.username, body.password, call.langFromRequest(), call.clientIp())
-                AuthBranchesResponse(available.map { BranchDetailResponse(it.id, it.name) })
+            countingFailures(auth, body.username) {
+                db.transaction {
+                    val available = auth.availableBranches(body.username, body.password, call.langFromRequest(), call.request.clientIp())
+                    AuthBranchesResponse(available.map { BranchDetailResponse(it.id, it.name) })
+                }
             }
 
         override suspend fun signUp(call: RoutingCall, body: SignUpRequest): LoginResponse =
-            call.tokens {
+            call.tokens(secureCookies) {
                 db.transaction {
                     val user =
                         auth.signup(
                             SignUp(body.companyName, body.userName, body.login, body.password, body.timezone.value, body.currency),
                             call.langFromRequest(),
-                            call.clientIp(),
+                            call.request.clientIp(),
                         )
                     user to call.newSession(sessions, user)
                 }
             }
 
         override suspend fun login(call: RoutingCall, body: LoginRequest): LoginResponse =
-            call.tokens {
-                db.transaction {
-                    val user = auth.login(body.username, body.password, body.branchId, call.langFromRequest(), call.clientIp())
-                    user to call.newSession(sessions, user)
+            call.tokens(secureCookies) {
+                countingFailures(auth, body.username) {
+                    db.transaction {
+                        val user = auth.login(body.username, body.password, body.branchId, call.langFromRequest(), call.request.clientIp())
+                        user to call.newSession(sessions, user)
+                    }
                 }
             }
 
         override suspend fun refreshToken(call: RoutingCall): LoginResponse =
-            call.tokens {
+            call.tokens(secureCookies) {
                 val token = call.request.refreshToken().verifiedJwtToken(jwtConfig)
                 val (userId, branchId) = token.userIdAndBranchClaim()
                 val (sessionId, jti) = token.sessionAndJtiClaim()
                 db.transaction {
                     sessions
-                        .rotate(sessionId, jti, call.clientIp(), jwtConfig.now())
+                        .rotate(sessionId, jti, call.request.clientIp(), jwtConfig.now())
                         ?.let { auth.userById(userId, branchId) to it }
                 } ?: throw CommonDomainError("SESSION_REVOKED", "Session is revoked")
             }
@@ -125,7 +132,7 @@ fun authApi(
         context(ctx: EmployeeRequestContext)
         override suspend fun logout(call: RoutingCall) {
             db.transaction { auth.logout() }
-            call.response.cookies.clearJwtCookies()
+            call.response.cookies.clearJwtCookies(secureCookies)
         }
 
         context(ctx: EmployeeRequestContext)
@@ -150,20 +157,33 @@ fun authApi(
         context(ctx: EmployeeRequestContext)
         override suspend fun switchBranch(call: RoutingCall, body: SwitchBranchRequest): LoginResponse {
             val sessionId = ctx.sessionId ?: throw SessionRevoked()
-            return call.tokens { db.transaction { auth.switchBranch(body.branchId) to sessions.reissue(sessionId, jwtConfig.now()) } }
+            return call.tokens(secureCookies) { db.transaction { auth.switchBranch(body.branchId) to sessions.reissue(sessionId, jwtConfig.now()) } }
         }
     }
 
 /**
+ * Выполняет проверку пароля [block]; неверный пароль для [username] засчитывается в [auth] отдельной
+ * транзакцией — транзакция [block] откатывается вместе с ошибкой — и ошибка уходит дальше.
+ */
+context(db: Database)
+private suspend inline fun <T> countingFailures(auth: Auth, username: String, block: () -> T): T =
+    try {
+        block()
+    } catch (e: UserNotFound) {
+        db.transaction { auth.recordFailedLogin(username) }
+        throw e
+    }
+
+/**
  * Выполняет [block] и выпускает новые JWT-токены пользователя в его сессии: ставит их в cookie
- * и возвращает [LoginResponse].
+ * (с `Secure` при [secure]) и возвращает [LoginResponse].
  */
 context(jwtConfig: JwtConfig)
-private suspend inline fun RoutingCall.tokens(block: () -> Pair<AuthenticatedUser, IssuedSession>): LoginResponse {
+private suspend inline fun RoutingCall.tokens(secure: Boolean, block: () -> Pair<AuthenticatedUser, IssuedSession>): LoginResponse {
     val (user, session) = block()
     val newAccessToken = jwtConfig.makeAccessToken(user, session.id)
     val newRefreshToken = jwtConfig.makeRefreshToken(user.id, user.branchId, session)
-    response.cookies.setJwtCookies(newAccessToken, newRefreshToken)
+    response.cookies.setJwtCookies(newAccessToken, newRefreshToken, secure)
     return LoginResponse(accessToken = newAccessToken, refreshToken = newRefreshToken)
 }
 
@@ -205,7 +225,7 @@ fun DecodedJWT.userIdAndBranchClaim(): Pair<UserId, BranchId> {
 context(tr: Transaction, jwtConfig: JwtConfig)
 suspend fun RoutingCall.newSession(sessions: AuthSessions, user: AuthenticatedUser): IssuedSession {
     val now = jwtConfig.now()
-    return sessions.new(user.id, user.orgId, request.header(HttpHeaders.UserAgent), clientIp(), now, now - jwtConfig.refreshTokenTtl)
+    return sessions.new(user.id, user.orgId, request.header(HttpHeaders.UserAgent), request.clientIp(), now, now - jwtConfig.refreshTokenTtl)
 }
 
 /**
@@ -225,37 +245,41 @@ fun DecodedJWT.sessionAndJtiClaim(): Pair<AuthSessionId, Uuid> {
  * Устанавливает HttpOnly cookies с JWT токенами [accessToken] и [refreshToken].
  * Cookies живут столько же, сколько токены ([JwtConfig.accessTokenTtl], [JwtConfig.refreshTokenTtl]):
  * без `Max-Age` они сессионные, и мобильные браузеры теряют их при выгрузке вкладки из памяти.
+ * При [secure] браузер отправляет их только по HTTPS.
  */
 context(jwtConfig: JwtConfig)
 fun ResponseCookies.setJwtCookies(
     accessToken: String,
     refreshToken: String,
+    secure: Boolean,
 ) {
-    append(jwtCookie(JwtConfig.COOKIE_ACCESS_TOKEN, accessToken, jwtConfig.accessTokenTtl, "/"))
-    append(jwtCookie(JwtConfig.COOKIE_REFRESH_TOKEN, refreshToken, jwtConfig.refreshTokenTtl, REFRESH_TOKEN_COOKIE_PATH))
+    append(jwtCookie(JwtConfig.COOKIE_ACCESS_TOKEN, accessToken, jwtConfig.accessTokenTtl, "/", secure))
+    append(jwtCookie(JwtConfig.COOKIE_REFRESH_TOKEN, refreshToken, jwtConfig.refreshTokenTtl, REFRESH_TOKEN_COOKIE_PATH, secure))
 }
 
-/** Удаляет cookies с JWT токенами (используется при logout). */
-fun ResponseCookies.clearJwtCookies() {
-    append(jwtCookie(JwtConfig.COOKIE_ACCESS_TOKEN, "", Duration.ZERO, "/"))
-    append(jwtCookie(JwtConfig.COOKIE_REFRESH_TOKEN, "", Duration.ZERO, REFRESH_TOKEN_COOKIE_PATH))
+/** Удаляет cookies с JWT токенами (используется при logout); [secure] — как при установке. */
+fun ResponseCookies.clearJwtCookies(secure: Boolean) {
+    append(jwtCookie(JwtConfig.COOKIE_ACCESS_TOKEN, "", Duration.ZERO, "/", secure))
+    append(jwtCookie(JwtConfig.COOKIE_REFRESH_TOKEN, "", Duration.ZERO, REFRESH_TOKEN_COOKIE_PATH, secure))
 }
 
 /**
- * HttpOnly cookie [name] со значением [value], временем жизни [maxAge] и путём [path].
- * Нулевой [maxAge] велит браузеру удалить cookie.
+ * HttpOnly cookie [name] со значением [value], временем жизни [maxAge] и путём [path];
+ * при [secure] — только для HTTPS. Нулевой [maxAge] велит браузеру удалить cookie.
  */
 private fun jwtCookie(
     name: String,
     value: String,
     maxAge: Duration,
     path: String,
+    secure: Boolean,
 ): Cookie =
     Cookie(
         name = name,
         value = value,
         maxAge = maxAge.inWholeSeconds.toInt(),
         httpOnly = true,
+        secure = secure,
         path = path,
         extensions = mapOf("SameSite" to "Strict"),
     )

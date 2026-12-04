@@ -3,6 +3,7 @@
 #   app.${DOMAIN}          — CRM: SPA + REST API
 #   clients.${DOMAIN}      — кабинет клиента: SPA + только /api/client-app/
 #   www.${DOMAIN}          — 301 на ${DOMAIN}
+#   minio.${DOMAIN}        — S3 API хранилища для подписанных ссылок; консоль хранилища наружу не публикуется
 #   любой другой хост      — 301 на тот же путь в app.${DOMAIN}
 # Все имена должны быть в SAN сертификата ${DOMAIN} (scripts/renew-certificates.sh).
 
@@ -29,6 +30,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
     include             /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+    include             /etc/nginx/snippets/security-headers.conf;
 
     return 301 https://app.${DOMAIN}$request_uri;
 }
@@ -42,6 +44,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
     include             /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+    include             /etc/nginx/snippets/security-headers.conf;
 
     return 301 https://${DOMAIN}$request_uri;
 }
@@ -55,6 +58,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
     include             /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+    include             /etc/nginx/snippets/security-headers.conf;
 
     # Вход и регистрация живут в CRM
     location = /login {
@@ -78,6 +82,12 @@ server {
     }
 }
 
+# Лимит по IP на публичные маршруты аутентификации CRM (openspec auth-sessions). Вход и выбор филиала —
+# зоной повыше: сотрудники зала за одним NAT входят утром одновременно. refresh-token под лимит не попадает.
+# Скорости — CRM_LOGIN_RATE и CRM_AUTH_RATE (docker-compose.prod.yaml); стенд e2e их поднимает.
+limit_req_zone $binary_remote_addr zone=crm_login:10m rate=${CRM_LOGIN_RATE};
+limit_req_zone $binary_remote_addr zone=crm_auth:10m rate=${CRM_AUTH_RATE};
+
 # HTTPS: CRM — SPA + REST API (включая webhook ЮKassa /api/checkout/yookassa)
 server {
     listen 443 ssl;
@@ -90,6 +100,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
     include             /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+    include             /etc/nginx/snippets/security-headers.conf;
 
     # CRM закрыта от поисковиков целиком
     add_header X-Robots-Tag "noindex, nofollow" always;
@@ -108,6 +119,30 @@ server {
         proxy_read_timeout 190s;
     }
 
+    location ~ ^/api/auth/(login|branches)$ {
+        limit_req          zone=crm_login burst=20 nodelay;
+        limit_req_status   429;
+        resolver           127.0.0.11 valid=10s;
+        set $upstream      http://server:8080;
+        proxy_pass         $upstream;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    location ~ ^/api/auth/(sign-up|forgot-password|reset-password|confirm-email)$ {
+        limit_req          zone=crm_auth burst=10 nodelay;
+        limit_req_status   429;
+        resolver           127.0.0.11 valid=10s;
+        set $upstream      http://server:8080;
+        proxy_pass         $upstream;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
     location /api/ {
         resolver           127.0.0.11 valid=10s;
         set $upstream      http://server:8080;
@@ -119,8 +154,9 @@ server {
     }
 
     # Публичный виджет расписания встраивается в iframe на любом сайте.
-    # add_header здесь отменяет заголовки уровня server, поэтому X-Robots-Tag повторён.
+    # add_header здесь отменяет заголовки уровня server, поэтому X-Robots-Tag и защитные заголовки повторены.
     location /widget/ {
+        include            /etc/nginx/snippets/security-headers.conf;
         add_header Content-Security-Policy "frame-ancestors *" always;
         add_header X-Robots-Tag "noindex, nofollow" always;
         resolver           127.0.0.11 valid=10s;
@@ -154,6 +190,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
     include             /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+    include             /etc/nginx/snippets/security-headers.conf;
 
     # Кабинет закрыт от поисковиков и не встраивается в чужие сайты
     add_header X-Robots-Tag "noindex, nofollow" always;
@@ -206,7 +243,8 @@ server {
     }
 }
 
-# HTTPS: S3 API RustFS (используется для presigned URL)
+# HTTPS: S3 API RustFS (используется для presigned URL). nosniff — из security-headers.conf: браузер не угадывает
+# тип загруженного файла (openspec file-storage).
 server {
     listen 443 ssl;
     server_name minio.${DOMAIN};
@@ -215,6 +253,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
     include             /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+    include             /etc/nginx/snippets/security-headers.conf;
 
     client_max_body_size 100m;
 
@@ -225,26 +264,5 @@ server {
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_buffering    off;
-    }
-}
-
-# HTTPS: веб-консоль RustFS
-server {
-    listen 443 ssl;
-    server_name console.minio.${DOMAIN};
-
-    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
-    include             /etc/letsencrypt/options-ssl-nginx.conf;
-    ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
-
-    location / {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream      http://rustfs:9001;
-        proxy_pass         $upstream;
-        proxy_http_version 1.1;
-        proxy_set_header   Upgrade $http_upgrade;
-        proxy_set_header   Connection "upgrade";
-        proxy_set_header   Host $host;
     }
 }

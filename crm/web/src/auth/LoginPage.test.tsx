@@ -89,6 +89,21 @@ describe("LoginPage", () => {
     expect(onAuthenticated).not.toHaveBeenCalled();
   });
 
+  it("сообщает о временной блокировке входа", async () => {
+    const api = fakeApi({
+      ok: false,
+      error: {
+        kind: "business",
+        status: 400,
+        code: "LOGIN_TEMPORARILY_LOCKED",
+        message: "Слишком много попыток",
+      },
+    });
+    await renderAndSubmit(api);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(ru["error.loginLocked"]);
+  });
+
   it("сообщает о недоступности сервиса", async () => {
     const api = fakeApi({ ok: false, error: { kind: "unavailable" } });
     await renderAndSubmit(api);

@@ -10,6 +10,7 @@ import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.branch.Branch
 import org.athletica.crm.storage.Transaction
+import kotlin.time.Duration.Companion.minutes
 
 interface Auth {
     context(tr: Transaction)
@@ -20,6 +21,13 @@ interface Auth {
         lang: Lang,
         clientIp: String?,
     ): AuthenticatedUser
+
+    /**
+     * Засчитывает неверный пароль для логина [username]; заодно удаляет неудачи старше срока блокировки.
+     * После [MAX_FAILED_LOGINS] неудач подряд вход под логином отклоняется на [LOGIN_LOCK_DURATION].
+     */
+    context(tr: Transaction)
+    suspend fun recordFailedLogin(username: String)
 
     context(tr: Transaction)
     suspend fun signup(request: SignUp, lang: Lang, clientIp: String?): AuthenticatedUser
@@ -49,6 +57,12 @@ interface Auth {
     context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun switchBranch(branchId: BranchId): AuthenticatedUser
 }
+
+/** Число неверных паролей подряд, после которого вход под логином временно отклоняется. */
+const val MAX_FAILED_LOGINS = 10
+
+/** Срок блокировки входа, отсчитываемый от последней неверной попытки. */
+val LOGIN_LOCK_DURATION = 15.minutes
 
 /** Данные регистрации новой организации и её владельца. */
 data class SignUp(

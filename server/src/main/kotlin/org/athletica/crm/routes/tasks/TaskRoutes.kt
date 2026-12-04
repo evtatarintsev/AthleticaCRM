@@ -27,7 +27,6 @@ import org.athletica.crm.read.tasks.TaskListQuery
 import org.athletica.crm.read.uploads.UploadRow
 import org.athletica.crm.storage.Database
 import org.athletica.crm.storage.MinioService
-import kotlin.time.Duration.Companion.days
 
 /** Реализация [TasksApi]: задачи — список, карточка, правка, статусы, исполнители и вложения. */
 context(db: Database, minio: MinioService)
@@ -129,9 +128,6 @@ fun tasksApi(
                 }.toResponse(minio)
     }
 
-/** Срок жизни подписанной ссылки на вложение. */
-private val ATTACHMENT_URL_TTL = 7.days
-
 /** Переводит задачу в статус [status] из запроса соответствующей командой агрегата. */
 context(ctx: EmployeeRequestContext)
 private fun Task.withStatus(status: TaskStatus): Task =
@@ -179,7 +175,7 @@ private suspend fun TaskDetailRow.toResponse(minio: MinioService) =
 private suspend fun UploadRow.toResponse(minio: MinioService) =
     UploadResponse(
         id = id,
-        url = minio.presignedGetUrl(objectKey, ttlSeconds = ATTACHMENT_URL_TTL.inWholeSeconds.toInt()),
+        url = minio.presignedGetUrl(objectKey),
         originalName = originalName,
         contentType = contentType,
         sizeBytes = sizeBytes,

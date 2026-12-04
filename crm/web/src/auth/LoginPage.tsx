@@ -205,6 +205,8 @@ function failureMessage(t: I18n["t"], failure: LoginFailure): string {
       return t("error.invalidCredentials");
     case "locked":
       return t("error.loginLocked");
+    case "rateLimited":
+      return t("error.loginRateLimited");
     case "noBranches":
       return t("error.noBranches");
     case "unavailable":

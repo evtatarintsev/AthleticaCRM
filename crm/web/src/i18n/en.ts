@@ -284,6 +284,8 @@ export const en: Messages<typeof ru> = {
   "error.noBranches": "The account has no access to any branch",
   "error.loginLocked":
     "Too many failed sign-in attempts. Try again in 15 minutes or reset your password",
+  "error.loginRateLimited":
+    "Too many sign-in attempts from this address. Wait a minute and try again",
   "error.serviceUnavailable": "Service unavailable. Check your connection",
   "error.registrationFailed": "Registration failed. Please try again",
   "error.required": "Fill in this field",

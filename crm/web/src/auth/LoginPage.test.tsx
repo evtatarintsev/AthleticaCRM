@@ -104,6 +104,16 @@ describe("LoginPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(ru["error.loginLocked"]);
   });
 
+  it("сообщает о лимите запросов nginx", async () => {
+    const api = fakeApi({
+      ok: false,
+      error: { kind: "business", status: 429, code: "", message: "" },
+    });
+    await renderAndSubmit(api);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(ru["error.loginRateLimited"]);
+  });
+
   it("сообщает о недоступности сервиса", async () => {
     const api = fakeApi({ ok: false, error: { kind: "unavailable" } });
     await renderAndSubmit(api);

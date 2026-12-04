@@ -8,6 +8,7 @@ import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.core.tasks.TaskStatus
 import org.athletica.crm.core.tasks.toTaskId
@@ -23,6 +24,8 @@ import org.athletica.crm.storage.asUuidOrNull
 /**
  * Реализация [TaskDetailView] поверх PostgreSQL. Имена создателя, исполнителя и клиента
  * приходят join'ами, вложения — JSONB-агрегатом, поэтому карточка собирается одним запросом.
+ * Видимость та же, что у списка ([DbTaskListView]): без [UserPermission.CAN_VIEW_ALL_TASKS] — только свои
+ * и неназначенные задачи, чужая отвечает `TASK_NOT_FOUND`.
  */
 class DbTaskDetailView : TaskDetailView {
     context(ctx: EmployeeRequestContext, tr: Transaction)
@@ -31,6 +34,8 @@ class DbTaskDetailView : TaskDetailView {
             .sql(SQL)
             .bind("id", id)
             .bind("orgId", ctx.orgId)
+            .bind("me", ctx.employee.id)
+            .bind("viewAll", ctx.hasPermission(UserPermission.CAN_VIEW_ALL_TASKS))
             .firstOrNull { row -> row.toDetailRow() }
             ?: throw CommonDomainError("TASK_NOT_FOUND", "Задача не найдена")
 
@@ -97,6 +102,7 @@ class DbTaskDetailView : TaskDetailView {
             LEFT JOIN employees a ON a.id = t.assignee_id
             LEFT JOIN clients cl ON cl.id = t.client_id
             WHERE t.id = :id AND t.org_id = :orgId
+              AND (:viewAll OR t.assignee_id = :me OR t.created_by = :me OR t.assignee_id IS NULL)
             """.trimIndent()
     }
 }

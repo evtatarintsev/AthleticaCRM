@@ -1,0 +1,18 @@
+{
+  "participants": [
+    {
+      "clientId": "<id:1>",
+      "debit": {
+        "type": "will_debit",
+        "membership": {
+          "id": "<id:2>",
+          "name": "Месяц",
+          "sessionsRemaining": 8,
+          "sessionsTotal": 8
+        },
+        "activates": false,
+        "freeze": null
+      }
+    }
+  ]
+}

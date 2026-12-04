@@ -1,0 +1,46 @@
+{
+  "labels": [
+    {
+      "id": "<id:1>",
+      "name": "Опоздал",
+      "scope": "PRESENT",
+      "position": 1,
+      "isArchived": false
+    },
+    {
+      "id": "<id:2>",
+      "name": "Травма, справка",
+      "scope": "ABSENT",
+      "position": 1,
+      "isArchived": false
+    },
+    {
+      "id": "<id:3>",
+      "name": "Ушёл раньше",
+      "scope": "PRESENT",
+      "position": 2,
+      "isArchived": false
+    },
+    {
+      "id": "<id:4>",
+      "name": "Болеет",
+      "scope": "ABSENT",
+      "position": 3,
+      "isArchived": false
+    },
+    {
+      "id": "<id:5>",
+      "name": "Предупредил",
+      "scope": "ABSENT",
+      "position": 4,
+      "isArchived": false
+    },
+    {
+      "id": "<id:6>",
+      "name": "Прогул",
+      "scope": "ABSENT",
+      "position": 5,
+      "isArchived": false
+    }
+  ]
+}

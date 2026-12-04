@@ -1,0 +1,47 @@
+{
+  "sessions": [
+    {
+      "id": "<id:1>",
+      "date": "2034-06-06",
+      "startTime": "10:00",
+      "endTime": "11:30",
+      "hall": {
+        "id": "<id:3>",
+        "name": "Основной"
+      },
+      "coaches": [
+        {
+          "id": "<id:4>",
+          "name": "Тренер"
+        }
+      ],
+      "coachesOverridden": false,
+      "status": "SCHEDULED",
+      "rescheduledFrom": null,
+      "isManual": true,
+      "attendance": null
+    }
+  ],
+  "last": null,
+  "next": {
+    "id": "<id:1>",
+    "date": "2034-06-06",
+    "startTime": "10:00",
+    "endTime": "11:30",
+    "hall": {
+      "id": "<id:3>",
+      "name": "Основной"
+    },
+    "coaches": [
+      {
+        "id": "<id:4>",
+        "name": "Тренер"
+      }
+    ],
+    "coachesOverridden": false,
+    "status": "SCHEDULED",
+    "rescheduledFrom": null,
+    "isManual": true,
+    "attendance": null
+  }
+}

@@ -88,34 +88,34 @@
 
 Сценарии — `e2e/scenarios/attendance/`.
 
-| id  | use case                                                                                     | негатив                                         | источник                                                               | спека | статус |
-| --- | -------------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------- | ----- | ------ |
-| A01 | Отметка в журнале `sessions/journal/mark` → присутствие в журнале и истории клиента          | занятие другой организации; клиент не в журнале | AttendanceMarkTest, DbSessionJournalTest, AttendanceRoutesTest, UC-3.1 |       | нет    |
-| A02 | Отметить оставшихся отсутствующими `sessions/journal/mark-remaining-absent`                  | закрытый журнал                                 | DbSessionJournalTest                                                   |       | нет    |
-| A03 | Добавить и убрать участника журнала `sessions/journal/add-participant`, `remove-participant` | клиент другой организации                       | DbSessionJournalTest, DbSessionJournalViewTest                         |       | нет    |
-| A04 | Завершение занятия `sessions/complete` → списания с абонементов по `sessions/debit-preview`  | повторное завершение                            | DbSessionDebitPreviewViewTest, DebitReconciliationTest, UC-2.4         |       | нет    |
-| A05 | Метки посещения: создание, правка, архив, восстановление `attendance-labels/*`               | дубль названия                                  | DbAttendanceLabelsTest                                                 |       | нет    |
-| A06 | Посещаемость группы за период `attendance/group`                                             | конец периода раньше начала                     | DbGroupAttendanceViewTest, UC-3.3                                      |       | нет    |
-| A07 | История посещений клиента `attendance/client`                                                | клиент другой организации                       | DbClientAttendanceViewTest, UC-1.3.1                                   |       | нет    |
-| A08 | Контроль посещаемости организации `org/attendance-control*`                                  | без права на настройки                          | DbAttendanceControlsTest, AttendanceControlRoutesTest                  |       | нет    |
+| id  | use case                                                                                     | негатив                                                                                                      | источник                                                               | спека                                                         | статус |
+| --- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------- | ------ |
+| A01 | Отметка в журнале `sessions/journal/mark` → присутствие в журнале и истории клиента          | занятие другой организации; клиент не в журнале; отсутствие без метки; метка не того вида; метки без отметки | AttendanceMarkTest, DbSessionJournalTest, AttendanceRoutesTest, UC-3.1 | `scenarios/attendance/attendance.time.spec.ts`                | есть   |
+| A02 | Отметить оставшихся отсутствующими `sessions/journal/mark-remaining-absent`                  | метка присутствия для отсутствующих; отменённое занятие                                                      | DbSessionJournalTest                                                   | `scenarios/attendance/attendance.time.spec.ts`                | есть   |
+| A03 | Добавить и убрать участника журнала `sessions/journal/add-participant`, `remove-participant` | клиент другой организации; повторное добавление; удаление постоянного участника                              | DbSessionJournalTest, DbSessionJournalViewTest                         | `scenarios/attendance/attendance.time.spec.ts` (вместе с A01) | есть   |
+| A04 | Завершение занятия `sessions/complete` → списания с абонементов по `sessions/debit-preview`  | повторное проведение; журнал не заполнен; занятие не началось; правка журнала проведённого                   | DbSessionDebitPreviewViewTest, DebitReconciliationTest, UC-2.4         | `scenarios/attendance/attendance.time.spec.ts`                | есть   |
+| A05 | Метки посещения: создание, правка, архив, восстановление `attendance-labels/*`               | дубль названия; пустое название; архивная метка в отметке; метка другой организации                          | DbAttendanceLabelsTest                                                 | `scenarios/attendance/labels.spec.ts`                         | есть   |
+| A06 | Посещаемость группы за период `attendance/group`                                             | конец периода раньше начала                                                                                  | DbGroupAttendanceViewTest, UC-3.3                                      | `scenarios/attendance/attendance.time.spec.ts`                | есть   |
+| A07 | История посещений клиента `attendance/client`                                                | период длиннее года; клиент другой организации — пустая история                                              | DbClientAttendanceViewTest, UC-1.3.1                                   | `scenarios/attendance/attendance.time.spec.ts` (вместе с A06) | есть   |
+| A08 | Контроль посещаемости организации `org/attendance-control*`                                  | окно длиннее недели (права на настройки нет, см. R13)                                                        | DbAttendanceControlsTest, AttendanceControlRoutesTest                  | `scenarios/attendance/control.spec.ts`                        | есть   |
 
 ## 5. Расписание
 
 Сценарии — `e2e/scenarios/schedule/`.
 
-| id  | use case                                                                                            | негатив                            | источник                                                                                    | спека | статус |
-| --- | --------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- | ----- | ------ |
-| S01 | Группы: создание, правка, дисциплины, преподаватели, список, выбор `groups/*`                       | дубль названия группы              | AddClientsToGroupTest, DbGroupListViewTest, DbGroupDetailViewTest                           |       | нет    |
-| S02 | Расписание группы `groups/set-schedule` → экземпляры занятий на горизонте                           | пересечение слотов; неверное время | DbGroupScheduleTest, GroupScheduleRouteTest, UC-4.1                                         |       | нет    |
-| S03 | Разовое занятие `sessions/create`, детали `sessions/detail`, занятия группы `groups/sessions`       | зал другой организации             | CreateSessionTest, DbSessionDetailViewTest, DbGroupSessionsViewTest, GroupSessionsRouteTest |       | нет    |
-| S04 | Перенос занятия `sessions/{id}/reschedule` → новое время, уведомление                               | перенос отменённого                | GroupScheduleChangedTest, UC-4.2                                                            |       | нет    |
-| S05 | Отмена занятия `sessions/{id}/cancel`                                                               | отмена проведённого                | UC-4.2                                                                                      |       | нет    |
-| S06 | Преподаватели занятия `sessions/set-employees`                                                      | сотрудник другой организации       | DbGroupScheduleTest                                                                         |       | нет    |
-| S07 | Залы: создание, правка, удаление `halls/*`                                                          | удаление зала с занятиями          | UC-4.3                                                                                      |       | нет    |
-| S08 | Сетка расписания `schedule/list` с фильтрами и цветами                                              | —                                  | DbScheduleViewTest, ScheduleColorTest, ScheduleListRouteTest                                |       | нет    |
-| S09 | Виджеты расписания: создание, правка, ключ, удаление `schedule-widgets/*`                           | чужой виджет                       | DbScheduleWidgetsTest, DbWidgetListViewTest, GroupShownInWidgetsTest                        |       | нет    |
-| S10 | Публичное расписание `public/schedule-widget` по ключу                                              | неверный или перевыпущенный ключ   | DbPublicScheduleViewTest, PublicScheduleRoutesTest, WidgetHorizonTest                       |       | нет    |
-| S11 | Синхронизация расписания проходом `schedule-sync` → занятия продлены на горизонт, отметки сохранены | —                                  | DbScheduleSyncTest, ScheduleSyncAttendanceTest, GroupWithoutScheduleTest                    |       | нет    |
+| id  | use case                                                                                                                 | негатив                                                                            | источник                                                                                    | спека                                                                            | статус                                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| S01 | Группы: создание, правка, дисциплины, преподаватели, список, выбор `groups/*`                                            | дубль названия группы; дисциплина другой организации; группа другой организации    | AddClientsToGroupTest, DbGroupListViewTest, DbGroupDetailViewTest                           | `scenarios/schedule/groups.spec.ts`                                              | баг, исправлен (2f80f38e: группе привязывалась дисциплина другой организации)                                             |
+| S02 | Расписание группы `groups/set-schedule` → экземпляры занятий на горизонте, смена с даты, уведомление сотрудникам филиала | повтор слота; конец раньше начала; дата в прошлом; зал другой организации          | DbGroupScheduleTest, GroupScheduleRouteTest, UC-4.1                                         | `scenarios/schedule/schedule.time.spec.ts`                                       | есть                                                                                                                      |
+| S03 | Разовое занятие `sessions/create`, детали `sessions/detail`, занятия группы `groups/sessions`                            | зал другой организации; конец раньше начала; тот же id; занятие другой организации | CreateSessionTest, DbSessionDetailViewTest, DbGroupSessionsViewTest, GroupSessionsRouteTest | `scenarios/schedule/schedule.time.spec.ts`                                       | есть                                                                                                                      |
+| S04 | Перенос занятия `sessions/{id}/reschedule` → новые дата и время, `rescheduledFrom` в занятиях группы                     | перенос отменённого; конец раньше начала                                           | GroupScheduleChangedTest, UC-4.2                                                            | `scenarios/schedule/schedule.time.spec.ts`                                       | есть                                                                                                                      |
+| S05 | Отмена занятия `sessions/{id}/cancel`                                                                                    | отмена проведённого; повторная отмена; занятие другой организации                  | UC-4.2                                                                                      | `scenarios/schedule/schedule.time.spec.ts` (вместе с S04)                        | есть                                                                                                                      |
+| S06 | Преподаватели занятия `sessions/set-employees`                                                                           | сотрудник другой организации; отменённое занятие                                   | DbGroupScheduleTest                                                                         | `scenarios/schedule/schedule.time.spec.ts` (вместе с S03)                        | есть                                                                                                                      |
+| S07 | Залы: создание, правка, удаление `halls/*`                                                                               | удаление зала с занятиями; дубль названия; зал другой организации                  | UC-4.3                                                                                      | `scenarios/schedule/halls.spec.ts`                                               | баг, исправлен (588d1b90: удаление зала, филиала, дисциплины, источника и интеграции канала падало на пустом JSON аудита) |
+| S08 | Сетка расписания `schedule/list` с фильтрами и цветами                                                                   | — (расписание другой организации не видно)                                         | DbScheduleViewTest, ScheduleColorTest, ScheduleListRouteTest                                | `scenarios/schedule/schedule.time.spec.ts`                                       | есть                                                                                                                      |
+| S09 | Виджеты расписания: создание, правка, ключ, удаление `schedule-widgets/*`                                                | чужой виджет; без права на виджеты; старый и удалённый ключ                        | DbScheduleWidgetsTest, DbWidgetListViewTest, GroupShownInWidgetsTest                        | `scenarios/schedule/widgets.spec.ts`                                             | есть                                                                                                                      |
+| S10 | Публичное расписание `public/schedule-widget` по ключу                                                                   | неверный, перевыпущенный или выключенный ключ; период за горизонтом обрезан        | DbPublicScheduleViewTest, PublicScheduleRoutesTest, WidgetHorizonTest                       | `scenarios/schedule/schedule.time.spec.ts`, `scenarios/schedule/widgets.spec.ts` | есть                                                                                                                      |
+| S11 | Синхронизация расписания проходом `schedule-sync` → занятия продлены на горизонт, отметки сохранены                      | —                                                                                  | DbScheduleSyncTest, ScheduleSyncAttendanceTest, GroupWithoutScheduleTest                    | `scenarios/schedule/schedule.time.spec.ts`                                       | есть                                                                                                                      |
 
 ## 6. Кабинет клиента
 
@@ -174,6 +174,7 @@
 | R15 | Журнал аудита `audit/log`, `audit/log/users` с фильтрами                                            | без права на аудит                                | PostgresAuditLogTest, AuditClientsTest                                                                                                               |       | нет    |
 | R16 | Задачи: создание, правка, назначение, статус, вложения, видимость `tasks/*`                         | задача чужого сотрудника без `CAN_VIEW_ALL_TASKS` | DbTasksTest, TaskOperationsTest, DbTaskListViewTest, DbTaskDetailViewTest                                                                            |       | нет    |
 | R17 | Демо-режим: регистрация наполняет организацию                                                       | —                                                 | DemoDataTest, DemoModeRoutesTest, DemoPeopleTest                                                                                                     |       | нет    |
+| R18 | Справка: оглавление и статья `help/list`, `help/article` на языке сотрудника                        | неизвестная статья                                | HelpRoutesTest, HelpArticlesTest                                                                                                                     |       | нет    |
 
 ## 9. AI-помощник
 
@@ -222,6 +223,7 @@
 | Finance                  | M06–M11, M14, M15, M20, M21 |
 | Groups                   | S01–S03                     |
 | Halls                    | S07                         |
+| Help                     | R18                         |
 | Home                     | T11, T12                    |
 | LeadSources              | R03                         |
 | Memberships              | T01–T09, M16                |
@@ -249,219 +251,222 @@
 
 ## Kotlin-тесты
 
-Каждый файл `server/src/test/**/*Test.kt` (210) сопоставлен строкам каталога или помечен как не наблюдаемый
+Каждый файл `server/src/test/**/*Test.kt` (213) сопоставлен строкам каталога или помечен как не наблюдаемый
 через API с причиной. При добавлении или удалении теста раздел обновляется; число строк таблицы совпадает с
 `find server/src/test -name '*Test.kt' | wc -l`.
 
-| тест                                                                              | строки каталога                                                                                   |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `org/athletica/crm/ApplicationTest.kt`                                            | не наблюдаемо через API: сборка Di и маршрутов в тестовом приложении                              |
-| `org/athletica/crm/AuthMePermissionsTest.kt`                                      | P08, P11                                                                                          |
-| `org/athletica/crm/AuthSessionsRoutesTest.kt`                                     | P03, P05, P16                                                                                     |
-| `org/athletica/crm/CheckoutRouteTest.kt`                                          | M19                                                                                               |
-| `org/athletica/crm/EmailConfirmationRoutesTest.kt`                                | P06                                                                                               |
-| `org/athletica/crm/EmployeeAccessRoutesTest.kt`                                   | P10                                                                                               |
-| `org/athletica/crm/HttpAuthHeaderTest.kt`                                         | P01                                                                                               |
-| `org/athletica/crm/PasswordResetRoutesTest.kt`                                    | P07                                                                                               |
-| `org/athletica/crm/ServerJsonTest.kt`                                             | не наблюдаемо через API: настройки сериализатора; формат ответа покрывают снимки всех строк       |
-| `org/athletica/crm/StatusPagesTest.kt`                                            | не наблюдаемо через API: отображение исключений в HTTP; коды ошибок проверяют негативы всех строк |
-| `org/athletica/crm/admin/AthleticaCliTest.kt`                                     | не наблюдаемо через API: CLI администратора, не HTTP API                                          |
-| `org/athletica/crm/api/AssistantImportBlocksTest.kt`                              | AI04                                                                                              |
-| `org/athletica/crm/api/ReportChangeTest.kt`                                       | M22                                                                                               |
-| `org/athletica/crm/assistant/AssistantGuardTest.kt`                               | AI03                                                                                              |
-| `org/athletica/crm/assistant/AssistantMigrationTest.kt`                           | не наблюдаемо через API: миграция схемы БД                                                        |
-| `org/athletica/crm/assistant/AssistantRoutesTest.kt`                              | AI01                                                                                              |
-| `org/athletica/crm/assistant/AssistantServiceTest.kt`                             | AI02, AI03                                                                                        |
-| `org/athletica/crm/assistant/AssistantStorageTest.kt`                             | AI02                                                                                              |
-| `org/athletica/crm/assistant/imports/AssistantImportTest.kt`                      | AI04                                                                                              |
-| `org/athletica/crm/assistant/imports/ImportFilesTest.kt`                          | AI04                                                                                              |
-| `org/athletica/crm/assistant/imports/ImportRowsTest.kt`                           | AI04                                                                                              |
-| `org/athletica/crm/assistant/provider/AssistantConnectionTest.kt`                 | AI01                                                                                              |
-| `org/athletica/crm/assistant/provider/KoogCompatibilityTest.kt`                   | не наблюдаемо через API: совместимость с библиотекой Koog                                         |
-| `org/athletica/crm/assistant/provider/ProviderProtocolTest.kt`                    | AI03                                                                                              |
-| `org/athletica/crm/attendance/AttendanceRoutesTest.kt`                            | A01                                                                                               |
-| `org/athletica/crm/core/WriteValuesTest.kt`                                       | не наблюдаемо через API: внутренний тип ядра                                                      |
-| `org/athletica/crm/core/customfields/CustomFieldKeyTest.kt`                       | R05                                                                                               |
-| `org/athletica/crm/core/customfields/CustomFieldsTest.kt`                         | R05                                                                                               |
-| `org/athletica/crm/core/entityids/SlotIdTest.kt`                                  | не наблюдаемо через API: формат внутреннего идентификатора                                        |
-| `org/athletica/crm/core/errors/EnsureTest.kt`                                     | не наблюдаемо через API: служебные функции ошибок                                                 |
-| `org/athletica/crm/core/medicalcertificates/MedicalCertificateRuleTest.kt`        | R09                                                                                               |
-| `org/athletica/crm/core/money/CurrencyTest.kt`                                    | не наблюдаемо через API: внутренний тип денег; суммы в ответах покрывают M01–M23                  |
-| `org/athletica/crm/core/money/MoneyFormatTest.kt`                                 | не наблюдаемо через API: форматирование денег; видимые суммы покрывают снимки M01–M23             |
-| `org/athletica/crm/core/money/MoneyTest.kt`                                       | не наблюдаемо через API: арифметика денег; итоговые суммы покрывают M01–M23                       |
-| `org/athletica/crm/core/reports/ReportPeriodsTest.kt`                             | M22                                                                                               |
-| `org/athletica/crm/core/sportcatalog/SportCatalogTest.kt`                         | R01                                                                                               |
-| `org/athletica/crm/core/subscription/ActiveStatusTest.kt`                         | T02, T05                                                                                          |
-| `org/athletica/crm/core/time/ValidityTest.kt`                                     | T01, T02                                                                                          |
-| `org/athletica/crm/core/widgets/WidgetHorizonTest.kt`                             | S10                                                                                               |
-| `org/athletica/crm/demo/DemoDataTest.kt`                                          | R17                                                                                               |
-| `org/athletica/crm/demo/DemoModeRoutesTest.kt`                                    | R17                                                                                               |
-| `org/athletica/crm/demo/DemoPeopleTest.kt`                                        | R17                                                                                               |
-| `org/athletica/crm/domain/AddClientsToGroupTest.kt`                               | S01, R07                                                                                          |
-| `org/athletica/crm/domain/DbClientsTest.kt`                                       | P14, R06                                                                                          |
-| `org/athletica/crm/domain/DbCustomFieldDefinitionsTest.kt`                        | R05                                                                                               |
-| `org/athletica/crm/domain/DbDisciplinesTest.kt`                                   | R01                                                                                               |
-| `org/athletica/crm/domain/DbEmployeesTest.kt`                                     | P10, P15                                                                                          |
-| `org/athletica/crm/domain/DbTariffPlansTest.kt`                                   | R04                                                                                               |
-| `org/athletica/crm/domain/GroupShownInWidgetsTest.kt`                             | S09                                                                                               |
-| `org/athletica/crm/domain/attendance/AttendanceMarkTest.kt`                       | A01                                                                                               |
-| `org/athletica/crm/domain/attendance/AttendanceSchemaTest.kt`                     | не наблюдаемо через API: ограничения схемы БД                                                     |
-| `org/athletica/crm/domain/attendance/DbAttendanceLabelsTest.kt`                   | A05                                                                                               |
-| `org/athletica/crm/domain/attendance/DbSessionJournalTest.kt`                     | A01, A02, A03                                                                                     |
-| `org/athletica/crm/domain/attendancecontrol/DbAttendanceControlsTest.kt`          | A08                                                                                               |
-| `org/athletica/crm/domain/audit/PostgresAuditLogTest.kt`                          | R15                                                                                               |
-| `org/athletica/crm/domain/auth/AuthSessionsTest.kt`                               | P04                                                                                               |
-| `org/athletica/crm/domain/auth/DbAuthTest.kt`                                     | P02, P03, P13                                                                                     |
-| `org/athletica/crm/domain/auth/EmailVerificationConfigTest.kt`                    | не наблюдаемо через API: разбор конфигурации                                                      |
-| `org/athletica/crm/domain/auth/EmailVerificationMigrationTest.kt`                 | не наблюдаемо через API: миграция схемы БД                                                        |
-| `org/athletica/crm/domain/auth/EmailVerificationsTest.kt`                         | P06                                                                                               |
-| `org/athletica/crm/domain/auth/PasswordResetsTest.kt`                             | P07                                                                                               |
-| `org/athletica/crm/domain/auth/SignUpTest.kt`                                     | P02                                                                                               |
-| `org/athletica/crm/domain/channels/ChannelEnabledTest.kt`                         | N02                                                                                               |
-| `org/athletica/crm/domain/channels/DbChannelBindingsTest.kt`                      | N05                                                                                               |
-| `org/athletica/crm/domain/channels/DbChannelChatsTest.kt`                         | N05                                                                                               |
-| `org/athletica/crm/domain/channels/TelegramBotUniquenessTest.kt`                  | N01                                                                                               |
-| `org/athletica/crm/domain/clientapp/DbClientAppAbsenceNoticesTest.kt`             | C07                                                                                               |
-| `org/athletica/crm/domain/clientapp/DbClientAppAccessesTest.kt`                   | C05                                                                                               |
-| `org/athletica/crm/domain/clientapp/auth/DbClientAppCodesTest.kt`                 | C03                                                                                               |
-| `org/athletica/crm/domain/clientapp/codes/FakeCallCheckTest.kt`                   | не наблюдаемо через API: подделка звонка, удаляется в задаче 7.2                                  |
-| `org/athletica/crm/domain/clientcard/DbClientCardSectionsTest.kt`                 | R13                                                                                               |
-| `org/athletica/crm/domain/clientcontacts/ClientContactsNormalizedTest.kt`         | N06                                                                                               |
-| `org/athletica/crm/domain/clientcontacts/DbClientContactsTest.kt`                 | R06                                                                                               |
-| `org/athletica/crm/domain/clientcontacts/PhoneDigitsTest.kt`                      | R06                                                                                               |
-| `org/athletica/crm/domain/clientnotes/DbClientNotesTest.kt`                       | R10                                                                                               |
-| `org/athletica/crm/domain/clients/AuditClientsTest.kt`                            | P14, R06, R15                                                                                     |
-| `org/athletica/crm/domain/clients/AuditDbClientsDocsTest.kt`                      | R08                                                                                               |
-| `org/athletica/crm/domain/clients/ClientDocNameTest.kt`                           | R08                                                                                               |
-| `org/athletica/crm/domain/conversations/MessageDispatcherTest.kt`                 | N03                                                                                               |
-| `org/athletica/crm/domain/conversations/ReadStateTest.kt`                         | N04                                                                                               |
-| `org/athletica/crm/domain/customfields/AuditCustomFieldDefinitionsTest.kt`        | R05                                                                                               |
-| `org/athletica/crm/domain/employees/AuditEmployeesTest.kt`                        | P10, P15                                                                                          |
-| `org/athletica/crm/domain/employees/DbRolesTest.kt`                               | P09                                                                                               |
-| `org/athletica/crm/domain/employees/EmployeeBranchAccessTest.kt`                  | P12                                                                                               |
-| `org/athletica/crm/domain/employees/EmployeePermissionTest.kt`                    | P09, P11                                                                                          |
-| `org/athletica/crm/domain/employees/EmployeePresenceTest.kt`                      | P17                                                                                               |
-| `org/athletica/crm/domain/events/DomainEventWorkerTest.kt`                        | H01                                                                                               |
-| `org/athletica/crm/domain/leadSource/DbLeadSourcesTest.kt`                        | R03                                                                                               |
-| `org/athletica/crm/domain/leadSource/LeadSourceDescriptionTest.kt`                | R03                                                                                               |
-| `org/athletica/crm/domain/ledger/FinanceRoutesTest.kt`                            | M09, M14                                                                                          |
-| `org/athletica/crm/domain/ledger/FinanceTest.kt`                                  | M01, M02, M03, M04, M05, M06, M07, M08, M09, M10, M11, M12, M13, M14, M15                         |
-| `org/athletica/crm/domain/ledger/LedgerEntryTest.kt`                              | не наблюдаемо через API: внутренняя модель проводки; результат проводок покрывают M01–M15         |
-| `org/athletica/crm/domain/ledger/LedgerSchemaTest.kt`                             | не наблюдаемо через API: ограничения схемы БД                                                     |
-| `org/athletica/crm/domain/ledger/LedgerTest.kt`                                   | M01, M04, M08                                                                                     |
-| `org/athletica/crm/domain/mail/DbEmailDispatcherTest.kt`                          | H01                                                                                               |
-| `org/athletica/crm/domain/mail/OrgEmailsTest.kt`                                  | не наблюдаемо через API: очередь писем; доставку покрывает H01                                    |
-| `org/athletica/crm/domain/mail/SystemEmailTemplateTest.kt`                        | не наблюдаемо через API: вёрстка шаблонов писем                                                   |
-| `org/athletica/crm/domain/medicalcertificates/DbMedicalCertificatesTest.kt`       | R09                                                                                               |
-| `org/athletica/crm/domain/memberships/DbMembershipsTest.kt`                       | T01, T07                                                                                          |
-| `org/athletica/crm/domain/memberships/MembershipRulesTest.kt`                     | T01                                                                                               |
-| `org/athletica/crm/domain/notifications/ClientAppLoginSuspendedTest.kt`           | C13                                                                                               |
-| `org/athletica/crm/domain/notifications/GroupScheduleChangedTest.kt`              | S04                                                                                               |
-| `org/athletica/crm/domain/notifications/NotificationsTest.kt`                     | T06, N07                                                                                          |
-| `org/athletica/crm/domain/org/OrgCalendarTest.kt`                                 | R13                                                                                               |
-| `org/athletica/crm/domain/orgbalance/OrgBalanceChargeTest.kt`                     | M17                                                                                               |
-| `org/athletica/crm/domain/payment/DbPaymentsTest.kt`                              | не наблюдаемо через API: хранилище платежей; эффект покрывают M18, M19                            |
-| `org/athletica/crm/domain/payment/OrgBalanceReplenishTest.kt`                     | M19                                                                                               |
-| `org/athletica/crm/domain/settings/ResetClientListColumnsMigrationTest.kt`        | не наблюдаемо через API: миграция схемы БД                                                        |
-| `org/athletica/crm/domain/tasks/DbTasksTest.kt`                                   | R16                                                                                               |
-| `org/athletica/crm/domain/tasks/SystemTasksTest.kt`                               | T06, T10                                                                                          |
-| `org/athletica/crm/domain/tasks/TaskOperationsTest.kt`                            | R16                                                                                               |
-| `org/athletica/crm/domain/telegramgateway/GatewayCodeTest.kt`                     | C03                                                                                               |
-| `org/athletica/crm/domain/widgets/DbScheduleWidgetsTest.kt`                       | S09                                                                                               |
-| `org/athletica/crm/leadsources/LeadSourcesRoutesTest.kt`                          | R03                                                                                               |
-| `org/athletica/crm/read/attendance/DbClientAttendanceViewTest.kt`                 | A07                                                                                               |
-| `org/athletica/crm/read/attendance/DbGroupAttendanceViewTest.kt`                  | A06                                                                                               |
-| `org/athletica/crm/read/attendance/DbSessionJournalViewTest.kt`                   | A03                                                                                               |
-| `org/athletica/crm/read/auth/DbSessionListViewTest.kt`                            | P05                                                                                               |
-| `org/athletica/crm/read/auth/UserAgentInfoTest.kt`                                | P05                                                                                               |
-| `org/athletica/crm/read/channels/DbChannelListViewTest.kt`                        | N02                                                                                               |
-| `org/athletica/crm/read/clientapp/ClientAppMedicalCertificateViewTest.kt`         | C08                                                                                               |
-| `org/athletica/crm/read/clientapp/ClientAppMembershipsViewTest.kt`                | C06                                                                                               |
-| `org/athletica/crm/read/clientapp/ClientAppScheduleViewTest.kt`                   | C06                                                                                               |
-| `org/athletica/crm/read/clientapp/ClientAppViewsTest.kt`                          | C06                                                                                               |
-| `org/athletica/crm/read/clientapp/ClientAppVisitsViewTest.kt`                     | C06                                                                                               |
-| `org/athletica/crm/read/clients/ClientListMedicalCertificateTest.kt`              | R09                                                                                               |
-| `org/athletica/crm/read/clients/ClientListMembershipsTest.kt`                     | T05                                                                                               |
-| `org/athletica/crm/read/clients/DbClientListViewTest.kt`                          | P12, R06                                                                                          |
-| `org/athletica/crm/read/clients/import/CsvReaderTest.kt`                          | R11                                                                                               |
-| `org/athletica/crm/read/employees/DbEmployeeDetailViewTest.kt`                    | P17                                                                                               |
-| `org/athletica/crm/read/employees/DbEmployeeListViewTest.kt`                      | P17                                                                                               |
-| `org/athletica/crm/read/groups/DbGroupDetailViewTest.kt`                          | S01                                                                                               |
-| `org/athletica/crm/read/groups/DbGroupListViewTest.kt`                            | S01                                                                                               |
-| `org/athletica/crm/read/groups/DbGroupSessionsViewTest.kt`                        | S03                                                                                               |
-| `org/athletica/crm/read/groups/GroupRosterViewTest.kt`                            | T05                                                                                               |
-| `org/athletica/crm/read/home/DbTodayScheduleViewTest.kt`                          | T11                                                                                               |
-| `org/athletica/crm/read/home/DbUnclosedSessionsViewTest.kt`                       | T12                                                                                               |
-| `org/athletica/crm/read/memberships/DbClientUnpaidSessionsViewTest.kt`            | M16, T08                                                                                          |
-| `org/athletica/crm/read/memberships/DbMembershipHistoryViewTest.kt`               | T09                                                                                               |
-| `org/athletica/crm/read/messaging/DbClientChannelsViewTest.kt`                    | N06                                                                                               |
-| `org/athletica/crm/read/messaging/DbInboxViewTest.kt`                             | N04                                                                                               |
-| `org/athletica/crm/read/messaging/DbTriageChatViewTest.kt`                        | N05                                                                                               |
-| `org/athletica/crm/read/schedule/DbScheduleViewTest.kt`                           | S08                                                                                               |
-| `org/athletica/crm/read/schedule/ScheduleColorTest.kt`                            | S08                                                                                               |
-| `org/athletica/crm/read/sessions/DbSessionDebitPreviewViewTest.kt`                | A04                                                                                               |
-| `org/athletica/crm/read/sessions/DbSessionDetailViewTest.kt`                      | S03                                                                                               |
-| `org/athletica/crm/read/tasks/DbTaskDetailViewTest.kt`                            | R16                                                                                               |
-| `org/athletica/crm/read/tasks/DbTaskListViewTest.kt`                              | R16                                                                                               |
-| `org/athletica/crm/read/widgets/DbPublicScheduleViewTest.kt`                      | S10                                                                                               |
-| `org/athletica/crm/read/widgets/DbWidgetListViewTest.kt`                          | S09                                                                                               |
-| `org/athletica/crm/routes/AttendanceControlRoutesTest.kt`                         | A08                                                                                               |
-| `org/athletica/crm/routes/ClientAppAuthRoutesTest.kt`                             | C04, C09, C10                                                                                     |
-| `org/athletica/crm/routes/ClientExportRoutesTest.kt`                              | M23                                                                                               |
-| `org/athletica/crm/routes/ClientListRoutesTest.kt`                                | R06                                                                                               |
-| `org/athletica/crm/routes/JwtCookiesTest.kt`                                      | P01, P04, C09                                                                                     |
-| `org/athletica/crm/routes/MedicalCertificateRoutesTest.kt`                        | R09                                                                                               |
-| `org/athletica/crm/routes/PublicScheduleRoutesTest.kt`                            | S10                                                                                               |
-| `org/athletica/crm/routes/ReportsRoutesTest.kt`                                   | M22                                                                                               |
-| `org/athletica/crm/routes/TestHooksRoutesTest.kt`                                 | H01                                                                                               |
-| `org/athletica/crm/routes/export/TableExportTest.kt`                              | M20, M21                                                                                          |
-| `org/athletica/crm/schedule/DbGroupScheduleTest.kt`                               | S02, S06                                                                                          |
-| `org/athletica/crm/schedule/DbScheduleSyncTest.kt`                                | S11                                                                                               |
-| `org/athletica/crm/schedule/GroupScheduleRouteTest.kt`                            | S02                                                                                               |
-| `org/athletica/crm/schedule/GroupSessionsRouteTest.kt`                            | S03                                                                                               |
-| `org/athletica/crm/schedule/GroupWithoutScheduleTest.kt`                          | S11                                                                                               |
-| `org/athletica/crm/schedule/ScheduleListRouteTest.kt`                             | S08                                                                                               |
-| `org/athletica/crm/schedule/ScheduleSchemaTest.kt`                                | не наблюдаемо через API: ограничения схемы БД                                                     |
-| `org/athletica/crm/schedule/ScheduleSyncAttendanceTest.kt`                        | S11                                                                                               |
-| `org/athletica/crm/security/PasswordHasherTest.kt`                                | не наблюдаемо через API: хеширование пароля                                                       |
-| `org/athletica/crm/sportcatalog/SportCatalogRoutesTest.kt`                        | R01                                                                                               |
-| `org/athletica/crm/storage/MinioServicePresignTest.kt`                            | R12                                                                                               |
-| `org/athletica/crm/storage/QueryBuilderViolationTest.kt`                          | не наблюдаемо через API: перевод нарушений ограничений БД в ошибки                                |
-| `org/athletica/crm/usecases/ChangePasswordTest.kt`                                | P08                                                                                               |
-| `org/athletica/crm/usecases/ProfileTest.kt`                                       | P08                                                                                               |
-| `org/athletica/crm/usecases/channels/UpdateChannelTest.kt`                        | N02                                                                                               |
-| `org/athletica/crm/usecases/clientapp/ClientAppAdminTest.kt`                      | C01, C02, C12                                                                                     |
-| `org/athletica/crm/usecases/clientapp/ClientAppCallSignInTest.kt`                 | C04                                                                                               |
-| `org/athletica/crm/usecases/clientapp/ClientAppConnectionsTest.kt`                | C05                                                                                               |
-| `org/athletica/crm/usecases/clientapp/ClientAppSignInTest.kt`                     | C03, C11                                                                                          |
-| `org/athletica/crm/usecases/clientapp/VerificationBillingTest.kt`                 | C13                                                                                               |
-| `org/athletica/crm/usecases/clientapp/VerificationCodeDeliveryTest.kt`            | C03                                                                                               |
-| `org/athletica/crm/usecases/clients/import/ImportClientsCommitTest.kt`            | R11                                                                                               |
-| `org/athletica/crm/usecases/clients/import/ValueParsersTest.kt`                   | R11                                                                                               |
-| `org/athletica/crm/usecases/medicalcertificates/MedicalCertificateActionsTest.kt` | R09                                                                                               |
-| `org/athletica/crm/usecases/memberships/DebitCandidateScenariosTest.kt`           | T08                                                                                               |
-| `org/athletica/crm/usecases/memberships/DebitReconciliationTest.kt`               | T08, A04                                                                                          |
-| `org/athletica/crm/usecases/memberships/DebtRepaymentTest.kt`                     | M16                                                                                               |
-| `org/athletica/crm/usecases/memberships/MembershipExtensionTest.kt`               | T04                                                                                               |
-| `org/athletica/crm/usecases/memberships/MembershipFreezeTest.kt`                  | T03                                                                                               |
-| `org/athletica/crm/usecases/memberships/MembershipSchedulerTest.kt`               | T06                                                                                               |
-| `org/athletica/crm/usecases/messaging/ConversationReadTest.kt`                    | N04                                                                                               |
-| `org/athletica/crm/usecases/messaging/InboundTest.kt`                             | N04, N05                                                                                          |
-| `org/athletica/crm/usecases/messaging/SendMessageTest.kt`                         | N03                                                                                               |
-| `org/athletica/crm/usecases/payments/ConfirmPaymentTest.kt`                       | M19                                                                                               |
-| `org/athletica/crm/usecases/payments/InitiatePaymentTest.kt`                      | M18                                                                                               |
-| `org/athletica/crm/usecases/sessions/CreateSessionTest.kt`                        | S03                                                                                               |
-| `org/athletica/crm/usecases/sessions/OverdueJournalSchedulerTest.kt`              | T10                                                                                               |
-| `org/athletica/infra/messaging/ProviderChannelConfigVerifierTest.kt`              | N01                                                                                               |
-| `org/athletica/infra/messaging/smsaero/SmsAeroApiTest.kt`                         | не наблюдаемо через API: протокол провайдера; наш вызов проверяет N03 по журналу заглушки         |
-| `org/athletica/infra/messaging/smsaero/SmsAeroSmsTransportTest.kt`                | N03                                                                                               |
-| `org/athletica/infra/messaging/telegram/InboundEventTest.kt`                      | не наблюдаемо через API: разбор обновлений Telegram; входящие покрывают N04, N05                  |
-| `org/athletica/infra/messaging/telegram/TelegramBotApiTest.kt`                    | не наблюдаемо через API: протокол провайдера; наш вызов проверяет N03 по журналу заглушки         |
-| `org/athletica/infra/messaging/telegram/TelegramBotTransportTest.kt`              | N03                                                                                               |
-| `org/athletica/infra/messaging/telegram/TelegramPollStateTest.kt`                 | не наблюдаемо через API: аренда опроса Telegram между экземплярами сервера                        |
-| `org/athletica/infra/messaging/telegram/TelegramPollerTest.kt`                    | не наблюдаемо через API: опрос `getUpdates`; входящие в N04, N05 приходят через тот же разбор     |
-| `org/athletica/infra/messaging/telegram/TelegramPollingSupervisorTest.kt`         | не наблюдаемо через API: жизненный цикл фонового опроса                                           |
-| `org/athletica/infra/messaging/telegram/TelegramProxyTest.kt`                     | не наблюдаемо через API: разбор настройки прокси                                                  |
-| `org/athletica/infra/smsru/SmsRuApiTest.kt`                                       | не наблюдаемо через API: протокол провайдера; наш вызов проверяет C04 по журналу заглушки         |
-| `org/athletica/infra/telegram/gateway/ProviderTelegramGatewayTest.kt`             | не наблюдаемо через API: адаптер провайдера; наш вызов проверяет C03 по журналу заглушки          |
-| `org/athletica/infra/telegram/gateway/TelegramGatewayApiTest.kt`                  | не наблюдаемо через API: протокол провайдера; наш вызов проверяет C03 по журналу заглушки         |
+| тест                                                                              | строки каталога                                                                                      |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `org/athletica/crm/ApplicationTest.kt`                                            | не наблюдаемо через API: сборка Di и маршрутов в тестовом приложении                                 |
+| `org/athletica/crm/AuthMePermissionsTest.kt`                                      | P08, P11                                                                                             |
+| `org/athletica/crm/AuthSessionsRoutesTest.kt`                                     | P03, P05, P16                                                                                        |
+| `org/athletica/crm/CheckoutRouteTest.kt`                                          | M19                                                                                                  |
+| `org/athletica/crm/EmailConfirmationRoutesTest.kt`                                | P06                                                                                                  |
+| `org/athletica/crm/EmployeeAccessRoutesTest.kt`                                   | P10                                                                                                  |
+| `org/athletica/crm/HttpAuthHeaderTest.kt`                                         | P01                                                                                                  |
+| `org/athletica/crm/PasswordResetRoutesTest.kt`                                    | P07                                                                                                  |
+| `org/athletica/crm/ServerJsonTest.kt`                                             | не наблюдаемо через API: настройки сериализатора; формат ответа покрывают снимки всех строк          |
+| `org/athletica/crm/StatusPagesTest.kt`                                            | не наблюдаемо через API: отображение исключений в HTTP; коды ошибок проверяют негативы всех строк    |
+| `org/athletica/crm/admin/AthleticaCliTest.kt`                                     | не наблюдаемо через API: CLI администратора, не HTTP API                                             |
+| `org/athletica/crm/api/AssistantImportBlocksTest.kt`                              | AI04                                                                                                 |
+| `org/athletica/crm/api/ReportChangeTest.kt`                                       | M22                                                                                                  |
+| `org/athletica/crm/assistant/AssistantGuardTest.kt`                               | AI03                                                                                                 |
+| `org/athletica/crm/assistant/AssistantMigrationTest.kt`                           | не наблюдаемо через API: миграция схемы БД                                                           |
+| `org/athletica/crm/assistant/AssistantRoutesTest.kt`                              | AI01                                                                                                 |
+| `org/athletica/crm/assistant/AssistantServiceTest.kt`                             | AI02, AI03                                                                                           |
+| `org/athletica/crm/assistant/AssistantStorageTest.kt`                             | AI02                                                                                                 |
+| `org/athletica/crm/assistant/imports/AssistantImportTest.kt`                      | AI04                                                                                                 |
+| `org/athletica/crm/assistant/imports/ImportFilesTest.kt`                          | AI04                                                                                                 |
+| `org/athletica/crm/assistant/imports/ImportRowsTest.kt`                           | AI04                                                                                                 |
+| `org/athletica/crm/assistant/provider/AssistantConnectionTest.kt`                 | AI01                                                                                                 |
+| `org/athletica/crm/assistant/provider/KoogCompatibilityTest.kt`                   | не наблюдаемо через API: совместимость с библиотекой Koog                                            |
+| `org/athletica/crm/assistant/provider/ProviderProtocolTest.kt`                    | AI03                                                                                                 |
+| `org/athletica/crm/attendance/AttendanceRoutesTest.kt`                            | A01                                                                                                  |
+| `org/athletica/crm/core/WriteValuesTest.kt`                                       | не наблюдаемо через API: внутренний тип ядра                                                         |
+| `org/athletica/crm/core/customfields/CustomFieldKeyTest.kt`                       | R05                                                                                                  |
+| `org/athletica/crm/core/customfields/CustomFieldsTest.kt`                         | R05                                                                                                  |
+| `org/athletica/crm/core/entityids/SlotIdTest.kt`                                  | не наблюдаемо через API: формат внутреннего идентификатора                                           |
+| `org/athletica/crm/core/errors/EnsureTest.kt`                                     | не наблюдаемо через API: служебные функции ошибок                                                    |
+| `org/athletica/crm/core/medicalcertificates/MedicalCertificateRuleTest.kt`        | R09                                                                                                  |
+| `org/athletica/crm/core/money/CurrencyTest.kt`                                    | не наблюдаемо через API: внутренний тип денег; суммы в ответах покрывают M01–M23                     |
+| `org/athletica/crm/core/money/MoneyFormatTest.kt`                                 | не наблюдаемо через API: форматирование денег; видимые суммы покрывают снимки M01–M23                |
+| `org/athletica/crm/core/money/MoneyTest.kt`                                       | не наблюдаемо через API: арифметика денег; итоговые суммы покрывают M01–M23                          |
+| `org/athletica/crm/core/reports/ReportPeriodsTest.kt`                             | M22                                                                                                  |
+| `org/athletica/crm/core/sportcatalog/SportCatalogTest.kt`                         | R01                                                                                                  |
+| `org/athletica/crm/core/subscription/ActiveStatusTest.kt`                         | T02, T05                                                                                             |
+| `org/athletica/crm/core/time/ValidityTest.kt`                                     | T01, T02                                                                                             |
+| `org/athletica/crm/core/widgets/WidgetHorizonTest.kt`                             | S10                                                                                                  |
+| `org/athletica/crm/demo/DemoDataTest.kt`                                          | R17                                                                                                  |
+| `org/athletica/crm/demo/DemoModeRoutesTest.kt`                                    | R17                                                                                                  |
+| `org/athletica/crm/demo/DemoPeopleTest.kt`                                        | R17                                                                                                  |
+| `org/athletica/crm/domain/AddClientsToGroupTest.kt`                               | S01, R07                                                                                             |
+| `org/athletica/crm/domain/DbClientsTest.kt`                                       | P14, R06                                                                                             |
+| `org/athletica/crm/domain/DbCustomFieldDefinitionsTest.kt`                        | R05                                                                                                  |
+| `org/athletica/crm/domain/DbDisciplinesTest.kt`                                   | R01                                                                                                  |
+| `org/athletica/crm/domain/DbEmployeesTest.kt`                                     | P10, P15                                                                                             |
+| `org/athletica/crm/domain/DbTariffPlansTest.kt`                                   | R04                                                                                                  |
+| `org/athletica/crm/domain/GroupDisciplinesTest.kt`                                | S01                                                                                                  |
+| `org/athletica/crm/domain/GroupShownInWidgetsTest.kt`                             | S09                                                                                                  |
+| `org/athletica/crm/domain/attendance/AttendanceMarkTest.kt`                       | A01                                                                                                  |
+| `org/athletica/crm/domain/attendance/AttendanceSchemaTest.kt`                     | не наблюдаемо через API: ограничения схемы БД                                                        |
+| `org/athletica/crm/domain/attendance/DbAttendanceLabelsTest.kt`                   | A05                                                                                                  |
+| `org/athletica/crm/domain/attendance/DbSessionJournalTest.kt`                     | A01, A02, A03                                                                                        |
+| `org/athletica/crm/domain/attendancecontrol/DbAttendanceControlsTest.kt`          | A08                                                                                                  |
+| `org/athletica/crm/domain/audit/PostgresAuditLogTest.kt`                          | R15                                                                                                  |
+| `org/athletica/crm/domain/auth/AuthSessionsTest.kt`                               | P04                                                                                                  |
+| `org/athletica/crm/domain/auth/DbAuthTest.kt`                                     | P02, P03, P13                                                                                        |
+| `org/athletica/crm/domain/auth/EmailVerificationConfigTest.kt`                    | не наблюдаемо через API: разбор конфигурации                                                         |
+| `org/athletica/crm/domain/auth/EmailVerificationMigrationTest.kt`                 | не наблюдаемо через API: миграция схемы БД                                                           |
+| `org/athletica/crm/domain/auth/EmailVerificationsTest.kt`                         | P06                                                                                                  |
+| `org/athletica/crm/domain/auth/PasswordResetsTest.kt`                             | P07                                                                                                  |
+| `org/athletica/crm/domain/auth/SignUpTest.kt`                                     | P02                                                                                                  |
+| `org/athletica/crm/domain/channels/ChannelEnabledTest.kt`                         | N02                                                                                                  |
+| `org/athletica/crm/domain/channels/DbChannelBindingsTest.kt`                      | N05                                                                                                  |
+| `org/athletica/crm/domain/channels/DbChannelChatsTest.kt`                         | N05                                                                                                  |
+| `org/athletica/crm/domain/channels/TelegramBotUniquenessTest.kt`                  | N01                                                                                                  |
+| `org/athletica/crm/domain/clientapp/DbClientAppAbsenceNoticesTest.kt`             | C07                                                                                                  |
+| `org/athletica/crm/domain/clientapp/DbClientAppAccessesTest.kt`                   | C05                                                                                                  |
+| `org/athletica/crm/domain/clientapp/auth/DbClientAppCodesTest.kt`                 | C03                                                                                                  |
+| `org/athletica/crm/domain/clientapp/codes/CallCheckTest.kt`                       | не наблюдаемо через API: выбор номеров для проверки звонком, стенд звонит только на российский номер |
+| `org/athletica/crm/domain/clientcard/DbClientCardSectionsTest.kt`                 | R13                                                                                                  |
+| `org/athletica/crm/domain/clientcontacts/ClientContactsNormalizedTest.kt`         | N06                                                                                                  |
+| `org/athletica/crm/domain/clientcontacts/DbClientContactsTest.kt`                 | R06                                                                                                  |
+| `org/athletica/crm/domain/clientcontacts/PhoneDigitsTest.kt`                      | R06                                                                                                  |
+| `org/athletica/crm/domain/clientnotes/DbClientNotesTest.kt`                       | R10                                                                                                  |
+| `org/athletica/crm/domain/clients/AuditClientsTest.kt`                            | P14, R06, R15                                                                                        |
+| `org/athletica/crm/domain/clients/AuditDbClientsDocsTest.kt`                      | R08                                                                                                  |
+| `org/athletica/crm/domain/clients/ClientDocNameTest.kt`                           | R08                                                                                                  |
+| `org/athletica/crm/domain/conversations/MessageDispatcherTest.kt`                 | N03                                                                                                  |
+| `org/athletica/crm/domain/conversations/ReadStateTest.kt`                         | N04                                                                                                  |
+| `org/athletica/crm/domain/customfields/AuditCustomFieldDefinitionsTest.kt`        | R05                                                                                                  |
+| `org/athletica/crm/domain/employees/AuditEmployeesTest.kt`                        | P10, P15                                                                                             |
+| `org/athletica/crm/domain/employees/DbRolesTest.kt`                               | P09                                                                                                  |
+| `org/athletica/crm/domain/employees/EmployeeBranchAccessTest.kt`                  | P12                                                                                                  |
+| `org/athletica/crm/domain/employees/EmployeePermissionTest.kt`                    | P09, P11                                                                                             |
+| `org/athletica/crm/domain/employees/EmployeePresenceTest.kt`                      | P17                                                                                                  |
+| `org/athletica/crm/domain/events/DomainEventWorkerTest.kt`                        | H01                                                                                                  |
+| `org/athletica/crm/domain/leadSource/DbLeadSourcesTest.kt`                        | R03                                                                                                  |
+| `org/athletica/crm/domain/leadSource/LeadSourceDescriptionTest.kt`                | R03                                                                                                  |
+| `org/athletica/crm/domain/ledger/FinanceRoutesTest.kt`                            | M09, M14                                                                                             |
+| `org/athletica/crm/domain/ledger/FinanceTest.kt`                                  | M01, M02, M03, M04, M05, M06, M07, M08, M09, M10, M11, M12, M13, M14, M15                            |
+| `org/athletica/crm/domain/ledger/LedgerEntryTest.kt`                              | не наблюдаемо через API: внутренняя модель проводки; результат проводок покрывают M01–M15            |
+| `org/athletica/crm/domain/ledger/LedgerSchemaTest.kt`                             | не наблюдаемо через API: ограничения схемы БД                                                        |
+| `org/athletica/crm/domain/ledger/LedgerTest.kt`                                   | M01, M04, M08                                                                                        |
+| `org/athletica/crm/domain/mail/DbEmailDispatcherTest.kt`                          | H01                                                                                                  |
+| `org/athletica/crm/domain/mail/OrgEmailsTest.kt`                                  | не наблюдаемо через API: очередь писем; доставку покрывает H01                                       |
+| `org/athletica/crm/domain/mail/SystemEmailTemplateTest.kt`                        | не наблюдаемо через API: вёрстка шаблонов писем                                                      |
+| `org/athletica/crm/domain/medicalcertificates/DbMedicalCertificatesTest.kt`       | R09                                                                                                  |
+| `org/athletica/crm/domain/memberships/DbMembershipsTest.kt`                       | T01, T07                                                                                             |
+| `org/athletica/crm/domain/memberships/MembershipRulesTest.kt`                     | T01                                                                                                  |
+| `org/athletica/crm/domain/notifications/ClientAppLoginSuspendedTest.kt`           | C13                                                                                                  |
+| `org/athletica/crm/domain/notifications/GroupScheduleChangedTest.kt`              | S04                                                                                                  |
+| `org/athletica/crm/domain/notifications/NotificationsTest.kt`                     | T06, N07                                                                                             |
+| `org/athletica/crm/domain/org/OrgCalendarTest.kt`                                 | R13                                                                                                  |
+| `org/athletica/crm/domain/orgbalance/OrgBalanceChargeTest.kt`                     | M17                                                                                                  |
+| `org/athletica/crm/domain/payment/DbPaymentsTest.kt`                              | не наблюдаемо через API: хранилище платежей; эффект покрывают M18, M19                               |
+| `org/athletica/crm/domain/payment/OrgBalanceReplenishTest.kt`                     | M19                                                                                                  |
+| `org/athletica/crm/domain/settings/ResetClientListColumnsMigrationTest.kt`        | не наблюдаемо через API: миграция схемы БД                                                           |
+| `org/athletica/crm/domain/tasks/DbTasksTest.kt`                                   | R16                                                                                                  |
+| `org/athletica/crm/domain/tasks/SystemTasksTest.kt`                               | T06, T10                                                                                             |
+| `org/athletica/crm/domain/tasks/TaskOperationsTest.kt`                            | R16                                                                                                  |
+| `org/athletica/crm/domain/telegramgateway/GatewayCodeTest.kt`                     | C03                                                                                                  |
+| `org/athletica/crm/domain/widgets/DbScheduleWidgetsTest.kt`                       | S09                                                                                                  |
+| `org/athletica/crm/help/HelpArticlesTest.kt`                                      | не наблюдаемо через API: целостность файлов статей и оглавления                                      |
+| `org/athletica/crm/help/HelpRoutesTest.kt`                                        | R18                                                                                                  |
+| `org/athletica/crm/leadsources/LeadSourcesRoutesTest.kt`                          | R03                                                                                                  |
+| `org/athletica/crm/read/attendance/DbClientAttendanceViewTest.kt`                 | A07                                                                                                  |
+| `org/athletica/crm/read/attendance/DbGroupAttendanceViewTest.kt`                  | A06                                                                                                  |
+| `org/athletica/crm/read/attendance/DbSessionJournalViewTest.kt`                   | A03                                                                                                  |
+| `org/athletica/crm/read/auth/DbSessionListViewTest.kt`                            | P05                                                                                                  |
+| `org/athletica/crm/read/auth/UserAgentInfoTest.kt`                                | P05                                                                                                  |
+| `org/athletica/crm/read/channels/DbChannelListViewTest.kt`                        | N02                                                                                                  |
+| `org/athletica/crm/read/clientapp/ClientAppMedicalCertificateViewTest.kt`         | C08                                                                                                  |
+| `org/athletica/crm/read/clientapp/ClientAppMembershipsViewTest.kt`                | C06                                                                                                  |
+| `org/athletica/crm/read/clientapp/ClientAppScheduleViewTest.kt`                   | C06                                                                                                  |
+| `org/athletica/crm/read/clientapp/ClientAppViewsTest.kt`                          | C06                                                                                                  |
+| `org/athletica/crm/read/clientapp/ClientAppVisitsViewTest.kt`                     | C06                                                                                                  |
+| `org/athletica/crm/read/clients/ClientListMedicalCertificateTest.kt`              | R09                                                                                                  |
+| `org/athletica/crm/read/clients/ClientListMembershipsTest.kt`                     | T05                                                                                                  |
+| `org/athletica/crm/read/clients/DbClientListViewTest.kt`                          | P12, R06                                                                                             |
+| `org/athletica/crm/read/clients/import/CsvReaderTest.kt`                          | R11                                                                                                  |
+| `org/athletica/crm/read/employees/DbEmployeeDetailViewTest.kt`                    | P17                                                                                                  |
+| `org/athletica/crm/read/employees/DbEmployeeListViewTest.kt`                      | P17                                                                                                  |
+| `org/athletica/crm/read/groups/DbGroupDetailViewTest.kt`                          | S01                                                                                                  |
+| `org/athletica/crm/read/groups/DbGroupListViewTest.kt`                            | S01                                                                                                  |
+| `org/athletica/crm/read/groups/DbGroupSessionsViewTest.kt`                        | S03                                                                                                  |
+| `org/athletica/crm/read/groups/GroupRosterViewTest.kt`                            | T05                                                                                                  |
+| `org/athletica/crm/read/home/DbTodayScheduleViewTest.kt`                          | T11                                                                                                  |
+| `org/athletica/crm/read/home/DbUnclosedSessionsViewTest.kt`                       | T12                                                                                                  |
+| `org/athletica/crm/read/memberships/DbClientUnpaidSessionsViewTest.kt`            | M16, T08                                                                                             |
+| `org/athletica/crm/read/memberships/DbMembershipHistoryViewTest.kt`               | T09                                                                                                  |
+| `org/athletica/crm/read/messaging/DbClientChannelsViewTest.kt`                    | N06                                                                                                  |
+| `org/athletica/crm/read/messaging/DbInboxViewTest.kt`                             | N04                                                                                                  |
+| `org/athletica/crm/read/messaging/DbTriageChatViewTest.kt`                        | N05                                                                                                  |
+| `org/athletica/crm/read/schedule/DbScheduleViewTest.kt`                           | S08                                                                                                  |
+| `org/athletica/crm/read/schedule/ScheduleColorTest.kt`                            | S08                                                                                                  |
+| `org/athletica/crm/read/sessions/DbSessionDebitPreviewViewTest.kt`                | A04                                                                                                  |
+| `org/athletica/crm/read/sessions/DbSessionDetailViewTest.kt`                      | S03                                                                                                  |
+| `org/athletica/crm/read/tasks/DbTaskDetailViewTest.kt`                            | R16                                                                                                  |
+| `org/athletica/crm/read/tasks/DbTaskListViewTest.kt`                              | R16                                                                                                  |
+| `org/athletica/crm/read/widgets/DbPublicScheduleViewTest.kt`                      | S10                                                                                                  |
+| `org/athletica/crm/read/widgets/DbWidgetListViewTest.kt`                          | S09                                                                                                  |
+| `org/athletica/crm/routes/AttendanceControlRoutesTest.kt`                         | A08                                                                                                  |
+| `org/athletica/crm/routes/ClientAppAuthRoutesTest.kt`                             | C04, C09, C10                                                                                        |
+| `org/athletica/crm/routes/ClientExportRoutesTest.kt`                              | M23                                                                                                  |
+| `org/athletica/crm/routes/ClientListRoutesTest.kt`                                | R06                                                                                                  |
+| `org/athletica/crm/routes/JwtCookiesTest.kt`                                      | P01, P04, C09                                                                                        |
+| `org/athletica/crm/routes/MedicalCertificateRoutesTest.kt`                        | R09                                                                                                  |
+| `org/athletica/crm/routes/PublicScheduleRoutesTest.kt`                            | S10                                                                                                  |
+| `org/athletica/crm/routes/ReportsRoutesTest.kt`                                   | M22                                                                                                  |
+| `org/athletica/crm/routes/TestHooksRoutesTest.kt`                                 | H01                                                                                                  |
+| `org/athletica/crm/routes/export/TableExportTest.kt`                              | M20, M21                                                                                             |
+| `org/athletica/crm/schedule/DbGroupScheduleTest.kt`                               | S02, S06                                                                                             |
+| `org/athletica/crm/schedule/DbScheduleSyncTest.kt`                                | S11                                                                                                  |
+| `org/athletica/crm/schedule/GroupScheduleRouteTest.kt`                            | S02                                                                                                  |
+| `org/athletica/crm/schedule/GroupSessionsRouteTest.kt`                            | S03                                                                                                  |
+| `org/athletica/crm/schedule/GroupWithoutScheduleTest.kt`                          | S11                                                                                                  |
+| `org/athletica/crm/schedule/ScheduleListRouteTest.kt`                             | S08                                                                                                  |
+| `org/athletica/crm/schedule/ScheduleSchemaTest.kt`                                | не наблюдаемо через API: ограничения схемы БД                                                        |
+| `org/athletica/crm/schedule/ScheduleSyncAttendanceTest.kt`                        | S11                                                                                                  |
+| `org/athletica/crm/security/PasswordHasherTest.kt`                                | не наблюдаемо через API: хеширование пароля                                                          |
+| `org/athletica/crm/sportcatalog/SportCatalogRoutesTest.kt`                        | R01                                                                                                  |
+| `org/athletica/crm/storage/MinioServicePresignTest.kt`                            | R12                                                                                                  |
+| `org/athletica/crm/storage/QueryBuilderViolationTest.kt`                          | не наблюдаемо через API: перевод нарушений ограничений БД в ошибки                                   |
+| `org/athletica/crm/usecases/ChangePasswordTest.kt`                                | P08                                                                                                  |
+| `org/athletica/crm/usecases/ProfileTest.kt`                                       | P08                                                                                                  |
+| `org/athletica/crm/usecases/channels/UpdateChannelTest.kt`                        | N02                                                                                                  |
+| `org/athletica/crm/usecases/clientapp/ClientAppAdminTest.kt`                      | C01, C02, C12                                                                                        |
+| `org/athletica/crm/usecases/clientapp/ClientAppCallSignInTest.kt`                 | C04                                                                                                  |
+| `org/athletica/crm/usecases/clientapp/ClientAppConnectionsTest.kt`                | C05                                                                                                  |
+| `org/athletica/crm/usecases/clientapp/ClientAppSignInTest.kt`                     | C03, C11                                                                                             |
+| `org/athletica/crm/usecases/clientapp/VerificationBillingTest.kt`                 | C13                                                                                                  |
+| `org/athletica/crm/usecases/clientapp/VerificationCodeDeliveryTest.kt`            | C03                                                                                                  |
+| `org/athletica/crm/usecases/clients/import/ImportClientsCommitTest.kt`            | R11                                                                                                  |
+| `org/athletica/crm/usecases/clients/import/ValueParsersTest.kt`                   | R11                                                                                                  |
+| `org/athletica/crm/usecases/medicalcertificates/MedicalCertificateActionsTest.kt` | R09                                                                                                  |
+| `org/athletica/crm/usecases/memberships/DebitCandidateScenariosTest.kt`           | T08                                                                                                  |
+| `org/athletica/crm/usecases/memberships/DebitReconciliationTest.kt`               | T08, A04                                                                                             |
+| `org/athletica/crm/usecases/memberships/DebtRepaymentTest.kt`                     | M16                                                                                                  |
+| `org/athletica/crm/usecases/memberships/MembershipExtensionTest.kt`               | T04                                                                                                  |
+| `org/athletica/crm/usecases/memberships/MembershipFreezeTest.kt`                  | T03                                                                                                  |
+| `org/athletica/crm/usecases/memberships/MembershipSchedulerTest.kt`               | T06                                                                                                  |
+| `org/athletica/crm/usecases/messaging/ConversationReadTest.kt`                    | N04                                                                                                  |
+| `org/athletica/crm/usecases/messaging/InboundTest.kt`                             | N04, N05                                                                                             |
+| `org/athletica/crm/usecases/messaging/SendMessageTest.kt`                         | N03                                                                                                  |
+| `org/athletica/crm/usecases/payments/ConfirmPaymentTest.kt`                       | M19                                                                                                  |
+| `org/athletica/crm/usecases/payments/InitiatePaymentTest.kt`                      | M18                                                                                                  |
+| `org/athletica/crm/usecases/sessions/CreateSessionTest.kt`                        | S03                                                                                                  |
+| `org/athletica/crm/usecases/sessions/OverdueJournalSchedulerTest.kt`              | T10                                                                                                  |
+| `org/athletica/infra/messaging/ProviderChannelConfigVerifierTest.kt`              | N01                                                                                                  |
+| `org/athletica/infra/messaging/smsaero/SmsAeroApiTest.kt`                         | не наблюдаемо через API: протокол провайдера; наш вызов проверяет N03 по журналу заглушки            |
+| `org/athletica/infra/messaging/smsaero/SmsAeroSmsTransportTest.kt`                | N03                                                                                                  |
+| `org/athletica/infra/messaging/telegram/InboundEventTest.kt`                      | не наблюдаемо через API: разбор обновлений Telegram; входящие покрывают N04, N05                     |
+| `org/athletica/infra/messaging/telegram/TelegramBotApiTest.kt`                    | не наблюдаемо через API: протокол провайдера; наш вызов проверяет N03 по журналу заглушки            |
+| `org/athletica/infra/messaging/telegram/TelegramBotTransportTest.kt`              | N03                                                                                                  |
+| `org/athletica/infra/messaging/telegram/TelegramPollStateTest.kt`                 | не наблюдаемо через API: аренда опроса Telegram между экземплярами сервера                           |
+| `org/athletica/infra/messaging/telegram/TelegramPollerTest.kt`                    | не наблюдаемо через API: опрос `getUpdates`; входящие в N04, N05 приходят через тот же разбор        |
+| `org/athletica/infra/messaging/telegram/TelegramPollingSupervisorTest.kt`         | не наблюдаемо через API: жизненный цикл фонового опроса                                              |
+| `org/athletica/infra/messaging/telegram/TelegramProxyTest.kt`                     | не наблюдаемо через API: разбор настройки прокси                                                     |
+| `org/athletica/infra/smsru/SmsRuApiTest.kt`                                       | не наблюдаемо через API: протокол провайдера; наш вызов проверяет C04 по журналу заглушки            |
+| `org/athletica/infra/telegram/gateway/ProviderTelegramGatewayTest.kt`             | не наблюдаемо через API: адаптер провайдера; наш вызов проверяет C03 по журналу заглушки             |
+| `org/athletica/infra/telegram/gateway/TelegramGatewayApiTest.kt`                  | не наблюдаемо через API: протокол провайдера; наш вызов проверяет C03 по журналу заглушки            |

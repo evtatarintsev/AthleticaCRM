@@ -1,0 +1,13 @@
+{
+  "id": "<id:1>",
+  "name": "Сайт клуба",
+  "publicKey": "<token>",
+  "enabled": true,
+  "horizon": 7,
+  "showCoaches": true,
+  "showHall": false,
+  "showDisciplines": false,
+  "excludedGroupIds": [
+    "<id:2>"
+  ]
+}

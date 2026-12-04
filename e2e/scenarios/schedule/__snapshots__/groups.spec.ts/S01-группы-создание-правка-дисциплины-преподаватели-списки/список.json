@@ -1,0 +1,19 @@
+{
+  "groups": [
+    {
+      "id": "<id:5>",
+      "name": "Вечер",
+      "schedule": [],
+      "scheduleChangeAt": null,
+      "employees": []
+    },
+    {
+      "id": "<id:1>",
+      "name": "Утренняя",
+      "schedule": [],
+      "scheduleChangeAt": null,
+      "employees": []
+    }
+  ],
+  "total": 2
+}

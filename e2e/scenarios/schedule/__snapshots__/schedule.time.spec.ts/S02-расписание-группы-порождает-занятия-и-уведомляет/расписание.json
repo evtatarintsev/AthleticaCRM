@@ -1,0 +1,32 @@
+{
+  "id": "<id:1>",
+  "name": "Взрослые",
+  "schedule": [
+    {
+      "dayOfWeek": "MONDAY",
+      "startAt": "<ts>",
+      "endAt": "<ts>",
+      "hallId": "<id:2>",
+      "hallName": "Основной",
+      "validity": {
+        "from": "2034-01-02",
+        "to": null
+      }
+    },
+    {
+      "dayOfWeek": "WEDNESDAY",
+      "startAt": "<ts>",
+      "endAt": "<ts>",
+      "hallId": "<id:2>",
+      "hallName": "Основной",
+      "validity": {
+        "from": "2034-01-02",
+        "to": null
+      }
+    }
+  ],
+  "scheduleChangeAt": null,
+  "disciplines": [],
+  "employees": [],
+  "shownInWidgets": true
+}

@@ -1,0 +1,85 @@
+{
+  "sessions": [
+    {
+      "id": "<id:3>",
+      "date": "2034-01-02",
+      "startTime": "18:00",
+      "endTime": "19:00",
+      "hall": {
+        "id": "<id:2>",
+        "name": "Основной"
+      },
+      "coaches": [],
+      "coachesOverridden": false,
+      "status": "SCHEDULED",
+      "rescheduledFrom": null,
+      "isManual": false,
+      "attendance": null
+    },
+    {
+      "id": "<id:4>",
+      "date": "2034-01-04",
+      "startTime": "18:00",
+      "endTime": "19:00",
+      "hall": {
+        "id": "<id:2>",
+        "name": "Основной"
+      },
+      "coaches": [],
+      "coachesOverridden": false,
+      "status": "SCHEDULED",
+      "rescheduledFrom": null,
+      "isManual": false,
+      "attendance": null
+    },
+    {
+      "id": "<id:5>",
+      "date": "2034-01-09",
+      "startTime": "18:00",
+      "endTime": "19:00",
+      "hall": {
+        "id": "<id:2>",
+        "name": "Основной"
+      },
+      "coaches": [],
+      "coachesOverridden": false,
+      "status": "SCHEDULED",
+      "rescheduledFrom": null,
+      "isManual": false,
+      "attendance": null
+    },
+    {
+      "id": "<id:6>",
+      "date": "2034-01-11",
+      "startTime": "18:00",
+      "endTime": "19:00",
+      "hall": {
+        "id": "<id:2>",
+        "name": "Основной"
+      },
+      "coaches": [],
+      "coachesOverridden": false,
+      "status": "SCHEDULED",
+      "rescheduledFrom": null,
+      "isManual": false,
+      "attendance": null
+    }
+  ],
+  "last": null,
+  "next": {
+    "id": "<id:3>",
+    "date": "2034-01-02",
+    "startTime": "18:00",
+    "endTime": "19:00",
+    "hall": {
+      "id": "<id:2>",
+      "name": "Основной"
+    },
+    "coaches": [],
+    "coachesOverridden": false,
+    "status": "SCHEDULED",
+    "rescheduledFrom": null,
+    "isManual": false,
+    "attendance": null
+  }
+}

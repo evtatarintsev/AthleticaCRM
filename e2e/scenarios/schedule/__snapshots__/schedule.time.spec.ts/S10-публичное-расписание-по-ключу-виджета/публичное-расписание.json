@@ -1,0 +1,21 @@
+{
+  "today": "2036-01-07",
+  "periodStart": "2036-01-07",
+  "periodEnd": "2036-01-14",
+  "sessions": [
+    {
+      "date": "2036-01-09",
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "groupName": "Утро",
+      "hall": "Основной",
+      "disciplines": [
+        "Йога"
+      ],
+      "coaches": [
+        "Тренер"
+      ],
+      "cancelled": true
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "sessionId": "<id:3>",
+  "group": {
+    "id": "<id:4>",
+    "name": "Взрослые"
+  },
+  "date": "2030-03-06",
+  "startTime": "00:00",
+  "endTime": "00:01",
+  "hall": {
+    "id": "<id:5>",
+    "name": "Основной"
+  },
+  "coaches": [],
+  "status": "COMPLETED",
+  "hasStarted": true,
+  "participants": [
+    {
+      "clientId": "<id:1>",
+      "name": "Вера",
+      "kind": "REGULAR",
+      "presence": "PRESENT",
+      "labels": [],
+      "absenceNotice": null
+    }
+  ]
+}

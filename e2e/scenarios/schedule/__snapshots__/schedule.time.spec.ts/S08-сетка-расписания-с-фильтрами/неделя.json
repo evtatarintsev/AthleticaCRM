@@ -1,0 +1,56 @@
+{
+  "sessions": [
+    {
+      "id": "<id:1>",
+      "group": {
+        "id": "<id:2>",
+        "name": "Утро"
+      },
+      "date": "2035-06-04",
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "hall": {
+        "id": "<id:3>",
+        "name": "Основной"
+      },
+      "coaches": [
+        {
+          "id": "<id:4>",
+          "name": "Тренер"
+        }
+      ],
+      "disciplines": [
+        {
+          "id": "<id:5>",
+          "name": "Йога"
+        }
+      ],
+      "status": "SCHEDULED",
+      "colorKey": "<color>",
+      "coachesOverridden": false,
+      "rescheduledFrom": null,
+      "isManual": false
+    },
+    {
+      "id": "<id:6>",
+      "group": {
+        "id": "<id:7>",
+        "name": "Вечер"
+      },
+      "date": "2035-06-06",
+      "startTime": "19:00",
+      "endTime": "20:00",
+      "hall": {
+        "id": "<id:8>",
+        "name": "Малый"
+      },
+      "coaches": [],
+      "disciplines": [],
+      "status": "SCHEDULED",
+      "colorKey": "<color>",
+      "coachesOverridden": false,
+      "rescheduledFrom": null,
+      "isManual": false
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "username": "<email:1>",
+    "actionType": "create",
+    "description": "<email:1>: создание клиента «Жанна»",
+    "entityType": "client",
+    "subject": {
+      "type": "client",
+      "id": "<id:1>",
+      "title": "Жанна",
+      "isAvailable": true,
+      "targetId": null
+    }
+  },
+  {
+    "username": "<email:1>",
+    "actionType": "auth_login",
+    "description": "<email:1>: вход в систему",
+    "entityType": null,
+    "subject": null
+  }
+]

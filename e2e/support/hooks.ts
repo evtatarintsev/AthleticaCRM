@@ -36,3 +36,15 @@ export async function runJob(request: APIRequestContext, job: Job): Promise<void
   const response = await request.post("/api/test/jobs/run", { headers: HEADERS, data: { job } });
   expect(response.status(), `runJob(${job}): ${await response.text()}`).toBe(200);
 }
+
+/**
+ * Вызывает тестовый хук [path] с телом [data] и возвращает HTTP-статус, не проверяя его:
+ * для негативов самих хуков (время назад, неизвестная задача).
+ */
+export async function hookStatus(
+  request: APIRequestContext,
+  path: "clock" | "jobs/run",
+  data: unknown,
+): Promise<number> {
+  return (await request.post(`/api/test/${path}`, { headers: HEADERS, data })).status();
+}

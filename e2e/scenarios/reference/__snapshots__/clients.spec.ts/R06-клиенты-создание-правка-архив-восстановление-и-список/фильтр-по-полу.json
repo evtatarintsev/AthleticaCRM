@@ -1,0 +1,24 @@
+{
+  "clients": [
+    {
+      "id": "<id:4>",
+      "name": "Борис",
+      "avatarId": null,
+      "birthday": null,
+      "gender": "MALE",
+      "groups": [],
+      "balance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "customFields": [],
+      "contacts": [],
+      "state": "ACTIVE",
+      "memberships": [],
+      "unpaidSessions": 0,
+      "medicalCertificate": null,
+      "medicalCertificatePending": false
+    }
+  ],
+  "total": 1
+}

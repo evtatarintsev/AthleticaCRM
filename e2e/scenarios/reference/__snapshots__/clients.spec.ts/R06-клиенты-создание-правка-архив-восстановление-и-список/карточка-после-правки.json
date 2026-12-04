@@ -1,0 +1,34 @@
+{
+  "id": "<id:1>",
+  "name": "Анна Сидорова",
+  "createdAt": "<ts>",
+  "avatarId": null,
+  "birthday": "2010-03-15",
+  "gender": "FEMALE",
+  "groups": [],
+  "balance": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "docs": [],
+  "leadSourceId": null,
+  "customFields": [],
+  "contacts": [
+    {
+      "id": "<id:2>",
+      "type": "PHONE",
+      "value": "+79991112233",
+      "label": null,
+      "isPrimary": true
+    },
+    {
+      "id": "<id:3>",
+      "type": "EMAIL",
+      "value": "anna@example.com",
+      "label": null,
+      "isPrimary": true
+    }
+  ],
+  "state": "ACTIVE",
+  "medicalCertificate": null
+}

@@ -1,0 +1,16 @@
+{
+  "tasks": [
+    {
+      "id": "<id:5>",
+      "title": "Подготовить зал",
+      "assigneeId": "<id:6>",
+      "assigneeName": "Тренер",
+      "clientId": null,
+      "clientName": null,
+      "status": "PENDING",
+      "dueDate": null,
+      "dueDateEnd": null
+    }
+  ],
+  "total": 1
+}

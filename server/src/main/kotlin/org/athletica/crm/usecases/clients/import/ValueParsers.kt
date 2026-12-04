@@ -9,6 +9,7 @@ import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
 
 /**
  * Чистые парсеры значений из CSV.
@@ -130,10 +131,14 @@ object ValueParsers {
             Parsed.Invalid("EMPTY_NAME")
         }
 
+    /**
+     * Разбирает [value] по шаблону [pattern] строго: несуществующий день («31.02») — `null`, а не последний день
+     * месяца. Строгий режим требует год `u` вместо `y` (год эры), поэтому шаблон переводится на `u`.
+     */
     private fun tryParseDate(value: String, pattern: String): LocalDate? =
         try {
             java.time.LocalDate
-                .parse(value, DateTimeFormatter.ofPattern(pattern))
+                .parse(value, DateTimeFormatter.ofPattern(pattern.replace('y', 'u')).withResolverStyle(ResolverStyle.STRICT))
                 .toKotlinLocalDate()
         } catch (e: DateTimeParseException) {
             null

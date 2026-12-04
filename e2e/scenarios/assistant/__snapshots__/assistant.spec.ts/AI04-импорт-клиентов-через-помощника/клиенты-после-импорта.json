@@ -1,0 +1,59 @@
+{
+  "clients": [
+    {
+      "id": "<id:2>",
+      "name": "Лев Орлов",
+      "avatarId": null,
+      "birthday": null,
+      "gender": "MALE",
+      "groups": [],
+      "balance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "customFields": [],
+      "contacts": [
+        {
+          "id": "<id:3>",
+          "type": "PHONE",
+          "value": "+79990000001",
+          "label": null,
+          "isPrimary": true
+        }
+      ],
+      "state": "ACTIVE",
+      "memberships": [],
+      "unpaidSessions": 0,
+      "medicalCertificate": null,
+      "medicalCertificatePending": false
+    },
+    {
+      "id": "<id:4>",
+      "name": "Марк Орлов",
+      "avatarId": null,
+      "birthday": null,
+      "gender": "MALE",
+      "groups": [],
+      "balance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "customFields": [],
+      "contacts": [
+        {
+          "id": "<id:5>",
+          "type": "PHONE",
+          "value": "+79990000002",
+          "label": null,
+          "isPrimary": true
+        }
+      ],
+      "state": "ACTIVE",
+      "memberships": [],
+      "unpaidSessions": 0,
+      "medicalCertificate": null,
+      "medicalCertificatePending": false
+    }
+  ],
+  "total": 2
+}

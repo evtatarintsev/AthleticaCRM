@@ -1,0 +1,30 @@
+{
+  "clients": {
+    "columns": [
+      "groups",
+      "memberships",
+      "balance"
+    ],
+    "sort": null,
+    "savedViews": []
+  },
+  "groups": {
+    "columns": [],
+    "sort": null,
+    "savedViews": []
+  },
+  "employees": {
+    "columns": [],
+    "sort": null,
+    "savedViews": []
+  },
+  "tasks": {
+    "columns": [],
+    "sort": null,
+    "savedViews": []
+  },
+  "dashboard": {
+    "widgets": [],
+    "layout": []
+  }
+}

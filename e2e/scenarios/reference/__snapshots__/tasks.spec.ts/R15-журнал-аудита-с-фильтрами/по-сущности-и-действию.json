@@ -1,0 +1,28 @@
+[
+  {
+    "username": "<email:2>",
+    "actionType": "create",
+    "description": "<email:2>: создание клиента «Инна»",
+    "entityType": "client",
+    "subject": {
+      "type": "client",
+      "id": "<id:2>",
+      "title": "Инна",
+      "isAvailable": true,
+      "targetId": null
+    }
+  },
+  {
+    "username": "<email:1>",
+    "actionType": "create",
+    "description": "<email:1>: создание клиента «Жанна»",
+    "entityType": "client",
+    "subject": {
+      "type": "client",
+      "id": "<id:1>",
+      "title": "Жанна",
+      "isAvailable": true,
+      "targetId": null
+    }
+  }
+]

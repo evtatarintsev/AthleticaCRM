@@ -181,4 +181,17 @@ class DbTaskDetailViewTest {
                 assertFailsWith<AppError> { inTransaction { view.byId(taskId) } }
             }
         }
+
+    @Test
+    fun `задача другого исполнителя без права видеть все не находится`() =
+        runTest {
+            val taskId = TaskId.new()
+            succeeding { tasks.new(taskId, testName("Чужая"), "", null, null, null) }
+            TestPostgres.db
+                .sql("UPDATE tasks SET created_by = :other, assignee_id = :other WHERE id = :id")
+                .bind("other", otherEmployeeId).bind("id", taskId)
+                .execute()
+
+            assertFailsWith<AppError> { inTransaction { view.byId(taskId) } }
+        }
 }

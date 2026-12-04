@@ -62,7 +62,10 @@ Both files must be updated in the same commit as the `application.conf` change.
 
 Смоук-набор на полном стенде (`e2e/`, см. `e2e/README.md`) в CI не запускается, поэтому прогон — обязанность автора изменения:
 - изменён `deploy/docker-compose.prod.yaml`, `deploy/nginx/prod.conf.template`, Dockerfile, аутентификация, почта или загрузка файлов — прогнать `mise run e2e`;
-- появился новый ключевой путь пользователя — добавить сценарий в `e2e/tests/`.
+- новый или изменённый use case — сценарий с негативным путём в `e2e/scenarios/` и строка в `e2e/SCENARIOS.md`
+  (как писать — `e2e/README.md`, раздел «API-сценарии»); исправление ошибки — сценарий, который её ловит,
+  или обновлённый снимок с причиной в коммите. Снимки перезаписываются только явным
+  `mise run e2e -- --only-scenarios --update-snapshots`.
 
 When touching `e2e/`, additionally run inside `e2e/`:
 ```bash

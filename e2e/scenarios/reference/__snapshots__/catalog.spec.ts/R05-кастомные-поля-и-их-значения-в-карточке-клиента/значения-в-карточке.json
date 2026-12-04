@@ -1,0 +1,12 @@
+[
+  {
+    "type": "text",
+    "fieldKey": "school",
+    "value": "Лицей 2"
+  },
+  {
+    "type": "select",
+    "fieldKey": "level",
+    "value": "Профи"
+  }
+]

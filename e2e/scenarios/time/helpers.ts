@@ -7,7 +7,7 @@ import { drain, setClock } from "../../support/hooks";
 /*
  * Часы стенда идут только вперёд и общие на процесс, а проект `time` выполняет файлы по алфавиту
  * в один поток. Поэтому у каждого сценария свой год, и годы растут в порядке файлов и тестов:
- * attendance — 2030, schedule — 2034…2036, home — 2040, journals — 2041, memberships — 2043…2050
+ * attendance — 2030, schedule — 2034…2036, stand — 2037, home — 2040, journals — 2041, memberships — 2043…2050
  * (2044 — високосный).
  */
 

@@ -1,4 +1,5 @@
-import { call } from "../../support/api";
+import { anonymous } from "../../support/actors";
+import { call, callError } from "../../support/api";
 import { createGroup } from "../../support/data";
 import { expect, scenario } from "../../support/fixtures";
 import { snap } from "../../support/snap";
@@ -20,6 +21,10 @@ scenario("T11 расписание «на сегодня» по установл
   expect(onTuesday.date).toBe("2040-01-03");
   expect(onTuesday.sessions.map((s) => s.sessionId)).toEqual([tuesday]);
   snap("вторник", onTuesday);
+
+  const guest = await anonymous();
+  snap("без сессии", await callError(guest, "home/today-sessions", undefined));
+  await guest.dispose();
 });
 
 scenario(
@@ -41,5 +46,9 @@ scenario(
     const nextDay = await call(request, "home/unclosed-sessions", {});
     expect(nextDay.sessions.map((s) => s.sessionId)).toEqual([later, open]);
     snap("незакрытые на следующий день", nextDay);
+
+    const guest = await anonymous();
+    snap("без сессии", await callError(guest, "home/unclosed-sessions", {}));
+    await guest.dispose();
   },
 );

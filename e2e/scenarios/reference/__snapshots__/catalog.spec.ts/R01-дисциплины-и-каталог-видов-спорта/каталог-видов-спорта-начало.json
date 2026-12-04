@@ -1,0 +1,177 @@
+[
+  {
+    "key": "aquatics",
+    "names": {
+      "ru": "Плавание",
+      "en": "Swimming"
+    },
+    "disciplines": [
+      {
+        "key": "swimming",
+        "names": {
+          "ru": "Плавание",
+          "en": "Swimming"
+        },
+        "aliases": []
+      },
+      {
+        "key": "learn_to_swim",
+        "names": {
+          "ru": "Обучение плаванию",
+          "en": "Learn to swim"
+        },
+        "aliases": [
+          "начальное плавание"
+        ]
+      },
+      {
+        "key": "artistic_swimming",
+        "names": {
+          "ru": "Синхронное плавание",
+          "en": "Artistic swimming"
+        },
+        "aliases": [
+          "синхронка",
+          "synchronized swimming"
+        ]
+      },
+      {
+        "key": "diving",
+        "names": {
+          "ru": "Прыжки в воду",
+          "en": "Diving"
+        },
+        "aliases": []
+      },
+      {
+        "key": "water_polo",
+        "names": {
+          "ru": "Водное поло",
+          "en": "Water polo"
+        },
+        "aliases": []
+      }
+    ]
+  },
+  {
+    "key": "gymnastics",
+    "names": {
+      "ru": "Гимнастика",
+      "en": "Gymnastics"
+    },
+    "disciplines": [
+      {
+        "key": "artistic_gymnastics",
+        "names": {
+          "ru": "Спортивная гимнастика",
+          "en": "Artistic gymnastics"
+        },
+        "aliases": []
+      },
+      {
+        "key": "rhythmic_gymnastics",
+        "names": {
+          "ru": "Художественная гимнастика",
+          "en": "Rhythmic gymnastics"
+        },
+        "aliases": [
+          "художка"
+        ]
+      },
+      {
+        "key": "acrobatic_gymnastics",
+        "names": {
+          "ru": "Спортивная акробатика",
+          "en": "Acrobatic gymnastics"
+        },
+        "aliases": [
+          "акробатика"
+        ]
+      },
+      {
+        "key": "trampoline",
+        "names": {
+          "ru": "Прыжки на батуте",
+          "en": "Trampoline"
+        },
+        "aliases": [
+          "батут"
+        ]
+      },
+      {
+        "key": "aesthetic_gymnastics",
+        "names": {
+          "ru": "Эстетическая гимнастика",
+          "en": "Aesthetic group gymnastics"
+        },
+        "aliases": []
+      },
+      {
+        "key": "cheerleading",
+        "names": {
+          "ru": "Чир спорт",
+          "en": "Cheerleading"
+        },
+        "aliases": [
+          "чирлидинг",
+          "cheer"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "athletics",
+    "names": {
+      "ru": "Лёгкая атлетика",
+      "en": "Athletics"
+    },
+    "disciplines": [
+      {
+        "key": "track_and_field",
+        "names": {
+          "ru": "Лёгкая атлетика",
+          "en": "Track and field"
+        },
+        "aliases": [
+          "athletics"
+        ]
+      },
+      {
+        "key": "running",
+        "names": {
+          "ru": "Бег",
+          "en": "Running"
+        },
+        "aliases": [
+          "jogging"
+        ]
+      },
+      {
+        "key": "trail_running",
+        "names": {
+          "ru": "Трейлраннинг",
+          "en": "Trail running"
+        },
+        "aliases": [
+          "трейл"
+        ]
+      },
+      {
+        "key": "race_walking",
+        "names": {
+          "ru": "Спортивная ходьба",
+          "en": "Race walking"
+        },
+        "aliases": []
+      },
+      {
+        "key": "nordic_walking",
+        "names": {
+          "ru": "Скандинавская ходьба",
+          "en": "Nordic walking"
+        },
+        "aliases": []
+      }
+    ]
+  }
+]

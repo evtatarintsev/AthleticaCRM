@@ -1,0 +1,15 @@
+{
+  "state": {
+    "type": "valid",
+    "until": "<tomorrow>",
+    "expiringSoon": true
+  },
+  "document": {
+    "id": "<id:1>",
+    "url": "<url>",
+    "originalName": "spravka.png",
+    "contentType": "image/png",
+    "sizeBytes": 70
+  },
+  "pendingDocument": null
+}

@@ -1,0 +1,27 @@
+{
+  "tasks": [
+    {
+      "id": "<id:5>",
+      "title": "Подготовить зал",
+      "assigneeId": "<id:6>",
+      "assigneeName": "Тренер",
+      "clientId": null,
+      "clientName": null,
+      "status": "PENDING",
+      "dueDate": null,
+      "dueDateEnd": null
+    },
+    {
+      "id": "<id:1>",
+      "title": "Позвонить Зое",
+      "assigneeId": null,
+      "assigneeName": null,
+      "clientId": "<id:3>",
+      "clientName": "Зоя",
+      "status": "IN_PROGRESS",
+      "dueDate": "2030-01-16T09:00:00Z",
+      "dueDateEnd": "2030-01-16T10:00:00Z"
+    }
+  ],
+  "total": 2
+}

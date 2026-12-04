@@ -1,0 +1,37 @@
+{
+  "id": "<id:1>",
+  "messages": [
+    {
+      "id": "<id:2>",
+      "role": "user",
+      "text": "Добавь Киру Новикову, 4 мая 2012 e2e-<id:3>",
+      "status": "completed",
+      "blocks": [],
+      "errorCode": null,
+      "attachments": []
+    },
+    {
+      "id": "<id:4>",
+      "role": "assistant",
+      "text": "Проверьте карточку и подтвердите.",
+      "status": "completed",
+      "blocks": [
+        {
+          "type": "client_draft",
+          "clientId": "<id:5>",
+          "payload": {
+            "name": "Кира Новикова",
+            "gender": "FEMALE",
+            "birthday": "2012-05-04",
+            "contacts": [],
+            "customFields": [],
+            "customFieldLabels": {}
+          },
+          "status": "pending"
+        }
+      ],
+      "errorCode": null,
+      "attachments": []
+    }
+  ]
+}

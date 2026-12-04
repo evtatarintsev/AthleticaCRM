@@ -1,0 +1,24 @@
+{
+  "notes": [
+    {
+      "id": "<id:1>",
+      "text": "Просит вечерние занятия",
+      "author": {
+        "id": "<id:2>",
+        "name": "Владелец"
+      },
+      "createdAt": "<ts>",
+      "updatedAt": null
+    },
+    {
+      "id": "<id:3>",
+      "text": "Аллергия на хлорку, бассейн нельзя",
+      "author": {
+        "id": "<id:2>",
+        "name": "Владелец"
+      },
+      "createdAt": "<ts>",
+      "updatedAt": "<ts>"
+    }
+  ]
+}

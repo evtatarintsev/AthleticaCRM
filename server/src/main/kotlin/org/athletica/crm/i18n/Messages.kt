@@ -1029,8 +1029,8 @@ object Messages {
     }
 
     object ClientAppInvalidPhone : LocalizationKey {
-        override val ru = "Укажите номер телефона"
-        override val en = "Enter a phone number"
+        override val ru = "Проверьте номер телефона"
+        override val en = "Check the phone number"
     }
 
     /** Приглашения организации для номера нет: его уже приняли, отклонили или отозвали. */

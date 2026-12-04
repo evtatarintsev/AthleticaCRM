@@ -48,6 +48,10 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
       setError(errorText(result.error, t));
       return;
     }
+    if (!result.value.sent) {
+      setError(t("signIn.retryIn", { time: duration(result.value.retryAfterSeconds) }));
+      return;
+    }
     setCode("");
     setStep({
       kind: "code",
@@ -248,7 +252,9 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
       return (
         <div className="screen">
           <h1 className="title">{t("signIn.callTitle")}</h1>
-          <p className="lead">{t("signIn.callHint", { phone: step.phone })}</p>
+          <p className="lead">
+            {t("signIn.callHint", { phone: formatPhone(phoneDigits(step.phone)) })}
+          </p>
           <p>
             <a className="call-phone" href={`tel:+${step.callPhone ?? ""}`}>
               {formatPhone(step.callPhone ?? "")}
@@ -310,6 +316,12 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
 /** Время `м:сс` из [seconds]. */
 function duration(seconds: number): string {
   return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** Цифры номера [raw] по правилу сервера: российский номер из 11 цифр с ведущей `8` — с ведущей `7`. */
+function phoneDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  return digits.length === 11 && digits.startsWith("8") ? `7${digits.slice(1)}` : digits;
 }
 
 /** Номер из цифр [digits] с кодом страны для показа: `+7 800 500-82-75`; другой формат — `+` и цифры. */

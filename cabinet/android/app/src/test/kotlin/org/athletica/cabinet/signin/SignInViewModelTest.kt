@@ -37,13 +37,14 @@ private class FakeApi(
     var login: ApiResult<ClientAppTokensResponse> = CALL_PENDING,
     var call: ApiResult<ClientAppRequestCallResponse> =
         ApiResult.Success(ClientAppRequestCallResponse(true, 60, "78005008275", null, 300, "v1")),
+    var code: ClientAppRequestCodeResponse = ClientAppRequestCodeResponse(true, 60, "v1"),
 ) : CabinetApi by unused() {
     /** Запросы входа. */
     val logins = mutableListOf<ClientAppLoginRequest>()
 
     override suspend fun requestCall(body: ClientAppRequestCallRequest) = call
 
-    override suspend fun requestCode(body: ClientAppRequestCodeRequest) = ApiResult.Success(ClientAppRequestCodeResponse(true, 60, "v1"))
+    override suspend fun requestCode(body: ClientAppRequestCodeRequest) = ApiResult.Success(code)
 
     override suspend fun mobileLogin(body: ClientAppLoginRequest): ApiResult<ClientAppTokensResponse> {
         logins += body
@@ -146,4 +147,23 @@ class SignInViewModelTest {
             assertEquals(Step.Phone, model.state.value.step)
             assertEquals(SignInError.Api(error), model.state.value.error)
         }
+
+    @Test
+    fun `лимит на код в Telegram — время до повтора без перехода к вводу кода`() =
+        runTest(dispatcher) {
+            val model = SignInViewModel(FakeApi(code = ClientAppRequestCodeResponse(false, 1800, "v1")), { signedIn += it })
+
+            model.phone("79001234567")
+            model.requestCode()
+            runCurrent()
+
+            assertEquals(Step.Phone, model.state.value.step)
+            assertEquals(SignInError.RetryIn(1800), model.state.value.error)
+        }
+
+    @Test
+    fun `номер в подсказке — из цифр ввода с правилом 8 → 7`() {
+        assertEquals("+7 963 431-46-76", formatPhone(phoneDigits("8 (963) 431-46-76")))
+        assertEquals("+7 963 431-46-76", formatPhone(phoneDigits("+796 343 14676")))
+    }
 }

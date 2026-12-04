@@ -112,15 +112,20 @@ class SignInViewModel(
         mutable.update { it.copy(step = step.copy(policy = open)) }
     }
 
-    /** Запрашивает код в Telegram на номер [target]. */
+    /** Запрашивает код в Telegram на номер [target]; лимит частоты — ошибка с временем до повтора. */
     fun requestCode(target: String = mutable.value.phone) =
         launchBusy {
             when (val result = api.requestCode(ClientAppRequestCodeRequest(target))) {
                 is ApiResult.Failure -> mutable.update { it.copy(error = SignInError.Api(result.error)) }
                 is ApiResult.Success -> {
-                    mutable.update { it.copy(code = "") }
-                    val v = Verification(target, result.value.termsVersion, now() + result.value.retryAfterSeconds * 1000, null)
-                    move(Step.Code(v), waiting = false, error = null)
+                    val issue = result.value
+                    if (!issue.sent) {
+                        mutable.update { it.copy(error = SignInError.RetryIn(issue.retryAfterSeconds)) }
+                    } else {
+                        mutable.update { it.copy(code = "") }
+                        val v = Verification(target, issue.termsVersion, now() + issue.retryAfterSeconds * 1000, null)
+                        move(Step.Code(v), waiting = false, error = null)
+                    }
                 }
             }
         }

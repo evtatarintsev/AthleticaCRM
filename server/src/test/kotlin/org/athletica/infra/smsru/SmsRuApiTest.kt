@@ -54,6 +54,17 @@ class SmsRuApiTest {
     private fun statusApi(checkStatus: String) = api { json("""{"status":"OK","status_code":100,"check_status":$checkStatus,"check_status_text":"т"}""") }
 
     @Test
+    fun `номер для звонка с плюсом и оформлением — только цифры`() =
+        runTest {
+            listOf("+78007779999", "+7 (800) 777-99-99").forEach { callPhone ->
+                val api = api { json("""{"status":"OK","status_code":100,"check_id":"201737-542","call_phone":"$callPhone"}""") }
+
+                val started = assertIs<CallCheckStart.Started>(api.add(phone, null))
+                assertEquals("78007779999", started.callPhone)
+            }
+        }
+
+    @Test
     fun `код 100 на запуск — проверка запущена, ключ, номер и IP в запросе`() =
         runTest {
             val api =

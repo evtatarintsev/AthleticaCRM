@@ -257,8 +257,14 @@ class ClientAppSignIn(
             LoginOutcome.Suspended -> throw CommonDomainError("CLIENT_APP_LOGIN_SUSPENDED", Messages.ClientAppLoginSuspended.localize(lang))
         }
 
-    /** Номер из [raw]; `INVALID_PHONE` на языке [lang], если в строке нет цифр. */
-    private fun phone(raw: String, lang: Lang): PhoneDigits = PhoneDigits.from(raw) ?: throw CommonDomainError("INVALID_PHONE", Messages.ClientAppInvalidPhone.localize(lang))
+    /**
+     * Номер из [raw]: только цифры и символы оформления, после нормализации 10–15 цифр (E.164);
+     * иначе `INVALID_PHONE` на языке [lang].
+     */
+    private fun phone(raw: String, lang: Lang): PhoneDigits {
+        val phone = PhoneDigits.from(raw)?.takeIf { raw.matches(PHONE_CHARS) && it.value.length in PHONE_LENGTH }
+        return phone ?: throw CommonDomainError("INVALID_PHONE", Messages.ClientAppInvalidPhone.localize(lang))
+    }
 
     /** Действует ли звонок в момент [now]: запущен, не истёк и не погашен. */
     private fun CallAttempt.active(now: Instant): Boolean = checkId != null && usedAt == null && expiresAt > now
@@ -275,6 +281,12 @@ class ClientAppSignIn(
     private companion object {
         /** Чаще этого статус звонка у провайдера не спрашивается. */
         val STATUS_INTERVAL = 2.seconds
+
+        /** Допустимые символы номера на входе: цифры и оформление. */
+        val PHONE_CHARS = Regex("[0-9+()\\- ]+")
+
+        /** Допустимое число цифр номера по E.164. */
+        val PHONE_LENGTH = 10..15
     }
 }
 

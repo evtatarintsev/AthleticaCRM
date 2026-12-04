@@ -78,6 +78,14 @@ scenario(
       }),
     );
     snap("номер без цифр", await callError(api, "client-app/auth/request-code", { phone: "abc" }));
+    snap(
+      "номер с буквой",
+      await callError(api, "client-app/auth/request-code", { phone: "+796343s14676" }),
+    );
+    snap(
+      "номер из 9 цифр",
+      await callError(api, "client-app/auth/request-code", { phone: "+796343146" }),
+    );
   },
 );
 
@@ -104,6 +112,10 @@ scenario("C04 вход звонком через заглушку sms.ru и вы
   snap(
     "звонок вне России",
     await callError(api, "client-app/auth/request-call", { phone: "+12025550123" }),
+  );
+  snap(
+    "звонок на номер с буквой",
+    await callError(api, "client-app/auth/request-call", { phone: "+796343s14676" }),
   );
 });
 

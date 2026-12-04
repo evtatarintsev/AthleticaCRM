@@ -233,7 +233,7 @@ describe("вход", () => {
     try {
       renderApp(fetch);
       fireEvent.change(await screen.findByLabelText("Номер телефона"), {
-        target: { value: "+79031234567" },
+        target: { value: "8 (903) 123-45-67" },
       });
       fireEvent.click(screen.getByRole("button", { name: "Подтвердить звонком" }));
 
@@ -241,6 +241,7 @@ describe("вход", () => {
         "href",
         "tel:+78005008275",
       );
+      expect(screen.getByText(/Позвоните с номера \+7 903 123-45-67\./)).toBeInTheDocument();
       expect(screen.getByText("Ждём звонка…")).toBeInTheDocument();
       await vi.advanceTimersByTimeAsync(2_500);
       await vi.advanceTimersByTimeAsync(2_500);
@@ -249,8 +250,8 @@ describe("вход", () => {
       expect(
         calls.filter((it) => it.path === "client-app/auth/login").map((it) => it.body),
       ).toEqual([
-        { phone: "+79031234567", code: null, acceptedTermsVersion: null },
-        { phone: "+79031234567", code: null, acceptedTermsVersion: null },
+        { phone: "8 (903) 123-45-67", code: null, acceptedTermsVersion: null },
+        { phone: "8 (903) 123-45-67", code: null, acceptedTermsVersion: null },
       ]);
     } finally {
       vi.useRealTimers();
@@ -283,6 +284,25 @@ describe("вход", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("лимит на код в Telegram — время до повтора, экран кода не открывается", async () => {
+    const { fetch } = server({
+      "client-app/profiles": () => new Response(null, { status: 401 }),
+      "client-app/auth/refresh": () => new Response(null, { status: 401 }),
+      "client-app/auth/request-code": () =>
+        json({ sent: false, retryAfterSeconds: 1800, termsVersion: "v1" }),
+    });
+    renderApp(fetch);
+
+    fireEvent.change(await screen.findByLabelText("Номер телефона"), {
+      target: { value: "+79031234567" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Получить код в Telegram" }));
+
+    expect(await screen.findByText("Повторить можно через 30:00")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Код из сообщения")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Номер телефона")).toBeInTheDocument();
   });
 
   it("звонок недоступен для номера — ошибка, код в Telegram остаётся", async () => {

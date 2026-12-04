@@ -48,6 +48,13 @@ class ValueParsersTest {
     }
 
     @Test
+    fun `parseDate не подменяет несуществующий день последним днём месяца`() {
+        assertIs<Parsed.Invalid>(ValueParsers.parseDate("31.02.2011", "dd.MM.yyyy"))
+        assertIs<Parsed.Invalid>(ValueParsers.parseDate("29.02.2023", null))
+        assertEquals(LocalDate(2024, 2, 29), (ValueParsers.parseDate("29.02.2024", null) as Parsed.Ok).value)
+    }
+
+    @Test
     fun `parseDecimal с разными форматами`() {
         assertEquals(3056.0, (ValueParsers.parseDecimal("3056.00") as Parsed.Ok).value)
         assertEquals(3056.5, (ValueParsers.parseDecimal("3056,50") as Parsed.Ok).value)

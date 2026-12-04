@@ -43,13 +43,13 @@ const rub = (minorUnits: number): ReportValue => ({
 
 describe("ReportCard", () => {
   it("рост при better: down — красная плашка", async () => {
-    renderPage(<DebtsCard value={rub(110_00)} base={rub(100_00)} better="down" />);
+    renderPage(<DebtsCard value={rub(11_000)} base={rub(10_000)} better="down" />);
     const badge = await screen.findByText("▲ 10%");
     expect(badge).toHaveAttribute("data-tone", "bad");
   });
 
   it("снижение при better: down — зелёная плашка", async () => {
-    renderPage(<DebtsCard value={rub(90_00)} base={rub(100_00)} better="down" />);
+    renderPage(<DebtsCard value={rub(9_000)} base={rub(10_000)} better="down" />);
     expect(await screen.findByText("▼ 10%")).toHaveAttribute("data-tone", "good");
   });
 

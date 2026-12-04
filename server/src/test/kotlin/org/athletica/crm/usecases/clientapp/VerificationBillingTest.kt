@@ -132,7 +132,7 @@ class VerificationBillingTest {
         runBlocking {
             val volna = ClientAppFixture.org("Волна")
 
-            charge(ClientAppFixture.billing(telegram = Money(1_50, Currency.RUB)), volna)
+            charge(ClientAppFixture.billing(telegram = Money(150, Currency.RUB)), volna)
 
             assertEquals(listOf("Код входа в кабинет, Telegram" to "-1.50"), journal(volna))
         }
@@ -151,7 +151,7 @@ class VerificationBillingTest {
     fun `двойной вызов для одного кода — одно списание`() =
         runBlocking {
             val volna = ClientAppFixture.org("Волна")
-            val billing = ClientAppFixture.billing(call = Money(1_00, Currency.RUB))
+            val billing = ClientAppFixture.billing(call = Money(100, Currency.RUB))
             val id = codeId()
 
             charge(billing, volna, CodeChannel.CALL, id)
@@ -164,7 +164,7 @@ class VerificationBillingTest {
     fun `параллельные коды — остатки по очереди`() =
         runBlocking {
             val volna = ClientAppFixture.org("Волна").also { ClientAppFixture.balance(it, "10.00") }
-            val billing = ClientAppFixture.billing(telegram = Money(1_50, Currency.RUB))
+            val billing = ClientAppFixture.billing(telegram = Money(150, Currency.RUB))
             val ids = List(2) { codeId() }
 
             withContext(Dispatchers.IO) { ids.map { async { charge(billing, volna, id = it) } }.awaitAll() }
@@ -177,7 +177,7 @@ class VerificationBillingTest {
         runBlocking {
             val volna = ClientAppFixture.org("Волна").also { ClientAppFixture.owner(it) }
             ClientAppFixture.balance(volna, "-499.00")
-            val billing = ClientAppFixture.billing(telegram = Money(1_00, Currency.RUB))
+            val billing = ClientAppFixture.billing(telegram = Money(100, Currency.RUB))
 
             charge(billing, volna)
             assertEquals(1, suspendedNotices(volna))
@@ -192,7 +192,7 @@ class VerificationBillingTest {
             val volna = ClientAppFixture.org("Волна").also { ClientAppFixture.owner(it) }
             ClientAppFixture.balance(volna, "-600.00")
 
-            charge(ClientAppFixture.billing(telegram = Money(1_00, Currency.RUB)), volna)
+            charge(ClientAppFixture.billing(telegram = Money(100, Currency.RUB)), volna)
 
             assertEquals(0, suspendedNotices(volna))
             assertFalse(TestPostgres.db.transaction { ClientAppFixture.billing().solvent(volna) })

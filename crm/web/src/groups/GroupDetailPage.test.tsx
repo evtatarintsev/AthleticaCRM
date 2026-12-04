@@ -583,7 +583,7 @@ describe("состав группы на вкладке «Клиенты»", () 
       `/groups/${juniors.id}?tab=clients`,
       groupServer(juniors, {
         roster: {
-          [anna.id]: { balance: { minorUnits: -500_00, currency: "RUB" }, attention: "DEBT" },
+          [anna.id]: { balance: { minorUnits: -50_000, currency: "RUB" }, attention: "DEBT" },
         },
       }).fetch,
     );

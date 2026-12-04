@@ -39,7 +39,7 @@ class ClientAppCallSignInTest {
             DbClientAppAccounts(),
             DbClientAppSessions(),
             calls,
-            ClientAppFixture.billing(call = Money(1_00, Currency.RUB)),
+            ClientAppFixture.billing(call = Money(100, Currency.RUB)),
             "v1",
             60.days,
         )

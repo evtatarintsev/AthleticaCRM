@@ -121,7 +121,7 @@ describe("rosterAction", () => {
 
   it("погашение не разрешено — открыть клиента", () => {
     expect(
-      rosterAction(client("А", "DEBT", { balance: { minorUnits: -500_00, currency: "RUB" } })),
+      rosterAction(client("А", "DEBT", { balance: { minorUnits: -50_000, currency: "RUB" } })),
     ).toBe("openClient");
     expect(rosterAction(client("А", "DEBT", { unpaidSessions: 1, canRepay: false }))).toBe(
       "openClient",

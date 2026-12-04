@@ -32,7 +32,7 @@ import kotlin.uuid.Uuid
 /** Данные кабинета клиента для тестов — прямыми SQL-вставками. */
 object ClientAppFixture {
     /** Порог долга в тестах: 500 ₽. */
-    val THRESHOLD = Money(500_00, Currency.RUB)
+    val THRESHOLD = Money(50_000, Currency.RUB)
 
     /** Оплата входа с ценами [telegram] и [call] (по умолчанию бесплатно) и порогом [THRESHOLD]. */
     fun billing(

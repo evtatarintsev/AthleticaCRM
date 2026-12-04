@@ -51,7 +51,7 @@ scenario("M02 продажа с полной оплатой: долга нет, 
   const sale = await call(request, "sales/detail", { saleId });
   expect(sale.paymentState).toBe("PAID");
   const accounts = await call(request, "finance/cash-accounts", undefined);
-  expect(accounts.accounts.find((a) => a.id === cashAccountId)?.balance.minorUnits).toBe(1000_00);
+  expect(accounts.accounts.find((a) => a.id === cashAccountId)?.balance.minorUnits).toBe(100_000);
   snap("sale", sale);
   snap("cash-accounts", accounts);
 });
@@ -109,9 +109,9 @@ scenario("M05 возврат по оплаченной продаже выдаё
   });
 
   const sale = await call(request, "sales/detail", { saleId });
-  expect(sale.returned.minorUnits).toBe(400_00);
+  expect(sale.returned.minorUnits).toBe(40_000);
   const accounts = await call(request, "finance/cash-accounts", undefined);
-  expect(accounts.accounts.find((a) => a.id === cashAccountId)?.balance.minorUnits).toBe(600_00);
+  expect(accounts.accounts.find((a) => a.id === cashAccountId)?.balance.minorUnits).toBe(60_000);
   snap("sale", sale);
   snap("ledger", (await balance(request, clientId)).ledger);
   snap(

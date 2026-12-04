@@ -88,6 +88,9 @@ scenario("P10 P17 сотрудник: создание, правка, досту
       grantedPermissions: ["CAN_MANAGE_FINANCE"],
     }),
   );
+  const guest = await anonymous();
+  snap("присутствие без сессии", await callError(guest, "employees/list", undefined));
+  await guest.dispose();
 });
 
 scenario("P11 выдача и отзыв права меняют доступ сразу", async ({ owner, request }) => {

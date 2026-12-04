@@ -426,4 +426,11 @@ scenario("S11 синхронизация продлевает расписани
     [sessionId, "COMPLETED", { present: 1, total: 1 }],
     [kept.sessions[1]?.id, "SCHEDULED", null],
   ]);
+
+  const stranger = await otherOrganization();
+  snap(
+    "расписание группы другой организации",
+    await callError(stranger.api, "groups/set-schedule", { groupId, slots: [] }),
+  );
+  expect(await datesOf(request, groupId, "2036-06-04", "2036-07-01")).toHaveLength(4);
 });

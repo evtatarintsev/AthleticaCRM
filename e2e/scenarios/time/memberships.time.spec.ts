@@ -133,6 +133,14 @@ scenario(
     snap("закрыт по сроку", await withHistory(request, clientId, id));
     const { notifications } = await call(request, "notifications", {});
     expect(notifications).toEqual([]);
+    snap(
+      "продление закрытого",
+      await callError(request, "memberships/extend", {
+        membershipId: id,
+        endDate: "2044-03-31",
+        reason: "Болел",
+      }),
+    );
   },
 );
 
@@ -266,6 +274,18 @@ scenario("T05 «заканчивается» по дате и по заняти�
   const expired = await stateOf(request, clientId, id);
   expect(expired).toMatchObject({ termPosition: "EXPIRED", endingSoon: [], closePending: true });
   snap("состав группы после срока", await call(request, "groups/roster", { groupId }));
+
+  const stranger = await otherOrganization();
+  expect((await call(stranger.api, "memberships/list", { clientId })).memberships).toEqual([]);
+  snap(
+    "заморозка абонемента другой организации",
+    await callError(stranger.api, "memberships/freeze", {
+      membershipId: id,
+      startDate: "2047-05-02",
+      endDate: "2047-05-05",
+      reason: "Чужой",
+    }),
+  );
 });
 
 scenario(
@@ -306,6 +326,10 @@ scenario(
 
     await runJob(request, "memberships");
     expect((await call(request, "notifications", {})).notifications).toHaveLength(1);
+    snap(
+      "ручное закрытие закрытого проходом",
+      await callError(request, "memberships/close", { membershipId: onExpiry }),
+    );
   },
 );
 
@@ -394,4 +418,9 @@ scenario("T08 долги за занятия до активации и зада
 
   await runJob(request, "memberships");
   expect((await call(request, "tasks/list", { clientId })).tasks).toHaveLength(1);
+  snap(
+    "повторное погашение",
+    await callError(request, "memberships/repay-debt", { membershipId: id, sessionIds: [first] }),
+  );
+  expect((await membership(request, clientId, id)).sessionsRemaining).toBe(5);
 });

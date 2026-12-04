@@ -92,7 +92,7 @@ const caseName = (name: string) =>
           .join("")
       : name[0].toLowerCase() + name.slice(1),
   );
-const header = "// Сгенерировано эмиттером typespec-swift-client-emitter из спеки typespec/main.tsp.\n// Не редактировать вручную: после изменения спеки выполните `mise run generate`.\n\n";
+const header = "// Сгенерировано эмиттером typespec-swift-client-emitter из спеки typespec/main.tsp.\n// Не редактировать вручную: после изменения спеки выполните `mise run generate`.\n// swift-format-ignore-file\n\n";
 
 export async function $onEmit(context: EmitContext<SwiftClientEmitterOptions>) {
   const { program, options } = context;
@@ -332,7 +332,7 @@ ${impls.join("\n")}}
     const method = `${doc(operation, "    ")}    ${signature}\n`;
 
     const callArgs = [`.${op.verb}`, `"${path}"`];
-    if (query.length) callArgs.push(`query: [\n${query.map((q) => `                ${q},\n`).join("")}            ]`);
+    if (query.length) callArgs.push(`query: [\n${query.map((q) => `            ${q},\n`).join("")}        ]`);
     if (jsonBody) callArgs.push(`body: .json(${jsonBody})`);
     if (formLines.length) callArgs.push("body: .multipart(form)");
     if (!authorized(op)) callArgs.push("authorized: false");
@@ -356,7 +356,7 @@ ${impls.join("\n")}}
         let type = swiftType(p.type, p);
         const nullable = type.endsWith("?");
         const def = p.defaultValue ? swiftValue(p.defaultValue, p.type, p) : undefined;
-        if (p.optional && !nullable) type += "?";
+        if (p.optional && !nullable && !def) type += "?";
         return { prop: p, name: fieldName(p.name, p), type, def, nullRequired: nullable && !p.optional };
       });
     const decls = fields.map(
@@ -376,6 +376,9 @@ ${impls.join("\n")}}
     );
     return `${struct}
 extension ${id(model.name)} {
+    enum CodingKeys: String, CodingKey {
+${fields.map((f) => `        case ${f.name}\n`).join("")}    }
+
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 ${decode.join("")}    }

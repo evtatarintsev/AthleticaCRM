@@ -42,6 +42,13 @@ When touching `cabinet/android/` (Android-кабинет клиента, про�
 ```
 Каталог `api/generated/` не правится руками: его перегенерирует `mise run generate`.
 
+When touching `cabinet/ios/` (iOS-кабинет клиента, прототип, см. `cabinet/ios/README.md`), additionally run inside `cabinet/ios/` (нужен Xcode, только macOS):
+```bash
+xcodebuild test -project Cabinet.xcodeproj -scheme Cabinet -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build
+xcrun swift-format lint --strict -r Cabinet CabinetTests
+```
+Каталог `Cabinet/API/Generated/` не правится руками: его перегенерирует `mise run generate`.
+
 When touching `typespec/` (спека API и эмиттеры, см. `typespec/README.md`), additionally run:
 ```bash
 mise run typespec-test   # golden-тесты эмиттеров
@@ -51,10 +58,10 @@ mise run generate        # спека компилируется, код ген�
 Схемы запросов и ответов описываются в спеке `typespec/main.tsp`, а не в Kotlin: модели сервера
 (`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и контракты клиентов генерируются из неё.
 После изменения схем или маршрутов поправить спеку, перегенерировать и закоммитить `server/.../api/generated/`,
-`crm/web/src/api/generated/`, `cabinet/web/src/api/generated/` и `cabinet/android/.../api/generated/`
-(CI job `contracts` fails otherwise; Android-контракт CI пока не сверяет):
+`crm/web/src/api/generated/`, `cabinet/web/src/api/generated/`, `cabinet/android/.../api/generated/`
+и `cabinet/ios/Cabinet/API/Generated/` (CI job `contracts` fails otherwise; мобильные контракты CI пока не сверяет):
 ```bash
-mise run generate   # модели сервера + zod-контракты web и cabinet + Kotlin-клиент Android
+mise run generate   # модели сервера + zod-контракты web и cabinet + клиенты Android и iOS
 ```
 
 ### Environment Variables
@@ -131,6 +138,8 @@ mise run admin org find ЦР   # = server/bin/athletica admin org find ЦР
 - **cabinet/web**: веб-кабинет клиента, см. `cabinet/web/README.md`
 - **cabinet/android**: Android-кабинет клиента (прототип) — Kotlin + Jetpack Compose, самостоятельный Gradle-проект;
   клиент API генерируется из спеки, см. `cabinet/android/README.md`
+- **cabinet/ios**: iOS-кабинет клиента (прототип) — Swift + SwiftUI, `Cabinet.xcodeproj` без сторонних зависимостей;
+  клиент API генерируется из спеки, см. `cabinet/ios/README.md`
 - **typespec**: спека HTTP API на TypeSpec (`main.tsp`) и собственные эмиттеры (`emitters/`), по которым генерируется код сервера и клиентов; переход на spec-first в процессе, см. `typespec/README.md`
 - **e2e**: смоук-тесты Playwright на полном стенде (прод-compose + оверлей), см. `e2e/README.md`
 - **dev**: локальное окружение (compose, dev-nginx, сертификаты); **deploy**: всё, что уходит на сервер, в раскладке `/opt/athletica-crm`, см. `deploy/DEPLOY.md`

@@ -3,8 +3,8 @@
 Спека HTTP API на [TypeSpec](https://typespec.io) и собственные эмиттеры, которые генерируют
 по ней код сервера и клиентов. Цель — spec-first: роуты и схемы описываются здесь, а не в Kotlin.
 
-Из спеки генерируются zod-контракты `crm/web/` и `cabinet/web/`, клиент API Android-кабинета
-(`cabinet/android/.../api/generated`), Kotlin-модели сервера
+Из спеки генерируются zod-контракты `crm/web/` и `cabinet/web/`, клиенты API Android-кабинета
+(`cabinet/android/.../api/generated`) и iOS-кабинета (`cabinet/ios/Cabinet/API/Generated`), Kotlin-модели сервера
 (`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и роуты Ktor: на каждый `interface`
 спеки — `XxxApi.kt` с интерфейсом и функцией `Route.xxxRoutes(api, …)` в `server/.../api/generated`.
 Сервер только реализует интерфейсы (`routes/*Routes.kt`) и подключает роуты в `Application.kt`.
@@ -24,6 +24,7 @@
 | `emitters/ktor/` | Эмиттер Kotlin/Ktor: модели, интерфейсы `<Сущность>Api` и `Route.<сущность>Routes()` на каждый `interface` |
 | `emitters/zod/` | Эмиттер TypeScript: zod-схемы и манифест `endpoints` — `contracts.ts` веб-клиента и кабинета |
 | `emitters/kotlin-client/` | Эмиттер Kotlin-клиента: модели и `CabinetApi` на Ktor client для `cabinet/android/` |
+| `emitters/swift-client/` | Эмиттер Swift-клиента: модели и `CabinetApi` поверх транспорта приложения для `cabinet/ios/` |
 | `emitters/fuzz/` | Эмиттер OpenAPI для фаззера e2e: `e2e/openapi/openapi.json` без `@noFuzz`-операций, со связями по id |
 
 Эмиттеры — npm workspaces; у каждого свои golden-тесты (`test/cases/<кейс>/main.tsp` → `expected/`).
@@ -35,6 +36,7 @@ mise run generate:server   # Kotlin: модели, интерфейсы и ро�
 mise run generate:clients  # zod: crm/web/ и cabinet/web/src/api/generated/contracts.ts (= npm run contracts)
 mise run generate:fuzz     # OpenAPI для фаззера: e2e/openapi/openapi.json
 mise run generate:android  # Kotlin-клиент: cabinet/android/app/src/main/kotlin/org/athletica/cabinet/api/generated
+mise run generate:ios      # Swift-клиент: cabinet/ios/Cabinet/API/Generated
 mise run generate          # все цели
 mise run typespec-test     # golden-тесты эмиттеров
 ```
@@ -81,6 +83,30 @@ cd typespec/emitters/<эмиттер> && npm run build && UPDATE=1 node --test d
 
 Конструкция спеки, которой нет в `Cabinet` (path-параметры, union без `@discriminated`, безымянные модели,
 query-параметр не scalar), — ошибка эмиттера, а не молчаливый пропуск.
+
+## Клиент iOS-кабинета (swift-client)
+
+Эмиттер `typespec-swift-client-emitter` обходит спеку так же, как `kotlin-client` (golden-входы
+`test/cases/*/main.tsp` у них одинаковые), и печатает по операциям namespace `Cabinet` три файла:
+
+- `Models.swift` — только достижимые типы: `struct: Codable, Hashable, Sendable` на model, `enum: String`
+  на enum (случаи в lowerCamelCase: `LAST_MONTH` → `lastMonth`, значение — как в JSON), `enum` с
+  associated value на `@discriminated` union (дискриминатор пишет и читает сам union). Scalar над
+  объявленным scalar'ом — `struct XxxId { let value: String }` с однозначным кодированием; остальные —
+  тип основы: `String`, `Int` (`int8`–`int32`), `Int64`, `LocalDate`, `LocalTime`, `Date`.
+  Необязательное поле или `T | null` — опционал; поле с дефолтом — значение в объявлении и
+  `decodeIfPresent ?? v` в явном `init(from:)`; обязательное `T | null` пишется явным `null`.
+  Неизвестные поля JSON игнорируются.
+- `CabinetApi.swift` — `protocol CabinetApi` с `async`-методом на операцию и `URLSessionCabinetApi(client:)`:
+  query — `URLQueryItem` (пустой опционал не передаётся), тело — JSON, multipart — `MultipartForm` в памяти
+  с файлом `UploadFile(fileName, contentType, data)` (готовое тело можно отправить повторно после refresh),
+  `void` — `Void`. Пути относительные (`client-app/home`), базовый адрес `…/api/` — в `ApiClient`.
+- `ApiSupport.swift` — `ApiResult<T>`, `ApiError` (`business`, `unauthenticated`, `unavailable`, `contract`),
+  протокол транспорта `ApiTransport.send(_:authorized:)` (у операции `@useAuth(NoAuth)` — `authorized: false`:
+  без токена и без refresh на её 401; авторизацию, `User-Agent` и язык добавляет приложение),
+  `LocalDate`/`LocalTime` и JSON-кодеки: `Date` читается из ISO 8601 с долями секунды и без.
+
+Неподдержанная конструкция — ошибка эмиттера, как у `kotlin-client`.
 
 ## Дефолты полей
 

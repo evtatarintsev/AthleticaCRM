@@ -46,10 +46,15 @@ description = "Сгенерировать клиент API Android-кабине�
 dir = "typespec"
 run = ["npm ci", "npm run generate:android"]
 
+[tasks."generate:ios"]
+description = "Сгенерировать клиент API iOS-кабинета из спеки typespec/: cabinet/ios/Cabinet/API/Generated"
+dir = "typespec"
+run = ["npm ci", "npm run generate:ios"]
+
 [tasks.generate]
 description = "Сгенерировать код из спеки typespec/ для всех целей"
 # по очереди: все задачи делают npm ci в typespec/
-run = [{ task = "generate:server" }, { task = "generate:clients" }, { task = "generate:fuzz" }, { task = "generate:android" }]
+run = [{ task = "generate:server" }, { task = "generate:clients" }, { task = "generate:fuzz" }, { task = "generate:android" }, { task = "generate:ios" }]
 
 [tasks.typespec-test]
 description = "Golden-тесты эмиттеров спеки (typespec/emitters)"
@@ -81,6 +86,20 @@ run = "npm run dev"
 description = "Собрать и установить debug-сборку Android-кабинета (API прода) на эмулятор или устройство (нужен Android SDK, см. cabinet/android/README.md)"
 dir = "cabinet/android"
 run = "./gradlew installDebug"
+
+[tasks.cabinet-ios]
+description = "Собрать iOS-кабинет (API прода) и запустить на симуляторе: CABINET_IOS_SIMULATOR=\"iPhone 17\" mise run cabinet-ios (нужен Xcode, см. cabinet/ios/README.md)"
+dir = "cabinet/ios"
+run = '''
+set -euo pipefail
+sim="${CABINET_IOS_SIMULATOR:-$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]*' | sed 's/ *$//')}"
+echo "Симулятор: $sim"
+xcodebuild build -quiet -project Cabinet.xcodeproj -scheme Cabinet -destination "platform=iOS Simulator,name=$sim" -derivedDataPath build
+xcrun simctl bootstatus "$sim" -b
+open -a Simulator 2>/dev/null || echo "Окно Simulator не найдено: симулятор работает без окна (экран — в Xcode или панели симулятора)"
+xcrun simctl install "$sim" build/Build/Products/Debug-iphonesimulator/Cabinet.app
+xcrun simctl launch "$sim" org.athletica.cabinet
+'''
 
 [tasks.compose]
 description = "Поднять dev-окружение (dev/docker-compose.yaml) в фоне; после правки compose-файла пересоздаёт контейнеры"

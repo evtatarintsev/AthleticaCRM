@@ -321,21 +321,6 @@ object Messages {
         override val en = "Telegram rejected the bot token — check it in BotFather"
     }
 
-    object TelegramGatewayTokenInvalid : LocalizationKey {
-        override val ru = "Telegram Gateway не принял токен — проверьте его в личном кабинете Gateway"
-        override val en = "Telegram Gateway rejected the token — check it in your Gateway account"
-    }
-
-    object TelegramGatewayUnavailable : LocalizationKey {
-        override val ru = "Telegram Gateway сейчас недоступен — попробуйте позже"
-        override val en = "Telegram Gateway is unavailable right now — try again later"
-    }
-
-    object TelegramGatewayNotConnected : LocalizationKey {
-        override val ru = "Telegram Gateway не подключён"
-        override val en = "Telegram Gateway is not connected"
-    }
-
     object TelegramUnavailable : LocalizationKey {
         override val ru = "Telegram сейчас недоступен — попробуйте сохранить позже"
         override val en = "Telegram is unavailable right now — try saving later"
@@ -594,6 +579,16 @@ object Messages {
     object LeadSourceNotFound : LocalizationKey {
         override val ru = "Источник не найден"
         override val en = "Lead source not found"
+    }
+
+    object ClientDocNameRequired : LocalizationKey {
+        override val ru = "Название документа не может быть пустым"
+        override val en = "Document name cannot be empty"
+    }
+
+    object ClientDocNameTooLong : LocalizationTemplate1<Int> {
+        override val ru = { max: Int -> "Название документа не может быть длиннее $max символов" }
+        override val en = { max: Int -> "Document name cannot be longer than $max characters" }
     }
 
     object LeadSourceDescriptionTooLong : LocalizationTemplate1<Int> {
@@ -881,6 +876,12 @@ object Messages {
         override val en = "Select at least one group the membership is valid in"
     }
 
+    /** Тариф выдаваемого абонемента не найден в организации. */
+    object MembershipTariffNotFound : LocalizationKey {
+        override val ru = "Тариф абонемента не найден"
+        override val en = "Membership tariff not found"
+    }
+
     object MembershipGroupNotFound : LocalizationKey {
         override val ru = "Группа абонемента не найдена"
         override val en = "Membership group not found"
@@ -1007,11 +1008,6 @@ object Messages {
     }
 
     /** Текст SMS с кодом входа в кабинет: название организации-плательщика и код. */
-    object ClientAppSmsCode : LocalizationTemplate2<String, String> {
-        override val ru = { org: String, code: String -> "$org: код входа в кабинет $code. Никому его не сообщайте." }
-        override val en = { org: String, code: String -> "$org: your sign-in code is $code. Do not share it." }
-    }
-
     object ClientAppTermsRequired : LocalizationKey {
         override val ru = "Примите условия использования, чтобы войти"
         override val en = "Accept the terms of use to sign in"
@@ -1067,9 +1063,49 @@ object Messages {
     }
 
     /** Включить кабинет нельзя: кодам входа не через что уходить. */
-    object ClientAppNoCodeTransport : LocalizationKey {
-        override val ru = "Подключите Telegram Gateway или SMS-канал: через них клиенты получают код входа"
-        override val en = "Connect Telegram Gateway or an SMS channel: clients receive their sign-in code through them"
+    object ClientAppCurrencyUnsupported : LocalizationKey {
+        override val ru = "Кабинет клиента пока доступен только организациям с валютой рубль"
+        override val en = "The client portal is only available to organizations in roubles for now"
+    }
+
+    object ClientAppBalanceBelowThreshold : LocalizationKey {
+        override val ru = "Пополните баланс: при долге до порога клиенты не могут войти в кабинет"
+        override val en = "Top up the balance: clients cannot sign in while the debt is at the limit"
+    }
+
+    object ClientAppCallUnavailable : LocalizationKey {
+        override val ru = "Вход звонком сейчас недоступен — получите код в Telegram"
+        override val en = "Sign-in by call is unavailable right now — get a code in Telegram"
+    }
+
+    object ClientAppCallPending : LocalizationKey {
+        override val ru = "Ждём звонка с вашего номера"
+        override val en = "Waiting for a call from your number"
+    }
+
+    object ClientAppLoginSuspended : LocalizationKey {
+        override val ru = "Вход временно недоступен — обратитесь в свой клуб"
+        override val en = "Sign-in is temporarily unavailable — contact your club"
+    }
+
+    object ClientAppLoginSuspendedTitle : LocalizationKey {
+        override val ru = "Клиенты не могут войти в кабинет"
+        override val en = "Clients cannot sign in to the portal"
+    }
+
+    object ClientAppLoginSuspendedBody : LocalizationKey {
+        override val ru = "Долг организации дошёл до порога. Пополните баланс, чтобы клиенты снова могли входить в кабинет."
+        override val en = "The organization's debt has reached the limit. Top up the balance so clients can sign in to the portal again."
+    }
+
+    object LoginVerificationTelegramCharge : LocalizationKey {
+        override val ru = "Код входа в кабинет, Telegram"
+        override val en = "Portal sign-in code, Telegram"
+    }
+
+    object LoginVerificationCallCharge : LocalizationKey {
+        override val ru = "Вход в кабинет, звонок"
+        override val en = "Portal sign-in, call"
     }
 
     /** Нет права `CAN_MANAGE_CLIENT_APP`. */
@@ -1088,5 +1124,47 @@ object Messages {
     object ClientAppAbsenceNoticeClosed : LocalizationKey {
         override val ru = "Предупредить уже нельзя: занятие началось, отменено или проведено"
         override val en = "It is too late to notify: the session has started, was cancelled or completed"
+    }
+
+    /** Действие со справкой при выключенной настройке «Медицинские справки». */
+    object MedicalCertificatesDisabled : LocalizationKey {
+        override val ru = "Контроль медицинских справок выключен в настройках организации"
+        override val en = "Medical certificate tracking is turned off in the organization settings"
+    }
+
+    /** Нельзя выключить настройку, пока есть открытые задачи на подтверждение справок. */
+    object MedicalCertificatesHasOpenTasks : LocalizationTemplate1<Int> {
+        override val ru = { count: Int -> "Нельзя выключить: открытых задач на подтверждение справок — $count. Завершите их." }
+        override val en = { count: Int -> "Cannot turn off: $count open medical certificate review tasks. Complete them first." }
+    }
+
+    /** Подтверждать или отклонять нечего: справки на проверке нет. */
+    object NoPendingMedicalCertificate : LocalizationKey {
+        override val ru = "Нет справки на проверке"
+        override val en = "There is no certificate awaiting review"
+    }
+
+    /** Название документа справки в «Документах» клиента. */
+    object MedicalCertificateDocName : LocalizationKey {
+        override val ru = "Медицинская справка"
+        override val en = "Medical certificate"
+    }
+
+    /** Заголовок задачи на подтверждение справки, загруженной клиентом. */
+    object MedicalCertificateTaskTitle : LocalizationKey {
+        override val ru = "Подтвердите медицинскую справку"
+        override val en = "Confirm the medical certificate"
+    }
+
+    /** Описание задачи на подтверждение справки. */
+    object MedicalCertificateTaskDescription : LocalizationKey {
+        override val ru = "Клиент загрузил новую медицинскую справку в кабинете. Откройте карточку клиента, проверьте справку и подтвердите её с датой окончания или отклоните."
+        override val en = "The client uploaded a new medical certificate in the cabinet. Open the client card, check it and confirm it with an expiry date or reject it."
+    }
+
+    /** Файл справки не фото и не PDF или больше допустимого размера. */
+    object InvalidMedicalCertificateFile : LocalizationKey {
+        override val ru = "Загрузите фото (JPEG, PNG, HEIC) или PDF до 10 МБ"
+        override val en = "Upload a photo (JPEG, PNG, HEIC) or a PDF up to 10 MB"
     }
 }

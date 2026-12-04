@@ -1,7 +1,5 @@
 package org.athletica.crm.read.clients.import
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.apache.commons.csv.CSVFormat
 import org.apache.commons.csv.CSVParser
 import org.athletica.crm.core.errors.CommonDomainError
@@ -30,7 +28,6 @@ object CsvReader {
      * Возвращает заголовки в порядке появления и список строк-данных.
      * Колонка без заголовка и битая структура CSV поднимаются как [DomainError].
      */
-    context(raise: Raise<DomainError>)
     fun parse(bytes: ByteArray): Parsed {
         val text = decode(bytes)
         val delimiter = detectDelimiter(text)
@@ -47,11 +44,11 @@ object CsvReader {
         return try {
             CSVParser(java.io.StringReader(text), format).use { p -> read(p) }
         } catch (e: IllegalArgumentException) {
-            raise(CommonDomainError("CSV_INVALID_HEADER", "В CSV есть колонка без заголовка"))
+            throw CommonDomainError("CSV_INVALID_HEADER", "В CSV есть колонка без заголовка")
         } catch (e: IOException) {
-            raise(CommonDomainError("CSV_PARSE_FAILED", "Не удалось разобрать CSV"))
+            throw CommonDomainError("CSV_PARSE_FAILED", "Не удалось разобрать CSV")
         } catch (e: UncheckedIOException) {
-            raise(CommonDomainError("CSV_PARSE_FAILED", "Не удалось разобрать CSV"))
+            throw CommonDomainError("CSV_PARSE_FAILED", "Не удалось разобрать CSV")
         }
     }
 
@@ -59,7 +56,6 @@ object CsvReader {
      * Все непустые записи [bytes] без выделения заголовка: строку заголовка выбирает вызывающий код,
      * потому что над ней бывают название и пустые строки. Пустые значения становятся `null`.
      */
-    context(raise: Raise<DomainError>)
     fun records(bytes: ByteArray): List<List<String?>> {
         val text = decode(bytes)
         val format =
@@ -72,9 +68,9 @@ object CsvReader {
         return try {
             CSVParser(java.io.StringReader(text), format).use { parser -> parser.records.map { record -> record.toList().map { it.ifEmpty { null } } } }
         } catch (e: IOException) {
-            raise(CommonDomainError("CSV_PARSE_FAILED", "Не удалось разобрать CSV"))
+            throw CommonDomainError("CSV_PARSE_FAILED", "Не удалось разобрать CSV")
         } catch (e: UncheckedIOException) {
-            raise(CommonDomainError("CSV_PARSE_FAILED", "Не удалось разобрать CSV"))
+            throw CommonDomainError("CSV_PARSE_FAILED", "Не удалось разобрать CSV")
         }
     }
 

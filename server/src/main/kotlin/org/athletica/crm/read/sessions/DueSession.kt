@@ -1,12 +1,10 @@
 package org.athletica.crm.read.sessions
 
-import arrow.core.raise.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toOrgId
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.sql.JournalWindowSql
@@ -15,7 +13,7 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /** Занятия всех организаций, срок задачи по которым наступил за последние [lookback]. */
-context(tr: Transaction, raise: Raise<AppError>)
+context(tr: Transaction)
 internal suspend fun dueJournalSessions(
     now: Instant,
     fromDate: LocalDate,
@@ -31,6 +29,7 @@ internal suspend fun dueJournalSessions(
                 LEFT JOIN attendance_control_settings acs ON acs.org_id = s.org_id
                 WHERE s.status = 'scheduled'
                   AND s.date >= :fromDate
+                  AND s.date <= ${JournalWindowSql.LATEST_LOCAL_DATE}
                   AND ${JournalWindowSql.ENABLED}
                   AND NOT EXISTS (SELECT 1 FROM session_overdue_tasks t WHERE t.session_id = s.id)
             )

@@ -16,7 +16,10 @@ import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
+import org.athletica.crm.api.appJson
+import org.athletica.crm.api.generated.models.ClientAppTokensResponse
 import org.athletica.crm.clientapp.ClientAppFixture
+import org.athletica.crm.clientapp.StubCallCheck
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.clientapp.ClientAppAccessStatus
@@ -25,7 +28,6 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.security.ClientAppJwtConfig
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.testDi
@@ -36,6 +38,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 
 /** Сквозные тесты кабинета: cookie, разделение с контуром CRM, ротация refresh, выход и доступ к профилю. */
 class ClientAppAuthRoutesTest {
@@ -71,7 +75,7 @@ class ClientAppAuthRoutesTest {
     /** Вход номером [PHONE]: запрос кода, подмена хэша на известный код, вход с принятием условий. */
     private suspend fun ApplicationTestBuilder.login(): Tokens {
         assertEquals(HttpStatusCode.OK, post("auth/request-code", """{"phone":"$PHONE"}""").status)
-        orThrow {
+        run {
             TestPostgres.db.sql("UPDATE client_app_codes SET code_hash = encode(sha256(convert_to(id::text || '$CODE', 'UTF8')), 'hex')").execute()
         }
         val response =
@@ -104,12 +108,12 @@ class ClientAppAuthRoutesTest {
         )
 
     @Test
-    fun `вход ставит HttpOnly cookie кабинета и сеанс с названием браузера и системы`() =
+    fun `вход ставит HttpOnly cookie кабинета и сеанс с User-Agent`() =
         runTest {
             testApplication {
                 application { context(di) { configureServer() } }
                 assertEquals(HttpStatusCode.OK, post("auth/request-code", """{"phone":"$PHONE"}""").status)
-                orThrow { TestPostgres.db.sql("UPDATE client_app_codes SET code_hash = encode(sha256(convert_to(id::text || '$CODE', 'UTF8')), 'hex')").execute() }
+                TestPostgres.db.sql("UPDATE client_app_codes SET code_hash = encode(sha256(convert_to(id::text || '$CODE', 'UTF8')), 'hex')").execute()
                 val response =
                     client.post("/api/client-app/auth/login") {
                         contentType(ContentType.Application.Json)
@@ -124,8 +128,20 @@ class ClientAppAuthRoutesTest {
                 assertEquals("/api/client-app", access.path)
                 assertEquals("/api/client-app/auth/refresh", refresh.path)
                 assertEquals(null, access.domain)
-                val name = orThrow { TestPostgres.db.sql("SELECT name FROM client_app_sessions").firstOrNull { it.get("name", String::class.java) } }
-                assertEquals("Safari, iOS", name)
+                val userAgent = TestPostgres.db.sql("SELECT user_agent FROM client_app_sessions").firstOrNull { it.get("user_agent", String::class.java) }
+                assertEquals(SAFARI_IOS, userAgent)
+            }
+        }
+
+    @Test
+    fun `политика обработки данных отдаётся без сеанса`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+                val response = client.get("/api/client-app/privacy-policy")
+
+                assertEquals(HttpStatusCode.OK, response.status)
+                assertTrue(response.bodyAsText().contains("# Политика обработки персональных данных"), response.bodyAsText())
             }
         }
 
@@ -200,7 +216,7 @@ class ClientAppAuthRoutesTest {
                 application { context(di) { configureServer() } }
                 val stolen = login()
                 val current = refresh(stolen.refresh).tokens()
-                orThrow { TestPostgres.db.sql("UPDATE client_app_sessions SET rotated_at = rotated_at - interval '1 hour'").execute() }
+                TestPostgres.db.sql("UPDATE client_app_sessions SET rotated_at = rotated_at - interval '1 hour'").execute()
 
                 assertEquals(HttpStatusCode.Unauthorized, refresh(stolen.refresh).status)
                 assertEquals(HttpStatusCode.Unauthorized, refresh(current.refresh).status)
@@ -222,6 +238,64 @@ class ClientAppAuthRoutesTest {
             }
         }
 
+    /** Токены мобильного приложения из тела ответа [this]; cookie такой ответ не ставит. */
+    private suspend fun HttpResponse.bodyTokens(): Tokens {
+        assertEquals(HttpStatusCode.OK, status, bodyAsText())
+        assertTrue(headers.getAll(HttpHeaders.SetCookie).isNullOrEmpty())
+        val tokens = appJson.decodeFromString<ClientAppTokensResponse>(bodyAsText())
+        return Tokens(tokens.accessToken, tokens.refreshToken)
+    }
+
+    /** Вход мобильного приложения номером [PHONE] с `User-Agent` Android. */
+    private suspend fun ApplicationTestBuilder.mobileLogin(): Tokens {
+        assertEquals(HttpStatusCode.OK, post("auth/request-code", """{"phone":"$PHONE"}""").status)
+        TestPostgres.db.sql("UPDATE client_app_codes SET code_hash = encode(sha256(convert_to(id::text || '$CODE', 'UTF8')), 'hex')").execute()
+        return client
+            .post("/api/client-app/auth/mobile/login") {
+                contentType(ContentType.Application.Json)
+                header(HttpHeaders.UserAgent, "Athletica (Android 14)")
+                setBody("""{"phone":"$PHONE","code":"$CODE","acceptedTermsVersion":"${di.clientAppConfig.termsVersion}"}""")
+            }.bodyTokens()
+    }
+
+    /** Обновление мобильного сеанса по refresh токену [refresh] в теле. */
+    private suspend fun ApplicationTestBuilder.mobileRefresh(refresh: String): HttpResponse = post("auth/mobile/refresh", """{"refreshToken":"$refresh"}""")
+
+    /** GET клиентского маршрута [path] с заголовком `Authorization: Bearer` [access]. */
+    private suspend fun ApplicationTestBuilder.bearerGet(path: String, access: String): HttpResponse = client.get("/api/client-app/$path") { header(HttpHeaders.Authorization, "Bearer $access") }
+
+    @Test
+    fun `мобильное приложение получает токены в теле и ходит с Bearer`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+                val tokens = mobileLogin()
+
+                val sessions = bearerGet("sessions", tokens.access)
+                assertEquals(HttpStatusCode.OK, sessions.status)
+                assertTrue(sessions.bodyAsText().contains(""""os":"Android""""), sessions.bodyAsText())
+                val next = mobileRefresh(tokens.refresh).bodyTokens()
+                assertEquals(HttpStatusCode.OK, bearerGet("sessions", next.access).status)
+            }
+        }
+
+    @Test
+    fun `мобильный refresh отклоняется после выхода и не принимает access и токен CRM`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+                val tokens = mobileLogin()
+
+                assertEquals(HttpStatusCode.Unauthorized, mobileRefresh(tokens.access).status)
+                assertEquals(HttpStatusCode.Unauthorized, mobileRefresh(crmToken()).status)
+                assertEquals(HttpStatusCode.Unauthorized, bearerGet("sessions", crmToken()).status)
+                assertEquals(HttpStatusCode.Unauthorized, bearerGet("sessions", "a b").status)
+                assertEquals(HttpStatusCode.OK, client.post("/api/client-app/auth/logout") { header(HttpHeaders.Authorization, "Bearer ${tokens.access}") }.status)
+                assertEquals(HttpStatusCode.Unauthorized, mobileRefresh(tokens.refresh).status)
+                assertEquals(HttpStatusCode.Unauthorized, bearerGet("sessions", tokens.access).status)
+            }
+        }
+
     @Test
     fun `сверх лимита запрос кода сообщает время до повтора`() =
         runTest {
@@ -236,11 +310,66 @@ class ClientAppAuthRoutesTest {
         }
 
     @Test
+    fun `запрос кода старой мобильной сборки с viaSms принимается`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+
+                val response = post("auth/request-code", """{"phone":"$PHONE","viaSms":true}""")
+
+                assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+                assertTrue(response.bodyAsText().contains("\"sent\":true"), response.bodyAsText())
+            }
+        }
+
+    @Test
+    fun `вход звонком — номер для звонка, IP из X-Forwarded-For, опрос login без кода до подтверждения`() =
+        runTest {
+            val calls = StubCallCheck()
+            di = di.copy(callCheck = calls)
+            testApplication {
+                application { context(di) { configureServer() } }
+
+                val started =
+                    client.post("/api/client-app/auth/request-call") {
+                        contentType(ContentType.Application.Json)
+                        header("X-Forwarded-For", "198.51.100.1, 203.0.113.7")
+                        setBody("""{"phone":"$PHONE"}""")
+                    }
+                assertEquals(HttpStatusCode.OK, started.status, started.bodyAsText())
+                assertTrue(started.bodyAsText().contains(""""callPhone":"78005008275""""), started.bodyAsText())
+                assertEquals("203.0.113.7", calls.started.single().second)
+
+                val pending = post("auth/mobile/login", """{"phone":"$PHONE"}""")
+                assertEquals(HttpStatusCode.BadRequest, pending.status)
+                assertTrue(pending.bodyAsText().contains("CLIENT_APP_CALL_PENDING"), pending.bodyAsText())
+
+                TestPostgres.db.sql("UPDATE client_app_codes SET confirmed_at = now()").execute()
+                val signedIn = post("auth/login", """{"phone":"$PHONE","acceptedTermsVersion":"${di.clientAppConfig.termsVersion}"}""")
+                assertEquals(HttpStatusCode.OK, signedIn.status, signedIn.bodyAsText())
+                signedIn.tokens()
+            }
+        }
+
+    @Test
+    fun `звонок на номер не из России — CLIENT_APP_CALL_UNAVAILABLE`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+
+                val response = post("auth/request-call", """{"phone":"+7 701 123-45-67"}""")
+
+                assertEquals(HttpStatusCode.BadRequest, response.status)
+                assertTrue(response.bodyAsText().contains("CLIENT_APP_CALL_UNAVAILABLE"), response.bodyAsText())
+            }
+        }
+
+    @Test
     fun `данные профиля без подключения — CLIENT_NOT_FOUND, после подключения — главная`() =
         runTest {
             testApplication {
                 application { context(di) { configureServer() } }
-                val (orgId, clientId) = orThrow { ClientAppFixture.org("Динамо").let { it to ClientAppFixture.client(it, PHONE, name = "Иван Петров") } }
+                val (orgId, clientId) = ClientAppFixture.org("Динамо").let { it to ClientAppFixture.client(it, PHONE, name = "Иван Петров") }
                 val cookies = "${ClientAppJwtConfig.COOKIE_ACCESS_TOKEN}=${login().access}"
 
                 suspend fun home() = client.get("/api/client-app/home?orgId=${orgId.value}&clientId=${clientId.value}") { header(HttpHeaders.Cookie, cookies) }
@@ -262,7 +391,7 @@ class ClientAppAuthRoutesTest {
 
     /** Вход вторым браузером: прежние коды удаляются, чтобы не упереться в лимит частоты. */
     private suspend fun ApplicationTestBuilder.loginAgain(): Tokens {
-        orThrow { TestPostgres.db.sql("DELETE FROM client_app_codes").execute() }
+        TestPostgres.db.sql("DELETE FROM client_app_codes").execute()
         return login()
     }
 
@@ -281,7 +410,7 @@ class ClientAppAuthRoutesTest {
                 assertEquals(HttpStatusCode.OK, list.status)
                 val body = list.bodyAsText()
                 assertTrue(body.contains(sessionId(old.access)), body)
-                assertTrue(body.contains(""""id":"${sessionId(current.access)}","name":"Safari, iOS""""), body)
+                assertTrue(body.contains(""""id":"${sessionId(current.access)}","browser":"Safari 18","os":"iOS","platform":"IOS""""), body)
 
                 val cookies = "${ClientAppJwtConfig.COOKIE_ACCESS_TOKEN}=${current.access}"
                 assertEquals(HttpStatusCode.OK, post("sessions/terminate", """{"sessionId":"${sessionId(old.access)}"}""", cookies).status)
@@ -291,6 +420,25 @@ class ClientAppAuthRoutesTest {
                 val after = get("sessions", current.access)
                 assertEquals(HttpStatusCode.OK, after.status)
                 assertFalse(after.bodyAsText().contains(sessionId(old.access)))
+            }
+        }
+
+    @Test
+    fun `завершение других сеансов оставляет текущий и не трогает другой аккаунт`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+                val old = login()
+                val current = loginAgain()
+                val stranger = ClientAppFixture.account("+7 903 000-00-00")
+                val strangerSession = di.database.transaction { di.clientAppSessions.new(stranger, null, null, Clock.System.now(), Clock.System.now() - 30.days) }
+
+                val cookies = "${ClientAppJwtConfig.COOKIE_ACCESS_TOKEN}=${current.access}"
+                assertEquals(HttpStatusCode.OK, post("sessions/terminate-others", cookies = cookies).status)
+
+                assertEquals(HttpStatusCode.Unauthorized, get("sessions", old.access).status)
+                assertEquals(HttpStatusCode.OK, get("sessions", current.access).status)
+                assertTrue(di.database.transaction { di.clientAppSessions.isActive(strangerSession.id, stranger) })
             }
         }
 
@@ -314,7 +462,7 @@ class ClientAppAuthRoutesTest {
             testApplication {
                 application { context(di) { configureServer() } }
                 val volna =
-                    orThrow {
+                    run {
                         val dynamo = ClientAppFixture.org("Динамо")
                         val volna = ClientAppFixture.org("Волна", cabinet = false)
                         ClientAppFixture.client(dynamo, PHONE, ClientAppAccessStatus.CONNECTED)
@@ -333,13 +481,13 @@ class ClientAppAuthRoutesTest {
                 assertEquals(HttpStatusCode.Unauthorized, get("sessions", other.access).status)
                 assertEquals(HttpStatusCode.Unauthorized, refresh(other.refresh).status)
 
-                val statuses = orThrow { TestPostgres.db.sql("SELECT status FROM client_app_access ORDER BY status").list { it.get("status", String::class.java) } }
+                val statuses = TestPostgres.db.sql("SELECT status FROM client_app_access ORDER BY status").list { it.get("status", String::class.java) }
                 assertEquals(listOf("DISABLED", "DISABLED", "DISABLED", "NOT_ME"), statuses)
-                val anonymized = orThrow { TestPostgres.db.sql("SELECT count(*)::int AS n FROM client_app_accounts WHERE deleted_at IS NOT NULL AND phone_digits IS NULL").firstOrNull { it.get("n", Integer::class.java) } }
+                val anonymized = TestPostgres.db.sql("SELECT count(*)::int AS n FROM client_app_accounts WHERE deleted_at IS NOT NULL AND phone_digits IS NULL").firstOrNull { it.get("n", Integer::class.java) }
                 assertEquals(1, anonymized?.toInt())
 
                 val again = loginAgain()
-                orThrow { TestPostgres.db.sql("UPDATE organizations SET client_app_enabled = true WHERE id = :id").bind("id", volna).execute() }
+                TestPostgres.db.sql("UPDATE organizations SET client_app_enabled = true WHERE id = :id").bind("id", volna).execute()
                 val invitations = get("invitations", again.access).bodyAsText()
                 assertTrue(invitations.contains(""""invitations":[]"""), invitations)
                 val profiles = get("profiles", again.access).bodyAsText()

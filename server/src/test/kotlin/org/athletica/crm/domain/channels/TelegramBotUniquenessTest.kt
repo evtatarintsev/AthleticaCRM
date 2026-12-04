@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.channels
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
@@ -19,14 +17,15 @@ import org.athletica.infra.messaging.telegram.telegramTestApi
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 
 /** Тесты правила «один бот — одна интеграция» в [DbChannelIntegrations]. */
 class TelegramBotUniquenessTest {
     private val orgId = OrgId.new()
     private val otherOrgId = OrgId.new()
     private val integrations =
-        DbChannelIntegrations(ProviderChannelTransports(telegramTestApi { error("Bot API не вызывается") }, smsAeroTestApi { error("SMS Aero не вызывается") }), DbClientContacts(), DbChannelBindings())
+        DbChannelIntegrations(ProviderChannelTransports(telegramTestApi { error("Bot API не вызывается") }, smsAeroTestApi { error("SMS Aero не вызывается") }), DbClientContacts(Clock.System), DbChannelBindings())
 
     @Before
     fun setUp() {
@@ -37,8 +36,8 @@ class TelegramBotUniquenessTest {
         }
     }
 
-    private suspend fun add(org: OrgId, id: ChannelIntegrationId, token: String): Either<AppError, Unit> =
-        either {
+    private suspend fun add(org: OrgId, id: ChannelIntegrationId, token: String): Unit =
+        run {
             TestPostgres.db.transaction {
                 context(employeeContext(orgId = org)) {
                     integrations.add(id, testName("Бот"), ChannelConfig.TelegramBot(botToken = token, botUsername = "club_bot"))
@@ -49,11 +48,11 @@ class TelegramBotUniquenessTest {
     @Test
     fun `вторая интеграция с тем же токеном в другой организации отклоняется`() =
         runTest {
-            assertIs<Either.Right<Unit>>(add(orgId, ChannelIntegrationId.new(), "123:abc"))
+            add(orgId, ChannelIntegrationId.new(), "123:abc")
 
-            val result = add(otherOrgId, ChannelIntegrationId.new(), "123:abc")
+            val result = assertFailsWith<AppError> { add(otherOrgId, ChannelIntegrationId.new(), "123:abc") }
 
-            assertEquals("TELEGRAM_BOT_IN_USE", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("TELEGRAM_BOT_IN_USE", result.code)
         }
 
     @Test
@@ -63,14 +62,12 @@ class TelegramBotUniquenessTest {
             add(orgId, id, "123:abc")
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(employeeContext(orgId = orgId)) {
                             integrations.update(id, testName("Бот клуба"), ChannelConfig.TelegramBot(botToken = "123:abc"))
                         }
                     }
                 }
-
-            assertIs<Either.Right<Unit>>(result)
         }
 }

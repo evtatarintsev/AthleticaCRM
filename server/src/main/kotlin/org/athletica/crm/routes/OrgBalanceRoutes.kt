@@ -1,29 +1,33 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.orgbalance.OrgBalanceDetailResponse
-import org.athletica.crm.api.schemas.orgbalance.OrgBalanceJournalEntry
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.OrgBalanceApi
+import org.athletica.crm.api.generated.models.OrgBalanceDetailResponse
+import org.athletica.crm.api.generated.models.OrgBalanceJournalEntry
+import org.athletica.crm.core.EmployeeRequestContext
+import org.athletica.crm.core.permissions.requireOrgBalanceAccess
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.orgbalance.OrgBalanceEntry
 import org.athletica.crm.domain.orgbalance.OrgBalances
 import org.athletica.crm.storage.Database
 
-/**
- * Регистрирует маршруты баланса организации:
- * GET /org-balance/detail — текущий баланс и история операций.
- */
+/** Реализация [OrgBalanceApi]: текущий баланс организации и история операций. */
 context(db: Database, audit: AuditLog)
-fun RouteWithContext.orgBalanceRoutes(orgBalances: OrgBalances) {
-    get<Unit, OrgBalanceDetailResponse>("/org-balance/detail") {
-        db.transaction {
-            val balance = orgBalances.current()
-            OrgBalanceDetailResponse(
-                totalAmount = balance.totalAmount,
-                history = balance.history.map { it.toJournalEntry() },
-            )
-        }
+fun orgBalanceApi(orgBalances: OrgBalances): OrgBalanceApi =
+    object : OrgBalanceApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun detail(call: RoutingCall): OrgBalanceDetailResponse =
+            db.transaction {
+                requireOrgBalanceAccess()
+                val balance = orgBalances.current()
+                OrgBalanceDetailResponse(
+                    totalAmount = balance.totalAmount,
+                    history = balance.history.map { it.toJournalEntry() },
+                )
+            }
     }
-}
 
+/** Запись журнала баланса организации для ответа. */
 private fun OrgBalanceEntry.toJournalEntry() =
     OrgBalanceJournalEntry(
         id = id,

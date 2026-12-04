@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.sessions
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toJavaLocalDate
@@ -11,10 +8,9 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.entityids.toBranchId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.attendance.AttendanceMark
 import org.athletica.crm.domain.attendance.SessionRoster
@@ -28,6 +24,7 @@ import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
 /** Данные занятия, прочитанные из строки `sessions`; общие для всех состояний. */
 internal data class StoredSessionData(
@@ -38,8 +35,6 @@ internal data class StoredSessionData(
     override val endTime: LocalTime,
     override val hallId: HallId,
     override val isRescheduled: Boolean,
-    override val originSlotId: SlotId?,
-    override val originDate: LocalDate?,
     override val notes: String?,
     override val employeeIds: List<EmployeeId>,
     override val isEmployeeAssignmentOverridden: Boolean,
@@ -59,23 +54,25 @@ internal class DbCancelledSession(private val data: StoredSessionData) :
  * Запланированное занятие из PostgreSQL с данными [data].
  * Каждый переход обновляет строку только при `status = 'scheduled'`: если занятие уже
  * изменено параллельно, переход отклоняется и событие не публикуется.
- * [events] публикует события о проведении и отмене занятия.
+ * [events] публикует события о проведении и отмене занятия; [clock] — моменты переходов и «началось ли».
  */
 internal class DbScheduledSession(
     private val data: StoredSessionData,
     private val events: DomainEvents,
+    private val clock: Clock,
 ) : ScheduledSession,
     SessionData by data {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun cancel(): CancelledSession {
         val updated =
             tr
                 .sql(
                     """
-                    UPDATE sessions SET status = 'cancelled', cancelled_at = now()
+                    UPDATE sessions SET status = 'cancelled', cancelled_at = :now
                     WHERE id = :id AND org_id = :orgId AND status = 'scheduled'
                     """.trimIndent(),
                 )
+                .bind("now", clock.now())
                 .bind("id", id)
                 .bind("orgId", ctx.orgId)
                 .execute()
@@ -84,7 +81,7 @@ internal class DbScheduledSession(
         return DbCancelledSession(data)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun reschedule(
         newDate: LocalDate,
         newStartTime: LocalTime,
@@ -111,26 +108,27 @@ internal class DbScheduledSession(
                 .execute()
         requireTransition(updated, cannotReschedule())
         val moved = data.copy(date = newDate, startTime = newStartTime, endTime = newEndTime, hallId = newHallId, isRescheduled = true)
-        return DbScheduledSession(moved, events)
+        return DbScheduledSession(moved, events, clock)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun complete(): CompletedSession {
         if (!hasStarted()) {
-            raise(CommonDomainError("SESSION_NOT_STARTED", Messages.SessionNotStarted.localize()))
+            throw CommonDomainError("SESSION_NOT_STARTED", Messages.SessionNotStarted.localize())
         }
         val participants = SessionRoster.load(id, groupId, date, SessionStatus.SCHEDULED)
         if (participants.any { it.mark is AttendanceMark.Unmarked }) {
-            raise(CommonDomainError("SESSION_JOURNAL_INCOMPLETE", Messages.SessionJournalIncomplete.localize()))
+            throw CommonDomainError("SESSION_JOURNAL_INCOMPLETE", Messages.SessionJournalIncomplete.localize())
         }
         val updated =
             tr
                 .sql(
                     """
-                    UPDATE sessions SET status = 'completed', completed_at = now()
+                    UPDATE sessions SET status = 'completed', completed_at = :now
                     WHERE id = :id AND org_id = :orgId AND status = 'scheduled'
                     """.trimIndent(),
                 )
+                .bind("now", clock.now())
                 .bind("id", id)
                 .bind("orgId", ctx.orgId)
                 .execute()
@@ -156,22 +154,23 @@ internal class DbScheduledSession(
     }
 
     /** Наступило ли время начала занятия в часовом поясе организации. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun hasStarted(): Boolean =
         tr
             .sql(
                 """
-                SELECT (s.date + s.start_time) AT TIME ZONE o.timezone <= now() AS started
+                SELECT (s.date + s.start_time) AT TIME ZONE o.timezone <= :now AS started
                 FROM sessions s
                 JOIN organizations o ON o.id = s.org_id
                 WHERE s.id = :id AND s.org_id = :orgId
                 """.trimIndent(),
             )
+            .bind("now", clock.now())
             .bind("id", id)
             .bind("orgId", ctx.orgId)
             .firstOrNull { it.asBoolean("started") } ?: false
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun setEmployees(employees: List<Employee>): ScheduledSession {
         val branchId =
             tr
@@ -179,7 +178,7 @@ internal class DbScheduledSession(
                 .bind("groupId", groupId)
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { row -> row.asUuid("branch_id").toBranchId() }
-                ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+                ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
         val distinctEmployees = employees.distinctBy { it.id }
         distinctEmployees.forEach { employee ->
             ensure(employee.hasAccessTo(branchId)) { CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()) }
@@ -203,7 +202,7 @@ internal class DbScheduledSession(
                 .execute()
         }
         val assigned = data.copy(employeeIds = distinctEmployees.map { it.id }, isEmployeeAssignmentOverridden = true)
-        return DbScheduledSession(assigned, events)
+        return DbScheduledSession(assigned, events, clock)
     }
 }
 
@@ -211,9 +210,8 @@ internal class DbScheduledSession(
  * Отклоняет переход ошибкой [error], если строка занятия не обновлена:
  * занятие уже не запланировано — его изменили параллельно.
  */
-context(raise: Raise<AppError>)
 private fun requireTransition(updatedRows: Long, error: CommonDomainError) {
     if (updatedRows != 1L) {
-        raise(error)
+        throw error
     }
 }

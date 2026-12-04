@@ -1,0 +1,47 @@
+[
+  [
+    "Date",
+    "Kind",
+    "Cash account",
+    "Article",
+    "Amount",
+    "Client",
+    "Sale",
+    "Counterparty",
+    "Comment",
+    "Author",
+    "Reversed",
+    "Reversal reason",
+    "Reversed by"
+  ],
+  [
+    "2026-02-03",
+    "EXPENSE",
+    "Касса",
+    "Хозтовары",
+    "-200.00",
+    "",
+    "",
+    "",
+    "'=SUM(A1), \"кавычки\"",
+    "Владелец",
+    "false",
+    "",
+    ""
+  ],
+  [
+    "2026-01-15",
+    "PAYMENT",
+    "Касса",
+    "Поступления от клиентов",
+    "1000.00",
+    "Вера",
+    "<id:1>",
+    "",
+    "",
+    "Владелец",
+    "false",
+    "",
+    ""
+  ]
+]

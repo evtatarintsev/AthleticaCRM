@@ -19,7 +19,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.configureServer
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.testDi
 import org.junit.Before
@@ -27,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** Регистрация и `/auth/me` в демо-режиме и без него. */
 class DemoModeRoutesTest {
@@ -51,7 +51,7 @@ class DemoModeRoutesTest {
     }
 
     /** Значение `n` запроса [sql]. */
-    private suspend fun num(sql: String): Long = orThrow { TestPostgres.db.sql(sql).firstOrNull { it.asLong("n") } ?: 0 }
+    private suspend fun num(sql: String): Long = TestPostgres.db.sql(sql).firstOrNull { it.asLong("n") } ?: 0
 
     /** Поднимает приложение с зависимостями [di] и выполняет [block] его клиентом. */
     private fun withApp(di: Di, block: suspend (HttpClient) -> Unit) =
@@ -62,14 +62,14 @@ class DemoModeRoutesTest {
 
     @Test
     fun `в демо-режиме регистрация наполняет организацию и me сообщает признак демо`() =
-        withApp(testDi().copy(demoData = DemoData())) { client ->
+        withApp(testDi().copy(demoData = DemoData(Clock.System))) { client ->
             val signup = signUp(client)
             assertEquals(HttpStatusCode.OK, signup.status, signup.bodyAsText())
             assertTrue(demoFlag(client, signup))
             assertTrue(num("SELECT count(*) AS n FROM clients") > 0)
             assertTrue(num("SELECT count(*) AS n FROM sessions WHERE status = 'completed'") > 0)
             assertTrue(num("SELECT count(*) AS n FROM sales") > 0)
-            assertEquals("Демо-клуб", orThrow { TestPostgres.db.sql("SELECT name AS n FROM organizations").firstOrNull { it.get("n", String::class.java) } })
+            assertEquals("Демо-клуб", TestPostgres.db.sql("SELECT name AS n FROM organizations").firstOrNull { it.get("n", String::class.java) })
         }
 
     @Test
@@ -86,7 +86,7 @@ class DemoModeRoutesTest {
 
     @Test
     fun `ошибка наполнения отклоняет регистрацию целиком`() =
-        withApp(testDi().copy(demoData = DemoData(tasks = DemoFixture.failingTasks))) { client ->
+        withApp(testDi().copy(demoData = DemoData(Clock.System, tasks = DemoFixture.failingTasks))) { client ->
             val signup = signUp(client)
             assertNotEquals(HttpStatusCode.OK, signup.status)
             assertEquals(0, num("SELECT count(*) AS n FROM organizations"))

@@ -1,25 +1,26 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.sportcatalog.SportCatalogDisciplineSchema
-import org.athletica.crm.api.schemas.sportcatalog.SportCatalogNamesSchema
-import org.athletica.crm.api.schemas.sportcatalog.SportCatalogResponse
-import org.athletica.crm.api.schemas.sportcatalog.SportCatalogSportSchema
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.SportCatalogApi
+import org.athletica.crm.api.generated.models.SportCatalogDisciplineSchema
+import org.athletica.crm.api.generated.models.SportCatalogNamesSchema
+import org.athletica.crm.api.generated.models.SportCatalogResponse
+import org.athletica.crm.api.generated.models.SportCatalogSportSchema
+import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.sportcatalog.CatalogDiscipline
 import org.athletica.crm.core.sportcatalog.CatalogNames
 import org.athletica.crm.core.sportcatalog.CatalogSport
 import org.athletica.crm.core.sportcatalog.SportCatalog
 
 /**
- * Маршрут каталога видов спорта: отдаёт каталог целиком, со всеми языками и синонимами.
+ * Реализация [SportCatalogApi]: каталог видов спорта целиком, со всеми языками и синонимами.
  * Ответ не зависит от организации и языка запроса, поэтому к БД не обращается.
  */
-fun RouteWithContext.sportCatalogRoutes() {
-    route("/sport-catalog") {
-        get<Unit, SportCatalogResponse>("/list") {
-            SportCatalogResponse(SportCatalog.sports.map { it.toSchema() })
-        }
+fun sportCatalogApi(): SportCatalogApi =
+    object : SportCatalogApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall): SportCatalogResponse = SportCatalogResponse(SportCatalog.sports.map { it.toSchema() })
     }
-}
 
 /** Схема вида спорта для ответа. */
 private fun CatalogSport.toSchema() =

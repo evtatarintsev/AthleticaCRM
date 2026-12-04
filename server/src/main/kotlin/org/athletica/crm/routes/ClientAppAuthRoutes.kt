@@ -1,146 +1,154 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.Raise
-import arrow.core.raise.context.raise
-import arrow.core.raise.either
 import com.auth0.jwt.interfaces.Payload
 import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
 import io.ktor.http.auth.HttpAuthHeader
-import io.ktor.server.auth.authenticate
+import io.ktor.http.auth.parseAuthorizationHeader
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal
 import io.ktor.server.request.ApplicationRequest
 import io.ktor.server.request.header
 import io.ktor.server.response.ResponseCookies
-import io.ktor.server.response.respond
-import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingCall
-import io.ktor.server.routing.get
-import io.ktor.server.routing.post
-import io.ktor.server.routing.route
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import org.athletica.crm.api.schemas.clientapp.ClientAppLoginRequest
-import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCodeRequest
-import org.athletica.crm.api.schemas.clientapp.ClientAppRequestCodeResponse
-import org.athletica.crm.api.schemas.clientapp.ClientAppSessionsResponse
-import org.athletica.crm.api.schemas.clientapp.ClientAppTerminateSessionRequest
+import org.athletica.crm.api.generated.ClientAppAuthApi
+import org.athletica.crm.api.generated.models.ClientAppLoginRequest
+import org.athletica.crm.api.generated.models.ClientAppRefreshRequest
+import org.athletica.crm.api.generated.models.ClientAppRequestCallRequest
+import org.athletica.crm.api.generated.models.ClientAppRequestCallResponse
+import org.athletica.crm.api.generated.models.ClientAppRequestCodeRequest
+import org.athletica.crm.api.generated.models.ClientAppRequestCodeResponse
+import org.athletica.crm.api.generated.models.ClientAppSessionsResponse
+import org.athletica.crm.api.generated.models.ClientAppTerminateSessionRequest
+import org.athletica.crm.api.generated.models.ClientAppTokensResponse
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.entityids.ClientAppAccountId
 import org.athletica.crm.core.entityids.ClientAppSessionId
 import org.athletica.crm.core.entityids.toClientAppAccountId
 import org.athletica.crm.core.entityids.toClientAppSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.SessionRevoked
 import org.athletica.crm.domain.clientapp.ClientAppConfig
 import org.athletica.crm.domain.clientapp.auth.CodeIssue
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
 import org.athletica.crm.read.ReadViews
-import org.athletica.crm.read.auth.userAgentInfo
 import org.athletica.crm.read.clientapp.ClientAppSessionsQuery
 import org.athletica.crm.security.ClientAppJwtConfig
 import org.athletica.crm.security.JwtConfig
 import org.athletica.crm.storage.Database
+import org.athletica.crm.usecases.clientapp.CallRequest
 import org.athletica.crm.usecases.clientapp.ClientAppAccountDeletion
 import org.athletica.crm.usecases.clientapp.ClientAppSignIn
 import org.athletica.crm.usecases.clientapp.SignedIn
 import org.athletica.crm.usecases.clientapp.VerificationCodeDelivery
-import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.uuid.Uuid
 
-/** Имя провайдера аутентификации клиентского API. */
-const val CLIENT_JWT = "client-jwt"
+/** Имя провайдера аутентификации клиентского API — имя схемы `ClientJwt` в спеке. */
+const val CLIENT_JWT = "ClientJwt"
 
 /**
- * Маршруты входа в кабинет `/client-app/auth/...`: запрос кода, вход и обновление — без токена,
- * выход — под [CLIENT_JWT]. Доставку кода [delivery] запускает в фоне [scope] после ответа.
- * Под [CLIENT_JWT] здесь же сеансы аккаунта из [views] с их завершением и удаление аккаунта [deletion]:
- * выход и удаление стирают cookie кабинета.
+ * Вход в кабинет `/client-app/auth/...` (маршруты генерируются из спеки): запрос кода и звонка, вход
+ * и обновление — без токена, выход — под [CLIENT_JWT]. Вход и обновление веб-кабинета отдают токены [jwt]
+ * в cookie, мобильного приложения (`/mobile/login`, `/mobile/refresh`) — в теле ответа. Доставку кода
+ * [delivery] запускает в фоне [scope]. Под [CLIENT_JWT] здесь же сеансы аккаунта из [views] с их завершением
+ * и удаление аккаунта [deletion]: выход и удаление стирают cookie кабинета.
  */
-context(jwt: ClientAppJwtConfig, config: ClientAppConfig)
-fun Route.clientAppAuthRoutes(
-    db: Database,
-    views: ReadViews,
-    signIn: ClientAppSignIn,
-    deletion: ClientAppAccountDeletion,
-    delivery: VerificationCodeDelivery,
-    scope: CoroutineScope,
-) {
-    authenticate(CLIENT_JWT) {
-        route("/client-app") {
-            get("/sessions") {
-                either {
-                    val query = ClientAppSessionsQuery(Clock.System.now(), jwt.refreshTokenTtl)
-                    context(call.clientAccountContext()) { db.transaction { views.clientAppSessions.sessions(query) } }
-                }.fold({ call.respondError(it) }, { call.respond(it) })
-            }.contract(getContract<Unit, ClientAppSessionsResponse>())
+class ClientAppAuthRoutes(
+    private val db: Database,
+    private val views: ReadViews,
+    private val signIn: ClientAppSignIn,
+    private val deletion: ClientAppAccountDeletion,
+    private val delivery: VerificationCodeDelivery,
+    private val scope: CoroutineScope,
+    private val jwt: ClientAppJwtConfig,
+    private val config: ClientAppConfig,
+) : ClientAppAuthApi {
+    context(ctx: ClientAccountContext)
+    override suspend fun sessions(call: RoutingCall): ClientAppSessionsResponse {
+        val query = ClientAppSessionsQuery(jwt.now(), jwt.refreshTokenTtl)
+        return db.transaction { views.clientAppSessions.sessions(query) }
+    }
 
-            post("/sessions/terminate") {
-                either {
-                    val request = call.body<ClientAppTerminateSessionRequest>()
-                    context(call.clientAccountContext()) { signIn.terminate(request.sessionId) }
-                }.fold({ call.respondError(it) }, { call.respond(Unit) })
-            }.contract(postContract<ClientAppTerminateSessionRequest, Unit>())
+    context(ctx: ClientAccountContext)
+    override suspend fun sessionsTerminate(
+        call: RoutingCall,
+        body: ClientAppTerminateSessionRequest,
+    ) {
+        signIn.terminate(body.sessionId)
+    }
 
-            post("/account/delete") {
-                either {
-                    context(call.clientAccountContext()) { deletion.delete(Clock.System.now()) }
-                    call.response.cookies.clearClientAppCookies()
-                    call.respond(Unit)
-                }.onLeft { call.respondError(it) }
-            }.contract(postContract<Unit, Unit>())
+    context(ctx: ClientAccountContext)
+    override suspend fun sessionsTerminateOthers(call: RoutingCall) {
+        signIn.terminateOthers()
+    }
+
+    context(ctx: ClientAccountContext)
+    override suspend fun accountDelete(call: RoutingCall) {
+        deletion.delete(jwt.now())
+        context(jwt, config) { call.response.cookies.clearClientAppCookies() }
+    }
+
+    override suspend fun requestCode(
+        call: RoutingCall,
+        body: ClientAppRequestCodeRequest,
+    ): ClientAppRequestCodeResponse {
+        val issue = signIn.requestCode(body.phone, call.langFromRequest(), jwt.now())
+        if (issue is CodeIssue.Issued) {
+            PhoneDigits.from(body.phone)?.let { phone -> scope.launch { delivery.deliver(phone, issue.id, issue.code) } }
+        }
+        return ClientAppRequestCodeResponse(issue is CodeIssue.Issued, issue.retryAfter.inWholeSeconds, config.termsVersion)
+    }
+
+    override suspend fun requestCall(
+        call: RoutingCall,
+        body: ClientAppRequestCallRequest,
+    ): ClientAppRequestCallResponse {
+        val result = signIn.requestCall(body.phone, call.request.clientIp(), call.langFromRequest(), jwt.now())
+        val started = result as? CallRequest.Started
+        return ClientAppRequestCallResponse(
+            started = started != null,
+            retryAfterSeconds = result.retryAfter.inWholeSeconds,
+            callPhone = started?.callPhone,
+            callPhoneHtml = started?.callPhoneHtml,
+            expiresInSeconds = started?.expiresIn?.inWholeSeconds ?: 0,
+            termsVersion = config.termsVersion,
+        )
+    }
+
+    override suspend fun login(
+        call: RoutingCall,
+        body: ClientAppLoginRequest,
+    ) {
+        context(jwt, config) { call.response.cookies.setClientAppCookies(call.signIn(signIn, body)) }
+    }
+
+    override suspend fun refresh(call: RoutingCall) {
+        context(jwt, config) {
+            val token = clientAppRefreshToken(call.request.cookies[ClientAppJwtConfig.COOKIE_REFRESH_TOKEN])
+            call.response.cookies.setClientAppCookies(signIn.refreshed(token, call.request.clientIp()))
         }
     }
 
-    route("/client-app/auth") {
-        post("/request-code") {
-            either {
-                val request = call.body<ClientAppRequestCodeRequest>()
-                val issue = signIn.requestCode(request.phone, call.langFromRequest(), Clock.System.now())
-                call.respond(ClientAppRequestCodeResponse(issue is CodeIssue.Issued, issue.retryAfter.inWholeSeconds, config.termsVersion))
-                if (issue is CodeIssue.Issued) {
-                    PhoneDigits.from(request.phone)?.let { phone -> scope.launch { delivery.deliver(phone, issue.id, issue.code, request.viaSms) } }
-                }
-            }.onLeft { call.respondError(it) }
-        }.contract(postContract<ClientAppRequestCodeRequest, ClientAppRequestCodeResponse>())
+    override suspend fun mobileLogin(
+        call: RoutingCall,
+        body: ClientAppLoginRequest,
+    ): ClientAppTokensResponse = context(jwt) { call.signIn(signIn, body).tokens() }
 
-        post("/login") {
-            either {
-                val request = call.body<ClientAppLoginRequest>()
-                val signedIn =
-                    signIn.login(
-                        request.phone,
-                        request.code,
-                        request.acceptedTermsVersion,
-                        sessionName(call.request.header(HttpHeaders.UserAgent)),
-                        call.langFromRequest(),
-                        Clock.System.now(),
-                    )
-                call.response.cookies.setClientAppCookies(signedIn)
-                call.respond(Unit)
-            }.onLeft { call.respondError(it) }
-        }.contract(postContract<ClientAppLoginRequest, Unit>())
-
-        post("/refresh") {
-            either {
-                val token = call.request.clientAppRefreshToken()
-                val session = signIn.refresh(token.accountId, token.sessionId, token.jti, Clock.System.now())
-                call.response.cookies.setClientAppCookies(SignedIn(token.accountId, session))
-                call.respond(Unit)
-            }.onLeft { call.respondError(it) }
-        }.contract(postContract<Unit, Unit>())
-
-        authenticate(CLIENT_JWT) {
-            post("/logout") {
-                either {
-                    context(call.clientAccountContext()) { signIn.logout() }
-                    call.response.cookies.clearClientAppCookies()
-                    call.respond(Unit)
-                }.onLeft { call.respondError(it) }
-            }.contract(postContract<Unit, Unit>())
+    override suspend fun mobileRefresh(
+        call: RoutingCall,
+        body: ClientAppRefreshRequest,
+    ): ClientAppTokensResponse =
+        context(jwt) {
+            val token = clientAppRefreshToken(body.refreshToken)
+            signIn.refreshed(token, call.request.clientIp()).tokens()
         }
+
+    context(ctx: ClientAccountContext)
+    override suspend fun logout(call: RoutingCall) {
+        signIn.logout()
+        context(jwt, config) { call.response.cookies.clearClientAppCookies() }
     }
 }
 
@@ -159,8 +167,47 @@ suspend fun clientAppPrincipal(
     return JWTPrincipal(payload).takeIf { isActive(claims.second, claims.first) }
 }
 
-/** Access токен кабинета из его cookie; заголовок `Authorization` клиентский API не принимает. */
-fun ApplicationRequest.clientAppAuthHeader(): HttpAuthHeader? = cookies[ClientAppJwtConfig.COOKIE_ACCESS_TOKEN]?.let { HttpAuthHeader.Single("Bearer", it) }
+/**
+ * Access токен клиентского API: cookie веб-кабинета, а без неё — заголовок `Authorization: Bearer`
+ * мобильного приложения. Токен CRM не пройдёт ни так, ни так: его подпись проверяет другой ключ.
+ * Неразборчивый заголовок — то же, что его отсутствие (HTTP 401), а не исключение (HTTP 500).
+ */
+fun ApplicationRequest.clientAppAuthHeader(): HttpAuthHeader? =
+    cookies[ClientAppJwtConfig.COOKIE_ACCESS_TOKEN]?.let { HttpAuthHeader.Single("Bearer", it) }
+        ?: header(HttpHeaders.Authorization)?.let { runCatching { parseAuthorizationHeader(it) }.getOrNull() }
+
+/**
+ * IP клиента: последний адрес `X-Forwarded-For` — его дописывает наш nginx (`$proxy_add_x_forwarded_for`),
+ * а начало заголовка клиент может подделать. Без заголовка — адрес соединения.
+ */
+private fun ApplicationRequest.clientIp(): String? = header("X-Forwarded-For")?.substringAfterLast(',')?.trim()?.ifEmpty { null } ?: local.remoteAddress
+
+/** Вход по коду или звонку из [request]: сеанс запоминает `User-Agent` и IP. */
+context(jwt: ClientAppJwtConfig)
+private suspend fun RoutingCall.signIn(
+    signIn: ClientAppSignIn,
+    request: ClientAppLoginRequest,
+): SignedIn =
+    signIn.login(
+        request.phone,
+        request.code,
+        request.acceptedTermsVersion,
+        this.request.header(HttpHeaders.UserAgent),
+        this.request.clientIp(),
+        langFromRequest(),
+        jwt.now(),
+    )
+
+/** Новые токены сеанса по проверенному refresh токену [token] (ротация refresh) с адреса [ip]. */
+context(jwt: ClientAppJwtConfig)
+private suspend fun ClientAppSignIn.refreshed(
+    token: ClientAppRefreshToken,
+    ip: String?,
+): SignedIn = SignedIn(token.accountId, refresh(token.accountId, token.sessionId, token.jti, ip, jwt.now()))
+
+/** Токены сеанса [this] в теле ответа мобильному приложению. */
+context(jwt: ClientAppJwtConfig)
+private fun SignedIn.tokens(): ClientAppTokensResponse = ClientAppTokensResponse(jwt.accessToken(accountId, session), jwt.refreshToken(accountId, session))
 
 /** Контекст аккаунта из принципала [CLIENT_JWT]; вызывается только под `authenticate(CLIENT_JWT)`. */
 fun RoutingCall.clientAccountContext(): ClientAccountContext {
@@ -175,12 +222,6 @@ private fun Payload.clientClaims(): Pair<ClientAppAccountId, ClientAppSessionId>
     return accountId.toClientAppAccountId() to sessionId.toClientAppSessionId()
 }
 
-/** Название сеанса для списка сеансов — браузер и система без версий (`Safari, iOS`) из [userAgent]. */
-fun sessionName(userAgent: String?): String? {
-    val info = userAgentInfo(userAgent)
-    return listOfNotNull(info.browser?.substringBefore(' '), info.os).joinToString(", ").ifEmpty { null }
-}
-
 /** Проверенный refresh токен кабинета. */
 private data class ClientAppRefreshToken(
     /** Аккаунт из claim `accountId`. */
@@ -191,16 +232,16 @@ private data class ClientAppRefreshToken(
     val jti: Uuid,
 )
 
-/** Refresh токен кабинета из его cookie; нет, не подписан, истёк или не refresh — [SessionRevoked] (HTTP 401). */
-context(jwt: ClientAppJwtConfig, raise: Raise<AppError>)
-private fun ApplicationRequest.clientAppRefreshToken(): ClientAppRefreshToken {
+/** Проверенный refresh токен [raw] (cookie кабинета или тело мобильного запроса); нет, не подписан, истёк или не refresh — [SessionRevoked] (HTTP 401). */
+context(jwt: ClientAppJwtConfig)
+private fun clientAppRefreshToken(raw: String?): ClientAppRefreshToken {
     val payload =
-        cookies[ClientAppJwtConfig.COOKIE_REFRESH_TOKEN]
+        raw
             ?.let { runCatching { jwt.verifier.verify(it) }.getOrNull() }
             ?.takeIf { it.getClaim(JwtConfig.CLAIM_TYPE).asString() == JwtConfig.TYPE_REFRESH }
-            ?: raise(SessionRevoked)
-    val (accountId, sessionId) = payload.clientClaims() ?: raise(SessionRevoked)
-    val jti = payload.id?.let { Uuid.parseOrNull(it) } ?: raise(SessionRevoked)
+            ?: throw SessionRevoked()
+    val (accountId, sessionId) = payload.clientClaims() ?: throw SessionRevoked()
+    val jti = payload.id?.let { Uuid.parseOrNull(it) } ?: throw SessionRevoked()
     return ClientAppRefreshToken(accountId, sessionId, jti)
 }
 

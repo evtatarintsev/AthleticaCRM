@@ -1,6 +1,6 @@
 package org.athletica.crm.read.schedule
 
-import org.athletica.crm.api.schemas.schedule.SessionColorKey
+import org.athletica.crm.api.sessionColorPalette
 import org.athletica.crm.core.entityids.DisciplineId
 import org.athletica.crm.core.entityids.GroupId
 import kotlin.test.Test
@@ -21,7 +21,7 @@ class ScheduleColorTest {
     @Test
     fun `ключ зависит только от битов UUID`() {
         val discipline = DisciplineId(Uuid.parse("00000000-0000-7000-8000-000000000003"))
-        assertEquals(SessionColorKey.palette[3], colorKeyFor(GroupId.new(), discipline))
+        assertEquals(sessionColorPalette[3], colorKeyFor(GroupId.new(), discipline))
     }
 
     @Test
@@ -34,13 +34,13 @@ class ScheduleColorTest {
     @Test
     fun `занятие без дисциплины получает ключ по группе`() {
         val group = GroupId(Uuid.parse("00000000-0000-7000-8000-000000000005"))
-        assertEquals(SessionColorKey.palette[5], colorKeyFor(group, null))
+        assertEquals(sessionColorPalette[5], colorKeyFor(group, null))
     }
 
     @Test
     fun `ключ всегда из палитры`() {
         repeat(200) {
-            assertTrue(colorKeyFor(GroupId.new(), null) in SessionColorKey.palette)
+            assertTrue(colorKeyFor(GroupId.new(), null) in sessionColorPalette)
         }
     }
 }

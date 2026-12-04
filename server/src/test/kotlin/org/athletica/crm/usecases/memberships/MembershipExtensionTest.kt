@@ -4,11 +4,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.memberships.MembershipExtendedEventSchema
+import org.athletica.crm.api.generated.models.MembershipEventSchemaExtended
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.MembershipId
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.memberships.Activation
 import org.athletica.crm.domain.memberships.ActiveMembership
 import org.athletica.crm.domain.memberships.MembershipFixture
@@ -19,6 +19,7 @@ import org.athletica.crm.storage.asString
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -54,13 +55,13 @@ class MembershipExtensionTest {
         id: MembershipId,
         endDate: LocalDate,
         reason: String = "перенос сборов",
-    ) = assertIs<CommonDomainError>(extend(id, endDate, reason).leftOrNull()).code
+    ) = assertIs<CommonDomainError>(assertFailsWith<AppError> { extend(id, endDate, reason) }).code
 
     private suspend fun active(id: MembershipId) = assertIs<ActiveMembership>(fixture.reload(id))
 
     /** Данные записей аудита абонемента [id] с автором, от старых к новым. */
     private suspend fun auditRows(id: MembershipId): List<Pair<String, String>> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT username, data::text AS data FROM audit_logs WHERE entity_id = :id ORDER BY created_at, id")
                 .bind("id", id)
@@ -95,7 +96,7 @@ class MembershipExtensionTest {
 
             val events = fixture.tx { context(fixture.ctx) { DbMembershipHistoryView().byMembership(id) } }.entries.map { it.event }
 
-            assertEquals(MembershipExtendedEventSchema(date(30), date(15, 12), "перенос сборов"), events[0])
+            assertEquals(MembershipEventSchemaExtended(date(30), date(15, 12), "перенос сборов"), events[0])
         }
 
     @Test
@@ -155,9 +156,11 @@ class MembershipExtensionTest {
 
             for ((id, code) in listOf(inactive to "MEMBERSHIP_NOT_ACTIVE", closed to "MEMBERSHIP_FINAL", revoked to "MEMBERSHIP_FINAL")) {
                 val error =
-                    fixture.attempt {
-                        fixture.memberships.byId(id).extendManually(date(31, 12), "перенос", date(1))
-                    }.leftOrNull()
+                    assertFailsWith<AppError> {
+                        fixture.attempt {
+                            fixture.memberships.byId(id).extendManually(date(31, 12), "перенос", date(1))
+                        }
+                    }
                 assertEquals(code, assertIs<CommonDomainError>(error).code)
                 assertTrue("EXTENDED" !in fixture.eventKinds(id))
             }
@@ -192,7 +195,7 @@ class MembershipExtensionTest {
 
     /** Отмечает уведомление «к закрытию» абонемента [id] как отправленное. */
     private suspend fun markCloseNotified(id: MembershipId) {
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("UPDATE memberships SET close_notified_at = :at WHERE id = :id")
                 .bind("at", Instant.parse("2026-12-01T09:00:00Z"))

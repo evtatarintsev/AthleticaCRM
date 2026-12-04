@@ -1,0 +1,39 @@
+{
+  "mappings": [
+    {
+      "name": "SMS Aero: auth",
+      "request": { "method": "POST", "url": "/smsaero/v2/auth" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "success": true, "data": null, "message": null }
+      }
+    },
+    {
+      "name": "SMS Aero: sign/list — одна одобренная подпись E2E",
+      "request": { "method": "POST", "urlPath": "/smsaero/v2/sign/list" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "success": true,
+          "data": {
+            "0": { "id": 1, "name": "E2E", "status": 1 },
+            "links": { "self": "/v2/sign/list?page=1" },
+            "totalCount": "1"
+          },
+          "message": null
+        }
+      }
+    },
+    {
+      "name": "SMS Aero: sms/send",
+      "request": { "method": "POST", "url": "/smsaero/v2/sms/send" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "success": true, "data": { "id": 12345, "status": 8 }, "message": null }
+      }
+    }
+  ]
+}

@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.sessions
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.core.EmployeeRequestContext
@@ -9,8 +7,6 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.entityids.SlotId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.employees.Employee
@@ -41,18 +37,6 @@ interface SessionData {
 
     /** Занятие было перенесено с оригинальной даты/времени. */
     val isRescheduled: Boolean
-
-    /** Версия слота расписания, породившая занятие; `null` — занятие создано вручную. */
-    val originSlotId: SlotId?
-
-    /** Дата, на которую версия слота предписала занятие (неизменна при переносе). Null для ручных занятий. */
-    val originDate: LocalDate?
-
-    /**
-     * Занятие создано вручную и не управляется расписанием.
-     * Выводится из отсутствия происхождения, поэтому рассинхрон с [originSlotId] невозможен.
-     */
-    val isManual: Boolean get() = originSlotId == null
 
     /** Произвольные заметки к занятию. */
     val notes: String?
@@ -88,14 +72,14 @@ interface ScheduledSession : Session {
      * Отменяет занятие и публикует событие об отмене; отметки журнала перестают учитываться.
      * Если занятие уже не запланировано (изменено параллельно) — ошибка `SESSION_CANNOT_CANCEL`.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun cancel(): CancelledSession
 
     /**
      * Переносит занятие на дату [newDate], время [newStartTime]..[newEndTime] в зал [newHallId].
      * Если занятие уже не запланировано — ошибка `SESSION_CANNOT_RESCHEDULE`.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun reschedule(
         newDate: LocalDate,
         newStartTime: LocalTime,
@@ -108,7 +92,7 @@ interface ScheduledSession : Session {
      * Ошибки: `SESSION_CANNOT_COMPLETE` (занятие уже не запланировано), `SESSION_NOT_STARTED`
      * (время начала не наступило), `SESSION_JOURNAL_INCOMPLETE` (есть неотмеченные участники).
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun complete(): CompletedSession
 
     /**
@@ -117,7 +101,7 @@ interface ScheduledSession : Session {
      * иначе ошибка `EMPLOYEE_NOT_FOUND`; если занятие уже не запланировано —
      * `SESSION_CANNOT_ASSIGN_EMPLOYEES`.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun setEmployees(employees: List<Employee>): ScheduledSession
 }
 
@@ -128,11 +112,11 @@ interface CompletedSession : Session
 interface CancelledSession : Session
 
 /** Отменяет занятие [this]; не запланированное — ошибка `SESSION_CANNOT_CANCEL`. */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 suspend fun Session.cancel(): CancelledSession = scheduledOr(cannotCancel()).cancel()
 
 /** Переносит занятие [this], см. [ScheduledSession.reschedule]; не запланированное — `SESSION_CANNOT_RESCHEDULE`. */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 suspend fun Session.reschedule(
     newDate: LocalDate,
     newStartTime: LocalTime,
@@ -144,19 +128,18 @@ suspend fun Session.reschedule(
 }
 
 /** Проводит занятие [this], см. [ScheduledSession.complete]; не запланированное — `SESSION_CANNOT_COMPLETE`. */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 suspend fun Session.complete(): CompletedSession = scheduledOr(cannotComplete()).complete()
 
 /** Меняет преподавателей занятия [this] на [employees]; не запланированное — `SESSION_CANNOT_ASSIGN_EMPLOYEES`. */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 suspend fun Session.setEmployees(employees: List<Employee>): ScheduledSession = scheduledOr(cannotAssignEmployees()).setEmployees(employees)
 
 /** Занятие [this] как запланированное; иначе ошибка [error]. */
-context(raise: Raise<AppError>)
 private fun Session.scheduledOr(error: CommonDomainError): ScheduledSession =
     when (this) {
         is ScheduledSession -> this
-        is CompletedSession, is CancelledSession -> raise(error)
+        is CompletedSession, is CancelledSession -> throw error
     }
 
 /** Ошибка отмены не запланированного занятия. */

@@ -1,19 +1,17 @@
 package org.athletica.crm.read.schedule
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.schedule.ScheduleCoachSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleDisciplineSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleGroupSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleHallSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleListResponse
-import org.athletica.crm.api.schemas.schedule.ScheduleSessionSchema
+import org.athletica.crm.api.generated.models.ScheduleCoachSchema
+import org.athletica.crm.api.generated.models.ScheduleDisciplineSchema
+import org.athletica.crm.api.generated.models.ScheduleGroupSchema
+import org.athletica.crm.api.generated.models.ScheduleHallSchema
+import org.athletica.crm.api.generated.models.ScheduleListResponse
+import org.athletica.crm.api.generated.models.ScheduleSessionSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toHallId
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.read.SessionSql
 import org.athletica.crm.storage.QueryBuilder
@@ -31,7 +29,7 @@ import org.athletica.crm.storage.asUuid
  * Занятия без группы отсекаются самим `JOIN groups`.
  */
 class DbScheduleView : ScheduleView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(query: ScheduleQuery): ScheduleListResponse {
         val sessions =
             tr

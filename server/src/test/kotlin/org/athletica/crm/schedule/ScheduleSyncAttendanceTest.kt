@@ -9,12 +9,12 @@ import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.entityids.toHallId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.attendance.AttendanceMark
 import org.athletica.crm.domain.sessions.DbScheduleSync
 import org.athletica.crm.storage.asLocalTime
 import org.athletica.crm.storage.asUuid
+import org.athletica.crm.systemCalendar
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,7 +26,7 @@ import kotlin.test.assertNotNull
  */
 class ScheduleSyncAttendanceTest {
     private val fixture = AttendanceFixture()
-    private val sync = DbScheduleSync()
+    private val sync = DbScheduleSync(systemCalendar())
 
     /** Ближайший понедельник строго после сегодняшнего дня. */
     private val nextMonday = generateSequence(fixture.today.plusDays(1)) { it.plusDays(1) }.first { it.dayOfWeek.name == "MONDAY" }
@@ -40,7 +40,7 @@ class ScheduleSyncAttendanceTest {
 
     /** Слот по понедельникам в 10:00–11:00 с сегодняшнего дня и занятие ближайшего понедельника. */
     private suspend fun slotWithSession(): Pair<SlotId, SessionId> =
-        orThrow {
+        run {
             val slot =
                 fixture.schedule.insertSlot(fixture.groupId, fixture.hallId, DayOfWeek.MONDAY, LocalTime(10, 0), LocalTime(11, 0), fixture.today)
             sync()
@@ -55,7 +55,7 @@ class ScheduleSyncAttendanceTest {
 
     @Test
     fun `занятие с отметкой переживает удаление слота`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val client = fixture.insertClient("Аня")
@@ -78,7 +78,7 @@ class ScheduleSyncAttendanceTest {
 
     @Test
     fun `занятие с разовым участником не перезаписывается при смене свойств слота`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val guest = fixture.insertClient("Гость")

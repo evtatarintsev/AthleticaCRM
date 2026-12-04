@@ -1,19 +1,15 @@
 package org.athletica.crm.read.employees
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.employees.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.EmployeeDetailResponse
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.employees.EmployeePermission
@@ -21,10 +17,9 @@ import org.athletica.crm.employeeContext
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
@@ -50,20 +45,18 @@ class DbEmployeeDetailViewTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org").execute()
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", otherOrgId).bind("name", "Other Org").execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org").execute()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", otherOrgId).bind("name", "Other Org").execute()
         }
     }
 
     /** Вставляет сотрудника [name] в организацию [org]; [allBranchesAccess] — доступ ко всем филиалам. */
     private suspend fun insertEmployee(name: String, org: OrgId = orgId, allBranchesAccess: Boolean = true): EmployeeId =
-        orThrow {
+        run {
             val id = EmployeeId.new()
             TestPostgres.db
                 .sql(
@@ -77,8 +70,8 @@ class DbEmployeeDetailViewTest {
             return id
         }
 
-    private suspend fun detail(id: EmployeeId): Either<AppError, EmployeeDetailResponse> =
-        either {
+    private suspend fun detail(id: EmployeeId): EmployeeDetailResponse =
+        run {
             TestPostgres.db.transaction { context(ctx) { view.byId(EmployeeDetailQuery(id, Clock.System.now())) } }
         }
 
@@ -87,7 +80,7 @@ class DbEmployeeDetailViewTest {
         runTest {
             val id = insertEmployee("Иван")
 
-            val response = detail(id).getOrElse { fail("Unexpected error: $it") }
+            val response = detail(id)
 
             assertEquals(id, response.id)
             assertEquals("Иван", response.name)
@@ -104,7 +97,7 @@ class DbEmployeeDetailViewTest {
 
     @Test
     fun `возвращает роли, персональные выдачи и отзывы прав`() =
-        orThrow {
+        run {
             runTest {
                 val id = insertEmployee("Менеджер")
                 val roleId = Uuid.random()
@@ -128,18 +121,18 @@ class DbEmployeeDetailViewTest {
                     .bind("revoked", UserPermission.CAN_VIEW_CLIENT_BALANCE.name)
                     .execute()
 
-                val response = detail(id).getOrElse { fail("Unexpected error: $it") }
+                val response = detail(id)
 
                 assertEquals(listOf(roleId), response.roles.map { it.id })
                 assertEquals("Тренер", response.roles.first().name)
-                assertEquals(setOf(UserPermission.CAN_VIEW_ALL_TASKS), response.grantedPermissions)
-                assertEquals(setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE), response.revokedPermissions)
+                assertEquals(listOf(UserPermission.CAN_VIEW_ALL_TASKS), response.grantedPermissions)
+                assertEquals(listOf(UserPermission.CAN_VIEW_CLIENT_BALANCE), response.revokedPermissions)
             }
         }
 
     @Test
     fun `возвращает выбранные филиалы при ограниченном доступе`() =
-        orThrow {
+        run {
             runTest {
                 val id = insertEmployee("Тренер", allBranchesAccess = false)
                 val branchId = BranchId.new()
@@ -152,7 +145,7 @@ class DbEmployeeDetailViewTest {
                     .bind("employeeId", id).bind("branchId", branchId)
                     .execute()
 
-                val response = detail(id).getOrElse { fail("Unexpected error: $it") }
+                val response = detail(id)
 
                 assertEquals(false, response.allBranchesAccess)
                 assertEquals(listOf(branchId), response.branchIds)
@@ -162,9 +155,9 @@ class DbEmployeeDetailViewTest {
     @Test
     fun `возвращает EMPLOYEE_NOT_FOUND для неизвестного id`() =
         runTest {
-            val result = detail(EmployeeId.new())
+            val result = assertFailsWith<AppError> { detail(EmployeeId.new()) }
 
-            assertEquals("EMPLOYEE_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("EMPLOYEE_NOT_FOUND", result.code)
         }
 
     @Test
@@ -172,8 +165,8 @@ class DbEmployeeDetailViewTest {
         runTest {
             val id = insertEmployee("Чужой", org = otherOrgId)
 
-            val result = detail(id)
+            val result = assertFailsWith<AppError> { detail(id) }
 
-            assertEquals("EMPLOYEE_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("EMPLOYEE_NOT_FOUND", result.code)
         }
 }

@@ -2,7 +2,25 @@ plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.ktor)
+    alias(libs.plugins.ktlint)
+    // фиксирует версию shadow, которую подтягивает плагин ktor
+    alias(libs.plugins.shadow) apply false
     application
+}
+
+ktlint {
+    version.set("1.6.0")
+    filter {
+        include("**/src/**")
+        // вывод typespec-эмиттеров: стиль задаёт эмиттер
+        exclude { it.file.path.contains("/api/generated/") }
+    }
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
+    compilerOptions {
+        freeCompilerArgs.add("-opt-in=kotlin.uuid.ExperimentalUuidApi")
+    }
 }
 
 kotlin {
@@ -19,10 +37,7 @@ application {
 }
 
 dependencies {
-    implementation(projects.shared)
-    implementation(libs.arrow.core)
     implementation(libs.clikt)
-    implementation(libs.arrow.fx.coroutines)
     implementation(libs.logback)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.auth)
@@ -49,7 +64,7 @@ dependencies {
     implementation(libs.ktor.client.contentNegotiation)
     implementation(libs.commons.csv)
     implementation(libs.fastexcel.reader)
-    testImplementation(libs.fastexcel.writer)
+    implementation(libs.fastexcel.writer)
     implementation(libs.koog.agents.core)
     implementation(libs.koog.http)
     implementation(libs.koog.openai)
@@ -61,35 +76,6 @@ dependencies {
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.kotlinx.coroutines.test)
-}
-
-/**
- * Генератор контрактов веб-клиента. Отдельный source set: в jar сервера не попадает,
- * видит код сервера и его зависимости.
- */
-val contracts: SourceSet by sourceSets.creating {
-    compileClasspath += sourceSets.main.get().output
-    runtimeClasspath += sourceSets.main.get().output
-}
-
-configurations[contracts.implementationConfigurationName].extendsFrom(configurations.implementation.get())
-configurations[contracts.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
-
-dependencies {
-    "contractsImplementation"(libs.ktor.server.testHost)
-    testImplementation(contracts.output)
-}
-
-/** Генерирует `contracts.ts` CRM (`web/`) и кабинета клиента (`cabinet/`) из маршрутов сервера и схем `shared`. */
-tasks.register<JavaExec>("generateWebContracts") {
-    group = "build"
-    description = "Генерирует контракты API CRM и кабинета (web/ и cabinet/src/api/generated/contracts.ts)"
-    classpath = contracts.runtimeClasspath
-    mainClass.set("org.athletica.crm.contracts.GenerateWebContractsKt")
-    args(
-        rootProject.file("web/src/api/generated/contracts.ts").absolutePath,
-        rootProject.file("cabinet/src/api/generated/contracts.ts").absolutePath,
-    )
 }
 
 tasks.named<Jar>("shadowJar") {

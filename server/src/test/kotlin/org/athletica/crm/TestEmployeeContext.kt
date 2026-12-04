@@ -15,7 +15,7 @@ import org.athletica.crm.domain.employees.EmployeePermission
 /**
  * Собирает контекст запроса сотрудника для тестов. Сотрудник — [EmployeeStub] с идентификатором
  * [employeeId], именем [employeeName], настройкой прав [permissions] и доступом к филиалам
- * [availableBranches]; запрос выполняется в организации [orgId] и филиале [branchId].
+ * [availableBranches], признаком владельца [isOwner]; запрос выполняется в организации [orgId] и филиале [branchId].
  * Сессионные поля ([userId], [username], [clientIp], [sessionId]), язык [lang] и валюта [currency]
  * получают значения по умолчанию, которые тест может переопределить.
  *
@@ -29,6 +29,7 @@ fun employeeContext(
     permissions: EmployeePermission = EmployeePermission(),
     availableBranches: EmployeeBranchAccess = EmployeeBranchAccess.All,
     employeeName: String = "Сотрудник",
+    isOwner: Boolean = false,
     userId: UserId = UserId.new(),
     username: String = "test@example.com",
     lang: Lang = Lang.RU,
@@ -41,6 +42,7 @@ fun employeeContext(
             id = employeeId,
             userId = userId,
             name = employeeName,
+            isOwner = isOwner,
             permissionSettings = permissions,
             availableBranches = availableBranches,
         )

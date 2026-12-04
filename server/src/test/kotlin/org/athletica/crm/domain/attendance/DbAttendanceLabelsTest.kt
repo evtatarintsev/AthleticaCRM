@@ -1,13 +1,11 @@
 package org.athletica.crm.domain.attendance
 
-import arrow.core.raise.Raise
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.attendance.AttendanceFixture
 import org.athletica.crm.core.attendance.AttendanceLabelScope
 import org.athletica.crm.core.audit.AuditActionType
 import org.athletica.crm.core.entityids.AttendanceLabelId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.storage.Transaction
@@ -15,12 +13,13 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** DB-тесты справочника меток: жизненный цикл метки, уникальность названия и аудит. */
 class DbAttendanceLabelsTest {
     private val fixture = AttendanceFixture()
     private val audit = AuditLogStub()
-    private val labels = AuditAttendanceLabels(DbAttendanceLabels(), audit)
+    private val labels = AuditAttendanceLabels(DbAttendanceLabels(Clock.System), audit)
 
     @Before
     fun setUp() {
@@ -82,9 +81,9 @@ class DbAttendanceLabelsTest {
             fixture.setUp()
             create("Болеет")
 
-            val result = fixture.runInContext { labels.new(AttendanceLabelId.new(), "болеет", AttendanceLabelScope.ABSENT).save() }
+            val result = runCatching { fixture.inContext { labels.new(AttendanceLabelId.new(), "болеет", AttendanceLabelScope.ABSENT).save() } }
 
-            assertEquals("ATTENDANCE_LABEL_ALREADY_EXISTS", fixture.errorCode(result))
+            assertEquals("ATTENDANCE_LABEL_ALREADY_EXISTS", fixture.errorCode { result.getOrThrow() })
             assertEquals(1, fixture.inContext { labels.list(includeArchived = true) }.size)
         }
 
@@ -93,9 +92,9 @@ class DbAttendanceLabelsTest {
         runTest {
             fixture.setUp()
 
-            val result = fixture.runInContext { labels.new(AttendanceLabelId.new(), "  ", AttendanceLabelScope.ANY).save() }
+            val result = runCatching { fixture.inContext { labels.new(AttendanceLabelId.new(), "  ", AttendanceLabelScope.ANY).save() } }
 
-            assertEquals("ATTENDANCE_LABEL_NAME_BLANK", fixture.errorCode(result))
+            assertEquals("ATTENDANCE_LABEL_NAME_BLANK", fixture.errorCode { result.getOrThrow() })
         }
 
     @Test
@@ -131,7 +130,7 @@ private class AuditLogStub : AuditLog {
     /** Записанные события по порядку. */
     val events: MutableList<AuditEvent> = mutableListOf()
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun log(event: AuditEvent) {
         events.add(event)
     }

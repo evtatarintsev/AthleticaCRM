@@ -1,8 +1,5 @@
 package org.athletica.crm.usecases.messaging
 
-import arrow.core.Either
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,15 +24,17 @@ import org.athletica.crm.storage.Transaction
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 /** Тесты приёма входящих, автопривязки по номеру и ручного разбора по чату. */
 class InboundTest {
     private val orgId = OrgId.new()
     private val otherOrgId = OrgId.new()
     private val clientId = ClientId.new()
-    private val stores = InboundStores(DbChannelBindings(), DbInboundReceipts(), DbConversations(), DbChannelChats(), DbClientContacts())
+    private val stores = InboundStores(DbChannelBindings(), DbInboundReceipts(Clock.System), DbConversations(Clock.System), DbChannelChats(), DbClientContacts(Clock.System))
     private val employeeCtx = employeeContext(orgId = orgId)
     private val integrationId = ChannelIntegrationId.new()
 
@@ -51,20 +50,20 @@ class InboundTest {
     }
 
     /** Выполняет [block] в системном контексте организации, как поллер. */
-    private suspend fun <T> system(block: suspend context(RequestContext, Transaction, Raise<AppError>) () -> T): Either<AppError, T> =
-        either {
+    private suspend fun <T> system(block: suspend context(RequestContext, Transaction) () -> T): T =
+        run {
             TestPostgres.db.transaction {
                 val ctx = SystemContexts.forOrg(orgId)
                 context(ctx) { block() }
             }
         }
 
-    private suspend fun receive(address: String, body: String): ClientId? = assertIs<Either.Right<ClientId?>>(system { receiveInbound(integrationId, address, body, stores) }).value
+    private suspend fun receive(address: String, body: String): ClientId? = system { receiveInbound(integrationId, address, body, stores) }
 
-    private suspend fun linkByPhone(address: String, phone: String): PhoneLinkResult = assertIs<Either.Right<PhoneLinkResult>>(system { linkChatByPhone(integrationId, address, phone, stores) }).value
+    private suspend fun linkByPhone(address: String, phone: String): PhoneLinkResult = system { linkChatByPhone(integrationId, address, phone, stores) }
 
-    private suspend fun assign(address: String, client: ClientId = clientId): Either<AppError, Unit> =
-        either {
+    private suspend fun assign(address: String, client: ClientId = clientId): Unit =
+        run {
             TestPostgres.db.transaction {
                 context(employeeCtx) { assignChat(integrationId, address, client, stores) }
             }
@@ -89,7 +88,7 @@ class InboundTest {
             receive("chat-1", "второе")
             receive("chat-1", "третье")
 
-            assertIs<Either.Right<Unit>>(system { linkChat(integrationId, "chat-1", clientId, stores) })
+            system { linkChat(integrationId, "chat-1", clientId, stores) }
 
             assertEquals(listOf("первое", "второе", "третье"), MessagingFixture.inboundBodies(clientId))
             assertEquals(0L, MessagingFixture.unresolvedCount(integrationId))
@@ -144,7 +143,7 @@ class InboundTest {
             receive("chat-1", "первое")
             receive("chat-1", "второе")
 
-            assertIs<Either.Right<Unit>>(assign("chat-1"))
+            assign("chat-1")
             assertEquals(0L, MessagingFixture.unresolvedCount(integrationId))
 
             assertEquals(clientId, receive("chat-1", "третье"))
@@ -159,11 +158,11 @@ class InboundTest {
 
             val results =
                 withContext(Dispatchers.IO) {
-                    listOf(clientId, other).map { client -> async { assign("chat-1", client) } }.awaitAll()
+                    listOf(clientId, other).map { client -> async { runCatching { assign("chat-1", client) } } }.awaitAll()
                 }
 
-            assertEquals(1, results.count { it is Either.Right })
-            val error = assertIs<Either.Left<AppError>>(results.single { it is Either.Left }).value
+            assertEquals(1, results.count { it.isSuccess })
+            val error = assertIs<AppError>(results.single { it.isFailure }.exceptionOrNull())
             assertEquals("CHAT_ALREADY_LINKED", error.code)
             val bound = MessagingFixture.boundClient(integrationId, "chat-1")
             val winner = listOf(clientId, other).single { it.toString() == bound }
@@ -176,7 +175,7 @@ class InboundTest {
             MessagingFixture.insertBinding(orgId, integrationId, clientId, "chat-1")
             receive("chat-2", "С другого телефона")
 
-            assertIs<Either.Right<Unit>>(assign("chat-2"))
+            assign("chat-2")
 
             assertEquals(clientId.toString(), MessagingFixture.boundClient(integrationId, "chat-2"))
             assertEquals(clientId.toString(), MessagingFixture.boundClient(integrationId, "chat-1"))
@@ -188,7 +187,7 @@ class InboundTest {
             MessagingFixture.insertBinding(orgId, integrationId, clientId, "chat-1")
             val other = MessagingFixture.insertClient(orgId, name = "Сидоров")
 
-            val error = assertIs<Either.Left<AppError>>(assign("chat-1", other)).value
+            val error = assertFailsWith<AppError> { assign("chat-1", other) }
 
             assertEquals("CHAT_ALREADY_LINKED", error.code)
         }
@@ -199,7 +198,7 @@ class InboundTest {
             val foreign = MessagingFixture.insertClient(otherOrgId)
             receive("chat-1", "Привет")
 
-            assertEquals("NOT_FOUND", assertIs<Either.Left<AppError>>(assign("chat-unknown")).value.code)
-            assertEquals("NOT_FOUND", assertIs<Either.Left<AppError>>(assign("chat-1", foreign)).value.code)
+            assertEquals("NOT_FOUND", assertFailsWith<AppError> { assign("chat-unknown") }.code)
+            assertEquals("NOT_FOUND", assertFailsWith<AppError> { assign("chat-1", foreign) }.code)
         }
 }

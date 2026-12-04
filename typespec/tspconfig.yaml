@@ -1,0 +1,34 @@
+# Настройки эмиттеров спеки API. Какие эмиттеры запускать, выбирает задача (`--emit`), см. README.md.
+output-dir: "{project-root}/tsp-output"
+options:
+  typespec-ktor-emitter:
+    package: org.athletica.crm.api.generated
+    # пути — от корня репозитория; модели, интерфейсы и роуты коммитятся в исходники server
+    emitter-output-dir: "{project-root}/.."
+    models-dir: server/src/main/kotlin/org/athletica/crm/api/generated/models
+    server-dir: server/src/main/kotlin/org/athletica/crm/api/generated
+    # операции под схемой аутентификации выполняются в контексте, который строит приложение
+    auth-contexts:
+      EmployeeJwt: org.athletica.crm.core.EmployeeRequestContext
+      ClientJwt: org.athletica.crm.core.ClientAccountContext
+    # сервер отвечает call.respond(Unit): 200 и {}; клиенты тело не читают
+    void-status: 200
+    void-body: unit
+  typespec-zod-emitter:
+    # пути в files — от корня репозитория
+    emitter-output-dir: "{project-root}/.."
+    path-prefix: "/api/"
+    header:
+      - "Сгенерировано эмиттером typespec-zod-emitter из спеки typespec/main.tsp."
+      - "Не редактировать вручную: после изменения спеки выполните `npm run contracts`."
+    # операции namespace Crm — веб-клиент CRM, Cabinet — кабинет клиента
+    files:
+      Crm: crm/web/src/api/generated/contracts.ts
+      Cabinet: cabinet/web/src/api/generated/contracts.ts
+  typespec-fuzz-emitter:
+    # документ для фаззера e2e (Schemathesis): OpenAPI без @noFuzz-операций и со связями по id
+    emitter-output-dir: "{project-root}/.."
+    output-file: e2e/openapi/openapi.json
+    # как и у typespec-ktor-emitter: сервер отвечает на void 200 и {}
+    void-status: 200
+    void-body: unit

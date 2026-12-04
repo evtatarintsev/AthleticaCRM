@@ -1,0 +1,68 @@
+{
+  "months": [
+    "2026-01",
+    "2026-02"
+  ],
+  "rows": [
+    {
+      "articleId": "<id:1>",
+      "name": "Хозтовары",
+      "parentId": null,
+      "parentName": null,
+      "direction": "EXPENSE",
+      "kind": "article",
+      "amounts": [
+        {
+          "minorUnits": 0,
+          "currency": "RUB"
+        },
+        {
+          "minorUnits": 20000,
+          "currency": "RUB"
+        }
+      ],
+      "total": {
+        "minorUnits": 20000,
+        "currency": "RUB"
+      }
+    },
+    {
+      "articleId": "<id:2>",
+      "name": "Поступления от клиентов",
+      "parentId": null,
+      "parentName": null,
+      "direction": "INCOME",
+      "kind": "article",
+      "amounts": [
+        {
+          "minorUnits": 100000,
+          "currency": "RUB"
+        },
+        {
+          "minorUnits": 0,
+          "currency": "RUB"
+        }
+      ],
+      "total": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      }
+    }
+  ],
+  "opening": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "closing": {
+    "minorUnits": 80000,
+    "currency": "RUB"
+  },
+  "receipts": {
+    "minorUnits": 100000,
+    "currency": "RUB"
+  },
+  "expenses": {
+    "minorUnits": 20000,
+    "currency": "RUB"
+  }
+}

@@ -1,16 +1,14 @@
 package org.athletica.crm.read.groups
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.groups.GroupEmployee
-import org.athletica.crm.api.schemas.groups.GroupListItem
-import org.athletica.crm.api.schemas.groups.GroupListResponse
-import org.athletica.crm.api.schemas.groups.GroupSelectItem
-import org.athletica.crm.api.schemas.groups.ScheduleSlot
+import org.athletica.crm.api.generated.models.GroupEmployee
+import org.athletica.crm.api.generated.models.GroupListItem
+import org.athletica.crm.api.generated.models.GroupListResponse
+import org.athletica.crm.api.generated.models.GroupSelectItem
+import org.athletica.crm.api.generated.models.ScheduleSlot
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toGroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.QueryBuilder
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLocalDateOrNull
@@ -23,7 +21,7 @@ import org.athletica.crm.storage.asUuid
  * и тренеры собираются JSONB-агрегатами в том же запросе, что и сами группы.
  */
 class DbGroupListView : GroupListView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(query: GroupListQuery): GroupListResponse {
         val groups =
             tr
@@ -37,13 +35,14 @@ class DbGroupListView : GroupListView {
                     """.trimIndent(),
                 )
                 .bindScope()
+                .bind("today", query.today)
                 .bindFilters(query)
                 .list { row -> row.toListItem() }
 
         return GroupListResponse(groups = groups, total = totalCount())
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun forSelect(): List<GroupSelectItem> =
         tr
             .sql(
@@ -58,13 +57,13 @@ class DbGroupListView : GroupListView {
             .list { row -> GroupSelectItem(row.asUuid("id").toGroupId(), row.asString("name")) }
 
     /** Считает все группы организации и филиала — без фильтров [GroupListQuery]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
-    private suspend fun totalCount(): UInt =
+    context(ctx: EmployeeRequestContext, tr: Transaction)
+    private suspend fun totalCount(): Int =
         tr
             .sql("SELECT COUNT(*) AS cnt FROM groups g WHERE g.org_id = :orgId AND g.branch_id = :branchId")
             .bindScope()
             .firstOrNull { row -> row.asLong("cnt") }
-            ?.toUInt() ?: 0u
+            ?.toInt() ?: 0
 
     /** Привязывает параметры организации и филиала. */
     context(ctx: EmployeeRequestContext)
@@ -129,7 +128,7 @@ class DbGroupListView : GroupListView {
                     ) ORDER BY ss.day_of_week, ss.start_time), '[]'::jsonb)
                FROM schedule_slots ss
                LEFT JOIN halls h ON h.id = ss.hall_id
-              WHERE ss.group_id = g.id AND ss.validity @> CURRENT_DATE)
+              WHERE ss.group_id = g.id AND ss.validity @> CAST(:today AS DATE))
             """.trimIndent()
 
         /**
@@ -143,7 +142,7 @@ class DbGroupListView : GroupListView {
                         UNION ALL
                         SELECT upper(ss.validity) FROM schedule_slots ss WHERE ss.group_id = g.id
                     ) changes
-              WHERE d > CURRENT_DATE)
+              WHERE d > CAST(:today AS DATE))
             """.trimIndent()
 
         /** Тренеры группы, отсортированные по имени. */

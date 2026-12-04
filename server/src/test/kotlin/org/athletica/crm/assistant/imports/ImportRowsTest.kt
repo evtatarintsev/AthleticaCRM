@@ -1,12 +1,10 @@
 package org.athletica.crm.assistant.imports
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.assistant.AssistantImportRow
-import org.athletica.crm.api.schemas.assistant.AssistantImportRowError
-import org.athletica.crm.api.schemas.assistant.AssistantImportRowStatus
-import org.athletica.crm.api.schemas.assistant.AssistantImportWarning
+import org.athletica.crm.api.generated.models.AssistantImportRow
+import org.athletica.crm.api.generated.models.AssistantImportRowError
+import org.athletica.crm.api.generated.models.AssistantImportRowStatus
+import org.athletica.crm.api.generated.models.AssistantImportWarning
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.contacts.ContactType
 import org.athletica.crm.core.customfields.CustomFieldDefinition
@@ -16,12 +14,12 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.errors.AppError
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 /** Применение сопоставления к строкам: каждое правило и независимость ошибок строк. */
 class ImportRowsTest {
     private val header = listOf("ФИО", "Пол", "Дата", "Телефон", "Email", "Уровень")
-    private val level = either { CustomFieldDefinition.Text("level".toFieldKey(), "Уровень", isRequired = true) }.getOrNull()!!
+    private val level = CustomFieldDefinition.Text("level".toFieldKey(), "Уровень", isRequired = true)
 
     private fun source(vararg rows: List<String?>, uncertain: Set<Pair<Int, Int>> = emptySet()) =
         ImportSource(
@@ -45,7 +43,7 @@ class ImportRowsTest {
 
     private fun args(vararg extra: (PrepareImportArgs) -> PrepareImportArgs) = extra.fold(PrepareImportArgs("s", headerRow = 1, columns = columns, genderValues = mapOf("м" to Gender.MALE, "Ж" to Gender.FEMALE))) { a, f -> f(a) }
 
-    private fun parse(source: ImportSource, args: PrepareImportArgs = args()): ParsedImport = either { ImportRows.parse(source, args, listOf(level)) }.getOrNull()!!
+    private fun parse(source: ImportSource, args: PrepareImportArgs = args()): ParsedImport = ImportRows.parse(source, args, listOf(level))
 
     private fun rows(source: ImportSource, args: PrepareImportArgs = args()) = parse(source, args).candidates.map { it.view }
 
@@ -144,7 +142,7 @@ class ImportRowsTest {
     fun sheetAndColumnArguments() {
         val two = ImportSource(listOf(SourceSheet("A", emptyList()), SourceSheet("B", emptyList())))
 
-        fun code(source: ImportSource, args: PrepareImportArgs) = assertIs<Either.Left<AppError>>(either { ImportRows.parse(source, args, listOf(level)) }).value.code
+        fun code(source: ImportSource, args: PrepareImportArgs) = assertFailsWith<AppError> { ImportRows.parse(source, args, listOf(level)) }.code
         assertEquals("ASSISTANT_IMPORT_SHEET_REQUIRED", code(two, args()))
         assertEquals("ASSISTANT_IMPORT_SHEET_UNKNOWN", code(two, args({ it.copy(sheet = "C") })))
         assertEquals("ASSISTANT_VALIDATION", code(source(), args({ it.copy(columns = listOf(ImportColumn(0, ImportTarget.CUSTOM_FIELD, fieldKey = "balance"))) })))

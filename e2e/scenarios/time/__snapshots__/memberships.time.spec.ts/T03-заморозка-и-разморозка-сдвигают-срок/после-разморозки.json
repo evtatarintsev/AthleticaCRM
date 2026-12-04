@@ -1,0 +1,99 @@
+{
+  "membership": {
+    "id": "<id:2>",
+    "name": "Месяц",
+    "tariffPlanId": null,
+    "sessionsTotal": 8,
+    "sessionsRemaining": 8,
+    "durationValue": 1,
+    "durationUnit": "MONTHS",
+    "price": {
+      "minorUnits": 300000,
+      "currency": "RUB"
+    },
+    "activationMode": "IMMEDIATE",
+    "activationDeadline": null,
+    "closeMode": "MANUAL",
+    "issuedOn": "2045-03-01",
+    "groups": [
+      {
+        "id": "<id:3>",
+        "name": "Взрослые"
+      }
+    ],
+    "state": {
+      "type": "active",
+      "startDate": "2045-03-01",
+      "endDate": "2045-04-02",
+      "termPosition": "IN_TERM",
+      "endingSoon": [],
+      "closePending": false,
+      "freeze": null
+    },
+    "sale": {
+      "saleId": "<id:4>",
+      "paid": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "debt": {
+        "minorUnits": 300000,
+        "currency": "RUB"
+      },
+      "paymentState": "UNPAID"
+    }
+  },
+  "history": [
+    {
+      "id": "<id:5>",
+      "occurredAt": "<ts>",
+      "actorId": "<id:1>",
+      "actorName": "Владелец",
+      "event": {
+        "type": "unfrozen",
+        "reason": "MANUAL",
+        "startDate": "2045-03-10",
+        "endDate": "2045-03-14",
+        "membershipEndDate": "2045-04-02"
+      }
+    },
+    {
+      "id": "<id:6>",
+      "occurredAt": "<ts>",
+      "actorId": "<id:1>",
+      "actorName": "Владелец",
+      "event": {
+        "type": "frozen",
+        "startDate": "2045-03-10",
+        "endDate": "2045-03-14",
+        "reason": "Болезнь",
+        "membershipEndDate": "2045-04-05"
+      }
+    },
+    {
+      "id": "<id:7>",
+      "occurredAt": "<ts>",
+      "actorId": "<id:1>",
+      "actorName": "Владелец",
+      "event": {
+        "type": "activated",
+        "reason": "ON_ISSUE",
+        "startDate": "2045-03-01",
+        "endDate": "2045-03-31"
+      }
+    },
+    {
+      "id": "<id:8>",
+      "occurredAt": "<ts>",
+      "actorId": "<id:1>",
+      "actorName": "Владелец",
+      "event": {
+        "type": "issued",
+        "activationMode": "IMMEDIATE",
+        "activateOn": null,
+        "activationDeadline": null,
+        "closeMode": "MANUAL"
+      }
+    }
+  ]
+}

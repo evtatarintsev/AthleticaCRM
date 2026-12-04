@@ -1,23 +1,19 @@
 package org.athletica.crm.read.messaging
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.messaging.ClientConversationItemSchema
-import org.athletica.crm.api.schemas.messaging.InboxCounterResponse
-import org.athletica.crm.api.schemas.messaging.InboxFilterSchema
-import org.athletica.crm.api.schemas.messaging.InboxItemSchema
-import org.athletica.crm.api.schemas.messaging.InboxListResponse
-import org.athletica.crm.api.schemas.messaging.InboxMessageDirectionSchema
-import org.athletica.crm.api.schemas.messaging.UnresolvedChatItemSchema
+import org.athletica.crm.api.generated.models.InboxFilterSchema
+import org.athletica.crm.api.generated.models.InboxItemSchema
+import org.athletica.crm.api.generated.models.InboxItemSchemaClient
+import org.athletica.crm.api.generated.models.InboxItemSchemaUnresolved
+import org.athletica.crm.api.generated.models.InboxListResponse
+import org.athletica.crm.api.generated.models.InboxMessageDirectionSchema
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.channels.DbChannelChats
 import org.athletica.crm.domain.conversations.Author
 import org.athletica.crm.domain.conversations.DbConversationReadStates
@@ -41,9 +37,9 @@ class DbInboxViewTest {
     private val ivanov = ClientId.new()
     private val petrov = ClientId.new()
 
-    private val receipts = DbInboundReceipts()
+    private val receipts = DbInboundReceipts(Clock.System)
     private val chats = DbChannelChats()
-    private val conversations = DbConversations()
+    private val conversations = DbConversations(Clock.System)
     private val readStates = DbConversationReadStates()
     private val ctx = employeeContext(orgId = orgId)
     private val now = Clock.System.now()
@@ -66,13 +62,11 @@ class DbInboxViewTest {
         body: String,
         at: Instant,
     ) {
-        either {
-            TestPostgres.db.transaction {
-                context(ctx) {
-                    val conversation = conversations.forClient(clientId)
-                    conversation.appendInbound(integrationId, body, at)
-                    conversation.touch()
-                }
+        TestPostgres.db.transaction {
+            context(ctx) {
+                val conversation = conversations.forClient(clientId)
+                conversation.appendInbound(integrationId, body, at)
+                conversation.touch()
             }
         }
     }
@@ -81,13 +75,11 @@ class DbInboxViewTest {
         clientId: ClientId,
         body: String,
     ) {
-        either {
-            TestPostgres.db.transaction {
-                context(ctx) {
-                    val conversation = conversations.forClient(clientId)
-                    conversation.appendOutbound(Author.Employee(ctx.employee.id), body)
-                    conversation.touch()
-                }
+        TestPostgres.db.transaction {
+            context(ctx) {
+                val conversation = conversations.forClient(clientId)
+                conversation.appendOutbound(Author.Employee(ctx.employee.id), body)
+                conversation.touch()
             }
         }
     }
@@ -96,10 +88,8 @@ class DbInboxViewTest {
         clientId: ClientId,
         at: Instant,
     ) {
-        either {
-            TestPostgres.db.transaction {
-                context(ctx) { readStates.markRead(conversations.forClient(clientId).id, at) }
-            }
+        TestPostgres.db.transaction {
+            context(ctx) { readStates.markRead(conversations.forClient(clientId).id, at) }
         }
     }
 
@@ -110,40 +100,32 @@ class DbInboxViewTest {
         body: String,
         at: Instant,
     ) {
-        orThrow {
-            either {
-                TestPostgres.db.transaction {
-                    context(SystemContexts.forOrg(org)) { receipts.record(integration, address, body) }
-                }
+        run {
+            TestPostgres.db.transaction {
+                context(SystemContexts.forOrg(org)) { receipts.record(integration, address, body) }
             }
-            TestPostgres.db.sql("UPDATE inbound_receipts SET received_at = :at WHERE from_address = :address AND body = :body")
-                .bind("at", at).bind("address", address).bind("body", body).execute()
         }
+        TestPostgres.db.sql("UPDATE inbound_receipts SET received_at = :at WHERE from_address = :address AND body = :body")
+            .bind("at", at).bind("address", address).bind("body", body).execute()
     }
 
     private suspend fun list(
         filter: InboxFilterSchema = InboxFilterSchema.ALL,
         limit: Int = 50,
         offset: Int = 0,
-    ): InboxListResponse =
-        assertIs<Either.Right<InboxListResponse>>(
-            either { TestPostgres.db.transaction { context(ctx) { DbInboxView().list(InboxQuery(filter, limit, offset)) } } },
-        ).value
+    ): InboxListResponse = TestPostgres.db.transaction { context(ctx) { DbInboxView().list(InboxQuery(filter, limit, offset)) } }
 
-    private suspend fun counter(): Int =
-        assertIs<Either.Right<InboxCounterResponse>>(
-            either { TestPostgres.db.transaction { context(ctx) { DbInboxView().counter() } } },
-        ).value.count
+    private suspend fun counter(): Int = TestPostgres.db.transaction { context(ctx) { DbInboxView().counter() } }.count
 
     private fun InboxItemSchema.label(): String =
         when (this) {
-            is ClientConversationItemSchema -> clientName
-            is UnresolvedChatItemSchema -> "chat:$address"
+            is InboxItemSchemaClient -> clientName
+            is InboxItemSchemaUnresolved -> "chat:$address"
         }
 
     @Test
     fun `беседы и неразобранные чаты сортируются вместе, свежие первыми`() =
-        orThrow {
+        run {
             runTest {
                 inbound(ivanov, "Привет", now - 5.minutes)
                 unresolved(orgId, integrationId, "100", "Кто это?", now)
@@ -162,7 +144,7 @@ class DbInboxViewTest {
             inbound(ivanov, "Второе", now - 2.minutes)
             outbound(ivanov, "Ждём вас в среду")
 
-            val item = assertIs<ClientConversationItemSchema>(list().items.single())
+            val item = assertIs<InboxItemSchemaClient>(list().items.single())
 
             assertEquals(ivanov, item.clientId)
             assertEquals("Ждём вас в среду", item.lastMessageBody)
@@ -173,7 +155,7 @@ class DbInboxViewTest {
     @Test
     fun `запись неразобранного чата несёт данные чата и число сообщений`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(SystemContexts.forOrg(orgId)) { chats.upsert(integrationId, "100", "Пётр", "petr", "+79001234567") }
                 }
@@ -181,7 +163,7 @@ class DbInboxViewTest {
             unresolved(orgId, integrationId, "100", "первое", now - 2.minutes)
             unresolved(orgId, integrationId, "100", "второе", now - 1.minutes)
 
-            val item = assertIs<UnresolvedChatItemSchema>(list().items.single())
+            val item = assertIs<InboxItemSchemaUnresolved>(list().items.single())
 
             assertEquals(2, item.unresolvedCount)
             assertEquals("второе", item.lastMessageBody)
@@ -194,7 +176,7 @@ class DbInboxViewTest {
     @Test
     fun `клиент без сообщений и пустая беседа в список не попадают`() =
         runTest {
-            either { TestPostgres.db.transaction { context(ctx) { conversations.forClient(ivanov) } } }
+            TestPostgres.db.transaction { context(ctx) { conversations.forClient(ivanov) } }
 
             assertEquals(emptyList(), list().items)
         }

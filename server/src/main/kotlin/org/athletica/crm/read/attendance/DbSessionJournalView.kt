@@ -1,20 +1,17 @@
 package org.athletica.crm.read.attendance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.attendance.JournalParticipantSchema
-import org.athletica.crm.api.schemas.attendance.SessionJournalResponse
-import org.athletica.crm.api.schemas.schedule.ScheduleCoachSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleGroupSchema
-import org.athletica.crm.api.schemas.schedule.ScheduleHallSchema
+import org.athletica.crm.api.generated.models.JournalParticipantSchema
+import org.athletica.crm.api.generated.models.ScheduleCoachSchema
+import org.athletica.crm.api.generated.models.ScheduleGroupSchema
+import org.athletica.crm.api.generated.models.ScheduleHallSchema
+import org.athletica.crm.api.generated.models.SessionJournalResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toHallId
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.storage.Transaction
@@ -23,18 +20,19 @@ import org.athletica.crm.storage.asLocalDate
 import org.athletica.crm.storage.asLocalTime
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Instant
 
 /** Реализация [SessionJournalView] одним SQL: состав и тренеры собираются JSONB-агрегатами. */
 class DbSessionJournalView : SessionJournalView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
-    override suspend fun journal(sessionId: SessionId): SessionJournalResponse =
+    context(ctx: EmployeeRequestContext, tr: Transaction)
+    override suspend fun journal(sessionId: SessionId, now: Instant): SessionJournalResponse =
         tr
             .sql(
                 """
                 WITH s AS (
                     SELECT s.id, s.org_id, s.group_id, g.name AS group_name, s.date, s.start_time, s.end_time,
                            s.status, h.id AS hall_id, h.name AS hall_name,
-                           (s.date + s.start_time) AT TIME ZONE o.timezone <= now() AS has_started
+                           (s.date + s.start_time) AT TIME ZONE o.timezone <= :now AS has_started
                       FROM sessions s
                       JOIN groups g ON g.id = s.group_id
                       JOIN halls h ON h.id = s.hall_id
@@ -78,8 +76,9 @@ class DbSessionJournalView : SessionJournalView {
             )
             .bind("sessionId", sessionId)
             .bind("orgId", ctx.orgId)
+            .bind("now", now)
             .firstOrNull { row -> row.toJournal() }
-            ?: raise(CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено"))
+            ?: throw CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено")
 
     /** Собирает журнал из строки выборки. */
     private fun Row.toJournal(): SessionJournalResponse =

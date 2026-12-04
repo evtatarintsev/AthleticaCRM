@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Приложение клиента — вход и подключение</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css" rel="stylesheet">
+<style>
+body{margin:0;background:#E9E5DE;font-family:Manrope,system-ui,sans-serif;color:#0F172A}
+.page{max-width:1400px;margin:0 auto;padding:32px 24px 64px}
+.page h1{font-size:26px;font-weight:800;margin:0 0 6px}
+.page h2{font-size:19px;font-weight:800;margin:40px 0 4px}
+.page p{margin:0 0 18px;color:#5B6472;font-size:15px;line-height:22px;max-width:760px}
+.stage{display:flex;justify-content:center}
+.fr{border-radius:52px;border:10px solid #1f2328;overflow:hidden;position:relative;background:#F6F3EE;flex:none}
+.fr.big{width:390px;height:844px}
+.fr.small{width:254px;height:550px;border-width:7px;border-radius:36px}
+.fr.small .ph{transform:scale(.6513);transform-origin:0 0}
+.grid{display:flex;flex-wrap:wrap;gap:28px 22px;justify-content:center}
+.cap{text-align:center;font-size:14px;font-weight:700;margin-top:10px}
+.ph{width:390px;height:844px;position:absolute;left:0;top:0;color:#0F172A;background:#F6F3EE}
+.scr{position:absolute;inset:0;padding:56px 24px 32px;box-sizing:border-box;display:flex;flex-direction:column}
+.cd{background:#fff;border-radius:28px;box-shadow:0 8px 24px rgba(15,23,42,.08)}
+.h1{margin:0;font-size:30px;line-height:36px;font-weight:800;letter-spacing:-.02em}
+.lead{margin:12px 0 0;font-size:16px;line-height:24px;font-weight:500;color:#5B6472}
+.mu{color:#5B6472}
+.lnk{cursor:pointer}
+.ri{width:40px;height:40px;border-radius:999px;background:#DBF1F7;color:#0B5568;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+.back{width:44px;height:44px;flex:none;border-radius:999px;background:#fff;box-shadow:0 4px 14px rgba(15,23,42,.08);display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer}
+.btn{height:56px;border-radius:999px;background:#0E7490;box-shadow:0 10px 22px rgba(14,116,144,.28);color:#fff;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.btn2{height:50px;border-radius:999px;background:#DBF1F7;color:#0B5568;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ob{align-self:flex-start;height:44px;padding:0 18px;border-radius:999px;border:1.5px solid #D5D9DE;background:#fff;display:flex;align-items:center;font-size:15px;font-weight:700;cursor:pointer}
+.dis{height:48px;border-radius:999px;background:#ECE8E1;color:#6E7581;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.fld{height:56px;box-sizing:border-box;border-radius:999px;background:#fff;padding:0 22px;display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600;border:2px solid #fff;box-shadow:0 6px 16px rgba(15,23,42,.07)}
+.fld.on{border-color:#0E7490;box-shadow:0 0 0 5px #DBF1F7}
+.lbl{margin:0 0 8px 8px;font-size:14px;font-weight:700;color:#3B4450}
+.cell{height:70px;border-radius:24px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;border:2px solid #fff;box-shadow:0 6px 16px rgba(15,23,42,.07)}
+.cell.on{border-color:#0E7490;box-shadow:0 0 0 5px #DBF1F7}
+.dash{border:2px dashed #D8D2C8;border-radius:28px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px;text-align:center}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Приложение клиента: вход и подключение</h1>
+<p>Изменение <code>client-app-style</code>, утверждено 2026-12-01. Те же цвета, шрифт и кнопки, что у экранов приложения (<code>client-app.html</code>); нижнего меню здесь нет — человек ещё не вошёл. Путь: номер телефона → код из Telegram → приглашения организаций → проверка даты рождения → главная. Три ошибки в дате или «Это не я» — подключение приостановлено.</p>
+
+<h2>Прототип</h2>
+<p>Нажимайте «Получить код», «Войти», «Подключить», «Подтвердить», «Это не я» и стрелки «назад».</p>
+<div class="stage"><div class="fr big"><div class="ph" id="live"></div></div></div>
+
+<h2>Все экраны</h2>
+<p>Номер +7 999 123-45-67; по нему клиентов пригласили «Динамо» и «Волна»; в «Динамо» на номер записаны два клиента.</p>
+<div class="grid" id="all"></div>
+</div>
+<script>
+let S={page:"login"};
+function login(){return`<div style="display:flex;align-items:center;gap:10px;margin-top:16px"><span style="width:44px;height:44px;border-radius:999px;background:linear-gradient(150deg,#1590B0,#0B5568);box-shadow:0 8px 18px rgba(11,85,104,.28);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px"><i class="ti ti-triangle"></i></span><span style="font-size:21px;font-weight:800">Athletica</span></div>
+<h1 class="h1" style="margin-top:48px;font-size:32px;line-height:38px">Вход в приложение</h1>
+<p class="lead">Введите номер телефона, который вы оставили в клубе или школе. Пришлём код — пароль не нужен.</p>
+<div class="lbl" style="margin-top:36px">Номер телефона</div>
+<div class="fld on" style="height:58px"><span style="font-weight:700">+7</span>999 123-45-67</div>
+<div class="btn" data-go="code" style="margin-top:20px">Получить код</div>
+<div style="flex:1"></div>
+<div class="cd" style="display:flex;gap:12px;padding:16px 18px"><i class="ti ti-info-circle" style="font-size:22px;color:#0E7490;flex:none"></i><span style="font-size:14px;line-height:20px;font-weight:500;color:#3B4450">Войти могут клиенты, которых пригласила их организация. Не пришло приглашение — спросите у администратора.</span></div>
+<p class="mu" style="margin:20px 0 0;font-size:12px;line-height:18px;font-weight:500;text-align:center">Продолжая, вы принимаете <span style="color:#0E7490">условия использования</span> и <span style="color:#0E7490">политику обработки персональных данных</span></p>`}
+function code(){return`<span class="back" data-go="login"><i class="ti ti-chevron-left"></i></span>
+<h1 class="h1" style="margin-top:28px;font-size:32px;line-height:38px">Введите код</h1>
+<p class="lead">Отправили код в Telegram на номер<br><b style="color:#0F172A;font-weight:800">+7 999 ***-**-67</b></p>
+<div style="margin-top:36px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px"><div class="cell">4</div><div class="cell">8</div><div class="cell on"><span style="width:2px;height:30px;background:#0E7490"></span></div><div class="cell"></div></div>
+<div class="btn" data-go="invites" style="margin-top:24px">Войти</div>
+<div style="margin-top:28px;display:flex;flex-direction:column;gap:4px;align-items:center;font-size:15px;font-weight:500" class="mu"><span style="font-weight:600">Нет Telegram или код не пришёл?</span><span>Отправить по SMS можно через <b style="color:#0F172A">0:42</b></span></div>
+<div style="margin-top:16px;display:flex;flex-direction:column;gap:8px"><div class="dis">Отправить SMS</div><div class="dis">Позвонить с кодом</div></div>
+<div style="flex:1"></div>
+<span class="lnk" data-go="login" style="align-self:center;padding:12px;font-size:15px;font-weight:700;color:#0E7490">Изменить номер</span>`}
+function org(l,n,s,bg,fg,b){return`<div class="cd" style="padding:18px;display:flex;flex-direction:column;gap:16px"><div style="display:flex;gap:14px;align-items:center"><span style="width:54px;height:54px;border-radius:999px;background:${bg};color:${fg};font-size:19px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none">${l}</span><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:17px;font-weight:800">${n}</span><span class="mu" style="font-size:14px;font-weight:500">${s}</span></span></div>${b}</div>`}
+function invites(){return`<h1 class="h1" style="margin-top:16px">Вас пригласили</h1>
+<p class="lead">Ваш номер указан у клиентов этих организаций. Подтвердите, что вы их клиент, — и увидите расписание, абонемент и баланс.</p>
+<div style="margin-top:28px;display:flex;flex-direction:column;gap:14px">
+${org("Д","Спортшкола «Динамо»","Пригласила 18 ноября","#DBF1F7","#0B5568",'<div class="btn" data-go="verify" style="height:50px;font-size:16px">Подключить</div>')}
+${org("В","Бассейн «Волна»","Пригласил 2 ноября","#E3EEFB","#1D4F86",'<div class="btn2" data-go="verify">Подключить</div>')}</div>
+<div style="flex:1"></div>
+<div class="dash"><span style="font-size:15px;font-weight:800">Не узнаёте организацию?</span><span style="font-size:14px;line-height:20px;font-weight:500;color:#3B4450">Скорее всего, ваш номер указали по ошибке. Сообщите — мы передадим администратору, и приглашение исчезнет.</span><span class="ob">Это не я</span></div>`}
+function verify(){return`<div style="display:flex;align-items:center;gap:12px"><span class="back" data-go="invites"><i class="ti ti-chevron-left"></i></span><span class="mu" style="font-size:15px;font-weight:700">Спортшкола «Динамо»</span></div>
+<h1 class="h1" style="margin-top:20px;font-size:28px;line-height:34px">Подтвердите, что вы клиент</h1>
+<p class="lead" style="margin-top:10px;font-size:15px;line-height:22px">По вашему номеру в «Динамо» записаны <b style="color:#0F172A">2 клиента</b>. Укажите дату рождения каждого — если занимается ребёнок, его дату.</p>
+<div class="lbl" style="margin-top:20px">Клиент 1 — дата рождения</div><div class="fld">14.03.2016</div>
+<div class="lbl" style="margin-top:14px">Клиент 2 — дата рождения</div><div class="fld on"><span style="color:#8A929C">ДД.ММ.ГГГГ</span></div>
+<p class="mu" style="margin:12px 8px 0;font-size:13px;line-height:19px;font-weight:500">Откроем доступ к тем, чьи даты совпали. Осталось попыток: 3.</p>
+<div class="btn" data-go="done" style="margin-top:16px">Подтвердить</div>
+<div style="flex:1"></div>
+<div class="cd" style="display:flex;gap:14px;padding:16px 18px;align-items:flex-start"><span class="ri"><i class="ti ti-qrcode"></i></span><div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:15px;font-weight:800">Вы в клубе?</span><span style="font-size:13px;line-height:19px;font-weight:500;color:#3B4450">Попросите администратора показать QR-код — подключитесь без вопросов.</span><span class="ob" style="margin-top:6px">Сканировать QR-код</span></div></div>
+<span class="lnk" data-go="blocked" style="margin-top:8px;align-self:center;padding:10px;font-size:15px;font-weight:700;color:#0E7490">Это не я</span>`}
+function blocked(){return`<span style="margin-top:64px;width:76px;height:76px;border-radius:999px;background:#FEF0C7;color:#B45309;display:flex;align-items:center;justify-content:center;font-size:34px"><i class="ti ti-lock"></i></span>
+<h1 class="h1" style="margin-top:28px;font-size:28px;line-height:34px">Подключение приостановлено</h1>
+<p class="lead">Дата рождения не совпала 3 раза. Мы сообщили администратору спортшколы «Динамо» — он проверит номер телефона в карточке клиента и свяжется с вами.</p>
+<div class="cd" style="margin-top:28px;overflow:hidden"><div style="padding:16px 18px;display:flex;gap:14px;align-items:center;border-bottom:1px solid #EEF0F2"><span class="ri"><i class="ti ti-qrcode"></i></span><span style="font-size:15px;line-height:21px;font-weight:600">Подключиться по QR-коду у администратора в клубе</span></div>
+<div style="padding:16px 18px;display:flex;gap:14px;align-items:center"><span class="ri"><i class="ti ti-phone"></i></span><span style="font-size:15px;line-height:21px;font-weight:600">Позвонить в клуб: [ТЕЛЕФОН ОРГАНИЗАЦИИ]</span></div></div>
+<div style="flex:1"></div>
+<p class="mu" style="margin:0 0 16px;font-size:14px;line-height:20px;font-weight:500;text-align:center">Данные клиентов «Динамо» на этом телефоне не показывались.</p>
+<div class="btn" data-go="invites">Понятно</div>`}
+function done(){return`<div class="fin"><span style="width:76px;height:76px;border-radius:999px;background:linear-gradient(150deg,#1590B0,#0B5568);color:#fff;display:flex;align-items:center;justify-content:center;font-size:36px"><i class="ti ti-check"></i></span><span style="font-size:22px;font-weight:800">Подключено</span><span class="mu" style="font-size:15px;line-height:22px;font-weight:500">Дальше открывается главная — см. <code>client-app.html</code>.</span><div class="btn" data-go="login" style="align-self:stretch;margin-top:12px">Пройти ещё раз</div></div>`}
+const V={login,code,invites,verify,blocked,done};
+const screenHtml=()=>`<div class="scr">${V[S.page]()}</div>`;
+const live=document.getElementById("live");
+const render=()=>{live.innerHTML=screenHtml()};
+live.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g){S.page=g.dataset.go;render();}});
+render();
+const SHOTS=[["1. Вход по номеру","login"],["2. Код подтверждения","code"],["3. Приглашения организаций","invites"],["4. Проверка даты рождения","verify"],["5. Проверка не пройдена","blocked"]];
+const saved=S;
+document.getElementById("all").innerHTML=SHOTS.map(([cap,p])=>{S={page:p};return`<div><div class="fr small"><div class="ph">${screenHtml()}</div></div><div class="cap">${cap}</div></div>`}).join("");
+S=saved;
+</script>
+</body>
+</html>

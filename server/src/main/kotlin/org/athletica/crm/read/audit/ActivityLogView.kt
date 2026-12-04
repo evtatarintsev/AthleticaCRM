@@ -1,12 +1,10 @@
 package org.athletica.crm.read.audit
 
-import arrow.core.raise.Raise
-import org.athletica.crm.api.schemas.audit.AuditLogUser
+import org.athletica.crm.api.generated.models.AuditLogUser
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.audit.AuditActionType
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.uuid.Uuid
 
@@ -40,14 +38,14 @@ data class ActivityLogEntry(
 /** Read-проекция журнала: фильтры, организация, субъекты и пагинация для экрана аудита. */
 interface ActivityLogView {
     /** Возвращает страницу событий в обратном хронологическом порядке. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun list(query: ActivityLogQuery): List<ActivityLogEntry>
 
     /** Считает все события, соответствующие фильтрам запроса без пагинации. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun count(query: ActivityLogQuery): Long
 
     /** Уникальные авторы журнала в текущей организации с последним сохранённым именем. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun users(): List<AuditLogUser>
 }

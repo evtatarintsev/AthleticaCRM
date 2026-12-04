@@ -1,18 +1,16 @@
 package org.athletica.crm.read.messaging
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.messaging.ConversationResponse
-import org.athletica.crm.api.schemas.messaging.InboundMessageSchema
-import org.athletica.crm.api.schemas.messaging.MessageSchema
-import org.athletica.crm.api.schemas.messaging.OutboundMessageSchema
+import org.athletica.crm.api.generated.models.ConversationResponse
+import org.athletica.crm.api.generated.models.MessageSchema
+import org.athletica.crm.api.generated.models.MessageSchemaInbound
+import org.athletica.crm.api.generated.models.MessageSchemaOutbound
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.toChannelIntegrationId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toMessageId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.messaging.MessageDirection
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
@@ -21,7 +19,7 @@ import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
 
 class DbConversationView : ConversationView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun messages(clientId: ClientId): ConversationResponse =
         ConversationResponse(
             clientId = clientId,
@@ -57,7 +55,7 @@ class DbConversationView : ConversationView {
         val createdAt = asInstant("created_at").toString()
         return when (MessageDirection.valueOf(asString("direction"))) {
             MessageDirection.OUTBOUND ->
-                OutboundMessageSchema(
+                MessageSchemaOutbound(
                     id = id,
                     body = body,
                     createdAt = createdAt,
@@ -66,7 +64,7 @@ class DbConversationView : ConversationView {
                 )
 
             MessageDirection.INBOUND ->
-                InboundMessageSchema(
+                MessageSchemaInbound(
                     id = id,
                     body = body,
                     createdAt = createdAt,

@@ -1,9 +1,5 @@
 package org.athletica.crm.domain.tasks
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
@@ -12,7 +8,6 @@ import org.athletica.crm.core.SystemRequestContext
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.domain.EmployeeStub
@@ -27,9 +22,10 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-import kotlin.test.fail
+import kotlin.time.Clock
 
 /** Тесты задач, созданных системой: автор, видимость без исполнителя, «взять себе». */
 class SystemTasksTest {
@@ -39,33 +35,30 @@ class SystemTasksTest {
     private val ctx = employeeContext(orgId = orgId, employeeId = employeeId, employeeName = "Иван")
     private val otherCtx = employeeContext(orgId = orgId, employeeId = otherEmployeeId, employeeName = "Пётр")
     private val system = SystemRequestContext(orgId = orgId, currency = Currency.RUB)
-    private val tasks = DbTasks()
+    private val tasks = DbTasks(Clock.System)
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Org')").bind("id", orgId).execute()
-                listOf(employeeId to "Иван", otherEmployeeId to "Пётр").forEach { (id, name) ->
-                    TestPostgres.db
-                        .sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                        .bind("id", id)
-                        .bind("orgId", orgId)
-                        .bind("name", name)
-                        .execute()
-                }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Org')").bind("id", orgId).execute()
+            listOf(employeeId to "Иван", otherEmployeeId to "Пётр").forEach { (id, name) ->
+                TestPostgres.db
+                    .sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                    .bind("id", id)
+                    .bind("orgId", orgId)
+                    .bind("name", name)
+                    .execute()
             }
         }
     }
 
-    private suspend fun <T> attempt(context: RequestContext, block: suspend context(RequestContext, Transaction, Raise<AppError>) () -> T): Either<AppError, T> =
-        either {
-            val raise: Raise<AppError> = this
-            TestPostgres.db.transaction { block(context, this, raise) }
+    private suspend fun <T> attempt(context: RequestContext, block: suspend context(RequestContext, Transaction) () -> T): T =
+        run {
+            TestPostgres.db.transaction { block(context, this) }
         }
 
-    private suspend fun <T> tx(context: RequestContext, block: suspend context(RequestContext, Transaction, Raise<AppError>) () -> T): T = attempt(context, block).getOrElse { fail("Unexpected error: $it") }
+    private suspend fun <T> tx(context: RequestContext, block: suspend context(RequestContext, Transaction) () -> T): T = attempt(context, block)
 
     private suspend fun systemTask(): TaskId {
         val id = TaskId.new()
@@ -130,9 +123,9 @@ class SystemTasksTest {
         runTest {
             val id = systemTask()
 
-            val result = attempt(ctx) { context(ctx) { tasks.byId(id).assignTo(stub(otherEmployeeId)).save() } }
+            val result = assertFailsWith<AppError> { attempt(ctx) { context(ctx) { tasks.byId(id).assignTo(stub(otherEmployeeId)).save() } } }
 
-            assertEquals("PERMISSION_DENIED", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("PERMISSION_DENIED", result.code)
         }
 
     @Test
@@ -140,8 +133,8 @@ class SystemTasksTest {
         runTest {
             val id = systemTask()
 
-            val result = attempt(otherCtx) { context(otherCtx) { tasks.byId(id).moveTo(TaskState.InProgress).save() } }
+            val result = assertFailsWith<AppError> { attempt(otherCtx) { context(otherCtx) { tasks.byId(id).moveTo(TaskState.InProgress).save() } } }
 
-            assertEquals("PERMISSION_DENIED", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("PERMISSION_DENIED", result.code)
         }
 }

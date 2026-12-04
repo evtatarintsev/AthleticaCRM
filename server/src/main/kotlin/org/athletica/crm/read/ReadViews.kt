@@ -15,21 +15,27 @@ import org.athletica.crm.read.channels.DbChannelListView
 import org.athletica.crm.read.clientapp.ClientAppBalanceView
 import org.athletica.crm.read.clientapp.ClientAppHomeView
 import org.athletica.crm.read.clientapp.ClientAppInvitationsView
+import org.athletica.crm.read.clientapp.ClientAppMedicalCertificateView
 import org.athletica.crm.read.clientapp.ClientAppMembershipsView
 import org.athletica.crm.read.clientapp.ClientAppProfilesView
 import org.athletica.crm.read.clientapp.ClientAppScheduleView
 import org.athletica.crm.read.clientapp.ClientAppSessionsView
+import org.athletica.crm.read.clientapp.ClientAppVisitsView
 import org.athletica.crm.read.clientapp.DbClientAppBalanceView
 import org.athletica.crm.read.clientapp.DbClientAppHomeView
 import org.athletica.crm.read.clientapp.DbClientAppInvitationsView
+import org.athletica.crm.read.clientapp.DbClientAppMedicalCertificateView
 import org.athletica.crm.read.clientapp.DbClientAppMembershipsView
 import org.athletica.crm.read.clientapp.DbClientAppProfilesView
 import org.athletica.crm.read.clientapp.DbClientAppScheduleView
 import org.athletica.crm.read.clientapp.DbClientAppSessionsView
+import org.athletica.crm.read.clientapp.DbClientAppVisitsView
 import org.athletica.crm.read.clientappadmin.ClientAppInvitePreviewView
 import org.athletica.crm.read.clientappadmin.DbClientAppInvitePreviewView
 import org.athletica.crm.read.clients.ClientListView
+import org.athletica.crm.read.clients.ClientMedicalCertificateView
 import org.athletica.crm.read.clients.DbClientListView
+import org.athletica.crm.read.clients.DbClientMedicalCertificateView
 import org.athletica.crm.read.employees.DbEmployeeDetailView
 import org.athletica.crm.read.employees.DbEmployeeListView
 import org.athletica.crm.read.employees.EmployeeDetailView
@@ -76,6 +82,7 @@ import org.athletica.crm.read.messaging.DbInboxView
 import org.athletica.crm.read.messaging.DbTriageChatView
 import org.athletica.crm.read.messaging.InboxView
 import org.athletica.crm.read.messaging.TriageChatView
+import org.athletica.crm.read.reports.ReportTableSource
 import org.athletica.crm.read.schedule.DbScheduleView
 import org.athletica.crm.read.schedule.ScheduleView
 import org.athletica.crm.read.sessions.DbSessionDebitPreviewView
@@ -113,10 +120,16 @@ data class ReadViews(
     val clientAppMemberships: ClientAppMembershipsView = DbClientAppMembershipsView(),
     /** Расписание недели и ближайшее занятие по профилю кабинета клиента. */
     val clientAppSchedule: ClientAppScheduleView = DbClientAppScheduleView(),
+    /** История посещений за месяц по профилю кабинета клиента. */
+    val clientAppVisits: ClientAppVisitsView = DbClientAppVisitsView(),
     /** Сеансы аккаунта кабинета клиента. */
     val clientAppSessions: ClientAppSessionsView = DbClientAppSessionsView(),
     /** Подготовка массового приглашения в кабинет клиента. */
     val clientAppInvitePreview: ClientAppInvitePreviewView = DbClientAppInvitePreviewView(),
+    /** Медицинская справка по профилю кабинета клиента. */
+    val clientAppMedicalCertificate: ClientAppMedicalCertificateView = DbClientAppMedicalCertificateView(),
+    /** Медицинская справка клиента в карточке CRM. */
+    val clientMedicalCertificate: ClientMedicalCertificateView = DbClientMedicalCertificateView(),
     /** Список клиентов с фильтрами, сортировкой и пагинацией. */
     val clientList: ClientListView = DbClientListView(),
     /** Журнал операций по личному счёту клиента. */
@@ -191,4 +204,6 @@ data class ReadViews(
     val widgetList: WidgetListView = DbWidgetListView(),
     /** Публичное расписание виджета для посетителей сайта и ВКонтакте. */
     val publicSchedule: PublicScheduleView = DbPublicScheduleView(),
+    /** Источники строк таблицы показателей раздела «Отчёты»; по одному на отчёт. */
+    val reportTableSources: List<ReportTableSource> = emptyList(),
 )

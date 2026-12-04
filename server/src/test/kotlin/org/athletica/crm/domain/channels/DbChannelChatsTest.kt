@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.channels
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
@@ -9,11 +7,9 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 
 /** Тесты хранилища чатов связанных каналов [DbChannelChats]. */
 class DbChannelChatsTest {
@@ -31,15 +27,15 @@ class DbChannelChatsTest {
     }
 
     private suspend fun upsert(name: String, username: String?, phone: String?): ChannelChat {
-        val result: Either<AppError, ChannelChat> =
-            either {
+        val result: ChannelChat =
+            run {
                 TestPostgres.db.transaction {
                     context(SystemContexts.forOrg(orgId)) {
                         chats.upsert(integrationId, "100", name, username, phone)
                     }
                 }
             }
-        return assertIs<Either.Right<ChannelChat>>(result).value
+        return result
     }
 
     @Test

@@ -1,23 +1,27 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.auth.EmployeeSessionsRequest
-import org.athletica.crm.api.schemas.auth.SessionListResponse
-import org.athletica.crm.api.schemas.auth.TerminateEmployeeSessionRequest
-import org.athletica.crm.api.schemas.employees.BlockEmployeeRequest
-import org.athletica.crm.api.schemas.employees.CreateEmployeeRequest
-import org.athletica.crm.api.schemas.employees.CreateRoleRequest
-import org.athletica.crm.api.schemas.employees.EmployeeAccessStatus
-import org.athletica.crm.api.schemas.employees.EmployeeDetailRequest
-import org.athletica.crm.api.schemas.employees.EmployeeDetailResponse
-import org.athletica.crm.api.schemas.employees.EmployeeListItem
-import org.athletica.crm.api.schemas.employees.EmployeeListResponse
-import org.athletica.crm.api.schemas.employees.EmployeeRole
-import org.athletica.crm.api.schemas.employees.RoleItem
-import org.athletica.crm.api.schemas.employees.RoleListResponse
-import org.athletica.crm.api.schemas.employees.SendEmployeeAccessRequest
-import org.athletica.crm.api.schemas.employees.UnblockEmployeeRequest
-import org.athletica.crm.api.schemas.employees.UpdateEmployeeRequest
-import org.athletica.crm.api.schemas.employees.UpdateRoleRequest
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.EmployeesApi
+import org.athletica.crm.api.generated.RolesApi
+import org.athletica.crm.api.generated.models.BlockEmployeeRequest
+import org.athletica.crm.api.generated.models.CreateEmployeeRequest
+import org.athletica.crm.api.generated.models.CreateRoleRequest
+import org.athletica.crm.api.generated.models.EmployeeAccessStatus
+import org.athletica.crm.api.generated.models.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.EmployeeListItem
+import org.athletica.crm.api.generated.models.EmployeeListResponse
+import org.athletica.crm.api.generated.models.EmployeeRole
+import org.athletica.crm.api.generated.models.RoleItem
+import org.athletica.crm.api.generated.models.RoleListResponse
+import org.athletica.crm.api.generated.models.SendEmployeeAccessRequest
+import org.athletica.crm.api.generated.models.SessionListResponse
+import org.athletica.crm.api.generated.models.TerminateEmployeeSessionRequest
+import org.athletica.crm.api.generated.models.UnblockEmployeeRequest
+import org.athletica.crm.api.generated.models.UpdateEmployeeRequest
+import org.athletica.crm.api.generated.models.UpdateRoleRequest
+import org.athletica.crm.core.EmployeeRequestContext
+import org.athletica.crm.core.entityids.EmployeeId
+import org.athletica.crm.core.toEmailAddress
 import org.athletica.crm.domain.employees.Employee
 import org.athletica.crm.domain.employees.EmployeeBranchAccess
 import org.athletica.crm.domain.employees.EmployeePermissionSelection
@@ -32,108 +36,98 @@ import org.athletica.crm.storage.Database
 import kotlin.time.Clock
 import org.athletica.crm.domain.employees.EmployeeRole as DomainEmployeeRole
 
-context(db: Database, jwtConfig: JwtConfig)
-fun RouteWithContext.employeesRoutes(employees: Employees, roles: Roles, views: ReadViews) {
-    route("/employees") {
-        get<Unit, EmployeeListResponse>("/list") {
-            db.transaction {
-                views.employeeList.list(EmployeeListQuery(Clock.System.now()))
-            }
-        }
+/** Реализация [EmployeesApi]: сотрудники организации, их доступ и сессии. */
+context(db: Database, jwtConfig: JwtConfig, clock: Clock)
+fun employeesApi(
+    employees: Employees,
+    views: ReadViews,
+): EmployeesApi =
+    object : EmployeesApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall): EmployeeListResponse = db.transaction { views.employeeList.list(EmployeeListQuery(clock.now())) }
 
-        get<EmployeeDetailRequest, EmployeeDetailResponse>("/detail") { request ->
-            db.transaction {
-                views.employeeDetail.byId(EmployeeDetailQuery(request.id, Clock.System.now()))
-            }
-        }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun detail(call: RoutingCall, id: EmployeeId): EmployeeDetailResponse = db.transaction { views.employeeDetail.byId(EmployeeDetailQuery(id, clock.now())) }
 
-        post<CreateEmployeeRequest, EmployeeListItem>("/create") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun create(call: RoutingCall, body: CreateEmployeeRequest): EmployeeListItem =
             db.transaction {
                 employees
                     .new(
-                        id = request.id,
-                        name = request.name,
-                        phoneNo = request.phoneNo,
-                        email = request.email,
-                        avatarId = request.avatarId,
-                        permissions = EmployeePermissionSelection(request.roleIds, request.grantedPermissions, request.revokedPermissions),
-                        availableBranches = request.toAvailableBranches(),
+                        id = body.id,
+                        name = body.name,
+                        phoneNo = body.phoneNo,
+                        email = body.email?.toEmailAddress(),
+                        avatarId = body.avatarId,
+                        permissions = EmployeePermissionSelection(body.roleIds, body.grantedPermissions.toSet(), body.revokedPermissions.toSet()),
+                        availableBranches = body.toAvailableBranches(),
                     ).toListItem()
             }
-        }
 
-        post<UpdateEmployeeRequest, Unit>("/update") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun update(call: RoutingCall, body: UpdateEmployeeRequest) {
             db.transaction {
                 employees
-                    .byId(request.id)
+                    .byId(body.id)
                     .withNew(
-                        newName = request.name,
-                        newPhoneNo = request.phoneNo,
-                        newEmail = request.email,
-                        newAvatarId = request.avatarId,
-                        newPermissions = EmployeePermissionSelection(request.roleIds, request.grantedPermissions, request.revokedPermissions),
-                        newAvailableBranches = request.toAvailableBranches(),
+                        newName = body.name,
+                        newPhoneNo = body.phoneNo,
+                        newEmail = body.email?.toEmailAddress(),
+                        newAvatarId = body.avatarId,
+                        newPermissions = EmployeePermissionSelection(body.roleIds, body.grantedPermissions.toSet(), body.revokedPermissions.toSet()),
+                        newAvailableBranches = body.toAvailableBranches(),
                     ).save()
             }
         }
 
-        post<SendEmployeeAccessRequest, Unit>("/send-access") { request ->
-            db.transaction {
-                employees
-                    .byId(request.employeeId)
-                    .invite(request.email, request.password)
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun sendAccess(call: RoutingCall, body: SendEmployeeAccessRequest) {
+            db.transaction { employees.byId(body.employeeId).invite(body.email.toEmailAddress(), body.password) }
         }
 
-        post<BlockEmployeeRequest, Unit>("/block") { request ->
-            db.transaction {
-                employees.byId(request.employeeId).block()
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun block(call: RoutingCall, body: BlockEmployeeRequest) {
+            db.transaction { employees.byId(body.employeeId).block() }
         }
 
-        post<UnblockEmployeeRequest, Unit>("/unblock") { request ->
-            db.transaction {
-                employees.byId(request.employeeId).unblock()
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun unblock(call: RoutingCall, body: UnblockEmployeeRequest) {
+            db.transaction { employees.byId(body.employeeId).unblock() }
         }
 
-        get<EmployeeSessionsRequest, SessionListResponse>("/sessions") { request ->
-            db.transaction {
-                views.sessionList.list(SessionListQuery(request.employeeId, Clock.System.now(), jwtConfig.refreshTokenTtl))
-            }
-        }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun sessions(call: RoutingCall, employeeId: EmployeeId): SessionListResponse = db.transaction { views.sessionList.list(SessionListQuery(employeeId, jwtConfig.now(), jwtConfig.refreshTokenTtl)) }
 
-        post<TerminateEmployeeSessionRequest, Unit>("/sessions/terminate") { request ->
-            db.transaction {
-                employees.byId(request.employeeId).terminateSession(request.sessionId)
-            }
-        }
-
-        get<Unit, RoleListResponse>("/roles") {
-            db.transaction {
-                roles.list()
-            }.let { roles ->
-                RoleListResponse(roles.map { RoleItem(it.id, it.name.value, it.permissions) })
-            }
-        }
-
-        post<CreateRoleRequest, RoleItem>("/roles/create") { request ->
-            db.transaction {
-                roles.new(DomainEmployeeRole(request.id, request.name, request.permissions))
-            }
-            RoleItem(request.id, request.name.value, request.permissions)
-        }
-
-        post<UpdateRoleRequest, RoleItem>("/roles/update") { request ->
-            db.transaction {
-                roles.update(DomainEmployeeRole(request.id, request.name, request.permissions))
-            }
-            RoleItem(request.id, request.name.value, request.permissions)
+        context(ctx: EmployeeRequestContext)
+        override suspend fun sessionsTerminate(call: RoutingCall, body: TerminateEmployeeSessionRequest) {
+            db.transaction { employees.byId(body.employeeId).terminateSession(body.sessionId) }
         }
     }
-}
 
-/** Собирает элемент списка из только что созданного сотрудника: логин ещё не выдан, активности нет. */
+/** Реализация [RolesApi]: роли сотрудников организации. */
+context(db: Database)
+fun rolesApi(roles: Roles): RolesApi =
+    object : RolesApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall): RoleListResponse =
+            db
+                .transaction { roles.list() }
+                .let { roles -> RoleListResponse(roles.map { RoleItem(it.id, it.name.value, it.permissions.toList()) }) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun create(call: RoutingCall, body: CreateRoleRequest): RoleItem {
+            db.transaction { roles.new(DomainEmployeeRole(body.id, body.name, body.permissions.toSet())) }
+            return RoleItem(body.id, body.name.value, body.permissions)
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun update(call: RoutingCall, body: UpdateRoleRequest): RoleItem {
+            db.transaction { roles.update(DomainEmployeeRole(body.id, body.name, body.permissions.toSet())) }
+            return RoleItem(body.id, body.name.value, body.permissions)
+        }
+    }
+
+/** Собирает элемент списка из только что созданного сотрудника с контактами: логин ещё не выдан, активности нет. */
 private fun Employee.toListItem() =
     EmployeeListItem(
         id = id,
@@ -143,6 +137,8 @@ private fun Employee.toListItem() =
         status = EmployeeAccessStatus.NO_ACCESS,
         joinedAt = joinedAt,
         roles = roles.map { role -> EmployeeRole(role.id, role.name.value) },
+        phoneNo = phoneNo,
+        email = email?.value,
     )
 
 /** Конвертирует [CreateEmployeeRequest] в доменный [EmployeeBranchAccess]. */

@@ -1,11 +1,10 @@
 package org.athletica.crm.domain.clientapp
 
-import arrow.core.getOrElse
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.attendance.JournalAbsenceNoticeSchema
-import org.athletica.crm.api.schemas.attendance.JournalParticipantSchema
+import org.athletica.crm.api.generated.models.JournalAbsenceNoticeSchema
+import org.athletica.crm.api.generated.models.JournalParticipantSchema
 import org.athletica.crm.attendance.plusDays
 import org.athletica.crm.clientapp.CabinetAttendanceFixture
 import org.athletica.crm.core.ClientProfileContext
@@ -13,7 +12,6 @@ import org.athletica.crm.core.Lang
 import org.athletica.crm.core.attendance.AttendancePresence
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.attendance.AttendanceMark
 import org.athletica.crm.read.attendance.DbSessionJournalView
@@ -24,6 +22,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 /** DB-тесты «Не придём»: предупреждение в журнале занятия и правила приёма. */
 class DbClientAppAbsenceNoticesTest {
@@ -49,10 +48,10 @@ class DbClientAppAbsenceNoticesTest {
     private suspend fun participant(
         sessionId: SessionId,
         clientId: ClientId,
-    ): JournalParticipantSchema = attendance.inContext { DbSessionJournalView().journal(sessionId) }.participants.single { it.clientId == clientId }
+    ): JournalParticipantSchema = attendance.inContext { DbSessionJournalView().journal(sessionId, Clock.System.now()) }.participants.single { it.clientId == clientId }
 
     /** Число предупреждений в базе. */
-    private suspend fun noticeCount(): Long = orThrow { TestPostgres.db.sql("SELECT count(*) AS n FROM client_app_absence_notices").firstOrNull { it.asLong("n") } ?: 0 }
+    private suspend fun noticeCount(): Long = TestPostgres.db.sql("SELECT count(*) AS n FROM client_app_absence_notices").firstOrNull { it.asLong("n") } ?: 0
 
     @Test
     fun `предупреждение видно в журнале с номером и временем, отметка не меняется`() =
@@ -61,12 +60,12 @@ class DbClientAppAbsenceNoticesTest {
             val ivan = ivan()
             val session = attendance.insertSession(date = day)
 
-            fixture.asMom(ivan) { notices.notify(session, before) }.getOrElse { error(it.toString()) }
+            fixture.asMom(ivan) { notices.notify(session, before) }
 
             val row = participant(session, ivan)
             assertEquals(JournalAbsenceNoticeSchema("79031234567", before), row.absenceNotice)
             assertNull(row.presence)
-            val week = fixture.asMom(ivan) { DbClientAppScheduleView().schedule(ClientAppScheduleQuery(day, before)) }.getOrElse { error(it.toString()) }
+            val week = fixture.asMom(ivan) { DbClientAppScheduleView().schedule(ClientAppScheduleQuery(day, before)) }
             assertEquals(before, week.sessions.single().absenceNoticeAt)
         }
 
@@ -76,15 +75,15 @@ class DbClientAppAbsenceNoticesTest {
             fixture.setUp()
             val ivan = ivan()
             val session = attendance.insertSession(date = day)
-            fixture.asMom(ivan) { notices.notify(session, before) }.getOrElse { error(it.toString()) }
+            fixture.asMom(ivan) { notices.notify(session, before) }
 
-            fixture.asMom(ivan) { notices.cancel(session, before) }.getOrElse { error(it.toString()) }
+            fixture.asMom(ivan) { notices.cancel(session, before) }
 
             assertNull(participant(session, ivan).absenceNotice)
             assertEquals(1, noticeCount())
 
             val again = fixture.at(day, LocalTime(9, 30))
-            fixture.asMom(ivan) { notices.notify(session, again) }.getOrElse { error(it.toString()) }
+            fixture.asMom(ivan) { notices.notify(session, again) }
 
             assertEquals(again, participant(session, ivan).absenceNotice?.createdAt)
             assertEquals(2, noticeCount())
@@ -96,7 +95,7 @@ class DbClientAppAbsenceNoticesTest {
             fixture.setUp()
             val ivan = ivan()
             val session = attendance.insertSession(date = day)
-            fixture.asMom(ivan) { notices.notify(session, before) }.getOrElse { error(it.toString()) }
+            fixture.asMom(ivan) { notices.notify(session, before) }
 
             attendance.inContext { attendance.journals.byId(session).mark(ivan, AttendanceMark.Present()) }
 
@@ -114,9 +113,9 @@ class DbClientAppAbsenceNoticesTest {
             val session = attendance.insertSession(date = day.plusDays(1))
             val started = fixture.at(day.plusDays(1), LocalTime(10, 5))
 
-            assertEquals("CLIENT_APP_ABSENCE_NOTICE_CLOSED", attendance.errorCode(fixture.asMom(ivan) { notices.notify(cancelled, before) }))
-            assertEquals("CLIENT_APP_ABSENCE_NOTICE_CLOSED", attendance.errorCode(fixture.asMom(ivan) { notices.notify(session, started) }))
-            assertEquals("CLIENT_APP_ABSENCE_NOTICE_CLOSED", attendance.errorCode(fixture.asMom(ivan) { notices.cancel(session, started) }))
+            assertEquals("CLIENT_APP_ABSENCE_NOTICE_CLOSED", attendance.errorCode { fixture.asMom(ivan) { notices.notify(cancelled, before) } })
+            assertEquals("CLIENT_APP_ABSENCE_NOTICE_CLOSED", attendance.errorCode { fixture.asMom(ivan) { notices.notify(session, started) } })
+            assertEquals("CLIENT_APP_ABSENCE_NOTICE_CLOSED", attendance.errorCode { fixture.asMom(ivan) { notices.cancel(session, started) } })
             assertEquals(0, noticeCount())
         }
 
@@ -128,7 +127,7 @@ class DbClientAppAbsenceNoticesTest {
             val other = attendance.schedule.insertGroup("Чужая")
             val session = attendance.insertSession(date = day, group = other)
 
-            assertEquals("SESSION_NOT_FOUND", attendance.errorCode(fixture.asMom(ivan) { notices.notify(session, before) }))
+            assertEquals("SESSION_NOT_FOUND", attendance.errorCode { fixture.asMom(ivan) { notices.notify(session, before) } })
             assertEquals(0, noticeCount())
         }
 
@@ -142,9 +141,9 @@ class DbClientAppAbsenceNoticesTest {
             val session = attendance.insertSession(date = day)
             val forged = ClientProfileContext(fixture.account.accountId, fixture.account.sessionId, fixture.orgId, stranger, Currency.RUB, Lang.RU)
 
-            val result = attendance.runInContext { context(forged) { notices.notify(session, before) } }
+            val result = runCatching { attendance.inContext { context(forged) { notices.notify(session, before) } } }
 
-            assertEquals("CLIENT_NOT_FOUND", attendance.errorCode(result))
+            assertEquals("CLIENT_NOT_FOUND", attendance.errorCode { result.getOrThrow() })
             assertEquals(0, noticeCount())
         }
 }

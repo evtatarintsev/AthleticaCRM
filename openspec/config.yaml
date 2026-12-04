@@ -30,3 +30,8 @@ schema: spec-driven
 #     archive:
 #       guidance:
 #         - Summarize the archive outcome before finishing
+
+operations:
+  archive:
+    guidance:
+      - Если изменение меняет то, что видит или делает сотрудник в CRM, обнови или добавь статью в server/src/main/resources/help/ru/ и help/en/ и её место в index.json обоих языков

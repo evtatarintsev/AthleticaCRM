@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.messagedelivery
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ChannelIntegrationId
@@ -11,8 +8,8 @@ import org.athletica.crm.core.entityids.MessageId
 import org.athletica.crm.core.entityids.toChannelIntegrationId
 import org.athletica.crm.core.entityids.toDeliveryId
 import org.athletica.crm.core.entityids.toMessageId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.channels.channelNotFound
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
@@ -24,8 +21,8 @@ import org.athletica.crm.storage.asUuid
 import kotlin.time.Clock
 
 /** Реализация репозитория доставок на PostgreSQL через R2DBC. */
-class DbDeliveries : Deliveries {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+class DbDeliveries(private val clock: Clock) : Deliveries {
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun create(
         messageId: MessageId,
         channelIntegrationId: ChannelIntegrationId,
@@ -36,11 +33,11 @@ class DbDeliveries : Deliveries {
                 .bind("id", channelIntegrationId)
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { it.asBoolean("enabled") }
-                ?: raise(channelNotFound())
+                ?: throw channelNotFound()
         ensure(enabled) { CommonDomainError("CHANNEL_DISABLED", "Канал отключён") }
         val recipientAddress = resolveRecipientAddress()
         val id = DeliveryId.new()
-        val now = Clock.System.now()
+        val now = clock.now()
         tr.sql(
             """
             INSERT INTO message_deliveries (
@@ -69,7 +66,7 @@ class DbDeliveries : Deliveries {
         )
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byMessage(messageId: MessageId): List<Delivery> =
         tr.sql(
             """
@@ -84,7 +81,7 @@ class DbDeliveries : Deliveries {
             .bind("orgId", ctx.orgId)
             .list { row -> row.toDelivery() }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun pending(limit: Int): List<DeliveryId> =
         tr.sql(
             """
@@ -99,7 +96,7 @@ class DbDeliveries : Deliveries {
             .bind("limit", limit)
             .list { row -> row.asUuid("id").toDeliveryId() }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun claim(id: DeliveryId): PendingDelivery? =
         tr.sql(
             """
@@ -122,22 +119,23 @@ class DbDeliveries : Deliveries {
                 )
             }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun markSent(id: DeliveryId, ref: ProviderMessageRef) {
         tr.sql(
             """
             UPDATE message_deliveries
-            SET state = 'SENT', provider_message_ref = :ref, sent_at = now(), error_code = NULL, error_message = NULL
+            SET state = 'SENT', provider_message_ref = :ref, sent_at = :now, error_code = NULL, error_message = NULL
             WHERE id = :id AND state = 'PENDING'
             """.trimIndent(),
         )
             .bind("id", id)
             .bind("ref", ref.value)
+            .bind("now", clock.now())
             .execute()
             .let { requirePending(it) }
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun markFailed(id: DeliveryId, error: DeliveryError) {
         tr.sql(
             """
@@ -153,7 +151,7 @@ class DbDeliveries : Deliveries {
             .let { requirePending(it) }
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun retryLater(id: DeliveryId, error: DeliveryError) {
         tr.sql(
             """
@@ -195,10 +193,9 @@ class DbDeliveries : Deliveries {
         }
 
     /** Переход разрешён только из `PENDING`: иначе доставку уже обработали. */
-    context(raise: Raise<AppError>)
     private fun requirePending(updatedRows: Long) {
         if (updatedRows != 1L) {
-            raise(CommonDomainError("DELIVERY_NOT_PENDING", "Доставка уже не ожидает отправки"))
+            throw CommonDomainError("DELIVERY_NOT_PENDING", "Доставка уже не ожидает отправки")
         }
     }
 }

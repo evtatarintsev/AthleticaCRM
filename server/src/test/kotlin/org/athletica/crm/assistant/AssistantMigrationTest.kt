@@ -2,7 +2,6 @@ package org.athletica.crm.assistant
 
 import kotlinx.coroutines.runBlocking
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.testDi
 import java.sql.DriverManager
 import java.sql.SQLException
@@ -16,7 +15,7 @@ class AssistantMigrationTest {
     /** База отклоняет связь чужой организации, сообщения и карточки и вторую ожидающую карточку диалога. */
     @Test
     fun foreignKeysKeepOrganizationAndDialogTogether(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 TestPostgres.truncate()
                 val di = testDi()

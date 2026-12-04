@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.sales
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.RequestContext
@@ -17,14 +14,13 @@ import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toLedgerTransactionId
 import org.athletica.crm.core.entityids.toMembershipId
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.SaleItemKind
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.ledger.Ledger
 import org.athletica.crm.domain.ledger.LedgerEntries
 import org.athletica.crm.domain.ledger.LedgerOwner
 import org.athletica.crm.domain.ledger.ledgerError
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
@@ -78,9 +74,9 @@ data class SaleLine(
 )
 
 /** Продажи клиентам: документ продажи и его запись в главную книгу. */
-class Sales(private val ledger: Ledger = Ledger(), private val calendar: OrgCalendar = DbOrgCalendar()) {
+class Sales(private val ledger: Ledger, private val calendar: OrgCalendar) {
     /** Продажа [id] организации с итогом по позициям; если её нет — ошибка. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun byId(id: SaleId): Sale =
         tr.sql(
             """
@@ -94,13 +90,13 @@ class Sales(private val ledger: Ledger = Ledger(), private val calendar: OrgCale
                 null -> ActiveSale(id, clientId, total)
                 else -> CancelledSale(id, clientId, total, cancelledAt, it.asUuid("cancelled_by").toEmployeeId(), it.asString("cancel_reason"))
             }
-        } ?: raise(ledgerError("SALE_NOT_FOUND"))
+        } ?: throw ledgerError("SALE_NOT_FOUND")
 
     /**
      * Блокирует клиента продажи [id] и его счета аванса и долга в общем порядке блокировок,
      * затем перечитывает продажу; отменённая продажа — ошибка `SALE_CANCELLED`.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun lockActive(id: SaleId): ActiveSale {
         val clientId = byId(id).clientId
         tr.sql("SELECT id FROM clients WHERE id = :client AND org_id = :org FOR UPDATE")
@@ -108,12 +104,12 @@ class Sales(private val ledger: Ledger = Ledger(), private val calendar: OrgCale
         ledger.lock(listOf(ledger.account(LedgerOwner.Advance(clientId)), ledger.account(LedgerOwner.Receivable(id, clientId))))
         return when (val sale = byId(id)) {
             is ActiveSale -> sale
-            is CancelledSale -> raise(ledgerError("SALE_CANCELLED"))
+            is CancelledSale -> throw ledgerError("SALE_CANCELLED")
         }
     }
 
     /** Абонементы, выданные позициями продажи [sale], в порядке идентификаторов. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun membershipIds(sale: ActiveSale): List<MembershipId> =
         tr.sql(
             """
@@ -123,7 +119,7 @@ class Sales(private val ledger: Ledger = Ledger(), private val calendar: OrgCale
         ).bind("sale", sale.id).bind("org", ctx.orgId).list { it.asUuid("id").toMembershipId() }
 
     /** Несторнированные проводки по продаже [sale] — продажа, оплаты, возвраты и выплаты — в порядке идентификаторов. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun openEntries(sale: ActiveSale): List<LedgerTransactionId> =
         tr.sql(
             """
@@ -136,7 +132,7 @@ class Sales(private val ledger: Ledger = Ledger(), private val calendar: OrgCale
      * Переводит продажу [sale] в отменённую от имени текущего сотрудника с причиной [reason].
      * Если продажу уже отменили — ошибка `SALE_CANCELLED`.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun cancel(sale: ActiveSale, reason: String): CancelledSale {
         val cancelledAt =
             tr.sql(
@@ -145,7 +141,7 @@ class Sales(private val ledger: Ledger = Ledger(), private val calendar: OrgCale
                 WHERE id = :sale AND org_id = :org AND cancelled_at IS NULL RETURNING cancelled_at
                 """.trimIndent(),
             ).bind("actor", ctx.employee.id).bind("reason", reason.trim()).bind("sale", sale.id).bind("org", ctx.orgId)
-                .firstOrNull { it.asInstant("cancelled_at") } ?: raise(ledgerError("SALE_CANCELLED"))
+                .firstOrNull { it.asInstant("cancelled_at") } ?: throw ledgerError("SALE_CANCELLED")
         return CancelledSale(sale.id, sale.clientId, sale.total, cancelledAt, ctx.employee.id, reason.trim())
     }
 
@@ -153,7 +149,7 @@ class Sales(private val ledger: Ledger = Ledger(), private val calendar: OrgCale
      * Оформляет продажу [id] активному клиенту [clientId] датой [soldOn] с позициями [items] вида [kind]
      * и возвращает идентификаторы позиций. Ненулевой итог записывает долг клиента и выручку.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun create(
         id: SaleId,
         clientId: ClientId,

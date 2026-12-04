@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.clientcontacts
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.RequestContext
@@ -8,7 +7,6 @@ import org.athletica.crm.core.contacts.ContactType
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.toClientContactId
 import org.athletica.crm.core.entityids.toClientId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clients.ActiveClient
 import org.athletica.crm.domain.clients.lockForWrite
 import org.athletica.crm.storage.Transaction
@@ -19,8 +17,8 @@ import org.athletica.crm.storage.asUuid
 import kotlin.time.Clock
 
 /** Реализация репозитория контактов клиентов на PostgreSQL через R2DBC. */
-class DbClientContacts : ClientContacts {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+class DbClientContacts(private val clock: Clock) : ClientContacts {
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byClient(clientId: ClientId): List<ClientContact> =
         tr.sql(
             """
@@ -34,7 +32,7 @@ class DbClientContacts : ClientContacts {
             .bind("orgId", ctx.orgId)
             .list { row -> row.toClientContact() }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byClients(clientIds: List<ClientId>): Map<ClientId, List<ClientContact>> {
         if (clientIds.isEmpty()) {
             return emptyMap()
@@ -54,7 +52,7 @@ class DbClientContacts : ClientContacts {
             .groupBy { it.clientId }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun replace(client: ActiveClient, contacts: List<ClientContact>) {
         client.lockForWrite()
         val stored = contacts.normalized()
@@ -87,7 +85,7 @@ class DbClientContacts : ClientContacts {
      * Отключает доступы к кабинету клиента [clientId] по номерам, которых больше нет в его контактах.
      * Номер, записанный снова, находит свой доступ отключённым: вернуть его может только новое приглашение.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun disableRemovedPhoneAccesses(clientId: ClientId) {
         tr.sql(
             """
@@ -101,7 +99,7 @@ class DbClientContacts : ClientContacts {
               )
             """.trimIndent(),
         )
-            .bind("at", Clock.System.now())
+            .bind("at", clock.now())
             .bind("orgId", ctx.orgId)
             .bind("clientId", clientId)
             .execute()
@@ -117,7 +115,7 @@ class DbClientContacts : ClientContacts {
             isPrimary = asBoolean("is_primary"),
         )
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun clientsByPhone(phone: PhoneDigits): List<ClientId> =
         tr.sql(
             """

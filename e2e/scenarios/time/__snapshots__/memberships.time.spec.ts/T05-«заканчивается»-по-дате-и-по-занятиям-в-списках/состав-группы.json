@@ -1,0 +1,30 @@
+{
+  "clients": [
+    {
+      "id": "<id:2>",
+      "name": "Вера",
+      "avatarId": null,
+      "membership": {
+        "id": "<id:1>",
+        "name": "Месяц",
+        "activated": true,
+        "sessionsTotal": 2,
+        "sessionsRemaining": 1,
+        "endDate": "2047-04-30",
+        "endingSoon": [
+          "BY_DATE",
+          "BY_SESSIONS"
+        ],
+        "closePending": false
+      },
+      "hasNextMembership": false,
+      "unpaidSessions": 0,
+      "canRepay": false,
+      "balance": {
+        "minorUnits": -300000,
+        "currency": "RUB"
+      },
+      "attention": "DEBT"
+    }
+  ]
+}

@@ -1,6 +1,5 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.either
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
@@ -9,7 +8,7 @@ import io.ktor.server.routing.post
 import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import org.athletica.crm.core.errors.UnhandledAppError
+import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.domain.orgbalance.OrgBalances
 import org.athletica.crm.domain.payment.PaymentAlreadyProcessed
 import org.athletica.crm.domain.payment.Payments
@@ -25,8 +24,8 @@ private val webhookJson = Json { ignoreUnknownKeys = true }
 
 /**
  * Маршруты webhook-уведомлений от платёжных шлюзов (ЮKassa — `POST /api/checkout/yookassa`).
- * ВАЖНО: регистрировать внутри `route("/api")`, но ВНЕ блока `authenticate("auth-jwt")` —
- * вызываются ЮKassa напрямую, без JWT.
+ * Не входят в спеку API: это контракт шлюза, подпись проверяется по сырому телу до его разбора.
+ * Регистрировать внутри `route("/api")` без аутентификации — вызываются ЮKassa напрямую.
  */
 fun Route.checkoutRoutes(
     db: Database,
@@ -67,16 +66,16 @@ fun Route.checkoutRoutes(
         val externalId = webhook.paymentObject.id
 
         // 4. Подтверждение и зачисление атомарны; при отказе зачисления — 500, чтобы ЮKassa повторила доставку
-        either { confirmPayment(db, payments, orgBalances, "yookassa", externalId) }
-            .onLeft { error ->
-                if (error !is PaymentAlreadyProcessed) {
-                    throw UnhandledAppError(error)
-                }
-                logger.warn("Webhook обработан ранее или платёж не найден: ${error.message}")
-            }
+        try {
+            confirmPayment(db, payments, orgBalances, "yookassa", externalId)
+        } catch (error: PaymentAlreadyProcessed) {
+            logger.warn("Webhook обработан ранее или платёж не найден: ${error.message}")
+        } catch (error: DomainError) {
+            throw IllegalStateException("Зачисление платежа $externalId не удалось: ${error.code}", error)
+        }
 
         call.respond(HttpStatusCode.OK)
-    }.contract(postContract<YookassaWebhook, Unit>())
+    }
 }
 
 /** Верифицирует HMAC-SHA256 подпись webhook ЮKassa. */

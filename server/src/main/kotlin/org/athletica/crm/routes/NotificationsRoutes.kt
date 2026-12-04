@@ -1,13 +1,15 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.notifications.ClientNotificationSubjectSchema
-import org.athletica.crm.api.schemas.notifications.GroupNotificationSubjectSchema
-import org.athletica.crm.api.schemas.notifications.MarkNotificationsReadRequest
-import org.athletica.crm.api.schemas.notifications.NoneNotificationSubjectSchema
-import org.athletica.crm.api.schemas.notifications.NotificationItem
-import org.athletica.crm.api.schemas.notifications.NotificationSubjectSchema
-import org.athletica.crm.api.schemas.notifications.NotificationsRequest
-import org.athletica.crm.api.schemas.notifications.NotificationsResponse
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.NotificationsApi
+import org.athletica.crm.api.generated.models.MarkNotificationsReadRequest
+import org.athletica.crm.api.generated.models.NotificationItem
+import org.athletica.crm.api.generated.models.NotificationSubjectSchema
+import org.athletica.crm.api.generated.models.NotificationSubjectSchemaClient
+import org.athletica.crm.api.generated.models.NotificationSubjectSchemaGroup
+import org.athletica.crm.api.generated.models.NotificationSubjectSchemaNone
+import org.athletica.crm.api.generated.models.NotificationsResponse
+import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.toNotificationId
 import org.athletica.crm.domain.notifications.Notification
@@ -15,38 +17,29 @@ import org.athletica.crm.domain.notifications.NotificationSubject
 import org.athletica.crm.domain.notifications.Notifications
 import org.athletica.crm.storage.Database
 
-/**
- * Регистрирует маршруты модуля уведомлений.
- *
- * GET  /notifications              — список уведомлений текущего сотрудника.
- * POST /notifications/mark-as-read — отмечает переданные id прочитанными.
- * POST /notifications/mark-all-read — отмечает все уведомления сотрудника прочитанными.
- */
+/** Реализация [NotificationsApi]: уведомления текущего сотрудника и отметка о прочтении. */
 context(db: Database)
-fun RouteWithContext.notificationsRoutes(notifications: Notifications) {
-    route("/notifications") {
-        get<NotificationsRequest, NotificationsResponse>("") { request ->
+fun notificationsApi(notifications: Notifications): NotificationsApi =
+    object : NotificationsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall, isRead: Boolean?): NotificationsResponse =
             db.transaction {
                 NotificationsResponse(
-                    notifications = notifications.of(request.isRead).map { it.toItem() },
+                    notifications = notifications.of(isRead).map { it.toItem() },
                     unreadCount = notifications.unreadCount(),
                 )
             }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun markAsRead(call: RoutingCall, body: MarkNotificationsReadRequest) {
+            db.transaction { notifications.markAsRead(body.ids.map { it.toNotificationId() }) }
         }
 
-        post<MarkNotificationsReadRequest, Unit>("/mark-as-read") { request ->
-            db.transaction {
-                notifications.markAsRead(request.ids.map { it.toNotificationId() })
-            }
-        }
-
-        post<Unit, Unit>("/mark-all-read") {
-            db.transaction {
-                notifications.markAllAsRead()
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun markAllRead(call: RoutingCall) {
+            db.transaction { notifications.markAllAsRead() }
         }
     }
-}
 
 /** Преобразует доменное [Notification] в схему ответа [NotificationItem] на языке читателя [ctx]. */
 context(ctx: RequestContext)
@@ -63,7 +56,7 @@ private fun Notification.toItem() =
 /** Преобразует объект уведомления в схему ответа. */
 private fun NotificationSubject.toSchema(): NotificationSubjectSchema =
     when (this) {
-        is NotificationSubject.None -> NoneNotificationSubjectSchema
-        is NotificationSubject.Group -> GroupNotificationSubjectSchema(id)
-        is NotificationSubject.Client -> ClientNotificationSubjectSchema(id)
+        is NotificationSubject.None -> NotificationSubjectSchemaNone
+        is NotificationSubject.Group -> NotificationSubjectSchemaGroup(id)
+        is NotificationSubject.Client -> NotificationSubjectSchemaClient(id)
     }

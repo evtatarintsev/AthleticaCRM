@@ -1,18 +1,17 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import org.athletica.crm.api.schemas.clients.AddClientNoteRequest
-import org.athletica.crm.api.schemas.clients.ClientNoteSchema
-import org.athletica.crm.api.schemas.clients.ClientNotesListRequest
-import org.athletica.crm.api.schemas.clients.ClientNotesListResponse
-import org.athletica.crm.api.schemas.clients.DeleteClientNoteRequest
-import org.athletica.crm.api.schemas.clients.EditClientNoteRequest
-import org.athletica.crm.api.schemas.common.PerformedBy
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.ClientNotesApi
+import org.athletica.crm.api.generated.models.AddClientNoteRequest
+import org.athletica.crm.api.generated.models.ClientNoteSchema
+import org.athletica.crm.api.generated.models.ClientNotesListResponse
+import org.athletica.crm.api.generated.models.DeleteClientNoteRequest
+import org.athletica.crm.api.generated.models.EditClientNoteRequest
+import org.athletica.crm.api.generated.models.PerformedBy
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.toEmployeeId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.clientnotes.ClientNote
 import org.athletica.crm.domain.clientnotes.ClientNotes
 import org.athletica.crm.storage.Database
@@ -20,45 +19,42 @@ import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 
-/**
- * Регистрирует маршруты для работы с заметками о клиентах.
- * Требует контекстного параметра [Database].
- */
+/** Реализация [ClientNotesApi]: заметки о клиенте; каждое действие отвечает актуальным списком. */
 context(db: Database)
-fun RouteWithContext.clientNotesRoutes(notes: ClientNotes) {
-    get<ClientNotesListRequest, ClientNotesListResponse>("/clients/notes/list") { request ->
-        db.transaction { listResponseFor(notes, request.clientId) }
-    }
+fun clientNotesApi(notes: ClientNotes): ClientNotesApi =
+    object : ClientNotesApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall, clientId: ClientId): ClientNotesListResponse = db.transaction { listResponseFor(notes, clientId) }
 
-    post<AddClientNoteRequest, ClientNotesListResponse>("/clients/notes/add") { request ->
-        db.transaction {
-            notes.add(request.clientId, request.text)
-            listResponseFor(notes, request.clientId)
-        }
-    }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun add(call: RoutingCall, body: AddClientNoteRequest): ClientNotesListResponse =
+            db.transaction {
+                notes.add(body.clientId, body.text)
+                listResponseFor(notes, body.clientId)
+            }
 
-    post<EditClientNoteRequest, ClientNotesListResponse>("/clients/notes/edit") { request ->
-        db.transaction {
-            val updated = notes.byId(request.noteId).withText(request.text)
-            updated.save()
-            listResponseFor(notes, updated.clientId)
-        }
-    }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun edit(call: RoutingCall, body: EditClientNoteRequest): ClientNotesListResponse =
+            db.transaction {
+                val updated = notes.byId(body.noteId).withText(body.text)
+                updated.save()
+                listResponseFor(notes, updated.clientId)
+            }
 
-    post<DeleteClientNoteRequest, ClientNotesListResponse>("/clients/notes/delete") { request ->
-        db.transaction {
-            val note = notes.byId(request.noteId)
-            note.delete()
-            listResponseFor(notes, note.clientId)
-        }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun delete(call: RoutingCall, body: DeleteClientNoteRequest): ClientNotesListResponse =
+            db.transaction {
+                val note = notes.byId(body.noteId)
+                note.delete()
+                listResponseFor(notes, note.clientId)
+            }
     }
-}
 
 /**
  * Загружает актуальный список заметок клиента и обогащает их именами авторов.
  * Имя сотрудника собирается на слое routes/projection, в домене хранится только идентификатор.
  */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 private suspend fun listResponseFor(
     notes: ClientNotes,
     clientId: ClientId,
@@ -71,7 +67,6 @@ private suspend fun listResponseFor(
 }
 
 /** Загружает имена сотрудников по набору идентификаторов одной выборкой. */
-context(raise: Raise<AppError>)
 private suspend fun Transaction.loadEmployeeNames(ids: Set<EmployeeId>): Map<EmployeeId, String> {
     if (ids.isEmpty()) {
         return emptyMap()

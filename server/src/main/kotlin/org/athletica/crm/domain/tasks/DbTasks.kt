@@ -1,20 +1,19 @@
 package org.athletica.crm.domain.tasks
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.RequestContext
+import org.athletica.crm.core.SystemRequestContext
 import org.athletica.crm.core.actingEmployeeId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toUploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.core.tasks.TaskStatus
 import org.athletica.crm.core.tasks.toTaskId
+import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asInstantOrNull
@@ -27,12 +26,12 @@ import kotlin.time.Instant
 /** Реализация репозитория задач на основе PostgreSQL через R2DBC. */
 class DbTasks(
     /** Источник времени для создания, завершения и обновления задач. */
-    private val clock: Clock = Clock.System,
+    private val clock: Clock,
 ) : Tasks {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: TaskId): Task = byIds(listOf(id)).first()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byIds(ids: List<TaskId>): List<Task> {
         if (ids.isEmpty()) {
             return emptyList()
@@ -54,7 +53,7 @@ class DbTasks(
         val foundIds = rows.map { it.id }.toSet()
         val missing = ids.filter { it !in foundIds }
         if (missing.isNotEmpty()) {
-            raise(CommonDomainError("TASK_NOT_FOUND", "Задача не найдена"))
+            throw CommonDomainError("TASK_NOT_FOUND", "Задача не найдена")
         }
 
         val attachmentsByTask = loadAttachments(rows.map { it.id }, tr)
@@ -66,7 +65,7 @@ class DbTasks(
         return ids.map { byId.getValue(it) }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun new(
         id: TaskId,
         title: NonBlankName,
@@ -93,6 +92,8 @@ class DbTasks(
             .bind("dueDate", dueDate)
             .bind("dueDateEnd", dueDateEnd)
             .bind("now", now)
+            .onViolation("tasks_pkey") { CommonDomainError("TASK_ALREADY_EXISTS", "Задача с таким идентификатором уже существует") }
+            .onViolation("tasks_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
             .execute()
 
         return DbTask(
@@ -113,8 +114,22 @@ class DbTasks(
         )
     }
 
+    context(ctx: SystemRequestContext, tr: Transaction)
+    override suspend fun completeBySystem(id: TaskId) {
+        val now = clock.now()
+        tr.sql(
+            """
+            UPDATE tasks SET status = 'COMPLETED', completed_at = :now, updated_at = :now
+            WHERE id = :id AND org_id = :orgId AND status <> 'COMPLETED'
+            """.trimIndent(),
+        )
+            .bind("id", id)
+            .bind("orgId", ctx.orgId)
+            .bind("now", now)
+            .execute()
+    }
+
     /** Загружает вложения для списка задач одним запросом. */
-    context(raise: Raise<AppError>)
     private suspend fun loadAttachments(
         taskIds: List<TaskId>,
         tr: Transaction,

@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.subscription.ActivationReason
 import org.athletica.crm.core.subscription.CloseMode
 import org.athletica.crm.core.subscription.CloseReason
@@ -30,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 /** DB-тесты фоновой обработки абонементов с подменённым временем. */
 class MembershipSchedulerTest {
@@ -38,11 +38,11 @@ class MembershipSchedulerTest {
         MembershipScheduler(
             db = TestPostgres.db,
             memberships = fixture.memberships,
-            notifications = DbNotifications(),
-            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+            notifications = DbNotifications(Clock.System),
+            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
             calendar = DbOrgCalendar(fixture.clock),
             unpaidSessions = DbUnpaidSessionsView(),
-            tasks = DbTasks(),
+            tasks = DbTasks(Clock.System),
             clock = fixture.clock,
         )
 
@@ -53,7 +53,7 @@ class MembershipSchedulerTest {
     }
 
     private suspend fun notificationsCount(): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) AS c FROM notification_recipients WHERE employee_id = :e")
                 .bind("e", fixture.employeeId)
@@ -62,7 +62,7 @@ class MembershipSchedulerTest {
 
     @Test
     fun `активация по наступлении даты — с этой датой и системным автором`() =
-        orThrow {
+        run {
             runTest {
                 val issued = fixture.issue(fixture.insertClient(), Activation.OnDate(LocalDate(2026, 10, 20)))
 
@@ -177,7 +177,7 @@ class MembershipSchedulerTest {
 
     @Test
     fun `удалённому выдавшему уведомление не отправляется`() =
-        orThrow {
+        run {
             runTest {
                 val issued = fixture.issue(fixture.insertClient())
                 TestPostgres.db.sql("UPDATE employees SET blocked_at = now() WHERE id = :id").bind("id", fixture.employeeId).execute()

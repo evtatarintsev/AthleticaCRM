@@ -1,0 +1,13 @@
+[
+  {
+    "id": "<id:1>",
+    "title": "Закрыть журнал: Взрослые",
+    "assigneeId": null,
+    "assigneeName": null,
+    "clientId": null,
+    "clientName": null,
+    "status": "PENDING",
+    "dueDate": null,
+    "dueDateEnd": null
+  }
+]

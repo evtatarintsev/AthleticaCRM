@@ -14,8 +14,6 @@ import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toHallId
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.auth.DbUsers
 import org.athletica.crm.domain.employees.DbEmployees
 import org.athletica.crm.domain.employees.DbRoles
@@ -30,6 +28,7 @@ import org.athletica.crm.storage.asLocalTime
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
+import org.athletica.crm.systemCalendar
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,8 +41,8 @@ import kotlin.time.Instant
  * неприкосновенность изменённых человеком и прошедших, идемпотентность и граничные даты.
  */
 class DbScheduleSyncTest {
-    private val sync = DbScheduleSync()
-    private val schedule = DbGroupSchedule()
+    private val sync = DbScheduleSync(systemCalendar())
+    private val schedule = DbGroupSchedule(systemCalendar())
     private val fixture = ScheduleFixture()
     private val today = java.time.LocalDate.now().toKotlinLocalDate()
 
@@ -61,7 +60,7 @@ class DbScheduleSyncTest {
 
     /** Занятия группы, упорядоченные по дате. */
     private suspend fun sessions(groupId: GroupId): List<SessionRow> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql(
                     """
@@ -85,7 +84,7 @@ class DbScheduleSyncTest {
 
     /** Тренеры занятия [sessionId]. */
     private suspend fun employeesOf(sessionId: SessionId): List<EmployeeId> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT employee_id FROM session_employees WHERE session_id = :id ORDER BY employee_id")
                 .bind("id", sessionId)
@@ -96,7 +95,7 @@ class DbScheduleSyncTest {
 
     @Test
     fun `дата организации управляет сменой расписания и сверкой в одной транзакции`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 TestPostgres.db.sql("UPDATE organizations SET timezone = 'Pacific/Kiritimati' WHERE id = :id")
@@ -189,7 +188,7 @@ class DbScheduleSyncTest {
 
     @Test
     fun `смена зала и времени окончания обновляет нетронутые занятия, не меняя их дат`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val group = fixture.insertGroup()
@@ -250,7 +249,7 @@ class DbScheduleSyncTest {
 
     @Test
     fun `смена тренеров группы меняет будущие занятия и не трогает прошедшие`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val group = fixture.insertGroup()
@@ -275,7 +274,7 @@ class DbScheduleSyncTest {
                 val future = sessions(group).first { it.date >= today }
                 assertEquals(listOf(oldCoach), employeesOf(future.id))
 
-                val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles())
+                val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System)
                 fixture.inContext {
                     DbGroups(sync).byId(group).withNewEmployees(employees.byIds(listOf(newCoach))).save()
                 }
@@ -287,7 +286,7 @@ class DbScheduleSyncTest {
 
     @Test
     fun `отменённое занятие переживает смену расписания и не воскресает`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val group = fixture.insertGroup()
@@ -309,7 +308,7 @@ class DbScheduleSyncTest {
 
     @Test
     fun `перенесённое занятие сохраняется на назначенной дате`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val group = fixture.insertGroup()
@@ -335,7 +334,7 @@ class DbScheduleSyncTest {
 
     @Test
     fun `занятие с переопределёнными тренерами не перезаписывается`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val group = fixture.insertGroup()
@@ -361,7 +360,7 @@ class DbScheduleSyncTest {
 
     @Test
     fun `занятие с заметкой переживает смену расписания`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val group = fixture.insertGroup()
@@ -472,7 +471,7 @@ class DbScheduleSyncTest {
 
     @Test
     fun `удаление ещё не вступившей в силу версии с ручной правкой проходит`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val group = fixture.insertGroup()
@@ -496,7 +495,7 @@ class DbScheduleSyncTest {
 
     @Test
     fun `сверка системным контекстом восполняет рассогласование`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val group = fixture.insertGroup()
@@ -508,10 +507,9 @@ class DbScheduleSyncTest {
                 assertTrue(sessions(group).size < expected.size)
 
                 val systemContext = org.athletica.crm.core.SystemRequestContext(orgId = org.athletica.crm.core.entityids.OrgId(fixture.orgId), currency = org.athletica.crm.core.money.Currency.RUB)
-                arrow.core.raise.either {
-                    val raise: arrow.core.raise.Raise<AppError> = this
+                run {
                     TestPostgres.db.transaction {
-                        context(systemContext, this, raise) { sync.sync() }
+                        context(systemContext, this) { sync.sync() }
                     }
                 }
 

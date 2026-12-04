@@ -1,13 +1,10 @@
 package org.athletica.crm.read.groups
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.groups.GroupSessionSchema
-import org.athletica.crm.api.schemas.groups.GroupSessionsResponse
+import org.athletica.crm.api.generated.models.GroupSessionSchema
+import org.athletica.crm.api.generated.models.GroupSessionsResponse
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.read.SessionSql
@@ -22,7 +19,7 @@ import org.athletica.crm.storage.asStringOrNull
  * по часовому поясу организации.
  */
 class DbGroupSessionsView : GroupSessionsView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(query: GroupSessionsQuery): GroupSessionsResponse =
         tr
             .sql(SQL)
@@ -31,8 +28,9 @@ class DbGroupSessionsView : GroupSessionsView {
             .bind("branchId", ctx.branchId)
             .bind("from", query.from)
             .bind("to", query.to)
+            .bind("now", query.now)
             .firstOrNull { row -> row.toResponse() }
-            ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+            ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
 
     /** Собирает ответ из JSON-колонок строки выборки. */
     private fun Row.toResponse(): GroupSessionsResponse =
@@ -76,14 +74,14 @@ class DbGroupSessionsView : GroupSessionsView {
                    FROM sessions s
                    JOIN halls h ON h.id = s.hall_id
                   WHERE s.group_id = g.id AND s.org_id = g.org_id AND s.status <> 'cancelled'
-                    AND $STARTS_AT <= now()
+                    AND $STARTS_AT <= :now
                   ORDER BY s.date DESC, s.start_time DESC, s.id DESC
                   LIMIT 1) AS last,
                 (SELECT $SESSION_JSON
                    FROM sessions s
                    JOIN halls h ON h.id = s.hall_id
                   WHERE s.group_id = g.id AND s.org_id = g.org_id AND s.status = 'scheduled'
-                    AND $STARTS_AT > now()
+                    AND $STARTS_AT > :now
                   ORDER BY s.date, s.start_time, s.id
                   LIMIT 1) AS next
             FROM groups g

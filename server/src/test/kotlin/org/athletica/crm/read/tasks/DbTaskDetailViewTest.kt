@@ -1,9 +1,5 @@
 package org.athletica.crm.read.tasks
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
@@ -17,7 +13,6 @@ import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toUploadId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.core.tasks.TaskStatus
@@ -29,10 +24,10 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** Тесты read-проекции карточки задачи: подстановка имён и сборка вложений. */
@@ -43,7 +38,7 @@ class DbTaskDetailViewTest {
     private val employeeId = EmployeeId.new()
     private val otherEmployeeId = EmployeeId.new()
 
-    private val tasks = DbTasks()
+    private val tasks = DbTasks(Clock.System)
     private val view = DbTaskDetailView()
 
     private val ctx =
@@ -61,25 +56,23 @@ class DbTaskDetailViewTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org").execute()
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", otherOrgId).bind("name", "Other Org").execute()
-                TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
-                    .bind("id", userId).bind("login", "test@example.com").bind("hash", "hash").execute()
-                TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", employeeId).bind("orgId", orgId).bind("name", "Иван").execute()
-                TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", otherEmployeeId).bind("orgId", orgId).bind("name", "Пётр").execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org").execute()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", otherOrgId).bind("name", "Other Org").execute()
+            TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
+                .bind("id", userId).bind("login", "test@example.com").bind("hash", "hash").execute()
+            TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", employeeId).bind("orgId", orgId).bind("name", "Иван").execute()
+            TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", otherEmployeeId).bind("orgId", orgId).bind("name", "Пётр").execute()
         }
     }
 
     private suspend fun insertClient(name: String): ClientId =
-        orThrow {
+        run {
             val clientId = ClientId.new()
             TestPostgres.db
                 .sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
@@ -89,7 +82,7 @@ class DbTaskDetailViewTest {
         }
 
     private suspend fun insertUpload(originalName: String, sizeBytes: Long): UploadId =
-        orThrow {
+        run {
             val id = Uuid.generateV7()
             TestPostgres.db
                 .sql(
@@ -104,15 +97,14 @@ class DbTaskDetailViewTest {
             return id.toUploadId()
         }
 
-    private suspend fun <T> inTransaction(block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): Either<AppError, T> =
-        either {
-            val raise: Raise<AppError> = this
+    private suspend fun <T> inTransaction(block: suspend context(EmployeeRequestContext, Transaction) () -> T): T =
+        run {
             TestPostgres.db.transaction {
-                context(ctx, this, raise) { block() }
+                context(ctx, this) { block() }
             }
         }
 
-    private suspend fun <T> succeeding(block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): T = inTransaction(block).getOrElse { fail("Unexpected error: $it") }
+    private suspend fun <T> succeeding(block: suspend context(EmployeeRequestContext, Transaction) () -> T): T = inTransaction(block)
 
     @Test
     fun `возвращает карточку с именем создателя`() =
@@ -137,7 +129,7 @@ class DbTaskDetailViewTest {
 
     @Test
     fun `подставляет имена исполнителя и клиента`() =
-        orThrow {
+        run {
             runTest {
                 val clientId = insertClient("Анна Клиентова")
                 val taskId = TaskId.new()
@@ -177,7 +169,7 @@ class DbTaskDetailViewTest {
 
     @Test
     fun `задача чужой организации не находится`() =
-        orThrow {
+        run {
             runTest {
                 val taskId = TaskId.new()
                 succeeding { tasks.new(taskId, testName("Своя"), "", null, null, null) }
@@ -186,7 +178,7 @@ class DbTaskDetailViewTest {
                     .bind("orgId", otherOrgId).bind("id", taskId)
                     .execute()
 
-                assertIs<Either.Left<AppError>>(inTransaction { view.byId(taskId) })
+                assertFailsWith<AppError> { inTransaction { view.byId(taskId) } }
             }
         }
 }

@@ -5,7 +5,6 @@ import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.PasswordHash
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.money.formatted
@@ -40,7 +39,7 @@ class AthleticaCliTest {
     }
 
     private suspend fun insertOrg(name: String, login: String): Uuid =
-        orThrow {
+        run {
             val orgId = Uuid.random()
             val userId = Uuid.random()
             TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
@@ -181,7 +180,7 @@ class AthleticaCliTest {
     private val hasher = PasswordHasher()
 
     private suspend fun insertUser(login: String, password: String): Uuid =
-        orThrow {
+        run {
             val userId = Uuid.random()
             TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
                 .bind("id", userId).bind("login", login).bind("hash", hasher.hash(password).value).execute()
@@ -189,7 +188,7 @@ class AthleticaCliTest {
         }
 
     private suspend fun insertEmployee(userId: Uuid, orgName: String) =
-        orThrow {
+        run {
             val orgId = Uuid.random()
             TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
                 .bind("id", orgId).bind("name", orgName).execute()
@@ -199,7 +198,7 @@ class AthleticaCliTest {
         }
 
     private suspend fun passwordHash(login: String): PasswordHash =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT password_hash FROM users WHERE login = :login")
                 .bind("login", login)
                 .firstOrNull { PasswordHash(it.asString("password_hash")) }
@@ -307,13 +306,13 @@ class AthleticaCliTest {
         }
 
     /** Число строк таблицы [table] организации [orgId]. */
-    private suspend fun rows(table: String, orgId: OrgId): Long = orThrow { TestPostgres.db.sql("SELECT count(*) AS n FROM $table WHERE org_id = :org").bind("org", orgId).firstOrNull { it.asLong("n") } ?: 0 }
+    private suspend fun rows(table: String, orgId: OrgId): Long = TestPostgres.db.sql("SELECT count(*) AS n FROM $table WHERE org_id = :org").bind("org", orgId).firstOrNull { it.asLong("n") } ?: 0
 
     @Test
     fun `admin org seed наполняет пустую организацию и не выводит учётных данных`() =
         runTest(timeout = 5.minutes) {
             val orgId = DemoFixture.signup("Клуб Демо")
-            val owner = orThrow { TestPostgres.db.sql("SELECT u.login FROM users u JOIN employees e ON e.user_id = u.id WHERE e.org_id = :org").bind("org", orgId).firstOrNull { it.asString("login") } }
+            val owner = TestPostgres.db.sql("SELECT u.login FROM users u JOIN employees e ON e.user_id = u.id WHERE e.org_id = :org").bind("org", orgId).firstOrNull { it.asString("login") }
 
             val result = cli().test(listOf("admin", "org", "seed", orgId.toString()))
 
@@ -323,14 +322,14 @@ class AthleticaCliTest {
             assertFalse(result.stdout.contains(checkNotNull(owner)))
             assertFalse(result.stdout.contains("парол", ignoreCase = true) || result.stdout.contains("password", ignoreCase = true))
             assertEquals(60, rows("clients", orgId))
-            assertEquals(1, orThrow { TestPostgres.db.sql("SELECT count(*) AS n FROM employees WHERE org_id = :org AND user_id IS NOT NULL").bind("org", orgId).firstOrNull { it.asLong("n") } })
+            assertEquals(1, TestPostgres.db.sql("SELECT count(*) AS n FROM employees WHERE org_id = :org AND user_id IS NOT NULL").bind("org", orgId).firstOrNull { it.asLong("n") })
         }
 
     @Test
     fun `admin org seed отказывает на непустой организации`() =
         runTest(timeout = 5.minutes) {
             val orgId = DemoFixture.signup("Клуб Занят")
-            orThrow {
+            run {
                 TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :org, 'Клиент', 'MALE')").bind("id", Uuid.random()).bind("org", orgId).execute()
             }
 

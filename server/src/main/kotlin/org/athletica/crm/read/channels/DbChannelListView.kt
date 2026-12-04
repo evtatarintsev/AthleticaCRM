@@ -1,14 +1,16 @@
 package org.athletica.crm.read.channels
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
-import org.athletica.crm.api.schemas.channels.ChannelIntegrationSchema
-import org.athletica.crm.api.schemas.channels.ChannelListResponse
-import org.athletica.crm.api.schemas.channels.ChannelSettingsSchema
-import org.athletica.crm.api.schemas.channels.ChannelShareSchema
+import org.athletica.crm.api.generated.models.ChannelIntegrationSchema
+import org.athletica.crm.api.generated.models.ChannelListResponse
+import org.athletica.crm.api.generated.models.ChannelSettingsSchema
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaSmsAeroSms
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaSmscSms
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaTelegramBot
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaTwilioSms
+import org.athletica.crm.api.generated.models.ChannelShareSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toChannelIntegrationId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.messaging.ChannelConfig
 import org.athletica.crm.core.messaging.toChannelConfig
 import org.athletica.crm.core.secretMask
@@ -19,7 +21,7 @@ import org.athletica.crm.storage.asUuid
 
 /** Реализация [ChannelListView] поверх PostgreSQL. */
 class DbChannelListView : ChannelListView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(): ChannelListResponse =
         ChannelListResponse(
             tr
@@ -50,11 +52,11 @@ class DbChannelListView : ChannelListView {
     /** Настройки провайдера для показа: токены — маской, пароль SMSC не передаётся. */
     private fun ChannelConfig.settings(): ChannelSettingsSchema =
         when (this) {
-            is ChannelConfig.SmscSms -> ChannelSettingsSchema.SmscSms(login = login)
-            is ChannelConfig.SmsAeroSms -> ChannelSettingsSchema.SmsAeroSms(email = email, sign = sign, apiKeyMask = apiKey.secretMask())
-            is ChannelConfig.TelegramBot -> ChannelSettingsSchema.TelegramBot(tokenMask = botToken.secretMask(), botUsername = botUsername)
+            is ChannelConfig.SmscSms -> ChannelSettingsSchemaSmscSms(login = login)
+            is ChannelConfig.SmsAeroSms -> ChannelSettingsSchemaSmsAeroSms(email = email, sign = sign, apiKeyMask = apiKey.secretMask())
+            is ChannelConfig.TelegramBot -> ChannelSettingsSchemaTelegramBot(tokenMask = botToken.secretMask(), botUsername = botUsername)
             is ChannelConfig.TwilioSms ->
-                ChannelSettingsSchema.TwilioSms(accountSid = accountSid, authTokenMask = authToken.secretMask(), from = from)
+                ChannelSettingsSchemaTwilioSms(accountSid = accountSid, authTokenMask = authToken.secretMask(), from = from)
         }
 
     /** Ссылка на бота для каналов-ботов с известным именем; `null` для остальных. */

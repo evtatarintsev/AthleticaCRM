@@ -1,0 +1,6 @@
+[
+  {"title": "Клиенты", "articles": ["client-create", "client-extra-info", "client-import"]},
+  {"title": "Группы и занятия", "articles": ["groups-schedule"]},
+  {"title": "Абонементы и оплаты", "articles": ["memberships", "payments"]},
+  {"title": "Сотрудники", "articles": ["employees-roles"]}
+]

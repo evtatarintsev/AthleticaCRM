@@ -1,13 +1,13 @@
 package org.athletica.crm.routes
 
 import io.ktor.server.routing.RoutingCall
-import org.athletica.crm.api.schemas.sessions.CreateSessionRequest
-import org.athletica.crm.api.schemas.sessions.RescheduleSessionRequest
-import org.athletica.crm.api.schemas.sessions.SessionDetailRequest
-import org.athletica.crm.api.schemas.sessions.SessionDetailResponse
-import org.athletica.crm.api.schemas.sessions.SetSessionEmployeesRequest
+import org.athletica.crm.api.generated.SessionsApi
+import org.athletica.crm.api.generated.models.CreateSessionRequest
+import org.athletica.crm.api.generated.models.RescheduleSessionRequest
+import org.athletica.crm.api.generated.models.SessionDetailResponse
+import org.athletica.crm.api.generated.models.SetSessionEmployeesRequest
+import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.entityids.toSessionId
 import org.athletica.crm.domain.employees.Employees
 import org.athletica.crm.domain.sessions.Sessions
 import org.athletica.crm.domain.sessions.cancel
@@ -16,62 +16,53 @@ import org.athletica.crm.read.ReadViews
 import org.athletica.crm.storage.Database
 import org.athletica.crm.usecases.sessions.createSession
 import org.athletica.crm.usecases.sessions.rescheduleSession
-import kotlin.uuid.Uuid
 
+/** Реализация [SessionsApi]: занятия — карточка, создание, отмена, перенос и состав тренеров. */
 context(db: Database)
-fun RouteWithContext.sessionsRoutes(
+fun sessionsApi(
     sessions: Sessions,
     employees: Employees,
     views: ReadViews,
-) {
-    route("/sessions") {
-        get<SessionDetailRequest, SessionDetailResponse>("/detail") { request ->
-            db.transaction {
-                views.sessionDetail.detail(request.id)
-            }
-        }
+): SessionsApi =
+    object : SessionsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun detail(call: RoutingCall, id: SessionId): SessionDetailResponse = db.transaction { views.sessionDetail.detail(id) }
 
-        post<CreateSessionRequest, SessionDetailResponse>("/create") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun create(call: RoutingCall, body: CreateSessionRequest): SessionDetailResponse =
             db.transaction {
                 createSession(
                     sessions = sessions,
                     employees = employees,
-                    id = request.id,
-                    groupId = request.groupId,
-                    date = request.date,
-                    startTime = request.startTime,
-                    endTime = request.endTime,
-                    hallId = request.hallId,
-                    employeeIds = request.employeeIds,
-                    notes = request.notes,
+                    id = body.id,
+                    groupId = body.groupId,
+                    date = body.date,
+                    startTime = body.startTime,
+                    endTime = body.endTime,
+                    hallId = body.hallId,
+                    employeeIds = body.employeeIds,
+                    notes = body.notes,
                 )
-                views.sessionDetail.detail(request.id)
+                views.sessionDetail.detail(body.id)
             }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun cancel(call: RoutingCall, id: SessionId) {
+            db.transaction { sessions.byId(id).cancel() }
         }
 
-        post<Unit, Unit>("/{id}/cancel") { _, call ->
-            val id = call.pathSessionId()
+        context(ctx: EmployeeRequestContext)
+        override suspend fun reschedule(call: RoutingCall, id: SessionId, body: RescheduleSessionRequest): SessionDetailResponse =
             db.transaction {
-                sessions.byId(id).cancel()
-            }
-        }
-
-        post<RescheduleSessionRequest, SessionDetailResponse>("/{id}/reschedule") { request, call ->
-            val id = call.pathSessionId()
-            db.transaction {
-                rescheduleSession(sessions, id, request.newDate, request.newStartTime, request.newEndTime, request.newHallId)
+                rescheduleSession(sessions, id, body.newDate, body.newStartTime, body.newEndTime, body.newHallId)
                 views.sessionDetail.detail(id)
             }
-        }
 
-        post<SetSessionEmployeesRequest, SessionDetailResponse>("/set-employees") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun setEmployees(call: RoutingCall, body: SetSessionEmployeesRequest): SessionDetailResponse =
             db.transaction {
-                val session = sessions.byId(request.sessionId)
-                session.setEmployees(employees.byIds(request.employeeIds))
-                views.sessionDetail.detail(request.sessionId)
+                val session = sessions.byId(body.sessionId)
+                session.setEmployees(employees.byIds(body.employeeIds))
+                views.sessionDetail.detail(body.sessionId)
             }
-        }
     }
-}
-
-private fun RoutingCall.pathSessionId(): SessionId = Uuid.parse(parameters["id"]!!).toSessionId()

@@ -1,14 +1,11 @@
 package org.athletica.crm.domain.notifications
 
-import arrow.core.raise.context.Raise
 import kotlinx.serialization.json.Json
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.NotificationId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
-import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
@@ -23,7 +20,7 @@ data class DbNotification(
     private val content: NotificationContent,
     private val recipients: List<EmployeeId> = emptyList(),
     override val isRead: Boolean = false,
-    override val createdAt: Instant = Clock.System.now(),
+    override val createdAt: Instant,
 ) : Notification {
     override val subject: NotificationSubject
         get() = content.subject
@@ -32,15 +29,16 @@ data class DbNotification(
 
     override fun body(lang: Lang): String = content.body(lang)
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun save() {
         if (recipients.isEmpty()) {
             return
         }
 
         tr
-            .sql("INSERT INTO notifications (id, org_id, content) VALUES (:id, :orgId, :content::jsonb)")
+            .sql("INSERT INTO notifications (id, org_id, content, created_at) VALUES (:id, :orgId, :content::jsonb, :createdAt)")
             .bind("id", id)
+            .bind("createdAt", createdAt)
             .bind("orgId", ctx.orgId)
             .bind("content", Json.encodeToString(content))
             .execute()

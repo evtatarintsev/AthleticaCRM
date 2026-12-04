@@ -1,0 +1,30 @@
+{
+  "accounts": [
+    {
+      "id": "<id:1>",
+      "name": "Банк",
+      "kind": "BANK",
+      "branchId": null,
+      "archived": false,
+      "balance": {
+        "minorUnits": 30000,
+        "currency": "RUB"
+      }
+    },
+    {
+      "id": "<id:2>",
+      "name": "Касса",
+      "kind": "CASH",
+      "branchId": null,
+      "archived": false,
+      "balance": {
+        "minorUnits": 70000,
+        "currency": "RUB"
+      }
+    }
+  ],
+  "total": {
+    "minorUnits": 100000,
+    "currency": "RUB"
+  }
+}

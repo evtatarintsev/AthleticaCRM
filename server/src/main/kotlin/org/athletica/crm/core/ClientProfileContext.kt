@@ -1,12 +1,9 @@
 package org.athletica.crm.core
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.entityids.ClientAppAccountId
 import org.athletica.crm.core.entityids.ClientAppSessionId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.toCurrency
@@ -64,7 +61,7 @@ object ClientProfileContexts {
      * Контекст профиля клиента [clientId] организации [orgId] для аккаунта [account]. Нет подключённого
      * доступа — `CLIENT_NOT_FOUND`, одинаково для чужого и несуществующего клиента.
      */
-    context(account: ClientAccountContext, tr: Transaction, raise: Raise<AppError>)
+    context(account: ClientAccountContext, tr: Transaction)
     suspend fun profile(orgId: OrgId, clientId: ClientId): ClientProfileContext {
         val currency =
             tr.sql("SELECT currency FROM organizations WHERE id = :orgId AND EXISTS ($CONNECTED_ACCESS_IDS)")
@@ -72,7 +69,7 @@ object ClientProfileContexts {
                 .bind("orgId", orgId)
                 .bind("clientId", clientId)
                 .firstOrNull { it.asString("currency").trim().toCurrency() }
-                ?: raise(clientNotFound(account.lang))
+                ?: throw clientNotFound(account.lang)
         return ClientProfileContext(account.accountId, account.sessionId, orgId, clientId, currency, account.lang)
     }
 

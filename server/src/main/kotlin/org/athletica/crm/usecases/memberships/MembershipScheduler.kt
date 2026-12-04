@@ -1,15 +1,10 @@
 package org.athletica.crm.usecases.memberships
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.SystemContexts
 import org.athletica.crm.core.entityids.MembershipId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.subscription.CloseMode
 import org.athletica.crm.domain.employees.Employees
 import org.athletica.crm.domain.memberships.ActiveMembership
@@ -48,7 +43,7 @@ class MembershipScheduler(
     private val calendar: OrgCalendar,
     private val unpaidSessions: UnpaidSessionsView,
     private val tasks: Tasks,
-    private val clock: Clock = Clock.System,
+    private val clock: Clock,
     private val interval: Duration = 15.minutes,
 ) {
     private val logger = LoggerFactory.getLogger(MembershipScheduler::class.java)
@@ -68,15 +63,13 @@ class MembershipScheduler(
 
     /** Один проход: обрабатывает все абонементы, которым на сейчас положено действие. */
     suspend fun processDue() {
-        val due = db.transaction { orThrow { dueMemberships(clock.now()) } }
+        val due = db.transaction { dueMemberships(clock.now()) }
         due.forEach { (orgId, membershipId) ->
             try {
                 db.transaction {
-                    either {
-                        context(SystemContexts.forOrg(orgId)) {
-                            process(membershipId, calendar.today())
-                        }
-                    }.getOrElse { throw IllegalStateException("Абонемент $membershipId не обработан: $it") }
+                    context(SystemContexts.forOrg(orgId)) {
+                        process(membershipId, calendar.today())
+                    }
                 }
             } catch (e: Exception) {
                 logger.error("Ошибка обработки абонемента $membershipId: ${e.message}", e)
@@ -90,14 +83,14 @@ class MembershipScheduler(
      * закрытие по сроку или уведомление
      * «к закрытию».
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun process(id: MembershipId, today: LocalDate) {
         val previous = memberships.byId(id)
         val updated = previous.advanceCalendar(today)
         if (updated is ActiveMembership) {
             when (previous) {
                 is InactiveMembership -> createCheckClientTaskIfDebts(unpaidSessions, tasks, updated)
-                is ActiveMembership -> notifyClosePendingIfDue(notifications, employees, updated, today)
+                is ActiveMembership -> notifyClosePendingIfDue(notifications, employees, updated, today, clock.now())
                 else -> Unit
             }
         }

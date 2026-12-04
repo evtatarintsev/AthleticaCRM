@@ -1,7 +1,5 @@
 package org.athletica.crm.sportcatalog
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
@@ -13,10 +11,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.sportcatalog.SportCatalogResponse
+import org.athletica.crm.api.generated.models.SportCatalogResponse
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
-import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.sessionAccessToken
@@ -26,7 +23,6 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 
 /** Тесты маршрута каталога видов спорта: одинаковый ответ для всех, синонимы, аутентификация. */
 class SportCatalogRoutesTest {
@@ -42,7 +38,7 @@ class SportCatalogRoutesTest {
     /** Регистрирует организацию [company] с владельцем [login] и возвращает его токен. */
     private suspend fun ownerToken(company: String, login: String): String {
         val result =
-            either {
+            run {
                 di.database.transaction {
                     di.auth.signup(
                         SignUp(
@@ -58,7 +54,7 @@ class SportCatalogRoutesTest {
                     )
                 }
             }
-        return testJwtConfig.sessionAccessToken(assertIs<Either.Right<AuthenticatedUser>>(result).value)
+        return testJwtConfig.sessionAccessToken(result)
     }
 
     /** Каталог, запрошенный с токеном [token] и языком [lang]. */

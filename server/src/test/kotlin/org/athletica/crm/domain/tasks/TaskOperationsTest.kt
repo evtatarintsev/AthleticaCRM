@@ -1,9 +1,5 @@
 package org.athletica.crm.domain.tasks
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -21,7 +17,6 @@ import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.tasks.TaskId
@@ -38,10 +33,9 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -54,7 +48,7 @@ class TaskOperationsTest {
     private val thirdEmployeeId = EmployeeId.new()
     private val branchId = BranchId.new()
 
-    private val tasks = DbTasks()
+    private val tasks = DbTasks(Clock.System)
 
     private fun ctx(
         id: EmployeeId = employeeId,
@@ -78,25 +72,23 @@ class TaskOperationsTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org").execute()
-                TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
-                    .bind("id", userId).bind("login", "test@example.com").bind("hash", "hash").execute()
-                TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", employeeId).bind("orgId", orgId).bind("name", "Иван").execute()
-                TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", otherEmployeeId).bind("orgId", orgId).bind("name", "Пётр").execute()
-                TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", thirdEmployeeId).bind("orgId", orgId).bind("name", "Анна").execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org").execute()
+            TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
+                .bind("id", userId).bind("login", "test@example.com").bind("hash", "hash").execute()
+            TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", employeeId).bind("orgId", orgId).bind("name", "Иван").execute()
+            TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", otherEmployeeId).bind("orgId", orgId).bind("name", "Пётр").execute()
+            TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", thirdEmployeeId).bind("orgId", orgId).bind("name", "Анна").execute()
         }
     }
 
     private suspend fun taskStatusFromDb(taskId: TaskId): String =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT status FROM tasks WHERE id = :id")
                 .bind("id", taskId)
@@ -104,7 +96,7 @@ class TaskOperationsTest {
         }
 
     private suspend fun taskCompletedAt(taskId: TaskId): String? =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COALESCE(completed_at::text, '') AS ca FROM tasks WHERE id = :id")
                 .bind("id", taskId)
@@ -127,22 +119,22 @@ class TaskOperationsTest {
 
             override fun hasPermission(p: UserPermission): Boolean = false
 
-            context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+            context(ctx: EmployeeRequestContext, tr: Transaction)
             override suspend fun save() = Unit
 
-            context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+            context(ctx: EmployeeRequestContext, tr: Transaction)
             override suspend fun invite(email: EmailAddress, password: String) = Unit
 
-            context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+            context(ctx: EmployeeRequestContext, tr: Transaction)
             override suspend fun block() = Unit
 
-            context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+            context(ctx: EmployeeRequestContext, tr: Transaction)
             override suspend fun unblock() = Unit
 
-            context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+            context(ctx: EmployeeRequestContext, tr: Transaction)
             override suspend fun terminateSession(sessionId: AuthSessionId) = Unit
 
-            context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+            context(ctx: EmployeeRequestContext, tr: Transaction)
             override suspend fun withNew(
                 newName: NonBlankName,
                 newPermissions: EmployeePermissionSelection,
@@ -160,16 +152,16 @@ class TaskOperationsTest {
         runTest {
             val id1 = TaskId.new()
             val id2 = TaskId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         tasks.new(id1, testName("Задача 1"), "", null, null, null)
                         tasks.new(id2, testName("Задача 2"), "", null, null, null)
                     }
                 }
-            }.getOrElse { fail("Setup: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         tasks.byIds(listOf(id1, id2))
@@ -177,7 +169,7 @@ class TaskOperationsTest {
                             .forEach { it.save() }
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             assertEquals("IN_PROGRESS", taskStatusFromDb(id1))
             assertEquals("IN_PROGRESS", taskStatusFromDb(id2))
@@ -188,16 +180,16 @@ class TaskOperationsTest {
         runTest {
             val id1 = TaskId.new()
             val id2 = TaskId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         tasks.new(id1, testName("Задача 1"), "", null, null, null)
                         tasks.new(id2, testName("Задача 2"), "", null, null, null)
                     }
                 }
-            }.getOrElse { fail("Setup: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         tasks.byIds(listOf(id1, id2))
@@ -205,7 +197,7 @@ class TaskOperationsTest {
                             .forEach { it.save() }
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             assertNotNull(taskCompletedAt(id1))
             assertNotNull(taskCompletedAt(id2))
@@ -218,17 +210,17 @@ class TaskOperationsTest {
         runTest {
             val id1 = TaskId.new()
             val id2 = TaskId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         tasks.new(id1, testName("Задача 1"), "", null, null, null)
                         tasks.new(id2, testName("Задача 2"), "", null, null, null)
                     }
                 }
-            }.getOrElse { fail("Setup: $it") }
+            }
 
             val thirdEmployee = employeeStub(thirdEmployeeId)
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctxWithManage) {
                         tasks.byIds(listOf(id1, id2))
@@ -236,16 +228,16 @@ class TaskOperationsTest {
                             .forEach { it.save() }
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val loaded1 =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { tasks.byId(id1) } }
-                }.getOrElse { fail("Load: $it") }
+                }
             val loaded2 =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { tasks.byId(id2) } }
-                }.getOrElse { fail("Load: $it") }
+                }
 
             assertEquals(thirdEmployeeId, loaded1.assigneeId)
             assertEquals(thirdEmployeeId, loaded2.assigneeId)
@@ -255,11 +247,11 @@ class TaskOperationsTest {
     fun `только один конкурентный запрос может взять неназначенную задачу`() =
         runTest {
             val id = TaskId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { tasks.new(id, testName("Системная задача"), "", null, null, null) }
                 }
-            }.getOrElse { fail("Setup: $it") }
+            }
 
             val loadedByBoth = CompletableDeferred<Unit>()
             val readyCount = java.util.concurrent.atomic.AtomicInteger(0)
@@ -268,7 +260,7 @@ class TaskOperationsTest {
                     listOf(ctx, otherCtx).map { claimant ->
                         async {
                             claimant to
-                                either {
+                                runCatching {
                                     TestPostgres.db.transaction {
                                         context(claimant) {
                                             val staleTask = tasks.byId(id)
@@ -283,50 +275,50 @@ class TaskOperationsTest {
                     }.map { it.await() }
                 }
 
-            assertEquals(1, attempts.count { it.second is Either.Right })
-            assertEquals(1, attempts.count { it.second is Either.Left })
+            assertEquals(1, attempts.count { it.second.isSuccess })
+            assertEquals(1, attempts.count { it.second.isFailure })
             val savedAssignee =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { tasks.byId(id).assigneeId } }
-                }.getOrElse { fail("Load: $it") }
-            assertEquals(attempts.single { it.second is Either.Right }.first.employee.id, savedAssignee)
+                }
+            assertEquals(attempts.single { it.second.isSuccess }.first.employee.id, savedAssignee)
         }
 
     @Test
     fun `unassign снимает исполнителя`() =
         runTest {
             val id1 = TaskId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         tasks.new(id1, testName("Задача"), "", null, null, null)
                     }
                 }
-            }.getOrElse { fail("Setup: $it") }
+            }
 
             val otherEmployee = employeeStub(otherEmployeeId)
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctxWithManage) {
                         val assigned = context(ctxWithManage) { tasks.byId(id1).assignTo(otherEmployee) }
                         assigned.save()
                     }
                 }
-            }.getOrElse { fail("Setup assign: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         val unassigned = context(ctx) { tasks.byId(id1).unassign() }
                         unassigned.save()
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val loaded =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { tasks.byId(id1) } }
-                }.getOrElse { fail("Load: $it") }
+                }
 
             assertNull(loaded.assigneeId)
         }
@@ -338,23 +330,23 @@ class TaskOperationsTest {
         runTest {
             val myTaskId = TaskId.new()
             val foreignTaskId = TaskId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         tasks.new(myTaskId, testName("Моя задача"), "", null, null, null)
                     }
                 }
-            }.getOrElse { fail("Setup: $it") }
-            either {
+            }
+            run {
                 TestPostgres.db.transaction {
                     context(otherCtx) {
                         tasks.new(foreignTaskId, testName("Чужая задача"), "", null, null, null)
                     }
                 }
-            }.getOrElse { fail("Setup: $it") }
+            }
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             tasks.byIds(listOf(myTaskId, foreignTaskId))
@@ -364,8 +356,8 @@ class TaskOperationsTest {
                     }
                 }
 
-            assertIs<arrow.core.Either.Left<AppError>>(result)
-            assertEquals("PERMISSION_DENIED", result.value.code)
+            result
+            assertEquals("PERMISSION_DENIED", result.code)
             assertEquals("PENDING", taskStatusFromDb(myTaskId))
             assertEquals("PENDING", taskStatusFromDb(foreignTaskId))
         }
@@ -374,15 +366,15 @@ class TaskOperationsTest {
     fun `status с CAN_MANAGE_TASKS разрешает редактировать чужие задачи`() =
         runTest {
             val foreignTaskId = TaskId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(otherCtx) {
                         tasks.new(foreignTaskId, testName("Чужая задача"), "", null, null, null)
                     }
                 }
-            }.getOrElse { fail("Setup: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctxWithManage) {
                         tasks.byIds(listOf(foreignTaskId))
@@ -390,7 +382,7 @@ class TaskOperationsTest {
                             .forEach { it.save() }
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             assertEquals("COMPLETED", taskStatusFromDb(foreignTaskId))
         }

@@ -4,12 +4,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.memberships.MembershipFrozenEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipUnfrozenEventSchema
+import org.athletica.crm.api.generated.models.MembershipEventSchemaFrozen
+import org.athletica.crm.api.generated.models.MembershipEventSchemaUnfrozen
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.MembershipId
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.subscription.CloseMode
 import org.athletica.crm.core.subscription.FreezeStatus
 import org.athletica.crm.core.subscription.UnfreezeReason
@@ -31,9 +31,11 @@ import org.athletica.crm.storage.asString
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** DB-тесты заморозки абонемента: оформление, снятие, посещение, планировщик и аудит. */
 class MembershipFreezeTest {
@@ -44,11 +46,11 @@ class MembershipFreezeTest {
         MembershipScheduler(
             db = TestPostgres.db,
             memberships = fixture.memberships,
-            notifications = DbNotifications(),
-            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+            notifications = DbNotifications(Clock.System),
+            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
             calendar = calendar,
             unpaidSessions = DbUnpaidSessionsView(),
-            tasks = DbTasks(),
+            tasks = DbTasks(Clock.System),
             clock = fixture.clock,
         )
 
@@ -85,11 +87,11 @@ class MembershipFreezeTest {
         start: LocalDate,
         end: LocalDate,
         reason: String = "отпуск",
-    ) = assertIs<CommonDomainError>(freeze(id, start, end, reason).leftOrNull()).code
+    ) = assertIs<CommonDomainError>(assertFailsWith<AppError> { freeze(id, start, end, reason) }).code
 
     /** Записи аудита абонемента [id]: имя автора и данные, от старых к новым. */
     private suspend fun auditRows(id: MembershipId): List<Pair<String, String>> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT username, data::text AS data FROM audit_logs WHERE entity_id = :id ORDER BY created_at, id")
                 .bind("id", id)
@@ -180,8 +182,8 @@ class MembershipFreezeTest {
 
             val events = fixture.tx { context(fixture.ctx) { DbMembershipHistoryView().byMembership(id) } }.entries.map { it.event }
 
-            assertEquals(MembershipUnfrozenEventSchema(UnfreezeReason.CANCELLED, date(10), date(20), date(30)), events[0])
-            assertEquals(MembershipFrozenEventSchema(date(10), date(20), "отпуск", date(11, 12)), events[1])
+            assertEquals(MembershipEventSchemaUnfrozen(UnfreezeReason.CANCELLED, date(10), date(20), date(30)), events[0])
+            assertEquals(MembershipEventSchemaFrozen(date(10), date(20), "отпуск", date(11, 12)), events[1])
         }
 
     @Test
@@ -201,9 +203,9 @@ class MembershipFreezeTest {
         runTest {
             val id = november(fixture.insertClient())
 
-            val result = fixture.attempt { unfreezeMembership(fixture.memberships, calendar, id) }
+            val result = assertFailsWith<AppError> { fixture.attempt { unfreezeMembership(fixture.memberships, calendar, id) } }
 
-            assertEquals("MEMBERSHIP_NOT_FROZEN", assertIs<CommonDomainError>(result.leftOrNull()).code)
+            assertEquals("MEMBERSHIP_NOT_FROZEN", assertIs<CommonDomainError>(result).code)
         }
 
     @Test

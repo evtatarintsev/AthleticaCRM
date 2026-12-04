@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.clients
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -13,7 +11,6 @@ import org.athletica.crm.core.customfields.CustomFieldValue
 import org.athletica.crm.core.entityids.ClientDocId
 import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.entityids.UploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
@@ -27,7 +24,7 @@ data class AuditActiveClient(
     private val audit: AuditLog,
     private val auditEvents: List<AuditEvent> = emptyList(),
 ) : ActiveClient by client {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun save() {
         client.save()
         auditEvents.forEach {
@@ -35,7 +32,7 @@ data class AuditActiveClient(
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun archive() {
         client.archive()
         audit.logUpdate("client", id, """{"state":"ARCHIVED"}""")
@@ -54,11 +51,11 @@ data class AuditActiveClient(
         return AuditActiveClient(client.attachDoc(doc), audit, auditEvents + auditEvent)
     }
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun deleteDoc(docId: ClientDocId): ActiveClient {
         val docToDelete = client.docs.firstOrNull { it.id == docId }
         if (docToDelete == null) {
-            raise(CommonDomainError("DOC_NOT_FOUND", Messages.UploadNotFound.localize()))
+            throw CommonDomainError("DOC_NOT_FOUND", Messages.UploadNotFound.localize())
         }
         val auditEvent =
             AuditEvent(
@@ -71,7 +68,27 @@ data class AuditActiveClient(
         return AuditActiveClient(client.deleteDoc(docId), audit, auditEvents + auditEvent)
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
+    override fun renameDoc(docId: ClientDocId, name: ClientDocName): ActiveClient {
+        val docToRename = client.docs.firstOrNull { it.id == docId }
+        if (docToRename == null) {
+            throw CommonDomainError("DOC_NOT_FOUND", Messages.UploadNotFound.localize())
+        }
+        if (docToRename.name == name) {
+            return this
+        }
+        val auditEvent =
+            AuditEvent(
+                ctx,
+                AuditActionType.UPDATE,
+                "client_doc",
+                docToRename.id.value,
+                Json.encodeToString(docToRename.copy(name = name).auditData()),
+            )
+        return AuditActiveClient(client.renameDoc(docId, name), audit, auditEvents + auditEvent)
+    }
+
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun withNew(
         newName: NonBlankName,
         newAvatarId: UploadId?,
@@ -130,13 +147,13 @@ private data class ClientDocAuditData(
 )
 
 /** Снимок документа для журнала аудита. */
-private fun ClientDoc.auditData() = ClientDocAuditData(uploadId, name)
+private fun ClientDoc.auditData() = ClientDocAuditData(uploadId, name.value)
 
 data class AuditArchivedClient(
     private val client: ArchivedClient,
     private val audit: AuditLog,
 ) : ArchivedClient by client {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun restore() {
         client.restore()
         audit.logUpdate("client", id, """{"state":"ACTIVE"}""")

@@ -1,15 +1,13 @@
 package org.athletica.crm.usecases.messaging
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.messaging.ConversationResponse
-import org.athletica.crm.api.schemas.messaging.DeliveryStateSchema
-import org.athletica.crm.api.schemas.messaging.OutboundMessageSchema
-import org.athletica.crm.api.schemas.messaging.SendMessageRequest
+import org.athletica.crm.api.generated.models.ConversationResponse
+import org.athletica.crm.api.generated.models.DeliveryStateSchema
+import org.athletica.crm.api.generated.models.MessageSchemaOutbound
+import org.athletica.crm.api.generated.models.SendMessageRequest
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.ChannelBindingId
@@ -21,7 +19,6 @@ import org.athletica.crm.core.entityids.InboundReceiptId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.channels.DbChannelBindings
 import org.athletica.crm.domain.channels.DbChannelIntegrations
@@ -39,7 +36,9 @@ import org.athletica.infra.messaging.telegram.telegramTestApi
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.time.Clock
 
 /** Тесты сценария отправки сообщения ([sendMessage]). */
 class SendMessageTest {
@@ -51,11 +50,11 @@ class SendMessageTest {
     private val smsIntegrationId = ChannelIntegrationId.new()
     private val disabledIntegrationId = ChannelIntegrationId.new()
 
-    private val contacts = DbClientContacts()
+    private val contacts = DbClientContacts(Clock.System)
     private val bindings = DbChannelBindings()
     private val channels = DbChannelIntegrations(ProviderChannelTransports(telegramTestApi { error("Bot API не вызывается") }, smsAeroTestApi { error("SMS Aero не вызывается") }), contacts, bindings)
-    private val conversations = DbConversations()
-    private val deliveries = DbDeliveries()
+    private val conversations = DbConversations(Clock.System)
+    private val deliveries = DbDeliveries(Clock.System)
 
     private val ctx =
         employeeContext(
@@ -72,20 +71,18 @@ class SendMessageTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org").execute()
-                TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
-                    .bind("id", userId).bind("login", "a@example.com").bind("hash", "h").execute()
-                TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
-                    .bind("id", employeeId).bind("orgId", orgId).bind("name", "Админ").execute()
-                TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
-                    .bind("id", clientId).bind("orgId", orgId).bind("name", "Клиент").execute()
-                insertIntegration(smsIntegrationId, SMS_CONFIG, enabled = true)
-                insertIntegration(disabledIntegrationId, SMS_CONFIG, enabled = false)
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org").execute()
+            TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
+                .bind("id", userId).bind("login", "a@example.com").bind("hash", "h").execute()
+            TestPostgres.db.sql("INSERT INTO employees (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", employeeId).bind("orgId", orgId).bind("name", "Админ").execute()
+            TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
+                .bind("id", clientId).bind("orgId", orgId).bind("name", "Клиент").execute()
+            insertIntegration(smsIntegrationId, SMS_CONFIG, enabled = true)
+            insertIntegration(disabledIntegrationId, SMS_CONFIG, enabled = false)
         }
     }
 
@@ -94,20 +91,18 @@ class SendMessageTest {
         config: String,
         enabled: Boolean,
     ) {
-        orThrow {
-            TestPostgres.db.sql(
-                """
-                INSERT INTO channel_integrations (id, org_id, name, config, enabled)
-                VALUES (:id, :orgId, :name, :config::jsonb, :enabled)
-                """.trimIndent(),
-            )
-                .bind("id", id).bind("orgId", orgId)
-                .bind("name", "Test SMS").bind("config", config).bind("enabled", enabled).execute()
-        }
+        TestPostgres.db.sql(
+            """
+            INSERT INTO channel_integrations (id, org_id, name, config, enabled)
+            VALUES (:id, :orgId, :name, :config::jsonb, :enabled)
+            """.trimIndent(),
+        )
+            .bind("id", id).bind("orgId", orgId)
+            .bind("name", "Test SMS").bind("config", config).bind("enabled", enabled).execute()
     }
 
     private suspend fun addPhoneContact(value: String = "+79990001122"): ClientContactId =
-        orThrow {
+        run {
             val id = ClientContactId.new()
             TestPostgres.db.sql(
                 """
@@ -119,14 +114,14 @@ class SendMessageTest {
         }
 
     private suspend fun deliveryState(): String? =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT state FROM message_deliveries WHERE org_id = :orgId LIMIT 1")
                 .bind("orgId", orgId)
                 .firstOrNull { row -> row.asString("state") }
         }
 
     private suspend fun recipientAddress(): String? =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT recipient_address FROM message_deliveries WHERE org_id = :orgId LIMIT 1")
                 .bind("orgId", orgId)
                 .firstOrNull { row -> row.asString("recipient_address") }
@@ -135,7 +130,7 @@ class SendMessageTest {
     private suspend fun send(
         integrationId: ChannelIntegrationId,
         contactId: ClientContactId? = null,
-    ) = either {
+    ) = run {
         TestPostgres.db.transaction {
             context(ctx) {
                 sendMessage(
@@ -152,14 +147,12 @@ class SendMessageTest {
     @Test
     fun `чтение пустой ленты не создаёт диалог`() =
         runTest {
-            either {
-                TestPostgres.db.transaction {
-                    context(ctx) {
-                        assertEquals(ConversationResponse(clientId, emptyList()), DbConversationView().messages(clientId))
-                        assertEquals(null, conversations.byClient(clientId))
-                    }
+            TestPostgres.db.transaction {
+                context(ctx) {
+                    assertEquals(ConversationResponse(clientId, emptyList()), DbConversationView().messages(clientId))
+                    assertEquals(null, conversations.byClient(clientId))
                 }
-            }.let { assertIs<Either.Right<Unit>>(it) }
+            }
         }
 
     @Test
@@ -169,9 +162,9 @@ class SendMessageTest {
 
             val result = send(smsIntegrationId)
 
-            val response = assertIs<Either.Right<ConversationResponse>>(result).value
+            val response = result
             assertEquals(1, response.messages.size)
-            val message = assertIs<OutboundMessageSchema>(response.messages.first())
+            val message = assertIs<MessageSchemaOutbound>(response.messages.first())
             assertEquals(DeliveryStateSchema.PENDING, message.deliveries.first().state)
             assertEquals("PENDING", deliveryState())
         }
@@ -184,7 +177,6 @@ class SendMessageTest {
 
             val result = send(smsIntegrationId)
 
-            assertIs<Either.Right<ConversationResponse>>(result)
             assertEquals("+79990001122", recipientAddress())
         }
 
@@ -196,7 +188,6 @@ class SendMessageTest {
 
             val result = send(smsIntegrationId, second)
 
-            assertIs<Either.Right<ConversationResponse>>(result)
             assertEquals("+79993334455", recipientAddress())
         }
 
@@ -205,9 +196,9 @@ class SendMessageTest {
         runTest {
             addPhoneContact()
 
-            val result = send(smsIntegrationId, ClientContactId.new())
+            val result = assertFailsWith<AppError> { send(smsIntegrationId, ClientContactId.new()) }
 
-            val error = assertIs<Either.Left<AppError>>(result).value
+            val error = result
             assertEquals("CONTACT_NOT_FOUND", error.code)
             assertEquals(null, deliveryState())
         }
@@ -215,9 +206,9 @@ class SendMessageTest {
     @Test
     fun `без контакта нужного типа возвращает CLIENT_HAS_NO_CONTACT и не создаёт доставку`() =
         runTest {
-            val result = send(smsIntegrationId)
+            val result = assertFailsWith<AppError> { send(smsIntegrationId) }
 
-            val error = assertIs<Either.Left<AppError>>(result).value
+            val error = result
             assertEquals("CLIENT_HAS_NO_CONTACT", error.code)
             assertEquals(null, deliveryState())
         }
@@ -225,12 +216,12 @@ class SendMessageTest {
     @Test
     fun `выключенный канал возвращает CHANNEL_DISABLED`() =
         runTest {
-            val result = send(disabledIntegrationId)
+            val result = assertFailsWith<AppError> { send(disabledIntegrationId) }
 
-            val error = assertIs<Either.Left<AppError>>(result).value
+            val error = result
             assertEquals("CHANNEL_DISABLED", error.code)
             assertEquals(null, deliveryState())
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { assertEquals(null, conversations.byClient(clientId)) }
                 }
@@ -241,17 +232,17 @@ class SendMessageTest {
     fun `домен отклоняет пустой текст и постановку доставки в отключённый канал`() =
         runTest {
             val conversation =
-                orThrow {
+                run {
                     TestPostgres.db.transaction { context(ctx) { conversations.forClient(clientId) } }
                 }
             val empty =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { context(ctx) { conversation.appendOutbound(Author.Employee(employeeId), " \t ") } }
                 }
-            assertEquals("MESSAGE_EMPTY", assertIs<Either.Left<AppError>>(empty).value.code)
+            assertEquals("MESSAGE_EMPTY", empty.code)
 
             val disabled =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             val message = conversation.appendOutbound(Author.Employee(employeeId), "Привет")
@@ -259,9 +250,9 @@ class SendMessageTest {
                         }
                     }
                 }
-            assertEquals("CHANNEL_DISABLED", assertIs<Either.Left<AppError>>(disabled).value.code)
+            assertEquals("CHANNEL_DISABLED", disabled.code)
             assertEquals(null, deliveryState())
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { assertEquals(emptyList(), conversation.messages()) }
                 }
@@ -270,7 +261,7 @@ class SendMessageTest {
 
     @Test
     fun `Telegram без связки возвращает CLIENT_NOT_LINKED, даже если есть контакт-юзернейм`() =
-        orThrow {
+        run {
             runTest {
                 val telegramId = ChannelIntegrationId.new()
                 insertIntegration(telegramId, MessagingFixture.telegramConfig(), enabled = true)
@@ -281,9 +272,9 @@ class SendMessageTest {
                     """.trimIndent(),
                 ).bind("id", ClientContactId.new()).bind("orgId", orgId).bind("clientId", clientId).execute()
 
-                val result = send(telegramId)
+                val result = assertFailsWith<AppError> { send(telegramId) }
 
-                val error = assertIs<Either.Left<AppError>>(result).value
+                val error = result
                 assertEquals("CLIENT_NOT_LINKED", error.code)
                 assertEquals(null, deliveryState())
             }
@@ -291,7 +282,7 @@ class SendMessageTest {
 
     @Test
     fun `Telegram со связкой отправляет на адрес из связки`() =
-        orThrow {
+        run {
             runTest {
                 val telegramId = ChannelIntegrationId.new()
                 insertIntegration(telegramId, MessagingFixture.telegramConfig(), enabled = true)
@@ -304,7 +295,6 @@ class SendMessageTest {
 
                 val result = send(telegramId)
 
-                assertIs<Either.Right<ConversationResponse>>(result)
                 assertEquals("chat-42", recipientAddress())
             }
         }
@@ -313,16 +303,16 @@ class SendMessageTest {
     fun `канал с историей отправок нельзя удалить`() =
         runTest {
             addPhoneContact()
-            assertIs<Either.Right<ConversationResponse>>(send(smsIntegrationId))
+            send(smsIntegrationId)
 
-            val error = assertIs<Either.Left<AppError>>(remove(smsIntegrationId)).value
+            val error = assertFailsWith<AppError> { remove(smsIntegrationId) }
 
             assertEquals("CHANNEL_IN_USE", error.code)
         }
 
     @Test
     fun `канал только с входящими нельзя удалить`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.sql(
                     """
@@ -331,7 +321,7 @@ class SendMessageTest {
                     """.trimIndent(),
                 ).bind("id", InboundReceiptId.new()).bind("orgId", orgId).bind("integrationId", smsIntegrationId).execute()
 
-                val error = assertIs<Either.Left<AppError>>(remove(smsIntegrationId)).value
+                val error = assertFailsWith<AppError> { remove(smsIntegrationId) }
 
                 assertEquals("CHANNEL_IN_USE", error.code)
             }
@@ -340,15 +330,15 @@ class SendMessageTest {
     @Test
     fun `неиспользованный канал удаляется`() =
         runTest {
-            assertIs<Either.Right<Unit>>(remove(smsIntegrationId))
+            remove(smsIntegrationId)
 
-            val error = assertIs<Either.Left<AppError>>(send(smsIntegrationId)).value
+            val error = assertFailsWith<AppError> { send(smsIntegrationId) }
             assertEquals("CHANNEL_NOT_FOUND", error.code)
         }
 
     /** Удаляет канал [id] от имени сотрудника. */
-    private suspend fun remove(id: ChannelIntegrationId): Either<AppError, Unit> =
-        either {
+    private suspend fun remove(id: ChannelIntegrationId): Unit =
+        run {
             TestPostgres.db.transaction {
                 context(ctx) { channels.remove(id) }
             }

@@ -1,17 +1,19 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.messaging.AssignChatRequest
-import org.athletica.crm.api.schemas.messaging.ClientChannelsRequest
-import org.athletica.crm.api.schemas.messaging.ClientChannelsResponse
-import org.athletica.crm.api.schemas.messaging.ConversationRequest
-import org.athletica.crm.api.schemas.messaging.ConversationResponse
-import org.athletica.crm.api.schemas.messaging.InboxCounterResponse
-import org.athletica.crm.api.schemas.messaging.InboxListRequest
-import org.athletica.crm.api.schemas.messaging.InboxListResponse
-import org.athletica.crm.api.schemas.messaging.MarkConversationReadRequest
-import org.athletica.crm.api.schemas.messaging.SendMessageRequest
-import org.athletica.crm.api.schemas.messaging.TriageChatMessagesResponse
-import org.athletica.crm.api.schemas.messaging.TriageChatRequest
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.MessagingApi
+import org.athletica.crm.api.generated.models.AssignChatRequest
+import org.athletica.crm.api.generated.models.ClientChannelsResponse
+import org.athletica.crm.api.generated.models.ConversationResponse
+import org.athletica.crm.api.generated.models.InboxCounterResponse
+import org.athletica.crm.api.generated.models.InboxFilterSchema
+import org.athletica.crm.api.generated.models.InboxListResponse
+import org.athletica.crm.api.generated.models.MarkConversationReadRequest
+import org.athletica.crm.api.generated.models.SendMessageRequest
+import org.athletica.crm.api.generated.models.TriageChatMessagesResponse
+import org.athletica.crm.core.EmployeeRequestContext
+import org.athletica.crm.core.entityids.ChannelIntegrationId
+import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.channels.ChannelIntegrations
 import org.athletica.crm.domain.clients.Clients
@@ -28,12 +30,9 @@ import org.athletica.crm.usecases.messaging.markConversationRead
 import org.athletica.crm.usecases.messaging.sendMessage
 import kotlin.time.Instant
 
-/**
- * Регистрирует маршруты диалогов с клиентами, отправки сообщений и приёма/разбора входящих.
- * Требует контекстного параметра [Database].
- */
+/** Реализация [MessagingApi]: диалоги с клиентами, отправка сообщений, «Входящие» и разбор входящих. */
 context(db: Database)
-fun RouteWithContext.messagingRoutes(
+fun messagingApi(
     channels: ChannelIntegrations,
     conversations: Conversations,
     readStates: ConversationReadStates,
@@ -41,69 +40,51 @@ fun RouteWithContext.messagingRoutes(
     deliveries: Deliveries,
     inbound: InboundStores,
     views: ReadViews,
-) {
-    route("/messaging") {
-        get<ConversationRequest, ConversationResponse>("/conversation") { request ->
-            db.transaction {
-                views.conversation.messages(request.clientId)
-            }
-        }
+): MessagingApi =
+    object : MessagingApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun conversation(call: RoutingCall, clientId: ClientId): ConversationResponse = db.transaction { views.conversation.messages(clientId) }
 
-        get<ClientChannelsRequest, ClientChannelsResponse>("/channels") { request ->
-            db.transaction {
-                views.clientChannels.list(request.clientId)
-            }
-        }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun channels(call: RoutingCall, clientId: ClientId): ClientChannelsResponse = db.transaction { views.clientChannels.list(clientId) }
 
-        post<SendMessageRequest, ConversationResponse>("/send") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun send(call: RoutingCall, body: SendMessageRequest): ConversationResponse =
             db.transaction {
-                sendMessage(request, channels, conversations, deliveries)
-                views.conversation.messages(request.clientId)
+                sendMessage(body, channels, conversations, deliveries)
+                views.conversation.messages(body.clientId)
             }
-        }
 
-        post<MarkConversationReadRequest, Unit>("/conversation/read") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun conversationRead(call: RoutingCall, body: MarkConversationReadRequest) {
             val upTo =
-                Instant.parseOrNull(request.upTo)
-                    ?: raise(CommonDomainError("INVALID_TIMESTAMP", Messages.InvalidTimestamp.localize()))
-            db.transaction {
-                markConversationRead(request.clientId, upTo, clients, conversations, readStates)
-            }
+                Instant.parseOrNull(body.upTo)
+                    ?: throw CommonDomainError("INVALID_TIMESTAMP", Messages.InvalidTimestamp.localize())
+            db.transaction { markConversationRead(body.clientId, upTo, clients, conversations, readStates) }
         }
 
-        get<InboxListRequest, InboxListResponse>("/inbox/list") { request ->
-            db.transaction {
-                views.inbox.list(request.toQuery())
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun inboxList(
+            call: RoutingCall,
+            filter: InboxFilterSchema,
+            limit: Int,
+            offset: Int,
+        ): InboxListResponse {
+            val query = InboxQuery(filter = filter, limit = limit.coerceIn(1, MAX_INBOX_PAGE_SIZE), offset = offset.coerceAtLeast(0))
+            return db.transaction { views.inbox.list(query) }
         }
 
-        get<Unit, InboxCounterResponse>("/inbox/counter") {
-            db.transaction {
-                views.inbox.counter()
-            }
-        }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun inboxCounter(call: RoutingCall): InboxCounterResponse = db.transaction { views.inbox.counter() }
 
-        get<TriageChatRequest, TriageChatMessagesResponse>("/triage/chat") { request ->
-            db.transaction {
-                views.triageChat.messages(request.integrationId, request.address)
-            }
-        }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun triageChat(call: RoutingCall, integrationId: ChannelIntegrationId, address: String): TriageChatMessagesResponse = db.transaction { views.triageChat.messages(integrationId, address) }
 
-        post<AssignChatRequest, Unit>("/triage/assign") { request ->
-            db.transaction {
-                assignChat(request.integrationId, request.address, request.clientId, inbound)
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun triageAssign(call: RoutingCall, body: AssignChatRequest) {
+            db.transaction { assignChat(body.integrationId, body.address, body.clientId, inbound) }
         }
     }
-}
 
 /** Максимальный размер страницы «Входящих». */
 private const val MAX_INBOX_PAGE_SIZE = 100
-
-/** Нормализует запрос страницы «Входящих»: ограничивает размер страницы и смещение. */
-private fun InboxListRequest.toQuery(): InboxQuery =
-    InboxQuery(
-        filter = filter,
-        limit = limit.coerceIn(1, MAX_INBOX_PAGE_SIZE),
-        offset = offset.coerceAtLeast(0),
-    )

@@ -1,11 +1,8 @@
 package org.athletica.crm.read.finance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.finance.SaleDetailResponse
+import org.athletica.crm.api.generated.models.SaleDetailResponse
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.UserPermission.CAN_ACCEPT_PAYMENTS
 import org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_FINANCE
@@ -15,12 +12,12 @@ import org.athletica.crm.storage.asString
 
 /** [SaleDetailView] одним SQL: суммы оплат и возвратов вычисляются по главной книге. */
 class DbSaleDetailView : SaleDetailView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(query: SaleDetailQuery): SaleDetailResponse =
         tr.sql(SQL).bind("sale", query.saleId).bind("org", ctx.orgId).bind("currency", ctx.currency.code).bind("actor", ctx.employee.id).bind("employee", ctx.employee.id)
             .bind("canManage", ctx.hasPermission(CAN_MANAGE_FINANCE)).bind("canAccept", ctx.hasPermission(CAN_ACCEPT_PAYMENTS)).bind("today", query.today)
             .firstOrNull { Json.decodeFromString<SaleDetailResponse>(it.asString("response")) }
-            ?: raise(CommonDomainError("SALE_NOT_FOUND", SaleNotFound.localize()))
+            ?: throw CommonDomainError("SALE_NOT_FOUND", SaleNotFound.localize())
 
     private companion object {
         val SQL =

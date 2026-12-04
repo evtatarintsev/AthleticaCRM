@@ -1,7 +1,5 @@
 package org.athletica.infra.messaging.telegram
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -15,9 +13,7 @@ import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.channels.ChannelChat
 import org.athletica.crm.domain.channels.ChannelChats
 import org.athletica.crm.domain.channels.DbChannelBindings
@@ -33,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 /** Тесты поллера одной интеграции [TelegramPoller] с фейковым Bot API и TestPostgres. */
@@ -60,7 +57,7 @@ class TelegramPollerTest {
     private class FailingOnceChats(private val delegate: ChannelChats) : ChannelChats by delegate {
         var failures = 1
 
-        context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: RequestContext, tr: Transaction)
         override suspend fun upsert(
             integrationId: ChannelIntegrationId,
             address: String,
@@ -70,13 +67,13 @@ class TelegramPollerTest {
         ): ChannelChat {
             if (failures > 0) {
                 failures--
-                raise(CommonDomainError("TEST_FAILURE", "сбой"))
+                throw CommonDomainError("TEST_FAILURE", "сбой")
             }
             return delegate.upsert(integrationId, address, displayName, username, phone)
         }
     }
 
-    private fun stores(chats: ChannelChats = DbChannelChats()) = InboundStores(DbChannelBindings(), DbInboundReceipts(), DbConversations(), chats, DbClientContacts())
+    private fun stores(chats: ChannelChats = DbChannelChats()) = InboundStores(DbChannelBindings(), DbInboundReceipts(Clock.System), DbConversations(Clock.System), chats, DbClientContacts(Clock.System))
 
     /**
      * Поллер с Bot API, который на `getUpdates` отдаёт обновления из [updates] с `update_id >= offset`;
@@ -113,7 +110,7 @@ class TelegramPollerTest {
            "chat":{"id":5,"type":"private"},$fields}}"""
 
     private suspend fun offset(): Long =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT update_offset FROM telegram_poll_state WHERE integration_id = :id")
                 .bind("id", integrationId).firstOrNull { it.asLong("update_offset") } ?: 0L
         }
@@ -169,7 +166,7 @@ class TelegramPollerTest {
 
     @Test
     fun `запись с чужой арендой ничего не пишет`() =
-        orThrow {
+        run {
             runTest {
                 val stealLease: suspend () -> Unit = {
                     TestPostgres.db.sql(

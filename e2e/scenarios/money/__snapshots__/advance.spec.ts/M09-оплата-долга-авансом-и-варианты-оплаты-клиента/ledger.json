@@ -1,0 +1,101 @@
+{
+  "balance": {
+    "minorUnits": -60000,
+    "currency": "RUB"
+  },
+  "advance": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  },
+  "debt": {
+    "minorUnits": 60000,
+    "currency": "RUB"
+  },
+  "entries": [
+    {
+      "id": "<id:2>",
+      "kind": "PAYMENT",
+      "occurredOn": "2026-01-15",
+      "createdAt": "<ts>",
+      "amount": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": -60000,
+        "currency": "RUB"
+      },
+      "fromAdvance": {
+        "minorUnits": 40000,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:3>",
+        "name": "Владелец"
+      },
+      "comment": null,
+      "saleId": "<id:1>",
+      "reversed": false
+    },
+    {
+      "id": "<id:4>",
+      "kind": "SALE",
+      "occurredOn": "2026-01-15",
+      "createdAt": "<ts>",
+      "amount": {
+        "minorUnits": -100000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": -60000,
+        "currency": "RUB"
+      },
+      "fromAdvance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:3>",
+        "name": "Владелец"
+      },
+      "comment": null,
+      "saleId": "<id:1>",
+      "reversed": false
+    },
+    {
+      "id": "<id:5>",
+      "kind": "PAYMENT",
+      "occurredOn": "2026-01-15",
+      "createdAt": "<ts>",
+      "amount": {
+        "minorUnits": 40000,
+        "currency": "RUB"
+      },
+      "balanceAfter": {
+        "minorUnits": 40000,
+        "currency": "RUB"
+      },
+      "fromAdvance": {
+        "minorUnits": 0,
+        "currency": "RUB"
+      },
+      "performedBy": {
+        "id": "<id:3>",
+        "name": "Владелец"
+      },
+      "comment": null,
+      "saleId": null,
+      "reversed": false
+    }
+  ],
+  "salesWithDebt": [
+    {
+      "saleId": "<id:1>",
+      "soldOn": "2026-01-15",
+      "debt": {
+        "minorUnits": 60000,
+        "currency": "RUB"
+      }
+    }
+  ]
+}

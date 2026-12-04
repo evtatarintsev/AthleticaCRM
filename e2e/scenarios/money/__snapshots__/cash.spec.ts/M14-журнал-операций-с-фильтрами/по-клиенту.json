@@ -1,0 +1,41 @@
+{
+  "entries": [
+    {
+      "id": "<id:5>",
+      "kind": "PAYMENT",
+      "occurredOn": "2026-01-15",
+      "cashAccountId": "<id:2>",
+      "cashAccountName": "Касса",
+      "articleId": "<id:6>",
+      "articleName": "Поступления от клиентов",
+      "amount": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      },
+      "clientId": "<id:7>",
+      "clientName": "Вера",
+      "saleId": "<id:8>",
+      "counterparty": null,
+      "comment": null,
+      "performedBy": {
+        "id": "<id:4>",
+        "name": "Владелец"
+      },
+      "reversed": false,
+      "reversalReason": null,
+      "reversedBy": null,
+      "counterCashAccountId": null,
+      "counterCashAccountName": null,
+      "canReverse": true
+    }
+  ],
+  "count": 1,
+  "receipts": {
+    "minorUnits": 100000,
+    "currency": "RUB"
+  },
+  "expenses": {
+    "minorUnits": 0,
+    "currency": "RUB"
+  }
+}

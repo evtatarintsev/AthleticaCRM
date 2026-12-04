@@ -1,28 +1,28 @@
 package org.athletica.crm.read.clients
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.clients.ActiveClientListMembershipState
-import org.athletica.crm.api.schemas.clients.ClientContactSchema
-import org.athletica.crm.api.schemas.clients.ClientGroup
-import org.athletica.crm.api.schemas.clients.ClientListItem
-import org.athletica.crm.api.schemas.clients.ClientListMembership
-import org.athletica.crm.api.schemas.clients.ClientListResponse
-import org.athletica.crm.api.schemas.clients.ClientState
-import org.athletica.crm.api.schemas.clients.InactiveClientListMembershipState
+import org.athletica.crm.api.generated.models.ClientContactSchema
+import org.athletica.crm.api.generated.models.ClientGroup
+import org.athletica.crm.api.generated.models.ClientListItem
+import org.athletica.crm.api.generated.models.ClientListMembership
+import org.athletica.crm.api.generated.models.ClientListMembershipStateActive
+import org.athletica.crm.api.generated.models.ClientListMembershipStateInactive
+import org.athletica.crm.api.generated.models.ClientListResponse
+import org.athletica.crm.api.generated.models.ClientState
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toUploadId
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.medicalcertificates.MedicalCertificateRule
 import org.athletica.crm.core.subscription.ActivationMode
 import org.athletica.crm.core.subscription.ActiveStatus
 import org.athletica.crm.storage.QueryBuilder
 import org.athletica.crm.storage.Transaction
+import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asLocalDateOrNull
 import org.athletica.crm.storage.asLong
@@ -33,32 +33,32 @@ import org.athletica.crm.storage.asUuidOrNull
 
 /**
  * Реализация [ClientListView] поверх PostgreSQL. Собирает страницу клиентов одним
- * запросом, соединяя баланс (CTE с последней записью журнала), группы, контакты и
+ * запросом, соединяя баланс по главной книге, группы, контакты и
  * абонементы (агрегированные в JSONB) и число неоплаченных занятий в группах филиала,
  * и отдельным запросом считает общее число совпадений. Признаки абонемента на
  * [ClientListQuery.today] выводит общий [ActiveStatus.of], порядок частей задаёт SQL.
  */
 class DbClientListView : ClientListView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun page(query: ClientListQuery): ClientListResponse {
         val total = countMatching(query)
         if (total == 0) {
-            return ClientListResponse(emptyList(), 0u)
+            return ClientListResponse(emptyList(), 0)
         }
-        return ClientListResponse(fetchItems(query), total.toUInt())
+        return ClientListResponse(fetchItems(query), total)
     }
 
     /** Считает общее число клиентов, удовлетворяющих фильтрам [query] (без пагинации). */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun countMatching(query: ClientListQuery): Int =
         tr
-            .sql("$BAL_CTE\nSELECT COUNT(*) AS total\n$FROM_WHERE")
+            .sql("${query.balanceCte()}SELECT COUNT(*) AS total\n${query.fromWhere()}\n${query.medicalCertificateCondition()}")
             .bindFilters(query)
             .firstOrNull { row -> row.asLong("total").toInt() }
             ?: 0
 
     /** Загружает элементы текущей страницы согласно [query]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun fetchItems(query: ClientListQuery): List<ClientListItem> {
         val order =
             query.sort.flatMap { criterion ->
@@ -68,6 +68,7 @@ class DbClientListView : ClientListView {
                         ClientSortColumn.NAME -> listOf("c.name")
                         ClientSortColumn.BALANCE -> listOf("balance")
                         ClientSortColumn.BIRTHDAY -> listOf("c.birthday")
+                        ClientSortColumn.MEDICAL_CERTIFICATE -> listOf("mc.valid_until")
                         ClientSortColumn.NEXT_BIRTHDAY ->
                             listOf(
                                 "($BIRTHDAY_MD < :birthdayFromMd::int)",
@@ -79,18 +80,20 @@ class DbClientListView : ClientListView {
 
         val sql =
             """
-            $BAL_CTE
-            SELECT
+            ${query.balanceCte()}SELECT
                 c.id, c.name, c.avatar_id, c.birthday, c.gender, c.custom_fields, c.state,
-                COALESCE(b.balance_after, 0) AS balance,
+                ${if (query.needsAllBalances) "COALESCE(b.balance_after, 0)" else CLIENT_BALANCE_SQL} AS balance,
                 (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) ORDER BY g.name), '[]'::jsonb)
                    FROM enrollments e JOIN groups g ON g.id = e.group_id
                   WHERE e.client_id = c.id AND e.left_at IS NULL) AS groups,
                 (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', cc.id, 'type', cc.type, 'value', cc.value, 'label', cc.label, 'isPrimary', cc.is_primary) ORDER BY cc.position), '[]'::jsonb)
                    FROM client_contacts cc
                   WHERE cc.client_id = c.id AND cc.org_id = c.org_id) AS contacts,
+                COALESCE(mcs.enabled, false) AS mc_enabled, mc.valid_until AS mc_valid_until,
+                mc.pending_upload_id IS NOT NULL AS mc_pending,
                 ${if (query.withMemberships) MEMBERSHIPS_SQL else "'[]'::jsonb AS memberships, 0 AS unpaid_sessions"}
-            $FROM_WHERE
+            ${query.fromWhere()}
+            ${query.medicalCertificateCondition()}
             ORDER BY $order
             ${if (query.limit != null) "LIMIT :limit OFFSET :offset" else ""}
             """.trimIndent()
@@ -98,7 +101,7 @@ class DbClientListView : ClientListView {
         return tr
             .sql(sql)
             .bindFilters(query)
-            .let { q -> if (query.withMemberships) q.bind("today", query.today).bind("branchId", ctx.branchId) else q }
+            .let { q -> if (query.withMemberships) q.bind("branchId", ctx.branchId) else q }
             .let { q -> query.limit?.let { q.bind("limit", it).bind("offset", query.offset) } ?: q }
             .list { row -> row.toListItem(query.today) }
     }
@@ -116,6 +119,28 @@ class DbClientListView : ClientListView {
         }
     }
 
+    /**
+     * Условие фильтра по справке из [MedicalCertificateRule]; при выключенной настройке организации
+     * фильтр не действует. Пусто — фильтра нет.
+     */
+    private fun ClientListQuery.medicalCertificateCondition(): String = medicalCertificate?.let { "AND (NOT COALESCE(mcs.enabled, false) OR ${MedicalCertificateRule.sql(it)})" } ?: ""
+
+    /**
+     * Нужны ли балансы всех клиентов организации: фильтр по долгу и сортировка по балансу
+     * смотрят на всех, а для одной страницы баланс считается только по её клиентам.
+     */
+    private val ClientListQuery.needsAllBalances: Boolean
+        get() = hasDebt || sort.any { it.column == ClientSortColumn.BALANCE }
+
+    /** CTE балансов всех клиентов, если они нужны запросу (см. [needsAllBalances]). */
+    private fun ClientListQuery.balanceCte(): String = if (needsAllBalances) "$BAL_CTE\n" else ""
+
+    /** Общий для страницы и счётчика блок FROM/WHERE с фильтрами. */
+    private fun ClientListQuery.fromWhere(): String =
+        FROM_WHERE
+            .replace(BAL_JOIN_PLACEHOLDER, if (needsAllBalances) "LEFT JOIN bal b ON b.client_id = c.id" else "")
+            .replace(DEBT_PLACEHOLDER, if (hasDebt) "AND COALESCE(b.balance_after, 0) < 0" else "")
+
     /** Привязывает общие для обоих запросов параметры фильтрации. */
     context(ctx: EmployeeRequestContext)
     private fun QueryBuilder.bindFilters(query: ClientListQuery): QueryBuilder {
@@ -127,9 +152,9 @@ class DbClientListView : ClientListView {
         val birthdayFromMd: Int? = query.birthday?.from?.run { (month.ordinal + 1) * 100 + day }
         val birthdayToMd: Int? = query.birthday?.to?.run { (month.ordinal + 1) * 100 + day }
         return bind("orgId", ctx.orgId)
+            .bind("today", query.today)
             .bind("state", if (query.archived) "ARCHIVED" else "ACTIVE")
             .bind("gender", query.gender?.name)
-            .bind("hasDebt", query.hasDebt)
             .bind("noGroup", query.noGroup)
             .bind("groupId", query.groupId)
             .bind("search", query.search)
@@ -158,6 +183,8 @@ class DbClientListView : ClientListView {
             state = if (asString("state") == "ARCHIVED") ClientState.ARCHIVED else ClientState.ACTIVE,
             memberships = memberships(today),
             unpaidSessions = asInt("unpaid_sessions"),
+            medicalCertificate = if (asBoolean("mc_enabled")) MedicalCertificateRule.state(asLocalDateOrNull("mc_valid_until"), today) else null,
+            medicalCertificatePending = asBoolean("mc_enabled") && asBoolean("mc_pending"),
         )
 
     /** Абонементы клиента из JSONB-массива в порядке SQL с признаками на дату [today]. */
@@ -193,7 +220,7 @@ class DbClientListView : ClientListView {
             val state =
                 if (state == "ACTIVE" && startDate != null && endDate != null) {
                     val status = ActiveStatus.of(startDate, endDate, sessionsRemaining, today)
-                    ActiveClientListMembershipState(
+                    ClientListMembershipStateActive(
                         startDate = startDate,
                         endDate = endDate,
                         termPosition = status.termPosition,
@@ -201,7 +228,7 @@ class DbClientListView : ClientListView {
                         closePending = status.closePending,
                     )
                 } else {
-                    InactiveClientListMembershipState(activationMode, activateOn)
+                    ClientListMembershipStateInactive(activationMode, activateOn)
                 }
             return ClientListMembership(id, name, sessionsTotal, sessionsRemaining, state)
         }
@@ -255,15 +282,31 @@ class DbClientListView : ClientListView {
             )
             """.trimIndent()
 
-        /** Общий для страницы и счётчика блок FROM/WHERE с фильтрами. */
+        /** Баланс одного клиента `c` по главной книге — для страницы без отбора и сортировки по балансу. */
+        val CLIENT_BALANCE_SQL =
+            """
+            (SELECT -COALESCE(SUM(p.amount), 0)
+               FROM ledger_accounts a JOIN ledger_postings p ON p.account_id = a.id
+              WHERE a.org_id = c.org_id AND a.client_id = c.id AND a.kind IN ('advance', 'receivable'))
+            """.trimIndent()
+
+        /** Место присоединения CTE балансов в [FROM_WHERE]. */
+        const val BAL_JOIN_PLACEHOLDER = "/*bal-join*/"
+
+        /** Место условия «есть долг» в [FROM_WHERE]. */
+        const val DEBT_PLACEHOLDER = "/*has-debt*/"
+
+        /** Блок FROM/WHERE с фильтрами; присоединение балансов и условие долга подставляет [fromWhere]. */
         val FROM_WHERE =
             """
             FROM clients c
-            LEFT JOIN bal b ON b.client_id = c.id
+            $BAL_JOIN_PLACEHOLDER
+            LEFT JOIN client_medical_certificates mc ON mc.client_id = c.id AND mc.org_id = c.org_id
+            LEFT JOIN medical_certificate_settings mcs ON mcs.org_id = c.org_id
             WHERE c.org_id = :orgId
               AND c.state = :state::client_state
               AND (:gender::gender IS NULL OR c.gender = :gender::gender)
-              AND (NOT :hasDebt OR COALESCE(b.balance_after, 0) < 0)
+              $DEBT_PLACEHOLDER
               AND (NOT :noGroup OR NOT EXISTS (
                     SELECT 1 FROM enrollments e2 WHERE e2.client_id = c.id AND e2.left_at IS NULL))
               AND (:groupId::uuid IS NULL OR EXISTS (

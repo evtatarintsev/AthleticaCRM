@@ -7,7 +7,6 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.admin.AdminDi
 import org.athletica.crm.admin.athleticaCommand
 import org.athletica.crm.core.entityids.OrgId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInt
 import org.athletica.crm.storage.asLong
@@ -40,7 +39,7 @@ class DomainEventWorkerTest {
 
     @Before
     fun setUp() {
-        orThrow {
+        run {
             TestPostgres.truncate()
             runBlocking { TestPostgres.db.sql("DELETE FROM domain_events").execute() }
             calls = 0
@@ -49,7 +48,7 @@ class DomainEventWorkerTest {
     }
 
     private suspend fun publish(): Uuid =
-        orThrow {
+        run {
             TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Org')").bind("id", orgId).execute()
             val id = Uuid.generateV7()
             TestPostgres.db
@@ -78,7 +77,7 @@ class DomainEventWorkerTest {
     )
 
     private suspend fun row(id: Uuid): Row =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql(
                     """
@@ -124,7 +123,7 @@ class DomainEventWorkerTest {
 
     @Test
     fun `исчерпанные повторы — событие неуспешное, не обработанное и не выбирается`() =
-        orThrow {
+        run {
             runTest {
                 val id = publish()
                 TestPostgres.db.sql("UPDATE domain_events SET retry_count = 11 WHERE id = :id").bind("id", id).execute()
@@ -142,7 +141,7 @@ class DomainEventWorkerTest {
 
     @Test
     fun `retry-failed возвращает событие в обработку`() =
-        orThrow {
+        run {
             runTest {
                 val id = publish()
                 TestPostgres.db
@@ -166,7 +165,7 @@ class DomainEventWorkerTest {
 
     @Test
     fun `успешная обработка помечает событие выполненным`() =
-        orThrow {
+        run {
             runTest {
                 failing = false
                 val id = publish()

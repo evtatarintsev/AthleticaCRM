@@ -1,8 +1,5 @@
 package org.athletica.crm.domain
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
@@ -15,7 +12,6 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.customfields.DbCustomFieldDefinitions
 import org.athletica.crm.domain.employees.EmployeePermission
@@ -23,9 +19,9 @@ import org.athletica.crm.employeeContext
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 class DbCustomFieldDefinitionsTest {
     private val orgId = OrgId.new()
@@ -60,7 +56,7 @@ class DbCustomFieldDefinitionsTest {
 
     @Test
     fun `неверные определения отклоняются до удаления прежних`() =
-        orThrow {
+        run {
             runTest {
                 val previous = listOf(CustomFieldDefinition.Bool(key("previous"), "Прежнее поле"))
                 val invalid =
@@ -73,8 +69,8 @@ class DbCustomFieldDefinitionsTest {
                     context(ctx) {
                         definitions.saveAll("client", previous)
                         for (def in invalid) {
-                            val rejected = either { definitions.saveAll("client", listOf(def)) }
-                            assertEquals("CUSTOM_FIELD_INVALID_DEFINITION", assertIs<Either.Left<AppError>>(rejected).value.code)
+                            val rejected = assertFailsWith<AppError> { definitions.saveAll("client", listOf(def)) }
+                            assertEquals("CUSTOM_FIELD_INVALID_DEFINITION", rejected.code)
                         }
                         assertEquals(previous, definitions.all("client"))
                     }
@@ -84,20 +80,18 @@ class DbCustomFieldDefinitionsTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db
-                    .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId)
-                    .bind("name", "Орг 1")
-                    .execute()
-                TestPostgres.db
-                    .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", otherOrgId)
-                    .bind("name", "Орг 2")
-                    .execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db
+                .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId)
+                .bind("name", "Орг 1")
+                .execute()
+            TestPostgres.db
+                .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", otherOrgId)
+                .bind("name", "Орг 2")
+                .execute()
         }
     }
 
@@ -107,11 +101,11 @@ class DbCustomFieldDefinitionsTest {
     fun `all возвращает пустой список если нет определений`() =
         runTest {
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { definitions.all("client") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertTrue(result.isEmpty())
         }
@@ -126,22 +120,22 @@ class DbCustomFieldDefinitionsTest {
                     CustomFieldDefinition.Bool(fieldKey = key("third"), label = "third"),
                 )
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         definitions.saveAll("client", fields)
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             definitions.all("client")
                         }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(3, result.size)
             assertEquals(key("first"), result[0].fieldKey)
@@ -152,7 +146,7 @@ class DbCustomFieldDefinitionsTest {
     @Test
     fun `all не возвращает поля другой организации`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         definitions.saveAll(
@@ -161,14 +155,14 @@ class DbCustomFieldDefinitionsTest {
                         )
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(otherCtx) { definitions.all("client") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertTrue(result.isEmpty())
         }
@@ -176,7 +170,7 @@ class DbCustomFieldDefinitionsTest {
     @Test
     fun `all не возвращает поля другого entityType`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         definitions.saveAll(
@@ -185,14 +179,14 @@ class DbCustomFieldDefinitionsTest {
                         )
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { definitions.all("employee") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertTrue(result.isEmpty())
         }
@@ -214,18 +208,18 @@ class DbCustomFieldDefinitionsTest {
                     CustomFieldDefinition.Select(fieldKey = key("sel_f"), label = "sel_f", options = listOf("A", "B")),
                 )
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { definitions.saveAll("client", fields) }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { definitions.all("client") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(8, result.size)
         }
@@ -234,7 +228,7 @@ class DbCustomFieldDefinitionsTest {
     fun `saveAll корректно сохраняет Select с options`() =
         runTest {
             val options = listOf("beginner", "intermediate", "advanced")
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         definitions.saveAll(
@@ -243,14 +237,14 @@ class DbCustomFieldDefinitionsTest {
                         )
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { definitions.all("client") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             val select = assertIs<CustomFieldDefinition.Select>(result.single())
             assertEquals(options, select.options)
@@ -265,18 +259,18 @@ class DbCustomFieldDefinitionsTest {
                     CustomFieldDefinition.Text(fieldKey = key("note"), label = "note", minLength = 1, maxLength = 200),
                 )
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { definitions.saveAll("client", fields) }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { definitions.all("client") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             val number = assertIs<CustomFieldDefinition.Number>(result.first { it.fieldKey == key("age") })
             assertEquals(0L, number.minValue)
@@ -289,7 +283,7 @@ class DbCustomFieldDefinitionsTest {
     @Test
     fun `saveAll заменяет существующие поля новым набором`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         definitions.saveAll(
@@ -301,9 +295,9 @@ class DbCustomFieldDefinitionsTest {
                         )
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         definitions.saveAll(
@@ -312,14 +306,14 @@ class DbCustomFieldDefinitionsTest {
                         )
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { definitions.all("client") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(1, result.size)
             assertEquals(key("new_one"), result.single().fieldKey)
@@ -328,7 +322,7 @@ class DbCustomFieldDefinitionsTest {
     @Test
     fun `saveAll с пустым списком удаляет все поля`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         definitions.saveAll(
@@ -337,20 +331,20 @@ class DbCustomFieldDefinitionsTest {
                         )
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { definitions.saveAll("client", emptyList()) }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { definitions.all("client") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertTrue(result.isEmpty())
         }
@@ -358,7 +352,7 @@ class DbCustomFieldDefinitionsTest {
     @Test
     fun `saveAll не затрагивает поля другого entityType`() =
         runTest {
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         definitions.saveAll(
@@ -367,9 +361,9 @@ class DbCustomFieldDefinitionsTest {
                         )
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         definitions.saveAll(
@@ -378,14 +372,14 @@ class DbCustomFieldDefinitionsTest {
                         )
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val employeeFields =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { definitions.all("employee") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(1, employeeFields.size)
             assertEquals(key("emp_field"), employeeFields.single().fieldKey)
@@ -402,18 +396,18 @@ class DbCustomFieldDefinitionsTest {
                     isSearchable = true,
                     isSortable = true,
                 )
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { definitions.saveAll("client", listOf(def)) }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { definitions.all("client") }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
                     .single()
 
             assertTrue(result.isRequired)
@@ -423,7 +417,7 @@ class DbCustomFieldDefinitionsTest {
 
     @Test
     fun `saveAll сохраняет идентификатор поля при переименовании и смене порядка`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     context(ctx) {
@@ -458,14 +452,14 @@ class DbCustomFieldDefinitionsTest {
 
     @Test
     fun `saveAll отклоняет повтор ключа и не меняет набор`() =
-        orThrow {
+        run {
             runTest {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         val previous = listOf(CustomFieldDefinition.Bool(key("previous"), "Прежнее поле"))
                         definitions.saveAll("client", previous)
                         val rejected =
-                            either {
+                            assertFailsWith<AppError> {
                                 definitions.saveAll(
                                     "client",
                                     listOf(
@@ -474,12 +468,12 @@ class DbCustomFieldDefinitionsTest {
                                     ),
                                 )
                             }
-                        assertEquals("CUSTOM_FIELD_DUPLICATE_KEY", assertIs<Either.Left<AppError>>(rejected).value.code)
+                        assertEquals("CUSTOM_FIELD_DUPLICATE_KEY", rejected.code)
                         assertEquals(previous, definitions.all("client"))
                     }
                 }
             }
         }
 
-    private fun key(value: String): CustomFieldKey = either { value.toFieldKey() }.getOrElse { error("Невалидный тестовый CustomFieldKey: $value") }
+    private fun key(value: String): CustomFieldKey = value.toFieldKey()
 }

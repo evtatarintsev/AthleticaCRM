@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
-import { endpoints } from "../../web/src/api/generated/contracts";
+import { endpoints } from "../../crm/web/src/api/generated/contracts";
+import { parseCsv } from "./csv";
 
 /** Все эндпоинты API из сгенерированного манифеста веб-клиента. */
 type Endpoints = typeof endpoints;
@@ -30,27 +31,103 @@ export async function call(
   data: unknown,
 ): Promise<unknown> {
   const definition = endpoints[path];
-  const url = `/api/${path}`;
-  const response =
-    definition.in === "query"
-      ? await request.fetch(url, { method: definition.method, params: queryParams(data) })
-      : await request.fetch(url, {
-          method: definition.method,
-          ...(definition.in === "body" ? { data } : {}),
-        });
+  const response = await send(request, path, data);
   const text = await response.text();
   expect(response.status(), `${path}: ${text}`).toBe(200);
   if (definition.out !== "json") {
     return undefined;
   }
   const payload: unknown = text === "" ? undefined : JSON.parse(text);
-  // Сервер опускает ложный emailVerificationPending; web/src/api/client.ts дополняет его так же.
+  // Сервер опускает ложный emailVerificationPending; crm/web/src/api/client.ts дополняет его так же.
   return z.parse(
     definition.response,
     path === "auth/me" && typeof payload === "object" && payload !== null
       ? { emailVerificationPending: false, ...payload }
       : payload,
   );
+}
+
+/** Отказ API: HTTP-статус, тип содержимого и код ошибки (`null`, если тело — не `ErrorResponse`). */
+export interface ApiRefusal {
+  /** HTTP-статус ответа. */
+  readonly status: number;
+  /** Тип содержимого ответа без параметров, например `application/json`. */
+  readonly contentType: string;
+  /** Код ошибки из тела `ErrorResponse` или `null`, если тело — не JSON (например, 401). */
+  readonly code: string | null;
+}
+
+/** Тело ошибки сервера: нужен только код. */
+const ErrorBodySchema = z.object({ code: z.string() });
+
+/**
+ * Вызывает эндпоинт [path] с данными [data], как [call], но ожидает отказ: на 200 тест падает.
+ * Для негативных путей сценариев — статус и код ошибки входят в проверку.
+ */
+export function callError<P extends EndpointPath>(
+  request: APIRequestContext,
+  path: P,
+  data: RequestOf<P>,
+): Promise<ApiRefusal>;
+export async function callError(
+  request: APIRequestContext,
+  path: EndpointPath,
+  data: unknown,
+): Promise<ApiRefusal> {
+  const response = await send(request, path, data);
+  const text = await response.text();
+  expect(response.status(), `${path} ожидался отказ: ${text}`).not.toBe(200);
+  const contentType = (response.headers()["content-type"] ?? "").split(";")[0] ?? "";
+  let code: string | null = null;
+  if (contentType === "application/json") {
+    code = z.parse(ErrorBodySchema, JSON.parse(text)).code;
+  }
+  return { status: response.status(), contentType, code };
+}
+
+/** Выгрузка: тип содержимого и строки разобранного CSV (первая — заголовок). */
+export interface Download {
+  /** Тип содержимого без параметров. */
+  readonly contentType: string;
+  /** Строки CSV без BOM; для XLSX — пусто. */
+  readonly rows: readonly (readonly string[])[];
+  /** Размер файла в байтах. */
+  readonly size: number;
+}
+
+/**
+ * Скачивает выгрузку эндпоинта [path] с данными [data] в формате [format] (query `format`),
+ * ожидает 200. CSV разбирается в строки для снимка; XLSX — только тип и размер.
+ * shortcut: содержимое XLSX не разбирается, нужен парсер XLSX — когда выгрузки разойдутся по формату.
+ */
+export async function download(
+  request: APIRequestContext,
+  path:
+    | "clients/export"
+    | "finance/journal/export"
+    | "finance/cash-flow/export"
+    | "reports/table/export",
+  data: unknown,
+  format: "csv" | "xlsx" = "csv",
+): Promise<Download> {
+  const response = await request.post(`/api/${path}`, { data, params: { format } });
+  const body = await response.body();
+  expect(response.status(), `${path}: ${body.toString()}`).toBe(200);
+  const contentType = (response.headers()["content-type"] ?? "").split(";")[0] ?? "";
+  const rows = format === "csv" ? parseCsv(body.toString("utf8").replace(/^\uFEFF/, "")) : [];
+  return { contentType, rows, size: body.length };
+}
+
+/** Отправляет запрос эндпоинта [path] с данными [data] так, как их кодирует веб-клиент. */
+async function send(request: APIRequestContext, path: EndpointPath, data: unknown) {
+  const definition = endpoints[path];
+  const url = `/api/${path}`;
+  return definition.in === "query"
+    ? request.fetch(url, { method: definition.method, params: queryParams(data) })
+    : request.fetch(url, {
+        method: definition.method,
+        ...(definition.in === "body" ? { data } : {}),
+      });
 }
 
 /** Плоские query-параметры из [data], как их кодирует веб-клиент. */

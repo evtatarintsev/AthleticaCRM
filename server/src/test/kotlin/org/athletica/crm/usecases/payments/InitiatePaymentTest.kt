@@ -1,12 +1,7 @@
 package org.athletica.crm.usecases.payments
 
-import arrow.core.Either
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.either
-import arrow.core.raise.context.raise
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.payment.PaymentUrlResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
@@ -20,11 +15,12 @@ import org.athletica.crm.domain.payment.PaymentGatewayError
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 
-/** Тесты сценария [initiatePayment]: проверка суммы до обращения к шлюзу и сбой шлюза. */
+/** Тесты сценария [initiatePayment]: право на баланс организации и проверка суммы до обращения к шлюзу, сбой шлюза. */
 class InitiatePaymentTest {
-    private val payments = DbPayments()
+    private val payments = DbPayments(Clock.System)
     private val audit = PostgresAuditLog()
 
     @Before
@@ -39,14 +35,27 @@ class InitiatePaymentTest {
     fun `отрицательная сумма отклоняется без вызова шлюза`() = assertRejectedWithoutGateway(Money(-100_00, Currency.RUB))
 
     @Test
+    fun `без права на баланс организации — отказ без вызова шлюза`() =
+        runTest {
+            val ctx = paymentTestContext(permitted = false)
+            val gateway = RecordingGateway()
+
+            val error = assertFailsWith<AppError> { initiate(ctx, gateway, Money(1_000_00, Currency.RUB)) }
+
+            assertEquals("PERMISSION_DENIED", error.code)
+            assertEquals(0, gateway.calls)
+            assertEquals(0, paymentCount(ctx.orgId))
+        }
+
+    @Test
     fun `положительная сумма создаёт ожидающий платёж`() =
         runTest {
             val ctx = paymentTestContext()
             val gateway = RecordingGateway()
 
-            val result = either { initiate(ctx, gateway, Money(1_000_00, Currency.RUB)) }
+            val result = initiate(ctx, gateway, Money(1_000_00, Currency.RUB))
 
-            val response = assertIs<Either.Right<PaymentUrlResponse>>(result).value
+            val response = result
             assertEquals("https://yookassa.ru/pay/ext_1", response.confirmationUrl)
             assertEquals(1, gateway.calls)
             assertEquals("pending", paymentStatus("ext_1"))
@@ -58,9 +67,9 @@ class InitiatePaymentTest {
             val ctx = paymentTestContext()
             val gateway = RecordingGateway(failure = PaymentGatewayError("шлюз недоступен"))
 
-            val result = either { initiate(ctx, gateway, Money(1_000_00, Currency.RUB)) }
+            val result = assertFailsWith<PaymentGatewayError> { initiate(ctx, gateway, Money(1_000_00, Currency.RUB)) }
 
-            assertIs<Either.Left<PaymentGatewayError>>(result)
+            result
             assertEquals(0, paymentCount(ctx.orgId))
         }
 
@@ -69,15 +78,14 @@ class InitiatePaymentTest {
             val ctx = paymentTestContext()
             val gateway = RecordingGateway()
 
-            val result = either { initiate(ctx, gateway, amount) }
+            val result = assertFailsWith<AppError> { initiate(ctx, gateway, amount) }
 
-            val error = assertIs<Either.Left<AppError>>(result).value
+            val error = result
             assertEquals("PAYMENT_AMOUNT_NOT_POSITIVE", error.code)
             assertEquals(0, gateway.calls)
             assertEquals(0, paymentCount(ctx.orgId))
         }
 
-    context(raise: Raise<AppError>)
     private suspend fun initiate(
         ctx: EmployeeRequestContext,
         gateway: PaymentGateway,
@@ -92,11 +100,10 @@ class InitiatePaymentTest {
         var calls = 0
             private set
 
-        context(raise: Raise<PaymentGatewayError>)
         override suspend fun createPayment(request: PaymentCreateRequest): PaymentCreateResult {
             calls++
             if (failure != null) {
-                raise(failure)
+                throw failure
             }
             return PaymentCreateResult("ext_$calls", "https://yookassa.ru/pay/ext_$calls")
         }

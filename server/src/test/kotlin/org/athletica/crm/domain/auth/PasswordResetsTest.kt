@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.auth
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,9 +9,7 @@ import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
@@ -48,7 +44,7 @@ class PasswordResetsTest {
     fun setUp() = TestPostgres.truncate()
 
     private suspend fun signup(di: Di = testDi()): AuthenticatedUser =
-        orThrow {
+        run {
             db.transaction { di.auth.signup(SignUp(testName("Club"), testName("Owner"), login, "old-password", "UTC", Currency.RUB), Lang.EN, null) }
         }
 
@@ -58,34 +54,34 @@ class PasswordResetsTest {
     ): PasswordResets {
         val emails = DbOrgEmails()
         val sessions = DbAuthSessions()
-        return PasswordResets(emails, sessions, EmailVerifications(emails, DbNotifications(), audit, config), audit, PasswordHasher(), config, clock)
+        return PasswordResets(emails, sessions, EmailVerifications(emails, DbNotifications(Clock.System), audit, config), audit, PasswordHasher(), config, clock)
     }
 
     private suspend fun request(
         email: String = login,
         resets: PasswordResets = service(),
-    ) = orThrow { db.transaction { resets.request(email, Lang.EN) } }
+    ) = db.transaction { resets.request(email, Lang.EN) }
 
     private suspend fun reset(
         token: String,
         password: String = "new-password",
         resets: PasswordResets = service(),
-    ) = orThrow { db.transaction { resets.reset(token, password, Lang.EN, "192.0.2.9") } }
+    ) = db.transaction { resets.reset(token, password, Lang.EN, "192.0.2.9") }
 
-    private suspend fun resetEmails(): List<String> = orThrow { db.sql("SELECT text_body FROM org_emails WHERE text_body LIKE '%reset-password#token=%' ORDER BY created_at").list { it.asString("text_body") } }
+    private suspend fun resetEmails(): List<String> = db.sql("SELECT text_body FROM org_emails WHERE text_body LIKE '%reset-password#token=%' ORDER BY created_at").list { it.asString("text_body") }
 
     private suspend fun token(): String = resetEmails().last().substringAfter("#token=").substringBefore('\n').trim()
 
-    private suspend fun count(sql: String): Long = orThrow { db.sql("SELECT count(*) AS n FROM $sql").firstOrNull { it.asLong("n") }!! }
+    private suspend fun count(sql: String): Long = db.sql("SELECT count(*) AS n FROM $sql").firstOrNull { it.asLong("n") }!!
 
-    private suspend fun hash(): String = orThrow { db.sql("SELECT password_hash FROM users").firstOrNull { it.asString("password_hash") }!! }
+    private suspend fun hash(): String = db.sql("SELECT password_hash FROM users").firstOrNull { it.asString("password_hash") }!!
 
-    private suspend fun allowNextEmail() = orThrow { db.sql("UPDATE password_resets SET last_sent_at = last_sent_at - interval '61 seconds'").execute() }
+    private suspend fun allowNextEmail() = db.sql("UPDATE password_resets SET last_sent_at = last_sent_at - interval '61 seconds'").execute()
 
     private suspend fun canLogin(
         user: AuthenticatedUser,
         password: String,
-    ): Boolean = runCatching { orThrow { db.transaction { testDi().auth.login(user.username, password, user.branchId, Lang.EN, null) } } }.isSuccess
+    ): Boolean = runCatching { db.transaction { testDi().auth.login(user.username, password, user.branchId, Lang.EN, null) } }.isSuccess
 
     @Test
     fun `request queues one localized email with a one hour link for an active employee`() =
@@ -97,7 +93,7 @@ class PasswordResetsTest {
             assertContains(emails.single(), "https://app.example.com/reset-password#token=")
             assertFalse(emails.single().contains("old-password"))
             assertEquals(43, token().length)
-            orThrow {
+            run {
                 db.transaction {
                     val row = sql("SELECT token_hash, expires_at, last_sent_at FROM password_resets").firstOrNull { it.asString("token_hash") to (it.asInstant("expires_at") - it.asInstant("last_sent_at")) }!!
                     assertNotEquals(token(), row.first)
@@ -111,7 +107,7 @@ class PasswordResetsTest {
         runTest {
             signup()
             request("nobody@example.com")
-            orThrow { db.sql("UPDATE employees SET blocked_at = now()").execute() }
+            db.sql("UPDATE employees SET blocked_at = now()").execute()
             request()
             assertEquals(0, resetEmails().size)
             assertEquals(0L, count("password_resets"))
@@ -123,10 +119,10 @@ class PasswordResetsTest {
             signup()
             request()
             val first = token()
-            val firstHash = orThrow { db.sql("SELECT token_hash FROM password_resets").firstOrNull { it.asString("token_hash") } }
+            val firstHash = db.sql("SELECT token_hash FROM password_resets").firstOrNull { it.asString("token_hash") }
             request()
             assertEquals(1, resetEmails().size)
-            assertEquals(firstHash, orThrow { db.sql("SELECT token_hash FROM password_resets").firstOrNull { it.asString("token_hash") } })
+            assertEquals(firstHash, db.sql("SELECT token_hash FROM password_resets").firstOrNull { it.asString("token_hash") })
             allowNextEmail()
             request()
             assertEquals(2, resetEmails().size)
@@ -166,19 +162,19 @@ class PasswordResetsTest {
             request()
             val token = token()
             val before = hash()
-            val expiresAt = orThrow { db.sql("SELECT expires_at FROM password_resets").firstOrNull { it.asInstant("expires_at") }!! }
+            val expiresAt = db.sql("SELECT expires_at FROM password_resets").firstOrNull { it.asInstant("expires_at") }!!
             val atExpiry =
                 object : Clock {
                     override fun now(): Instant = expiresAt
                 }
             listOf("unknown", "A".repeat(43)).forEach { assertFails { reset(it) } }
             assertFails { reset(token, resets = service(clock = atExpiry)) }
-            orThrow { db.sql("UPDATE employees SET blocked_at = now()").execute() }
+            db.sql("UPDATE employees SET blocked_at = now()").execute()
             openTestSession(user)
             assertFails { reset(token) }
             assertEquals(before, hash())
             assertEquals(1L, count("auth_sessions"))
-            orThrow { db.sql("UPDATE employees SET blocked_at = NULL").execute() }
+            db.sql("UPDATE employees SET blocked_at = NULL").execute()
             reset(token)
             val error = runCatching { reset(token, "another") }.exceptionOrNull()
             assertContains(error?.message.orEmpty(), "invalid")
@@ -208,10 +204,8 @@ class PasswordResetsTest {
             val before = hash()
             val badAudit =
                 object : AuditLog {
-                    context(tr: Transaction, raise: Raise<AppError>)
-                    override suspend fun log(event: AuditEvent) {
-                        raise(CommonDomainError("AUDIT_FAILED", "Audit failed"))
-                    }
+                    context(tr: Transaction)
+                    override suspend fun log(event: AuditEvent): Unit = throw CommonDomainError("AUDIT_FAILED", "Audit failed")
                 }
             assertFails { reset(token, "") }
             assertFails { reset(token, resets = service(audit = badAudit)) }

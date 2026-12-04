@@ -1,15 +1,14 @@
 package org.athletica.crm.read.groups
 
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.todayIn
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.groups.GroupListResponse
-import org.athletica.crm.api.schemas.groups.GroupSelectItem
+import org.athletica.crm.api.generated.models.GroupListResponse
+import org.athletica.crm.api.generated.models.GroupSelectItem
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
@@ -20,8 +19,6 @@ import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toBranchId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
@@ -32,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** Тесты read-проекции списка групп: фильтры, изоляция по организации и сборка расписания. */
@@ -44,7 +42,7 @@ class DbGroupListViewTest {
     }
 
     private suspend fun insertOrg(name: String = "Test Org"): Uuid =
-        orThrow {
+        run {
             val orgId = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
@@ -54,7 +52,7 @@ class DbGroupListViewTest {
         }
 
     private suspend fun ensureBranch(orgId: Uuid): Uuid =
-        orThrow {
+        run {
             val existing =
                 TestPostgres.db
                     .sql("SELECT id FROM branches WHERE org_id = :orgId LIMIT 1")
@@ -70,7 +68,7 @@ class DbGroupListViewTest {
         }
 
     private suspend fun insertGroup(orgId: Uuid, name: String): GroupId =
-        orThrow {
+        run {
             val groupId = GroupId.new()
             TestPostgres.db
                 .sql("INSERT INTO groups (id, org_id, name, branch_id) VALUES (:id, :orgId, :name, :branchId)")
@@ -81,7 +79,7 @@ class DbGroupListViewTest {
         }
 
     private suspend fun insertDiscipline(orgId: Uuid, name: String): DisciplineId =
-        orThrow {
+        run {
             val id = DisciplineId.new()
             TestPostgres.db
                 .sql("INSERT INTO disciplines (id, org_id, name) VALUES (:id, :orgId, :name)")
@@ -91,16 +89,14 @@ class DbGroupListViewTest {
         }
 
     private suspend fun linkDiscipline(groupId: GroupId, disciplineId: DisciplineId) {
-        orThrow {
-            TestPostgres.db
-                .sql("INSERT INTO group_disciplines (group_id, discipline_id) VALUES (:g, :d)")
-                .bind("g", groupId).bind("d", disciplineId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("INSERT INTO group_disciplines (group_id, discipline_id) VALUES (:g, :d)")
+            .bind("g", groupId).bind("d", disciplineId)
+            .execute()
     }
 
     private suspend fun insertEmployee(orgId: Uuid, name: String): EmployeeId =
-        orThrow {
+        run {
             val id = EmployeeId.new()
             TestPostgres.db
                 .sql(
@@ -115,16 +111,14 @@ class DbGroupListViewTest {
         }
 
     private suspend fun linkEmployee(groupId: GroupId, employeeId: EmployeeId) {
-        orThrow {
-            TestPostgres.db
-                .sql("INSERT INTO group_employees (group_id, employee_id) VALUES (:g, :e)")
-                .bind("g", groupId).bind("e", employeeId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("INSERT INTO group_employees (group_id, employee_id) VALUES (:g, :e)")
+            .bind("g", groupId).bind("e", employeeId)
+            .execute()
     }
 
     private suspend fun insertHall(orgId: Uuid, name: String): HallId =
-        orThrow {
+        run {
             val id = HallId.new()
             TestPostgres.db
                 .sql("INSERT INTO halls (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, :name)")
@@ -143,22 +137,20 @@ class DbGroupListViewTest {
         from: LocalDate = java.time.LocalDate.now().toKotlinLocalDate(),
         to: LocalDate? = null,
     ) {
-        orThrow {
-            TestPostgres.db
-                .sql(
-                    """
-                    INSERT INTO schedule_slots (org_id, group_id, day_of_week, start_time, end_time, hall_id, validity)
-                    VALUES (:orgId, :groupId, :dayOfWeek::day_of_week, :startAt::time, :endAt::time, :hallId,
-                            daterange(:from::date, :to::date))
-                    """.trimIndent(),
-                )
-                .bind("orgId", orgId).bind("groupId", groupId)
-                .bind("dayOfWeek", dayOfWeek.name)
-                .bind("startAt", startAt.toString()).bind("endAt", endAt.toString())
-                .bind("hallId", hallId)
-                .bind("from", from).bind("to", to)
-                .execute()
-        }
+        TestPostgres.db
+            .sql(
+                """
+                INSERT INTO schedule_slots (org_id, group_id, day_of_week, start_time, end_time, hall_id, validity)
+                VALUES (:orgId, :groupId, :dayOfWeek::day_of_week, :startAt::time, :endAt::time, :hallId,
+                        daterange(:from::date, :to::date))
+                """.trimIndent(),
+            )
+            .bind("orgId", orgId).bind("groupId", groupId)
+            .bind("dayOfWeek", dayOfWeek.name)
+            .bind("startAt", startAt.toString()).bind("endAt", endAt.toString())
+            .bind("hallId", hallId)
+            .bind("from", from).bind("to", to)
+            .execute()
     }
 
     private suspend fun ctx(orgId: Uuid) =
@@ -174,14 +166,13 @@ class DbGroupListViewTest {
             permissions = EmployeePermission(),
         )
 
-    private suspend fun <T> inContext(orgId: Uuid, block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): T {
+    private suspend fun <T> inContext(orgId: Uuid, block: suspend context(EmployeeRequestContext, Transaction) () -> T): T {
         val context = ctx(orgId)
-        return either {
-            val raise: Raise<AppError> = this
+        return run {
             TestPostgres.db.transaction {
-                context(context, this, raise) { block() }
+                context(context, this) { block() }
             }
-        }.getOrElse { error(it.toString()) }
+        }
     }
 
     private suspend fun list(
@@ -189,7 +180,7 @@ class DbGroupListViewTest {
         name: String? = null,
         disciplineIds: List<DisciplineId> = emptyList(),
         employeeIds: List<EmployeeId> = emptyList(),
-    ): GroupListResponse = inContext(orgId) { view.list(GroupListQuery(name, disciplineIds, employeeIds)) }
+    ): GroupListResponse = inContext(orgId) { view.list(GroupListQuery(name, disciplineIds, employeeIds, Clock.System.todayIn(TimeZone.UTC))) }
 
     private suspend fun forSelect(orgId: Uuid): List<GroupSelectItem> = inContext(orgId) { view.forSelect() }
 
@@ -203,7 +194,7 @@ class DbGroupListViewTest {
             val result = list(orgId)
 
             assertEquals(2, result.groups.size)
-            assertEquals(2u, result.total)
+            assertEquals(2, result.total)
         }
 
     @Test
@@ -298,7 +289,7 @@ class DbGroupListViewTest {
             val filtered = list(orgId, name = "Бокс")
 
             assertEquals(1, filtered.groups.size)
-            assertEquals(3u, filtered.total)
+            assertEquals(3, filtered.total)
         }
 
     @Test
@@ -310,8 +301,8 @@ class DbGroupListViewTest {
             insertGroup(orgA, "A-2")
             insertGroup(orgB, "B-1")
 
-            assertEquals(2u, list(orgA).total)
-            assertEquals(1u, list(orgB).total)
+            assertEquals(2, list(orgA).total)
+            assertEquals(1, list(orgB).total)
         }
 
     @Test

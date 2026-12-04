@@ -1,6 +1,5 @@
 package org.athletica.crm.schedule
 
-import arrow.core.Either
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -14,10 +13,11 @@ import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.domain.groups.DbGroupSchedule
 import org.athletica.crm.domain.groups.NewSlot
 import org.athletica.crm.domain.groups.ScheduleSlot
+import org.athletica.crm.systemCalendar
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
  * отмена отложенных изменений, закрытие и возобновление расписания.
  */
 class DbGroupScheduleTest {
-    private val schedule = DbGroupSchedule()
+    private val schedule = DbGroupSchedule(systemCalendar())
     private val fixture = ScheduleFixture()
     private val today = java.time.LocalDate.now().toKotlinLocalDate()
 
@@ -39,7 +39,7 @@ class DbGroupScheduleTest {
 
     private suspend fun slotsOn(groupId: GroupId, date: LocalDate): List<ScheduleSlot> = fixture.inContext { schedule.slotsOn(groupId, date) }
 
-    private suspend fun setFrom(groupId: GroupId, from: LocalDate?, slots: List<NewSlot>) = fixture.runInContext { schedule.setFrom(groupId, from, slots) }
+    private suspend fun setFrom(groupId: GroupId, from: LocalDate?, slots: List<NewSlot>) = fixture.inContext { schedule.setFrom(groupId, from, slots) }
 
     private suspend fun setFromOrFail(groupId: GroupId, from: LocalDate?, slots: List<NewSlot>) = fixture.inContext { schedule.setFrom(groupId, from, slots) }
 
@@ -179,9 +179,9 @@ class DbGroupScheduleTest {
             val group = fixture.insertGroup()
             val hall = fixture.insertHall()
 
-            val result = setFrom(group, today.plusDays(-1), listOf(mondayAt10(hall)))
+            val result = assertFailsWith<AppError> { setFrom(group, today.plusDays(-1), listOf(mondayAt10(hall))) }
 
-            assertEquals("SCHEDULE_EFFECTIVE_FROM_IN_PAST", assertIs<Either.Left<*>>(result).value.let { (it as AppError).code })
+            assertEquals("SCHEDULE_EFFECTIVE_FROM_IN_PAST", result.let { (it as AppError).code })
             assertEquals(0, slotsOn(group, today).size)
         }
 
@@ -221,9 +221,9 @@ class DbGroupScheduleTest {
             val group = fixture.insertGroup()
             val hall = fixture.insertHall()
 
-            val result = setFrom(group, today, listOf(mondayAt10(hall), mondayAt10(hall, LocalTime(12, 0))))
+            val result = assertFailsWith<AppError> { setFrom(group, today, listOf(mondayAt10(hall), mondayAt10(hall, LocalTime(12, 0)))) }
 
-            assertEquals("DUPLICATE_SCHEDULE_SLOT", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("DUPLICATE_SCHEDULE_SLOT", result.code)
             assertEquals(0, slotsOn(group, today).size)
         }
 
@@ -234,9 +234,9 @@ class DbGroupScheduleTest {
             val group = fixture.insertGroup()
             val hall = fixture.insertHall()
 
-            val result = setFrom(group, today, listOf(NewSlot(DayOfWeek.MONDAY, LocalTime(10, 0), LocalTime(10, 0), hall)))
+            val result = assertFailsWith<AppError> { setFrom(group, today, listOf(NewSlot(DayOfWeek.MONDAY, LocalTime(10, 0), LocalTime(10, 0), hall))) }
 
-            assertEquals("INVALID_SCHEDULE_TIME", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("INVALID_SCHEDULE_TIME", result.code)
             assertEquals(0, slotsOn(group, today).size)
         }
 

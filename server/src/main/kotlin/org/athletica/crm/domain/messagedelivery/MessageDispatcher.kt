@@ -4,7 +4,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.athletica.crm.core.entityids.DeliveryId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.channels.ChannelIntegrations
 import org.athletica.crm.storage.Database
 import org.slf4j.LoggerFactory
@@ -46,10 +45,11 @@ class MessageDispatcher(
         }
     }
 
-    /** Обрабатывает одну порцию доставок из очереди. Выделено для прямого вызова в тестах. */
-    suspend fun pollOnce() {
-        val pending = db.transaction { orThrow { deliveries.pending(20) } }
+    /** Обрабатывает одну порцию доставок из очереди и возвращает её размер. */
+    suspend fun pollOnce(): Int {
+        val pending = db.transaction { deliveries.pending(20) }
         pending.forEach { id -> dispatch(id) }
+        return pending.size
     }
 
     /**
@@ -58,20 +58,18 @@ class MessageDispatcher(
      */
     private suspend fun dispatch(id: DeliveryId) {
         db.transaction {
-            orThrow {
-                val delivery = deliveries.claim(id) ?: return@orThrow
-                val sender = channels.senderById(delivery.channelIntegrationId)
-                val transition =
-                    if (sender == null) {
-                        delivery.withoutSender()
-                    } else {
-                        delivery.next(sender.send(delivery.recipientAddress, delivery.body), maxRetries)
-                    }
-                when (transition) {
-                    is DeliveryTransition.MarkSent -> deliveries.markSent(id, transition.ref)
-                    is DeliveryTransition.Retry -> deliveries.retryLater(id, transition.error)
-                    is DeliveryTransition.Fail -> deliveries.markFailed(id, transition.error)
+            val delivery = deliveries.claim(id) ?: return@transaction
+            val sender = channels.senderById(delivery.channelIntegrationId)
+            val transition =
+                if (sender == null) {
+                    delivery.withoutSender()
+                } else {
+                    delivery.next(sender.send(delivery.recipientAddress, delivery.body), maxRetries)
                 }
+            when (transition) {
+                is DeliveryTransition.MarkSent -> deliveries.markSent(id, transition.ref)
+                is DeliveryTransition.Retry -> deliveries.retryLater(id, transition.error)
+                is DeliveryTransition.Fail -> deliveries.markFailed(id, transition.error)
             }
         }
     }

@@ -1,13 +1,11 @@
 package org.athletica.crm.domain.tasks
 
-import arrow.core.raise.context.Raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.domain.employees.Employee
 import org.athletica.crm.storage.Transaction
@@ -53,7 +51,7 @@ interface Task {
      * в этом экземпляре, добавляются только новые. Связки, добавленные параллельными транзакциями,
      * не затрагиваются.
      */
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     suspend fun save()
 
     /**
@@ -61,7 +59,7 @@ interface Task {
      * Требует права на редактирование: без [org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_TASKS]
      * разрешено только для задач, где сотрудник — создатель или исполнитель.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     fun withNew(
         newTitle: NonBlankName,
         newDescription: String,
@@ -74,14 +72,14 @@ interface Task {
      * Возвращает копию задачи с назначенным [employee].
      * Требует права на редактирование; без него можно только взять себе задачу без исполнителя.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     fun assignTo(employee: Employee): Task
 
     /**
      * Возвращает копию задачи со снятым исполнителем.
      * Требует права на редактирование.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     fun unassign(): Task
 
     /**
@@ -89,7 +87,7 @@ interface Task {
      * Уже завершённая задача возвращается без изменений, момент завершения сохраняется.
      * Требует права на редактирование.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     fun complete(): Task
 
     /**
@@ -97,7 +95,7 @@ interface Task {
      * переоткрытие: момент завершения сбрасывается.
      * Требует права на редактирование.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     fun moveTo(to: TaskState.Open): Task
 
     /**
@@ -105,13 +103,13 @@ interface Task {
      * Идемпотентна: если вложение уже есть, возвращает текущий экземпляр без изменений.
      * Требует права на редактирование.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     fun attach(uploadId: UploadId): Task
 
     /**
      * Возвращает копию задачи с удалённым вложением [uploadId].
      * Требует права на редактирование.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     fun detach(uploadId: UploadId): Task
 }

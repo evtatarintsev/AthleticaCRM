@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.clientapp
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import io.r2dbc.spi.Row
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
@@ -14,8 +12,8 @@ import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.toClientAppAccessId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toOrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.domain.clientcontacts.PhoneDigits
 import org.athletica.crm.storage.Transaction
@@ -29,9 +27,9 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-/** Реализация репозитория доступов к кабинету клиента на PostgreSQL. */
-class DbClientAppAccesses : ClientAppAccesses {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+/** Реализация репозитория доступов к кабинету клиента на PostgreSQL; моменты приглашений и переходов — по [clock]. */
+class DbClientAppAccesses(private val clock: Clock) : ClientAppAccesses {
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byClient(clientId: ClientId): List<ClientAppAccess> =
         tr.sql(
             """
@@ -53,7 +51,7 @@ class DbClientAppAccesses : ClientAppAccesses {
             .bind("clientId", clientId)
             .list { it.toAccess() }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun notInvited(groupIds: List<GroupId>?): List<NotInvitedClientAppAccess> =
         tr.sql(
             """
@@ -75,9 +73,9 @@ class DbClientAppAccesses : ClientAppAccesses {
             .bind("orgId", ctx.orgId)
             .bind("allGroups", groupIds == null)
             .bind("groupIds", groupIds.orEmpty())
-            .list { DbNotInvited(ctx.orgId, it.asUuid("client_id").toClientId(), it.phoneDigits()) }
+            .list { DbNotInvited(clock, ctx.orgId, it.asUuid("client_id").toClientId(), it.phoneDigits()) }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun byPhone(phone: PhoneDigits): List<StoredClientAppAccess> =
         tr.sql(
             """
@@ -97,7 +95,7 @@ class DbClientAppAccesses : ClientAppAccesses {
             .bind("phone", phone.value)
             .list { it.toStoredAccess() }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun allByPhone(phone: PhoneDigits): List<StoredClientAppAccess> =
         tr.sql(
             """
@@ -111,7 +109,7 @@ class DbClientAppAccesses : ClientAppAccesses {
             .bind("phone", phone.value)
             .list { it.toStoredAccess() }
 
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     override suspend fun touch(now: Instant) {
         tr.sql(
             """
@@ -128,7 +126,7 @@ class DbClientAppAccesses : ClientAppAccesses {
             .execute()
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun reserveNotMeTask(access: NotMeClientAppAccess, taskId: TaskId): Boolean =
         tr.sql(
             """
@@ -145,7 +143,7 @@ class DbClientAppAccesses : ClientAppAccesses {
     /** Доступ из строки выборки; строка без `id` — номер без приглашения. */
     private fun Row.toAccess(): ClientAppAccess =
         if (asUuidOrNull("id") == null) {
-            DbNotInvited(asUuid("org_id").toOrgId(), asUuid("client_id").toClientId(), phoneDigits())
+            DbNotInvited(clock, asUuid("org_id").toOrgId(), asUuid("client_id").toClientId(), phoneDigits())
         } else {
             toStoredAccess()
         }
@@ -163,6 +161,7 @@ class DbClientAppAccesses : ClientAppAccesses {
                 asStringOrNull("invite_channel"),
                 asInstant("status_changed_at"),
                 asInstantOrNull("last_seen_at"),
+                clock,
             )
         return when (ClientAppAccessStatus.valueOf(asString("status"))) {
             ClientAppAccessStatus.INVITED -> DbInvited(stored)
@@ -192,19 +191,22 @@ private data class StoredFields(
     override val inviteChannel: String?,
     override val statusChangedAt: Instant,
     override val lastSeenAt: Instant?,
+    /** Часы, по которым ставятся моменты переходов доступа. */
+    val clock: Clock,
 ) : ClientAppAccessRecord
 
 /** Доступ без приглашения: строки ещё нет. */
 private data class DbNotInvited(
+    private val clock: Clock,
     override val orgId: OrgId,
     override val clientId: ClientId,
     override val phone: PhoneDigits,
 ) : NotInvitedClientAppAccess {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun invite(channel: String?): InvitedClientAppAccess {
         ensurePhoneInContacts(orgId, clientId, phone)
         val id = ClientAppAccessId.new()
-        val at = Clock.System.now()
+        val at = clock.now()
         tr.sql(
             """
             INSERT INTO client_app_access (id, org_id, client_id, phone_digits, status, invited_at, invite_channel, status_changed_at)
@@ -219,7 +221,7 @@ private data class DbNotInvited(
             .bind("channel", channel)
             .onViolation("uq_client_app_access_org_client_phone") { accessChanged() }
             .execute()
-        return DbInvited(StoredFields(id, orgId, clientId, phone, at, channel, at, null))
+        return DbInvited(StoredFields(id, orgId, clientId, phone, at, channel, at, null, clock))
     }
 }
 
@@ -230,7 +232,7 @@ private data class Reinvite(val channel: String?)
  * Переводит доступ [this] из статуса [from] в [to]; [reinvite] — заодно обновить момент и канал приглашения.
  * Возвращает поля доступа после перехода.
  */
-context(tr: Transaction, raise: Raise<AppError>)
+context(tr: Transaction)
 private suspend fun StoredFields.moved(
     from: ClientAppAccessStatus,
     to: ClientAppAccessStatus,
@@ -239,7 +241,7 @@ private suspend fun StoredFields.moved(
     if (reinvite != null) {
         ensurePhoneInContacts(orgId, clientId, phone)
     }
-    val at = Clock.System.now()
+    val at = clock.now()
     val updated =
         tr.sql(
             """
@@ -270,18 +272,18 @@ private suspend fun StoredFields.moved(
 private class DbInvited(private val fields: StoredFields) :
     InvitedClientAppAccess,
     ClientAppAccessRecord by fields {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun connect(): ConnectedClientAppAccess = DbConnected(fields.moved(status, ClientAppAccessStatus.CONNECTED))
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun rejectAsNotMe(): NotMeClientAppAccess = DbNotMe(fields.moved(status, ClientAppAccessStatus.NOT_ME))
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun disable(): DisabledClientAppAccess = DbDisabled(fields.moved(status, ClientAppAccessStatus.DISABLED))
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun remind(channel: String?): InvitedClientAppAccess {
-        val at = Clock.System.now()
+        val at = fields.clock.now()
         ensure(at >= remindAvailableAt) {
             CommonDomainError("CLIENT_APP_REMIND_TOO_SOON", "Напомнить о приглашении можно не чаще раза в сутки")
         }
@@ -307,7 +309,7 @@ private class DbInvited(private val fields: StoredFields) :
 private class DbConnected(private val fields: StoredFields) :
     ConnectedClientAppAccess,
     ClientAppAccessRecord by fields {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun disable(): DisabledClientAppAccess = DbDisabled(fields.moved(status, ClientAppAccessStatus.DISABLED))
 }
 
@@ -315,7 +317,7 @@ private class DbConnected(private val fields: StoredFields) :
 private class DbNotMe(private val fields: StoredFields) :
     NotMeClientAppAccess,
     ClientAppAccessRecord by fields {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun invite(channel: String?): InvitedClientAppAccess = DbInvited(fields.moved(status, ClientAppAccessStatus.INVITED, Reinvite(channel)))
 }
 
@@ -323,7 +325,7 @@ private class DbNotMe(private val fields: StoredFields) :
 private class DbDisabled(private val fields: StoredFields) :
     DisabledClientAppAccess,
     ClientAppAccessRecord by fields {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun invite(channel: String?): InvitedClientAppAccess = DbInvited(fields.moved(status, ClientAppAccessStatus.INVITED, Reinvite(channel)))
 }
 
@@ -332,7 +334,7 @@ private class DbDisabled(private val fields: StoredFields) :
  * всё ещё в его контактах. Та же блокировка берётся в `DbClientContacts.replace`, поэтому номер,
  * удалённый параллельным запросом, приглашение не получит.
  */
-context(tr: Transaction, raise: Raise<AppError>)
+context(tr: Transaction)
 private suspend fun ensurePhoneInContacts(
     orgId: OrgId,
     clientId: ClientId,

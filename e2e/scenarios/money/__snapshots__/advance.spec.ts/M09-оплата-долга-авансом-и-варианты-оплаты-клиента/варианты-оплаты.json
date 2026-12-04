@@ -1,0 +1,25 @@
+{
+  "balance": {
+    "minorUnits": -60000,
+    "currency": "RUB"
+  },
+  "advance": {
+    "minorUnits": 40000,
+    "currency": "RUB"
+  },
+  "debt": {
+    "minorUnits": 100000,
+    "currency": "RUB"
+  },
+  "entries": [],
+  "salesWithDebt": [
+    {
+      "saleId": "<id:1>",
+      "soldOn": "2026-01-15",
+      "debt": {
+        "minorUnits": 100000,
+        "currency": "RUB"
+      }
+    }
+  ]
+}

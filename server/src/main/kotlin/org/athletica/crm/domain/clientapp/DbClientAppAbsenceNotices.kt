@@ -1,13 +1,10 @@
 package org.athletica.crm.domain.clientapp
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.ClientProfileContext
 import org.athletica.crm.core.ClientProfileContexts
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
@@ -20,7 +17,7 @@ import kotlin.uuid.Uuid
  * в занятии, отмена проставляет `cancelled_at` и оставляет строку в истории.
  */
 class DbClientAppAbsenceNotices : ClientAppAbsenceNotices {
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     override suspend fun notify(
         sessionId: SessionId,
         now: Instant,
@@ -40,7 +37,7 @@ class DbClientAppAbsenceNotices : ClientAppAbsenceNotices {
             .execute()
     }
 
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     override suspend fun cancel(
         sessionId: SessionId,
         now: Instant,
@@ -62,7 +59,7 @@ class DbClientAppAbsenceNotices : ClientAppAbsenceNotices {
      * Подключённый доступ профиля [ctx], если клиент числится на запланированном и ещё не начавшемся к [now]
      * занятии [sessionId]; иначе — ошибка из KDoc [ClientAppAbsenceNotices.notify].
      */
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     private suspend fun openSessionAccess(
         sessionId: SessionId,
         now: Instant,
@@ -73,7 +70,7 @@ class DbClientAppAbsenceNotices : ClientAppAbsenceNotices {
                 .bind("orgId", ctx.orgId)
                 .bind("clientId", ctx.clientId)
                 .firstOrNull { it.asUuid("id") }
-                ?: raise(ClientProfileContexts.clientNotFound(ctx.lang))
+                ?: throw ClientProfileContexts.clientNotFound(ctx.lang)
         val open =
             tr.sql(
                 """
@@ -87,7 +84,7 @@ class DbClientAppAbsenceNotices : ClientAppAbsenceNotices {
                 .bind("orgId", ctx.orgId)
                 .bind("clientId", ctx.clientId)
                 .firstOrNull { it.asBoolean("open") }
-                ?: raise(CommonDomainError("SESSION_NOT_FOUND", Messages.SessionNotFound.localize(ctx.lang)))
+                ?: throw CommonDomainError("SESSION_NOT_FOUND", Messages.SessionNotFound.localize(ctx.lang))
         ensure(open) { CommonDomainError("CLIENT_APP_ABSENCE_NOTICE_CLOSED", Messages.ClientAppAbsenceNoticeClosed.localize(ctx.lang)) }
         return accessId
     }

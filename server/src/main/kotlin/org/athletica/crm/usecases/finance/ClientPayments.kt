@@ -1,19 +1,16 @@
 package org.athletica.crm.usecases.finance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.finance.PaymentInput
+import org.athletica.crm.api.generated.models.PaymentInput
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.audit.AuditActionType
 import org.athletica.crm.core.entityids.CashAccountId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.LedgerTransactionId
 import org.athletica.crm.core.entityids.SaleId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.LedgerKind
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.money.sum
@@ -36,7 +33,6 @@ import org.athletica.crm.domain.ledger.LedgerEntries
 import org.athletica.crm.domain.ledger.LedgerOwner
 import org.athletica.crm.domain.ledger.LedgerPosting
 import org.athletica.crm.domain.ledger.ledgerError
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.domain.sales.ActiveSale
 import org.athletica.crm.domain.sales.Sales
@@ -48,12 +44,12 @@ import org.athletica.crm.storage.asUuidOrNull
 
 /** Команды оплаты, аванса и выплат: проверки остатков выполняются под блокировкой счетов. */
 class ClientPayments(
-    private val ledger: Ledger = Ledger(),
-    private val cashAccounts: CashAccounts = CashAccounts(),
+    private val ledger: Ledger,
+    private val cashAccounts: CashAccounts,
     private val articles: CashArticles = CashArticles(),
-    private val sales: Sales = Sales(),
+    private val sales: Sales,
     private val clients: Clients = DbClients(),
-    private val calendar: OrgCalendar = DbOrgCalendar(),
+    private val calendar: OrgCalendar,
     private val audit: AuditLog = PostgresAuditLog(),
 ) {
     /**
@@ -61,7 +57,7 @@ class ClientPayments(
      * С продажей [saleId] оплата гасит её долг, переплата зачисляется на аванс; без продажи —
      * пополняет аванс. Аванс можно потратить только на долг продажи.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun pay(
         saleId: SaleId?,
         clientId: ClientId,
@@ -97,7 +93,7 @@ class ClientPayments(
     }
 
     /** Выплачивает клиенту [clientId] [amount] с аванса из кассы [cashAccountId]; [saleId] — продажа возврата. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun payout(
         clientId: ClientId,
         cashAccountId: CashAccountId,
@@ -117,7 +113,7 @@ class ClientPayments(
     }
 
     /** Корректирует аванс клиента [client] на [amount] с обязательным комментарием [note]; аванс может уйти в минус. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun adjust(client: ActiveClient, amount: Money, note: String) {
         requireFinancePermission(CAN_MANAGE_FINANCE)
         ensure(amount.currency == ctx.currency && !amount.isZero) { ledgerError("FINANCE_AMOUNT_INVALID") }
@@ -139,13 +135,13 @@ class ClientPayments(
      * отменяет любую, кассир — только свою оплату, записанную сегодня. Оплату продажи с возвратом
      * отдельно не отменить.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun reverse(id: LedgerTransactionId, reason: String): LedgerTransactionId {
         val original =
             tr.sql("SELECT kind, created_by, (created_at AT TIME ZONE (SELECT timezone FROM organizations WHERE id = :org))::date AS created_on FROM ledger_transactions WHERE id = :id AND org_id = :org")
                 .bind("id", id).bind("org", ctx.orgId).firstOrNull {
                     Triple(LedgerKind.valueOf(it.asString("kind").uppercase()), it.asUuidOrNull("created_by"), it.asLocalDate("created_on"))
-                } ?: raise(ledgerError("LEDGER_TRANSACTION_NOT_FOUND"))
+                } ?: throw ledgerError("LEDGER_TRANSACTION_NOT_FOUND")
         val allowed = ctx.hasPermission(CAN_MANAGE_FINANCE) || (ctx.hasPermission(CAN_ACCEPT_PAYMENTS) && original.first == LedgerKind.PAYMENT && original.second == ctx.employee.id.value && original.third == calendar.today())
         ensure(allowed) { financeAccessDenied() }
         ensure(original.first in setOf(LedgerKind.PAYMENT, LedgerKind.PAYOUT, LedgerKind.ADJUSTMENT)) { ledgerError("FINANCE_OPERATION_CANNOT_REVERSE") }

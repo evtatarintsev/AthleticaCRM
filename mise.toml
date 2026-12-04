@@ -5,24 +5,51 @@ java = "temurin-25"
 node = "24"
 
 [env]
-_.path = ["{{config_root}}/bin"]
+_.path = ["{{config_root}}/server/bin"]
+# dev-окружение (dev/docker-compose.yaml) — отдельный compose-проект на каждый чекаут и worktree
+COMPOSE_PROJECT_NAME = "{{ config_root | basename | lower }}"
 
 [tasks.build]
 description = "Сборка и проверки сервера, веб-клиента и кабинета клиента"
-run = ["./gradlew build", "cd web && npm ci && npm run check", "cd cabinet && npm ci && npm run check"]
+run = ["cd server && ./gradlew build", "cd crm/web && npm ci && npm run check", "cd cabinet/web && npm ci && npm run check"]
 
 [tasks.test]
 description = "Тесты сервера"
+dir = "server"
 run = "./gradlew test"
 
 [tasks.format]
 description = "Форматирование Kotlin и TypeScript"
-run = ["./gradlew ktlintFormat", "cd web && npm run format", "cd cabinet && npm run format", "cd e2e && npm run format"]
+run = ["cd server && ./gradlew ktlintFormat", "cd crm/web && npm run format", "cd cabinet/web && npm run format", "cd e2e && npm run format"]
 
 [tasks.contracts]
-description = "Перегенерировать контракты API веб-клиента"
-dir = "web"
-run = "npm run contracts"
+description = "Перегенерировать контракты API веб-клиента и кабинета из спеки typespec/"
+depends = ["generate:clients"]
+
+[tasks."generate:server"]
+description = "Сгенерировать Kotlin из спеки typespec/: модели, интерфейсы и роуты сервера (server/.../api/generated)"
+dir = "typespec"
+run = ["npm ci", "npm run generate:server"]
+
+[tasks."generate:clients"]
+description = "Сгенерировать zod-контракты из спеки typespec/: crm/web/ и cabinet/web/src/api/generated/contracts.ts"
+dir = "typespec"
+run = ["npm ci", "npm run generate:clients"]
+
+[tasks."generate:fuzz"]
+description = "Сгенерировать OpenAPI для фаззера e2e из спеки typespec/: e2e/openapi/openapi.json"
+dir = "typespec"
+run = ["npm ci", "npm run generate:fuzz"]
+
+[tasks.generate]
+description = "Сгенерировать код из спеки typespec/ для всех целей"
+# по очереди: все задачи делают npm ci в typespec/
+run = [{ task = "generate:server" }, { task = "generate:clients" }, { task = "generate:fuzz" }]
+
+[tasks.typespec-test]
+description = "Golden-тесты эмиттеров спеки (typespec/emitters)"
+dir = "typespec"
+run = ["npm ci", "npm test"]
 
 [tasks.server]
 description = "Запустить веб-сервер в режиме разработки Ktor (коды входа в кабинет пишутся в лог)"
@@ -37,9 +64,45 @@ quiet = true
 
 [tasks.web]
 description = "Dev-сервер фронтенда"
-dir = "web"
+dir = "crm/web"
 run = "npm run dev"
 
+[tasks.cabinet]
+description = "Dev-сервер кабинета клиента"
+dir = "cabinet/web"
+run = "npm run dev"
+
+[tasks.compose]
+description = "Поднять dev-окружение (dev/docker-compose.yaml) в фоне; после правки compose-файла пересоздаёт контейнеры"
+dir = "dev"
+run = "docker compose up -d"
+
+[tasks.all]
+description = "Сервер, фронтенд и кабинет клиента разом (параллельно, Ctrl+C останавливает всё)"
+depends = ["server", "web", "cabinet"]
+
+[tasks.loc]
+description = "Подсчёт строк кода (cloc): сервер, веб-клиент, кабинет клиента"
+run = "cloc server/src crm/web/src cabinet/web/src"
+
 [tasks.e2e]
-description = "E2E-тесты на полном стенде: mise run e2e [-- --keep] [-- аргументы playwright]"
+description = "E2E на полном стенде (Playwright и фаззер API): mise run e2e [-- --keep] [--only-ui|--only-fuzz] [--explore] [аргументы playwright]"
 run = "e2e/stand/run.sh"
+
+[tasks.check-clock]
+description = "Бизнес-время только через Di.clock: нет Clock.System вне разрешённых мест и now()/CURRENT_DATE в SQL domain/, read/, usecases/"
+dir = "server/src/main/kotlin/org/athletica/crm"
+run = '''
+fail=0
+# Clock.System — только корни сборки, TestClock, безопасность (токены, сессии, коды входа) и метаданные сообщений LLM
+if grep -rn --include='*.kt' 'Clock\.System' . | grep -vE '^\./(Di\.kt:|admin/AdminDi\.kt:|core/time/TestClock\.kt:|security/|domain/auth/|domain/clientapp/codes/|assistant/provider/AssistantRunner\.kt:|assistant/imports/PhotoRecognizer\.kt:)'; then
+  echo "Clock.System вне разрешённых мест: передайте Di.clock"
+  fail=1
+fi
+# SQL-время — привязанные :now / :today от Di.clock; исключение — очереди outbox (повторы и аренда по системному времени)
+if grep -rniE --include='*.kt' '(^|[^.[:alnum:]_])now\(\)|current_date|current_timestamp' domain read usecases | grep -vE '^domain/(events|mail)/'; then
+  echo "now()/CURRENT_DATE/CURRENT_TIMESTAMP в SQL: привяжите :now / :today от Di.clock"
+  fail=1
+fi
+exit $fail
+'''

@@ -1,24 +1,23 @@
 package org.athletica.crm.domain.notifications
 
-import arrow.core.raise.context.Raise
 import kotlinx.serialization.json.Json
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.NotificationId
 import org.athletica.crm.core.entityids.toNotificationId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
-/** Реализация [Notifications] поверх таблиц `notifications` и `notification_recipients`. */
-class DbNotifications : Notifications {
-    override fun new(content: NotificationContent, recipients: List<EmployeeId>): Notification = DbNotification(NotificationId.new(), content, recipients = recipients)
+/** Реализация [Notifications] поверх таблиц `notifications` и `notification_recipients`; время новых уведомлений — по [clock]. */
+class DbNotifications(private val clock: Clock) : Notifications {
+    override fun new(content: NotificationContent, recipients: List<EmployeeId>): Notification = DbNotification(NotificationId.new(), content, recipients = recipients, createdAt = clock.now())
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun of(isRead: Boolean?): List<Notification> {
         val isReadFilter = if (isRead != null) "AND nr.is_read = :isRead" else ""
 
@@ -46,7 +45,7 @@ class DbNotifications : Notifications {
             }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun unreadCount(): Int =
         tr
             .sql(
@@ -62,7 +61,7 @@ class DbNotifications : Notifications {
             .firstOrNull { row -> row.asLong("cnt") }
             ?.toInt() ?: 0
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun markAsRead(ids: List<NotificationId>) {
         if (ids.isEmpty()) {
             return
@@ -72,7 +71,7 @@ class DbNotifications : Notifications {
             .sql(
                 """
                 UPDATE notification_recipients nr
-                SET is_read = true, read_at = now()
+                SET is_read = true, read_at = :now
                 WHERE nr.notification_id = ANY(:ids)
                   AND nr.employee_id = :employeeId
                   AND EXISTS (
@@ -84,16 +83,17 @@ class DbNotifications : Notifications {
             .bind("ids", ids)
             .bind("employeeId", ctx.employee.id)
             .bind("orgId", ctx.orgId)
+            .bind("now", clock.now())
             .execute()
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun markAllAsRead() {
         tr
             .sql(
                 """
                 UPDATE notification_recipients nr
-                SET is_read = true, read_at = now()
+                SET is_read = true, read_at = :now
                 WHERE nr.employee_id = :employeeId
                   AND nr.is_read = false
                   AND EXISTS (
@@ -104,6 +104,7 @@ class DbNotifications : Notifications {
             )
             .bind("employeeId", ctx.employee.id)
             .bind("orgId", ctx.orgId)
+            .bind("now", clock.now())
             .execute()
     }
 }

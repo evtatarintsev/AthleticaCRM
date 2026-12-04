@@ -5,23 +5,25 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.groups.GroupSessionAttendanceSchema
-import org.athletica.crm.api.schemas.groups.GroupSessionsResponse
+import org.athletica.crm.api.generated.models.GroupSessionAttendanceSchema
+import org.athletica.crm.api.generated.models.GroupSessionsResponse
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.schedule.ScheduleFixture
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** DB-тесты проекции занятий группы: период, данные строки, последнее и ближайшее, скоуп. */
@@ -41,7 +43,7 @@ class DbGroupSessionsViewTest {
         groupId: GroupId,
         from: LocalDate = this.from,
         to: LocalDate = this.to,
-    ): GroupSessionsResponse = fixture.inContext { view.list(GroupSessionsQuery(groupId, from, to)) }
+    ): GroupSessionsResponse = fixture.inContext { view.list(GroupSessionsQuery(groupId, from, to, Clock.System.now())) }
 
     /** Занятие с 10:00 до 11:00 в [date]. */
     private suspend fun session(
@@ -52,7 +54,7 @@ class DbGroupSessionsViewTest {
     ): SessionId = fixture.insertSession(groupId, hallId, date, LocalTime(10, 0), LocalTime(11, 0), status = status)
 
     private suspend fun insertClient(name: String): ClientId =
-        orThrow {
+        run {
             val id = ClientId.new()
             TestPostgres.db
                 .sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
@@ -69,19 +71,17 @@ class DbGroupSessionsViewTest {
         clientId: ClientId,
         presence: String?,
     ) {
-        orThrow {
-            TestPostgres.db
-                .sql(
-                    """
-                    INSERT INTO session_attendance (session_id, client_id, kind, presence)
-                    VALUES (:s, :c, 'regular', :p::attendance_presence)
-                    """.trimIndent(),
-                )
-                .bind("s", sessionId)
-                .bind("c", clientId)
-                .bind("p", presence)
-                .execute()
-        }
+        TestPostgres.db
+            .sql(
+                """
+                INSERT INTO session_attendance (session_id, client_id, kind, presence)
+                VALUES (:s, :c, 'regular', :p::attendance_presence)
+                """.trimIndent(),
+            )
+            .bind("s", sessionId)
+            .bind("c", clientId)
+            .bind("p", presence)
+            .execute()
     }
 
     @Test
@@ -221,7 +221,7 @@ class DbGroupSessionsViewTest {
 
     @Test
     fun `группа другого филиала не найдена`() =
-        orThrow {
+        run {
             runTest {
                 val otherBranch = Uuid.generateV7()
                 TestPostgres.db
@@ -239,9 +239,9 @@ class DbGroupSessionsViewTest {
                     .bind("name", "Чужая")
                     .execute()
 
-                val result = fixture.runInContext { view.list(GroupSessionsQuery(otherGroup, from, to)) }
+                val result = assertFailsWith<AppError> { fixture.inContext { view.list(GroupSessionsQuery(otherGroup, from, to, Clock.System.now())) } }
 
-                val error = assertIs<CommonDomainError>(result.leftOrNull())
+                val error = assertIs<CommonDomainError>(result)
                 assertEquals("GROUP_NOT_FOUND", error.code)
             }
         }
@@ -253,8 +253,8 @@ class DbGroupSessionsViewTest {
             foreign.setUp("Чужая организация")
             val foreignGroup = foreign.insertGroup()
 
-            val result = fixture.runInContext { view.list(GroupSessionsQuery(foreignGroup, from, to)) }
+            val result = assertFailsWith<AppError> { fixture.inContext { view.list(GroupSessionsQuery(foreignGroup, from, to, Clock.System.now())) } }
 
-            assertIs<CommonDomainError>(result.leftOrNull())
+            assertIs<CommonDomainError>(result)
         }
 }

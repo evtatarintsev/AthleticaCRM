@@ -1,7 +1,5 @@
 package org.athletica.crm.attendance
 
-import arrow.core.Either
-import arrow.core.raise.Raise
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -18,7 +16,6 @@ import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.attendance.DbAttendanceLabels
 import org.athletica.crm.domain.attendance.DbSessionJournals
 import org.athletica.crm.domain.attendance.SessionJournal
@@ -28,6 +25,8 @@ import org.athletica.crm.domain.sessions.DbSessions
 import org.athletica.crm.schedule.ScheduleFixture
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asString
+import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 
 /**
  * Помощники DB-тестов журнала посещаемости: организация с автором запросов, залом и группой,
@@ -53,13 +52,13 @@ class AttendanceFixture {
         private set
 
     /** Метки журнала: справочник организации. */
-    val labels = DbAttendanceLabels()
+    val labels = DbAttendanceLabels(Clock.System)
 
     /** Занятия с публикацией событий в outbox. */
-    val sessions = DbSessions(DomainEventBus())
+    val sessions = DbSessions(DomainEventBus(), Clock.System)
 
     /** Журналы занятий с публикацией событий в outbox. */
-    val journals = DbSessionJournals(labels, DomainEventBus())
+    val journals = DbSessionJournals(labels, DomainEventBus(), Clock.System)
 
     /** Создаёт организацию с автором запросов, залом и группой. */
     suspend fun setUp() {
@@ -71,7 +70,7 @@ class AttendanceFixture {
 
     /** Создаёт клиента [name] в организации. */
     suspend fun insertClient(name: String): ClientId =
-        orThrow {
+        run {
             val id = ClientId.new()
             TestPostgres.db
                 .sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
@@ -89,20 +88,18 @@ class AttendanceFixture {
         leftAt: LocalDate? = null,
         group: GroupId = groupId,
     ) {
-        orThrow {
-            TestPostgres.db
-                .sql(
-                    """
-                    INSERT INTO enrollments (group_id, client_id, enrolled_at, left_at)
-                    VALUES (:groupId, :clientId, :from::date::timestamptz, :leftAt::date::timestamptz)
-                    """.trimIndent(),
-                )
-                .bind("groupId", group)
-                .bind("clientId", clientId)
-                .bind("from", from)
-                .bind("leftAt", leftAt)
-                .execute()
-        }
+        TestPostgres.db
+            .sql(
+                """
+                INSERT INTO enrollments (group_id, client_id, enrolled_at, left_at)
+                VALUES (:groupId, :clientId, :from::date::timestamptz, :leftAt::date::timestamptz)
+                """.trimIndent(),
+            )
+            .bind("groupId", group)
+            .bind("clientId", clientId)
+            .bind("from", from)
+            .bind("leftAt", leftAt)
+            .execute()
     }
 
     /** Создаёт метку [name] с применимостью [scope]; архивную при [archived]. */
@@ -111,7 +108,7 @@ class AttendanceFixture {
         scope: AttendanceLabelScope,
         archived: Boolean = false,
     ): AttendanceLabelId =
-        orThrow {
+        run {
             val id = AttendanceLabelId.new()
             TestPostgres.db
                 .sql(
@@ -141,21 +138,14 @@ class AttendanceFixture {
     suspend fun journal(sessionId: SessionId): SessionJournal = inContext { journals.byId(sessionId) }
 
     /** Выполняет [block] в транзакции; ошибка домена роняет тест. */
-    suspend fun <T> inContext(block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): T = schedule.inContext(block)
+    suspend fun <T> inContext(block: suspend context(EmployeeRequestContext, Transaction) () -> T): T = schedule.inContext(block)
 
-    /** Выполняет [block] в транзакции, возвращая ошибку домена значением. */
-    suspend fun <T> runInContext(block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): Either<AppError, T> = schedule.runInContext(block)
-
-    /** Код ошибки домена из [result]; успех роняет тест. */
-    fun <T> errorCode(result: Either<AppError, T>): String =
-        when (result) {
-            is Either.Left -> result.value.code
-            is Either.Right -> error("ожидалась ошибка, получено ${result.value}")
-        }
+    /** Код ошибки из [block]; успех роняет тест. */
+    inline fun errorCode(block: () -> Unit): String = assertFailsWith<AppError> { block() }.code
 
     /** События организации в порядке публикации, десериализованные как [DomainEvent]. */
     suspend fun events(): List<DomainEvent> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT payload::text AS payload FROM domain_events WHERE org_id = :orgId ORDER BY created_at, id")
                 .bind("orgId", schedule.orgId)

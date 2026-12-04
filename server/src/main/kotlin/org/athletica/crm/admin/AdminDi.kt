@@ -12,6 +12,7 @@ import org.athletica.crm.domain.orgbalance.DbOrgBalances
 import org.athletica.crm.domain.orgbalance.OrgBalances
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.storage.Database
+import kotlin.time.Clock
 
 /**
  * Минимальный контейнер зависимостей административных команд.
@@ -25,6 +26,9 @@ class AdminDi(
     /** Подключение к БД; создаётся при первом обращении. */
     val database: Database by lazy(databaseFactory)
 
+    /** Часы команд администратора: системное время, подмены на стенде здесь нет. */
+    val clock: Clock = Clock.System
+
     /** Балансы организаций. */
     val orgBalances: OrgBalances = DbOrgBalances()
 
@@ -35,10 +39,10 @@ class AdminDi(
     val orgSearch: OrgSearch by lazy { OrgSearch(database) }
 
     /** Сотрудники организаций: контекст владельца для наполнения. */
-    val employees: Employees by lazy { DbEmployees(DbUsers(PasswordHasher()), DbRoles()) }
+    val employees: Employees by lazy { DbEmployees(DbUsers(PasswordHasher()), DbRoles(), clock) }
 
     /** Наполнитель пустой организации демонстрационными данными. */
-    val demoData: DemoData by lazy { DemoData() }
+    val demoData: DemoData by lazy { DemoData(clock) }
 
     /** Пароли пользователей всех организаций. */
     val userPasswords: UserPasswords by lazy { UserPasswords(database, PasswordHasher()) }

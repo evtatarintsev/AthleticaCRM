@@ -1,13 +1,12 @@
 package org.athletica.crm.read.auth
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import org.athletica.crm.api.schemas.auth.SessionItem
-import org.athletica.crm.api.schemas.auth.SessionListResponse
+import org.athletica.crm.api.generated.models.SessionItem
+import org.athletica.crm.api.generated.models.SessionListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toAuthSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
+import org.athletica.crm.core.permissions.requireManageEmployees
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
@@ -19,8 +18,11 @@ import org.athletica.crm.storage.asUuidOrNull
  * внешним соединением: пустая выборка значит, что сотрудника нет, а строка без сеанса — что сеансов нет.
  */
 class DbSessionListView : SessionListView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(query: SessionListQuery): SessionListResponse {
+        if (query.employeeId != ctx.employee.id) {
+            requireManageEmployees()
+        }
         val rows =
             tr
                 .sql(SQL)

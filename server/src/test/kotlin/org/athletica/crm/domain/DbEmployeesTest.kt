@@ -1,21 +1,17 @@
 package org.athletica.crm.domain
 
-import arrow.core.Either
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
+import org.athletica.crm.core.entityids.AuthSessionId
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.toEmailAddress
@@ -38,12 +34,13 @@ import org.junit.Before
 import kotlin.collections.emptyList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 class DbEmployeesTest {
@@ -52,24 +49,22 @@ class DbEmployeesTest {
     private val employeeId = EmployeeId.new()
     private val otherEmployeeId = EmployeeId.new()
 
-    private val ctx = employeeContext(lang = Lang.EN, orgId = orgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = employeeId, username = "owner@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission())
-    private val otherCtx = employeeContext(lang = Lang.EN, orgId = otherOrgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = otherEmployeeId, username = "other@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission())
+    private val ctx = employeeContext(lang = Lang.EN, orgId = orgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = employeeId, username = "owner@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission(), isOwner = true)
+    private val otherCtx = employeeContext(lang = Lang.EN, orgId = otherOrgId, currency = Currency.RUB, userId = UserId.new(), branchId = BranchId.new(), employeeId = otherEmployeeId, username = "other@example.com", clientIp = "127.0.0.1", permissions = EmployeePermission(), isOwner = true)
     private val users = DbUsers(PasswordHasher())
     private val roles = DbRoles()
-    private val employees = DbEmployees(users, roles)
+    private val employees = DbEmployees(users, roles, Clock.System)
 
     private val emptyPermission = EmployeePermissionSelection()
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org 1").execute()
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", otherOrgId).bind("name", "Org 2").execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org 1").execute()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", otherOrgId).bind("name", "Org 2").execute()
         }
     }
 
@@ -80,13 +75,13 @@ class DbEmployeesTest {
         runTest {
             val id = EmployeeId.new()
             val employee =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             employees.new(id, testName("Иван Иванов"), "+71234567890", "ivan@example.com".toEmailAddress(), null, emptyPermission)
                         }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(id, employee.id)
             assertEquals("Иван Иванов", employee.name)
@@ -104,13 +99,13 @@ class DbEmployeesTest {
         runTest {
             val id = EmployeeId.new()
             val employee =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             employees.new(id, testName("Анна"), null, null, null, emptyPermission)
                         }
                     }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertEquals(id, employee.id)
             assertEquals("Анна", employee.name)
@@ -122,19 +117,19 @@ class DbEmployeesTest {
     fun `new возвращает EMPLOYEE_ALREADY_EXISTS при дублировании id`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { employees.new(id, testName("Первый"), null, null, null, emptyPermission) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) { employees.new(id, testName("Второй"), null, null, null, emptyPermission) }
                     }
                 }
-            assertEquals("EMPLOYEE_ALREADY_EXISTS", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("EMPLOYEE_ALREADY_EXISTS", result.code)
         }
 
     // ─── byId ─────────────────────────────────────────────────────────────────
@@ -143,7 +138,7 @@ class DbEmployeesTest {
     fun `byId возвращает сотрудника по id`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         employees.new(id, testName("Пётр Петров"), "89001234567", "petr@example.com".toEmailAddress(), null, emptyPermission)
@@ -157,50 +152,50 @@ class DbEmployeesTest {
                 assertEquals(false, employee.isActive)
                 assertEquals(false, employee.isOwner)
                 assertNull(employee.userId)
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     @Test
     fun `byId возвращает EMPLOYEE_NOT_FOUND для неизвестного id`() =
         runTest {
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { context(ctx) { employees.byId(EmployeeId.new()) } }
                 }
-            assertEquals("EMPLOYEE_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("EMPLOYEE_NOT_FOUND", result.code)
         }
 
     @Test
     fun `byId возвращает EMPLOYEE_NOT_FOUND для id из другой организации`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { employees.new(id, testName("Сотрудник"), null, null, null, emptyPermission) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { context(otherCtx) { employees.byId(id) } }
                 }
-            assertEquals("EMPLOYEE_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("EMPLOYEE_NOT_FOUND", result.code)
         }
 
     @Test
     fun `byId загружает права ролей сотрудника`() =
-        orThrow {
+        run {
             runTest {
                 val id = EmployeeId.new()
                 val roleId = Uuid.random()
 
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) {
                             employees.new(id, testName("Менеджер"), null, null, null, emptyPermission)
                         }
                     }
-                }.getOrElse { fail("Setup failed: $it") }
+                }
 
                 runBlocking {
                     TestPostgres.db
@@ -222,9 +217,9 @@ class DbEmployeesTest {
                 }
 
                 val employee =
-                    either {
+                    run {
                         TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }
-                    }.getOrElse { fail("Unexpected error: $it") }
+                    }
 
                 assertTrue(employee.hasPermission(UserPermission.CAN_VIEW_CLIENT_BALANCE))
                 assertFalse(employee.hasPermission(UserPermission.CAN_MANAGE_TASKS))
@@ -235,16 +230,16 @@ class DbEmployeesTest {
     fun `byId - сотрудник без ролей и выдач не имеет прав`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { employees.new(id, testName("Без ролей"), null, null, null, emptyPermission) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val employee =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertTrue(UserPermission.entries.none { employee.hasPermission(it) })
         }
@@ -253,7 +248,7 @@ class DbEmployeesTest {
     fun `byId - персональный отзыв перекрывает право роли`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 val role = EmployeeRole(Uuid.random(), testName("Кассир"), setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE, UserPermission.CAN_MANAGE_ORG_BALANCE))
                 TestPostgres.db.transaction {
                     context(ctx) {
@@ -276,24 +271,24 @@ class DbEmployeesTest {
                 val employee = TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }
                 assertTrue(employee.hasPermission(UserPermission.CAN_VIEW_CLIENT_BALANCE))
                 assertFalse(employee.hasPermission(UserPermission.CAN_MANAGE_ORG_BALANCE))
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     @Test
     fun `byId - владелец без ролей и выдач имеет все права`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { employees.new(id, testName("Владелец"), null, null, null, emptyPermission) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
             markOwner(id)
 
             val employee =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertTrue(employee.isOwner)
             assertTrue(UserPermission.entries.all { employee.hasPermission(it) })
@@ -303,7 +298,7 @@ class DbEmployeesTest {
     fun `byId - персональный отзыв у владельца не действует`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         employees.new(
@@ -320,13 +315,13 @@ class DbEmployeesTest {
                         )
                     }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
             markOwner(id)
 
             val employee =
-                either {
+                run {
                     TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }
-                }.getOrElse { fail("Unexpected error: $it") }
+                }
 
             assertTrue(employee.hasPermission(UserPermission.CAN_MANAGE_TASKS))
         }
@@ -335,7 +330,7 @@ class DbEmployeesTest {
     fun `byId - обычный сотрудник имеет только права ролей за вычетом отзывов`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 val role = EmployeeRole(Uuid.random(), testName("Кассир"), setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE, UserPermission.CAN_MANAGE_ORG_BALANCE))
                 TestPostgres.db.transaction {
                     context(ctx) {
@@ -361,7 +356,7 @@ class DbEmployeesTest {
                     setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE),
                     UserPermission.entries.filterTo(mutableSetOf()) { employee.hasPermission(it) },
                 )
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     @Test
@@ -369,7 +364,7 @@ class DbEmployeesTest {
         runTest {
             val first = EmployeeId.new()
             val second = EmployeeId.new()
-            either {
+            run {
                 val role = EmployeeRole(Uuid.random(), testName("Тренер"), setOf(UserPermission.CAN_MANAGE_TASKS))
                 TestPostgres.db.transaction {
                     context(ctx) {
@@ -388,7 +383,7 @@ class DbEmployeesTest {
                         assertEquals(1, counting.statements)
                     }
                 }
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     @Test
@@ -402,7 +397,7 @@ class DbEmployeesTest {
             val manager = EmployeeRole(Uuid.random(), testName("Менеджер"), setOf(UserPermission.CAN_MANAGE_TASKS))
             val empty = EmployeeRole(Uuid.random(), testName("Без прав"), emptySet())
             val trainer = EmployeeRole(Uuid.random(), testName("Тренер"), setOf(UserPermission.CAN_VIEW_ALL_TASKS))
-            either {
+            run {
                 TestPostgres.db.transaction {
                     listOf(branchA, branchB).forEach {
                         sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
@@ -448,24 +443,24 @@ class DbEmployeesTest {
                 val thirdEmployee = byId.getValue(third)
                 assertEquals(emptyList(), thirdEmployee.roles)
                 assertEquals(EmployeeBranchAccess.All, thirdEmployee.availableBranches)
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     @Test
     fun `byIds возвращает EMPLOYEE_NOT_FOUND для частично найденного набора`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) { employees.new(id, testName("Сотрудник"), null, null, null, emptyPermission) }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction { context(ctx) { employees.byIds(listOf(id, EmployeeId.new(), id)) } }
                 }
-            assertEquals("EMPLOYEE_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("EMPLOYEE_NOT_FOUND", result.code)
         }
 
     // ─── save ─────────────────────────────────────────────────────────────────
@@ -474,7 +469,7 @@ class DbEmployeesTest {
     fun `save обновляет поля сотрудника в БД`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 val employee =
                     TestPostgres.db.transaction {
                         context(ctx) { employees.new(id, testName("Старое имя"), null, null, null, emptyPermission) }
@@ -491,14 +486,14 @@ class DbEmployeesTest {
                 val updated = TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }
                 assertEquals("Новое имя", updated.name)
                 assertEquals("+79001112233", updated.phoneNo)
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     @Test
     fun `save обновляет email сотрудника`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 val employee =
                     TestPostgres.db.transaction {
                         context(ctx) { employees.new(id, testName("Сотрудник"), null, null, null, emptyPermission) }
@@ -514,14 +509,14 @@ class DbEmployeesTest {
 
                 val updated = TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }
                 assertEquals("newemail@example.com", updated.email?.value)
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     @Test
     fun `save сохраняет роли сотрудника в БД`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 val trainer = EmployeeRole(Uuid.random(), testName("Тренер"), setOf(UserPermission.CAN_VIEW_ALL_TASKS))
                 val manager = EmployeeRole(Uuid.random(), testName("Менеджер"), setOf(UserPermission.CAN_MANAGE_TASKS))
                 TestPostgres.db.transaction {
@@ -551,14 +546,14 @@ class DbEmployeesTest {
                 retrieved = TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }
                 assertFalse(retrieved.hasPermission(UserPermission.CAN_VIEW_ALL_TASKS))
                 assertTrue(retrieved.hasPermission(UserPermission.CAN_MANAGE_TASKS))
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     @Test
     fun `save заменяет роли и персональные права при обновлении`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 val first = EmployeeRole(Uuid.random(), testName("Роль 1"), setOf(UserPermission.CAN_VIEW_ALL_TASKS))
                 val second = EmployeeRole(Uuid.random(), testName("Роль 2"), setOf(UserPermission.CAN_MANAGE_TASKS))
                 val third = EmployeeRole(Uuid.random(), testName("Роль 3"), setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE))
@@ -593,7 +588,7 @@ class DbEmployeesTest {
                 assertFalse(updated.hasPermission(UserPermission.CAN_MANAGE_TASKS))
                 assertTrue(updated.hasPermission(UserPermission.CAN_VIEW_CLIENT_BALANCE))
                 assertTrue(updated.hasPermission(UserPermission.CAN_MANAGE_ORG_BALANCE))
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     // ─── invite ───────────────────────────────────────────────────────────────
@@ -602,7 +597,7 @@ class DbEmployeesTest {
     fun `invite создаёт пользователя и активирует сотрудника`() =
         runTest {
             val id = EmployeeId.new()
-            either {
+            run {
                 val employee =
                     TestPostgres.db.transaction {
                         context(ctx) { employees.new(id, testName("Новый сотрудник"), null, null, null, emptyPermission) }
@@ -621,7 +616,7 @@ class DbEmployeesTest {
                 assertNotNull(updated.userId)
                 assertEquals(true, updated.isActive)
                 assertEquals("invite@example.com", updated.email?.value)
-            }.getOrElse { fail("Unexpected error: $it") }
+            }
         }
 
     @Test
@@ -631,7 +626,7 @@ class DbEmployeesTest {
             val id2 = EmployeeId.new()
             val email = "taken@example.com".toEmailAddress()
 
-            either {
+            run {
                 val emp1 =
                     TestPostgres.db.transaction {
                         context(ctx) { employees.new(id1, testName("Первый"), null, null, null, emptyPermission) }
@@ -639,32 +634,30 @@ class DbEmployeesTest {
                 TestPostgres.db.transaction {
                     context(ctx) { emp1.invite(email, "pass1") }
                 }
-            }.getOrElse { fail("Setup failed: $it") }
+            }
 
             val emp2 =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx) { employees.new(id2, testName("Второй"), null, null, null, emptyPermission) }
                     }
-                }.getOrElse { fail("Setup failed: $it") }
+                }
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db.transaction {
                         context(ctx) { emp2.invite(email, "pass2") }
                     }
                 }
-            assertEquals("LOGIN_TAKEN", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("LOGIN_TAKEN", result.code)
         }
 
     /** Делает сотрудника [id] владельцем организации, как это делает регистрация. */
     private suspend fun markOwner(id: EmployeeId) {
-        orThrow {
-            TestPostgres.db
-                .sql("UPDATE employees SET is_owner = true WHERE id = :id")
-                .bind("id", id)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("UPDATE employees SET is_owner = true WHERE id = :id")
+            .bind("id", id)
+            .execute()
     }
 
     @Test
@@ -675,7 +668,7 @@ class DbEmployeesTest {
             val ownRole = EmployeeRole(Uuid.random(), testName("Своя роль"), setOf(UserPermission.CAN_MANAGE_TASKS))
             val foreignRole = EmployeeRole(Uuid.random(), testName("Чужая роль"), emptySet())
             val foreignBranch = BranchId.new()
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     context(otherCtx) { roles.new(foreignRole) }
                     sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, 'Чужой филиал')")
@@ -695,24 +688,24 @@ class DbEmployeesTest {
                 Triple("BRANCH_NOT_FOUND", emptyPermission, EmployeeBranchAccess.Selected(listOf(foreignBranch))),
             )) {
                 val created =
-                    either {
+                    assertFailsWith<AppError> {
                         TestPostgres.db.transaction {
                             context(ctx) { employees.new(newId, testName("Новый"), null, null, null, selection, branches) }
                         }
                     }
-                assertEquals(code, assertIs<Either.Left<AppError>>(created).value.code)
+                assertEquals(code, created.code)
                 val updated =
-                    either {
+                    assertFailsWith<AppError> {
                         TestPostgres.db.transaction {
                             context(ctx) {
                                 employees.byId(id).withNew(testName("Новое имя"), selection, null, null, null, branches).save()
                             }
                         }
                     }
-                assertEquals(code, assertIs<Either.Left<AppError>>(updated).value.code)
+                assertEquals(code, updated.code)
             }
 
-            orThrow {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx) {
                         val employee = employees.byId(id)
@@ -732,7 +725,7 @@ class DbEmployeesTest {
         }
 
     /** Возвращает [Employee] с теми же данными и новой настройкой прав [permissions]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun Employee.withNewPermissions(permissions: EmployeePermissionSelection): Employee = withNew(testName(name), permissions, avatarId, phoneNo, email, availableBranches)
 
     /** Считает вызовы [Transaction.sql], делегируя их транзакции [delegate]. */
@@ -751,20 +744,19 @@ class DbEmployeesTest {
 
     /** Создаёт сотрудника [id] и выдаёт ему доступ с логином [login]. */
     private suspend fun invitedEmployee(id: EmployeeId, login: String): Employee =
-        either {
+        run {
             TestPostgres.db.transaction {
                 context(ctx) {
                     employees.new(id, testName("Сотрудник"), null, null, null, emptyPermission).invite(login.toEmailAddress(), "secret123")
                 }
             }
             TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }
-        }.getOrElse { fail("Unexpected error: $it") }
+        }
 
     /** Выполняет [block] в транзакции под контекстом [ctx] и возвращает результат либо ошибку. */
-    private suspend fun <T> attempt(block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): Either<AppError, T> =
-        arrow.core.raise.either {
-            val raise: Raise<AppError> = this
-            TestPostgres.db.transaction { block(ctx, this, raise) }
+    private suspend fun <T> attempt(block: suspend context(EmployeeRequestContext, Transaction) () -> T): T =
+        run {
+            TestPostgres.db.transaction { block(ctx, this) }
         }
 
     @Test
@@ -773,13 +765,37 @@ class DbEmployeesTest {
             val id = EmployeeId.new()
             invitedEmployee(id, "block@example.com")
 
-            assertIs<Either.Right<Unit>>(attempt { employees.byId(id).block() })
-            val blocked = assertIs<Either.Right<Employee>>(attempt { employees.byId(id) }).value
+            attempt { employees.byId(id).block() }
+            val blocked = attempt { employees.byId(id) }
             val blockedAt = assertIs<EmployeeAccess.Blocked>(blocked.access).blockedAt
             assertFalse(blocked.isActive)
 
-            assertIs<Either.Right<Unit>>(attempt { employees.byId(id).block() })
-            assertEquals(blockedAt, assertIs<EmployeeAccess.Blocked>(assertIs<Either.Right<Employee>>(attempt { employees.byId(id) }).value.access).blockedAt)
+            attempt { employees.byId(id).block() }
+            assertEquals(blockedAt, assertIs<EmployeeAccess.Blocked>(attempt { employees.byId(id) }.access).blockedAt)
+        }
+
+    @Test
+    fun `не владелец не управляет сотрудниками, даже со всеми правами`() =
+        runTest {
+            val id = EmployeeId.new()
+            invitedEmployee(id, "managed@example.com")
+            val staff = employeeContext(orgId = orgId, permissions = EmployeePermission(emptyList(), UserPermission.entries.toSet(), emptySet()))
+            val denied: List<
+                suspend context(EmployeeRequestContext, Transaction)
+                () -> Unit,
+            > =
+                listOf(
+                    { employees.new(EmployeeId.new(), testName("Помощник"), null, null, null, emptyPermission) },
+                    { employees.byId(id).withNew(testName("Сотрудник"), EmployeePermissionSelection(grantedPermissions = setOf(UserPermission.CAN_MANAGE_FINANCE)), null, null, null, EmployeeBranchAccess.All) },
+                    { employees.byId(id).invite("other-login@example.com".toEmailAddress(), "secret123") },
+                    { employees.byId(id).block() },
+                    { employees.byId(id).unblock() },
+                    { employees.byId(id).terminateSession(AuthSessionId.new()) },
+                )
+            denied.forEach { command ->
+                val error = assertFailsWith<AppError> { TestPostgres.db.transaction { context(staff) { command() } } }
+                assertEquals("PERMISSION_DENIED", error.code)
+            }
         }
 
     @Test
@@ -789,10 +805,10 @@ class DbEmployeesTest {
             invitedEmployee(id, "owner-block@example.com")
             markOwner(id)
 
-            val result = attempt { employees.byId(id).block() }
+            val result = assertFailsWith<AppError> { attempt { employees.byId(id).block() } }
 
-            assertEquals("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED", assertIs<Either.Left<AppError>>(result).value.code)
-            assertIs<EmployeeAccess.Active>(assertIs<Either.Right<Employee>>(attempt { employees.byId(id) }).value.access)
+            assertEquals("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED", result.code)
+            assertIs<EmployeeAccess.Active>(attempt { employees.byId(id) }.access)
         }
 
     @Test
@@ -800,9 +816,9 @@ class DbEmployeesTest {
         runTest {
             invitedEmployee(employeeId, "self-block@example.com")
 
-            val result = attempt { employees.byId(employeeId).block() }
+            val result = assertFailsWith<AppError> { attempt { employees.byId(employeeId).block() } }
 
-            assertEquals("EMPLOYEE_CANNOT_BLOCK_SELF", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("EMPLOYEE_CANNOT_BLOCK_SELF", result.code)
         }
 
     @Test
@@ -810,11 +826,11 @@ class DbEmployeesTest {
         runTest {
             val id = EmployeeId.new()
             invitedEmployee(id, "unblock@example.com")
-            assertIs<Either.Right<Unit>>(attempt { employees.byId(id).block() })
+            attempt { employees.byId(id).block() }
 
-            assertIs<Either.Right<Unit>>(attempt { employees.byId(id).unblock() })
+            attempt { employees.byId(id).unblock() }
 
-            val employee = assertIs<Either.Right<Employee>>(attempt { employees.byId(id) }).value
+            val employee = attempt { employees.byId(id) }
             assertIs<EmployeeAccess.Active>(employee.access)
             assertTrue(employee.isActive)
         }
@@ -823,16 +839,16 @@ class DbEmployeesTest {
     fun `заблокированного без логина нельзя пригласить, после снятия блокировки — можно`() =
         runTest {
             val id = EmployeeId.new()
-            assertIs<Either.Right<Employee>>(attempt { employees.new(id, testName("Уволенный"), null, null, null, emptyPermission) })
-            assertIs<Either.Right<Unit>>(attempt { employees.byId(id).block() })
-            assertEquals(EmployeeAccess.Blocked::class, assertIs<Either.Right<Employee>>(attempt { employees.byId(id) }).value.access::class)
+            attempt { employees.new(id, testName("Уволенный"), null, null, null, emptyPermission) }
+            attempt { employees.byId(id).block() }
+            assertEquals(EmployeeAccess.Blocked::class, attempt { employees.byId(id) }.access::class)
 
-            val result = attempt { employees.byId(id).invite("blocked@example.com".toEmailAddress(), "secret123") }
+            val result = assertFailsWith<AppError> { attempt { employees.byId(id).invite("blocked@example.com".toEmailAddress(), "secret123") } }
 
-            assertEquals("EMPLOYEE_BLOCKED", assertIs<Either.Left<AppError>>(result).value.code)
-            assertIs<Either.Right<Unit>>(attempt { employees.byId(id).unblock() })
-            assertEquals(EmployeeAccess.NoLogin, assertIs<Either.Right<Employee>>(attempt { employees.byId(id) }).value.access)
-            assertIs<Either.Right<Unit>>(attempt { employees.byId(id).invite("blocked@example.com".toEmailAddress(), "secret123") })
+            assertEquals("EMPLOYEE_BLOCKED", result.code)
+            attempt { employees.byId(id).unblock() }
+            assertEquals(EmployeeAccess.NoLogin, attempt { employees.byId(id) }.access)
+            attempt { employees.byId(id).invite("blocked@example.com".toEmailAddress(), "secret123") }
         }
 
     @Test
@@ -840,11 +856,11 @@ class DbEmployeesTest {
         runTest {
             val id = EmployeeId.new()
             invitedEmployee(id, "blocked-invited@example.com")
-            assertIs<Either.Right<Unit>>(attempt { employees.byId(id).block() })
+            attempt { employees.byId(id).block() }
 
-            val result = attempt { employees.byId(id).invite("blocked-again@example.com".toEmailAddress(), "secret123") }
+            val result = assertFailsWith<AppError> { attempt { employees.byId(id).invite("blocked-again@example.com".toEmailAddress(), "secret123") } }
 
-            assertEquals("EMPLOYEE_BLOCKED", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("EMPLOYEE_BLOCKED", result.code)
         }
 
     @Test
@@ -853,9 +869,9 @@ class DbEmployeesTest {
             val id = EmployeeId.new()
             val employee = invitedEmployee(id, "twice@example.com")
 
-            val result = attempt { employee.invite("twice-again@example.com".toEmailAddress(), "secret123") }
+            val result = assertFailsWith<AppError> { attempt { employee.invite("twice-again@example.com".toEmailAddress(), "secret123") } }
 
-            assertEquals("EMPLOYEE_ACCESS_ALREADY_SENT", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("EMPLOYEE_ACCESS_ALREADY_SENT", result.code)
         }
 
     @Test
@@ -864,7 +880,7 @@ class DbEmployeesTest {
             val employee = invitedEmployee(EmployeeId.new(), "single@example.com")
 
             val result =
-                either {
+                assertFailsWith<AppError> {
                     TestPostgres.db
                         .sql("INSERT INTO employees (id, org_id, user_id, name) VALUES (:id, :orgId, :userId, 'Двойник')")
                         .bind("id", EmployeeId.new())
@@ -873,6 +889,6 @@ class DbEmployeesTest {
                         .execute()
                 }
 
-            assertIs<Either.Left<AppError>>(result)
+            result
         }
 }

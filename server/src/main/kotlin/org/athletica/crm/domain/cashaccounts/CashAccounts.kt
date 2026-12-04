@@ -1,15 +1,12 @@
 package org.athletica.crm.domain.cashaccounts
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.CashAccountId
 import org.athletica.crm.core.entityids.toBranchId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.CashAccountKind
 import org.athletica.crm.core.finance.LedgerKind
 import org.athletica.crm.core.money.Money
@@ -19,7 +16,6 @@ import org.athletica.crm.domain.ledger.Ledger
 import org.athletica.crm.domain.ledger.LedgerEntries
 import org.athletica.crm.domain.ledger.LedgerOwner
 import org.athletica.crm.domain.ledger.ledgerError
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.i18n.LocalizationKey
 import org.athletica.crm.storage.Transaction
@@ -42,21 +38,21 @@ data class CashAccount(
 )
 
 /** Каталог касс: все команды проверяют организацию и доступ к филиалу. */
-class CashAccounts(private val ledger: Ledger = Ledger(), private val calendar: OrgCalendar = DbOrgCalendar()) {
+class CashAccounts(private val ledger: Ledger, private val calendar: OrgCalendar) {
     /** Касса [id] организации; касса недоступного сотруднику филиала даёт ошибку. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun byId(id: CashAccountId): CashAccount {
         val account =
             tr.sql("SELECT name, kind, branch_id, archived FROM cash_accounts WHERE id = :id AND org_id = :org")
                 .bind("id", id).bind("org", ctx.orgId).firstOrNull {
                     CashAccount(id, it.asString("name"), CashAccountKind.valueOf(it.asString("kind").uppercase()), it.asUuidOrNull("branch_id")?.toBranchId(), it.asBoolean("archived"))
-                } ?: raise(ledgerError("CASH_ACCOUNT_NOT_FOUND"))
+                } ?: throw ledgerError("CASH_ACCOUNT_NOT_FOUND")
         ensure(account.branchId == null || ctx.employee.availableBranches.contains(account.branchId)) { ledgerError("CASH_ACCOUNT_ACCESS_DENIED") }
         return account
     }
 
     /** Неархивная касса [id], заблокированная от архивации до конца транзакции. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun activeById(id: CashAccountId): CashAccount {
         tr.sql("SELECT id FROM cash_accounts WHERE id = :id AND org_id = :org FOR SHARE")
             .bind("id", id).bind("org", ctx.orgId).firstOrNull { 1 }
@@ -67,7 +63,7 @@ class CashAccounts(private val ledger: Ledger = Ledger(), private val calendar: 
      * Создаёт кассу [id] или изменяет существующую: название [name], вид [kind], филиал [branchId].
      * Начальный остаток [openingBalance] на дату [openingOn] задаётся только при создании.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun save(
         id: CashAccountId,
         name: String,
@@ -103,7 +99,7 @@ class CashAccounts(private val ledger: Ledger = Ledger(), private val calendar: 
     }
 
     /** Переводит кассу [id] в архив или возвращает из него по флагу [archived]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun archive(id: CashAccountId, archived: Boolean) {
         requireFinancePermission(CAN_MANAGE_FINANCE)
         byId(id)

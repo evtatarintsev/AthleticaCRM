@@ -1,7 +1,5 @@
 package org.athletica.infra.messaging
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.core.entityids.OrgId
@@ -19,7 +17,7 @@ import org.athletica.infra.messaging.telegram.telegramTestApi
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 /** Тесты проверки токена бота при сохранении интеграции [ProviderChannelConfigVerifier]. */
 class ProviderChannelConfigVerifierTest {
@@ -39,7 +37,7 @@ class ProviderChannelConfigVerifierTest {
             },
         )
 
-    private suspend fun verify(verifier: ProviderChannelConfigVerifier, config: ChannelConfig): Either<AppError, ChannelConfig> = either { context(employeeContext(orgId = OrgId.new())) { verifier.verified(config) } }
+    private suspend fun verify(verifier: ProviderChannelConfigVerifier, config: ChannelConfig): ChannelConfig = context(employeeContext(orgId = OrgId.new())) { verifier.verified(config) }
 
     @Test
     fun `корректный токен — конфиг с именем бота из getMe`() =
@@ -52,7 +50,7 @@ class ProviderChannelConfigVerifierTest {
 
             val result = verify(verifier, ChannelConfig.TelegramBot(botToken = " 1:token ", botUsername = "spoofed"))
 
-            assertEquals(ChannelConfig.TelegramBot(botToken = "1:token", botUsername = "club_bot"), assertIs<Either.Right<ChannelConfig>>(result).value)
+            assertEquals(ChannelConfig.TelegramBot(botToken = "1:token", botUsername = "club_bot"), result)
         }
 
     @Test
@@ -64,9 +62,9 @@ class ProviderChannelConfigVerifierTest {
                     noSmsAero,
                 )
 
-            val result = verify(verifier, ChannelConfig.TelegramBot(botToken = "1:bad"))
+            val result = assertFailsWith<AppError> { verify(verifier, ChannelConfig.TelegramBot(botToken = "1:bad")) }
 
-            assertEquals("TELEGRAM_TOKEN_INVALID", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("TELEGRAM_TOKEN_INVALID", result.code)
         }
 
     @Test
@@ -74,9 +72,9 @@ class ProviderChannelConfigVerifierTest {
         runTest {
             val verifier = ProviderChannelConfigVerifier(telegramTestApi { throw IOException("down") }, noSmsAero)
 
-            val result = verify(verifier, ChannelConfig.TelegramBot(botToken = "1:token"))
+            val result = assertFailsWith<AppError> { verify(verifier, ChannelConfig.TelegramBot(botToken = "1:token")) }
 
-            assertEquals("TELEGRAM_UNAVAILABLE", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("TELEGRAM_UNAVAILABLE", result.code)
         }
 
     @Test
@@ -85,7 +83,7 @@ class ProviderChannelConfigVerifierTest {
             val config = ChannelConfig.SmscSms(login = "l", password = "p")
             val verifier = ProviderChannelConfigVerifier(noTelegram, noSmsAero)
 
-            assertEquals(config, assertIs<Either.Right<ChannelConfig>>(verify(verifier, config)).value)
+            assertEquals(config, verify(verifier, config))
         }
 
     @Test
@@ -93,31 +91,31 @@ class ProviderChannelConfigVerifierTest {
         runTest {
             val result = verify(smsAeroVerifier(), smsAeroConfig)
 
-            assertEquals(ChannelConfig.SmsAeroSms("club@example.com", "key", "Dinamo"), assertIs<Either.Right<ChannelConfig>>(result).value)
+            assertEquals(ChannelConfig.SmsAeroSms("club@example.com", "key", "Dinamo"), result)
         }
 
     @Test
     fun `SMS Aero отклонил учётные данные — SMS_AERO_AUTH_INVALID`() =
         runTest {
-            val result = verify(smsAeroVerifier(auth = SMS_AERO_AUTH_FAIL, authStatus = HttpStatusCode.Unauthorized), smsAeroConfig)
+            val result = assertFailsWith<AppError> { verify(smsAeroVerifier(auth = SMS_AERO_AUTH_FAIL, authStatus = HttpStatusCode.Unauthorized), smsAeroConfig) }
 
-            assertEquals("SMS_AERO_AUTH_INVALID", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("SMS_AERO_AUTH_INVALID", result.code)
         }
 
     @Test
     fun `подписи нет в аккаунте — SMS_AERO_SIGN_NOT_FOUND`() =
         runTest {
-            val result = verify(smsAeroVerifier(signs = signListPage("dinamo", 1)), smsAeroConfig)
+            val result = assertFailsWith<AppError> { verify(smsAeroVerifier(signs = signListPage("dinamo", 1)), smsAeroConfig) }
 
-            assertEquals("SMS_AERO_SIGN_NOT_FOUND", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("SMS_AERO_SIGN_NOT_FOUND", result.code)
         }
 
     @Test
     fun `подпись на модерации — SMS_AERO_SIGN_NOT_APPROVED с именем подписи`() =
         runTest {
-            val result = verify(smsAeroVerifier(signs = signListPage("Dinamo", 0)), smsAeroConfig)
+            val result = assertFailsWith<AppError> { verify(smsAeroVerifier(signs = signListPage("Dinamo", 0)), smsAeroConfig) }
 
-            val error = assertIs<Either.Left<AppError>>(result).value
+            val error = result
             assertEquals("SMS_AERO_SIGN_NOT_APPROVED", error.code)
             assertEquals("Подпись Dinamo ещё не одобрена в SMS Aero", error.message)
         }
@@ -127,14 +125,14 @@ class ProviderChannelConfigVerifierTest {
         runTest {
             val verifier = ProviderChannelConfigVerifier(noTelegram, smsAeroTestApi { throw IOException("timeout") })
 
-            assertEquals("SMS_AERO_UNAVAILABLE", assertIs<Either.Left<AppError>>(verify(verifier, smsAeroConfig)).value.code)
+            assertEquals("SMS_AERO_UNAVAILABLE", assertFailsWith<AppError> { verify(verifier, smsAeroConfig) }.code)
         }
 
     @Test
     fun `пустая подпись SMS Aero — ошибка поля без обращения к SMS Aero`() =
         runTest {
-            val result = verify(ProviderChannelConfigVerifier(noTelegram, noSmsAero), smsAeroConfig.copy(sign = "  "))
+            val result = assertFailsWith<AppError> { verify(ProviderChannelConfigVerifier(noTelegram, noSmsAero), smsAeroConfig.copy(sign = "  ")) }
 
-            assertEquals("SMS_AERO_FIELDS_REQUIRED", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("SMS_AERO_FIELDS_REQUIRED", result.code)
         }
 }

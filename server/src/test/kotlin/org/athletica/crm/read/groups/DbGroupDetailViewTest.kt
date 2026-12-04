@@ -1,13 +1,12 @@
 package org.athletica.crm.read.groups
 
-import arrow.core.Either
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.todayIn
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.groups.GroupDetailResponse
+import org.athletica.crm.api.generated.models.GroupDetailResponse
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.DisciplineId
@@ -18,7 +17,6 @@ import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toBranchId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
@@ -26,10 +24,11 @@ import org.athletica.crm.storage.asUuid
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /** Тесты read-проекции карточки группы: расписание, дисциплины, тренеры и участники. */
@@ -42,7 +41,7 @@ class DbGroupDetailViewTest {
     }
 
     private suspend fun insertOrg(name: String = "Test Org"): Uuid =
-        orThrow {
+        run {
             val orgId = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
@@ -52,7 +51,7 @@ class DbGroupDetailViewTest {
         }
 
     private suspend fun ensureBranch(orgId: Uuid): Uuid =
-        orThrow {
+        run {
             val existing =
                 TestPostgres.db
                     .sql("SELECT id FROM branches WHERE org_id = :orgId LIMIT 1")
@@ -68,7 +67,7 @@ class DbGroupDetailViewTest {
         }
 
     private suspend fun insertGroup(orgId: Uuid, name: String): GroupId =
-        orThrow {
+        run {
             val groupId = GroupId.new()
             TestPostgres.db
                 .sql("INSERT INTO groups (id, org_id, name, branch_id) VALUES (:id, :orgId, :name, :branchId)")
@@ -79,7 +78,7 @@ class DbGroupDetailViewTest {
         }
 
     private suspend fun insertDiscipline(orgId: Uuid, name: String): DisciplineId =
-        orThrow {
+        run {
             val id = DisciplineId.new()
             TestPostgres.db
                 .sql("INSERT INTO disciplines (id, org_id, name) VALUES (:id, :orgId, :name)")
@@ -89,16 +88,14 @@ class DbGroupDetailViewTest {
         }
 
     private suspend fun linkDiscipline(groupId: GroupId, disciplineId: DisciplineId) {
-        orThrow {
-            TestPostgres.db
-                .sql("INSERT INTO group_disciplines (group_id, discipline_id) VALUES (:g, :d)")
-                .bind("g", groupId).bind("d", disciplineId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("INSERT INTO group_disciplines (group_id, discipline_id) VALUES (:g, :d)")
+            .bind("g", groupId).bind("d", disciplineId)
+            .execute()
     }
 
     private suspend fun insertEmployee(orgId: Uuid, name: String): EmployeeId =
-        orThrow {
+        run {
             val id = EmployeeId.new()
             TestPostgres.db
                 .sql(
@@ -113,16 +110,14 @@ class DbGroupDetailViewTest {
         }
 
     private suspend fun linkEmployee(groupId: GroupId, employeeId: EmployeeId) {
-        orThrow {
-            TestPostgres.db
-                .sql("INSERT INTO group_employees (group_id, employee_id) VALUES (:g, :e)")
-                .bind("g", groupId).bind("e", employeeId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("INSERT INTO group_employees (group_id, employee_id) VALUES (:g, :e)")
+            .bind("g", groupId).bind("e", employeeId)
+            .execute()
     }
 
     private suspend fun insertHall(orgId: Uuid, name: String): HallId =
-        orThrow {
+        run {
             val id = HallId.new()
             TestPostgres.db
                 .sql("INSERT INTO halls (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, :name)")
@@ -132,42 +127,40 @@ class DbGroupDetailViewTest {
         }
 
     private suspend fun insertSlot(orgId: Uuid, groupId: GroupId, hallId: HallId) {
-        orThrow {
-            TestPostgres.db
-                .sql(
-                    """
-                    INSERT INTO schedule_slots (org_id, group_id, day_of_week, start_time, end_time, hall_id, validity)
-                    VALUES (:orgId, :groupId, 'WEDNESDAY'::day_of_week, '18:00'::time, '19:00'::time, :hallId,
-                            daterange(CURRENT_DATE, NULL))
-                    """.trimIndent(),
-                )
-                .bind("orgId", orgId).bind("groupId", groupId).bind("hallId", hallId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql(
+                """
+                INSERT INTO schedule_slots (org_id, group_id, day_of_week, start_time, end_time, hall_id, validity)
+                VALUES (:orgId, :groupId, 'WEDNESDAY'::day_of_week, '18:00'::time, '19:00'::time, :hallId,
+                        daterange(CURRENT_DATE, NULL))
+                """.trimIndent(),
+            )
+            .bind("orgId", orgId).bind("groupId", groupId).bind("hallId", hallId)
+            .execute()
     }
 
-    private suspend fun detail(orgId: Uuid, id: GroupId): Either<AppError, GroupDetailResponse> {
+    /** Карточка группы [id], запрошенная в филиале [branchId] организации [orgId]. */
+    private suspend fun detail(orgId: Uuid, id: GroupId, branchId: Uuid? = null): GroupDetailResponse {
         val context =
             employeeContext(
                 lang = Lang.RU,
                 userId = UserId.new(),
                 orgId = OrgId(orgId),
-                branchId = ensureBranch(orgId).toBranchId(),
+                branchId = (branchId ?: ensureBranch(orgId)).toBranchId(),
                 employeeId = EmployeeId.new(),
                 username = "test@example.com",
                 clientIp = null,
                 currency = Currency.RUB,
                 permissions = EmployeePermission(),
             )
-        return either {
-            val raise: Raise<AppError> = this
+        return run {
             TestPostgres.db.transaction {
-                context(context, this, raise) { view.byId(id) }
+                context(context, this) { view.byId(id, Clock.System.todayIn(TimeZone.UTC)) }
             }
         }
     }
 
-    private suspend fun succeeding(orgId: Uuid, id: GroupId): GroupDetailResponse = assertIs<Either.Right<GroupDetailResponse>>(detail(orgId, id)).value
+    private suspend fun succeeding(orgId: Uuid, id: GroupId): GroupDetailResponse = detail(orgId, id)
 
     @Test
     fun `собирает карточку со всеми связями`() =
@@ -213,7 +206,21 @@ class DbGroupDetailViewTest {
             val orgB = insertOrg("B")
             val foreign = insertGroup(orgB, "Чужая")
 
-            assertIs<Either.Left<AppError>>(detail(orgA, foreign))
+            assertFailsWith<AppError> { detail(orgA, foreign) }
+        }
+
+    @Test
+    fun `группа другого филиала не находится`() =
+        runTest {
+            val orgId = insertOrg()
+            val groupId = insertGroup(orgId, "Йога")
+            val second = Uuid.generateV7()
+            TestPostgres.db
+                .sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
+                .bind("id", second).bind("orgId", orgId).bind("name", "Второй")
+                .execute()
+
+            assertEquals("GROUP_NOT_FOUND", assertFailsWith<AppError> { detail(orgId, groupId, second) }.code)
         }
 
     @Test
@@ -250,7 +257,7 @@ class DbGroupDetailViewTest {
             val orgId = insertOrg()
             val shown = insertGroup(orgId, "Взрослые")
             val hidden = insertGroup(orgId, "Тестовая")
-            orThrow {
+            run {
                 TestPostgres.db
                     .sql("UPDATE groups SET shown_in_widgets = false WHERE id = :id")
                     .bind("id", hidden)
@@ -269,19 +276,17 @@ class DbGroupDetailViewTest {
         from: kotlinx.datetime.LocalDate,
         to: kotlinx.datetime.LocalDate?,
     ) {
-        orThrow {
-            TestPostgres.db
-                .sql(
-                    """
-                    INSERT INTO schedule_slots (org_id, group_id, day_of_week, start_time, end_time, hall_id, validity)
-                    VALUES (:orgId, :groupId, 'WEDNESDAY'::day_of_week, '18:00'::time, '19:00'::time, :hallId,
-                            daterange(:from::date, :to::date))
-                    """.trimIndent(),
-                )
-                .bind("orgId", orgId).bind("groupId", groupId).bind("hallId", hallId)
-                .bind("from", from).bind("to", to)
-                .execute()
-        }
+        TestPostgres.db
+            .sql(
+                """
+                INSERT INTO schedule_slots (org_id, group_id, day_of_week, start_time, end_time, hall_id, validity)
+                VALUES (:orgId, :groupId, 'WEDNESDAY'::day_of_week, '18:00'::time, '19:00'::time, :hallId,
+                        daterange(:from::date, :to::date))
+                """.trimIndent(),
+            )
+            .bind("orgId", orgId).bind("groupId", groupId).bind("hallId", hallId)
+            .bind("from", from).bind("to", to)
+            .execute()
     }
 }
 

@@ -1,29 +1,24 @@
 package org.athletica.crm.routes
 
-import org.athletica.crm.api.schemas.customfields.CustomFieldsListRequest
-import org.athletica.crm.api.schemas.customfields.SaveCustomFieldsRequest
+import io.ktor.server.routing.RoutingCall
+import org.athletica.crm.api.generated.CustomFieldsApi
+import org.athletica.crm.api.generated.models.SaveCustomFieldsRequest
+import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.customfields.CustomFieldDefinition
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
 import org.athletica.crm.storage.Database
 
-/**
- * Регистрирует маршруты для управления определениями кастомных полей.
- * `orgId` берётся из [RequestContext]; `entityType` — из query-параметра `entityType`.
- */
+/** Реализация [CustomFieldsApi]: определения кастомных полей организации по типу сущности. */
 context(db: Database)
-fun RouteWithContext.customFieldsRoutes(definitions: CustomFieldDefinitions) {
-    route("/custom-fields") {
-        get<CustomFieldsListRequest, List<CustomFieldDefinition>>("/list") { request ->
-            db.transaction {
-                definitions.all(request.entityType)
-            }
-        }
+fun customFieldsApi(definitions: CustomFieldDefinitions): CustomFieldsApi =
+    object : CustomFieldsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall, entityType: String): List<CustomFieldDefinition> = db.transaction { definitions.all(entityType) }
 
-        post<SaveCustomFieldsRequest, List<CustomFieldDefinition>>("/save") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun save(call: RoutingCall, body: SaveCustomFieldsRequest): List<CustomFieldDefinition> =
             db.transaction {
-                definitions.saveAll(request.entityType, request.fields)
-                definitions.all(request.entityType)
+                definitions.saveAll(body.entityType, body.fields)
+                definitions.all(body.entityType)
             }
-        }
     }
-}

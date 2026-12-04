@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.channels
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
@@ -10,8 +7,8 @@ import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.contacts.ContactType
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.toChannelIntegrationId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.messaging.ChannelConfig
 import org.athletica.crm.core.messaging.toChannelConfig
 import org.athletica.crm.core.messaging.toJson
@@ -32,7 +29,7 @@ class DbChannelIntegrations(
     private val contacts: ClientContacts,
     private val bindings: ChannelBindings,
 ) : ChannelIntegrations {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byId(id: ChannelIntegrationId): ChannelIntegration =
         tr.sql(
             """
@@ -45,9 +42,9 @@ class DbChannelIntegrations(
             .bind("id", id)
             .bind("orgId", ctx.orgId)
             .firstOrNull { row -> row.toChannelIntegration() }
-            ?: raise(channelNotFound())
+            ?: throw channelNotFound()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun enabledFor(type: ContactType): List<ChannelIntegration> =
         tr.sql("SELECT id, name, config::text AS config, enabled FROM channel_integrations WHERE org_id = :orgId AND enabled ORDER BY id")
             .bind("orgId", ctx.orgId)
@@ -55,7 +52,7 @@ class DbChannelIntegrations(
             .filter { (config, _) -> config.addressing.accepts(type) }
             .map { (_, integration) -> integration }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun add(id: ChannelIntegrationId, name: NonBlankName, config: ChannelConfig) {
         ensureBotNotInUse(id, config)
         tr.sql(
@@ -72,15 +69,15 @@ class DbChannelIntegrations(
             .execute()
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun config(id: ChannelIntegrationId): ChannelConfig =
         tr.sql("SELECT config::text AS config FROM channel_integrations WHERE id = :id AND org_id = :orgId")
             .bind("id", id)
             .bind("orgId", ctx.orgId)
             .firstOrNull { row -> row.asString("config").toChannelConfig() }
-            ?: raise(channelNotFound())
+            ?: throw channelNotFound()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun update(
         id: ChannelIntegrationId,
         name: NonBlankName,
@@ -105,7 +102,7 @@ class DbChannelIntegrations(
         ensure(updated != 0L) { channelNotFound() }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun setEnabled(id: ChannelIntegrationId, enabled: Boolean) {
         val updated =
             tr.sql("UPDATE channel_integrations SET enabled = :enabled WHERE id = :id AND org_id = :orgId")
@@ -116,7 +113,7 @@ class DbChannelIntegrations(
         ensure(updated != 0L) { channelNotFound() }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun remove(id: ChannelIntegrationId) {
         tr.sql("SELECT id FROM channel_integrations WHERE id = :id AND org_id = :orgId FOR UPDATE")
             .bind("id", id)
@@ -144,7 +141,7 @@ class DbChannelIntegrations(
             .execute()
     }
 
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun senderById(id: ChannelIntegrationId): ChannelIntegration? =
         tr.sql("SELECT id, name, config::text AS config, enabled FROM channel_integrations WHERE id = :id")
             .bind("id", id)
@@ -154,7 +151,7 @@ class DbChannelIntegrations(
      * `TELEGRAM_BOT_IN_USE`, если бот из [config] уже подключён к другой интеграции (любой организации):
      * один бот опрашивается только одной интеграцией.
      */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun ensureBotNotInUse(id: ChannelIntegrationId, config: ChannelConfig) {
         if (config !is ChannelConfig.TelegramBot) {
             return

@@ -1,12 +1,10 @@
 package org.athletica.crm.read.messaging
 
-import arrow.core.raise.context.Raise
-import org.athletica.crm.api.schemas.messaging.TriageChatMessagesResponse
-import org.athletica.crm.api.schemas.messaging.TriageMessageSchema
+import org.athletica.crm.api.generated.models.TriageChatMessagesResponse
+import org.athletica.crm.api.generated.models.TriageMessageSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ChannelIntegrationId
 import org.athletica.crm.core.entityids.toInboundReceiptId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asString
@@ -14,7 +12,7 @@ import org.athletica.crm.storage.asUuid
 
 /** Реализация [TriageChatView] поверх PostgreSQL. */
 class DbTriageChatView : TriageChatView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun messages(integrationId: ChannelIntegrationId, address: String): TriageChatMessagesResponse =
         TriageChatMessagesResponse(
             tr

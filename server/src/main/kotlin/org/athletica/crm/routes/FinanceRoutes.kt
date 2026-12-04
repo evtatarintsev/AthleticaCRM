@@ -1,40 +1,40 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import io.ktor.http.HttpHeaders
+import io.ktor.server.routing.RoutingCall
 import kotlinx.datetime.LocalDate
-import org.apache.commons.csv.CSVFormat
-import org.apache.commons.csv.CSVPrinter
-import org.athletica.crm.api.schemas.finance.AdjustAdvanceRequest
-import org.athletica.crm.api.schemas.finance.ArchiveCashAccountRequest
-import org.athletica.crm.api.schemas.finance.ArchiveCashArticleRequest
-import org.athletica.crm.api.schemas.finance.CancelSaleRequest
-import org.athletica.crm.api.schemas.finance.CashAccountBalancesResponse
-import org.athletica.crm.api.schemas.finance.CashArticlesResponse
-import org.athletica.crm.api.schemas.finance.CashFlowReportRequest
-import org.athletica.crm.api.schemas.finance.CashFlowReportResponse
-import org.athletica.crm.api.schemas.finance.CashJournalRequest
-import org.athletica.crm.api.schemas.finance.CashJournalResponse
-import org.athletica.crm.api.schemas.finance.CashOperationRequest
-import org.athletica.crm.api.schemas.finance.ClientLedgerRequest
-import org.athletica.crm.api.schemas.finance.ClientLedgerResponse
-import org.athletica.crm.api.schemas.finance.CreateSaleRequest
-import org.athletica.crm.api.schemas.finance.PaySaleRequest
-import org.athletica.crm.api.schemas.finance.PayoutAdvanceRequest
-import org.athletica.crm.api.schemas.finance.ReturnSaleRequest
-import org.athletica.crm.api.schemas.finance.ReverseTransactionRequest
-import org.athletica.crm.api.schemas.finance.SaleDetailResponse
-import org.athletica.crm.api.schemas.finance.SaleRequest
-import org.athletica.crm.api.schemas.finance.SaveCashAccountRequest
-import org.athletica.crm.api.schemas.finance.SaveCashArticleRequest
-import org.athletica.crm.api.schemas.finance.TopUpAdvanceRequest
-import org.athletica.crm.api.schemas.finance.TransferCashRequest
+import org.athletica.crm.api.exportFormat
+import org.athletica.crm.api.generated.CashAccountsApi
+import org.athletica.crm.api.generated.CashArticlesApi
+import org.athletica.crm.api.generated.FinanceApi
+import org.athletica.crm.api.generated.SalesApi
+import org.athletica.crm.api.generated.models.AdjustAdvanceRequest
+import org.athletica.crm.api.generated.models.ArchiveCashAccountRequest
+import org.athletica.crm.api.generated.models.ArchiveCashArticleRequest
+import org.athletica.crm.api.generated.models.CancelSaleRequest
+import org.athletica.crm.api.generated.models.CashAccountBalancesResponse
+import org.athletica.crm.api.generated.models.CashArticlesResponse
+import org.athletica.crm.api.generated.models.CashFlowReportRequest
+import org.athletica.crm.api.generated.models.CashFlowReportResponse
+import org.athletica.crm.api.generated.models.CashJournalRequest
+import org.athletica.crm.api.generated.models.CashJournalResponse
+import org.athletica.crm.api.generated.models.CashOperationRequest
+import org.athletica.crm.api.generated.models.ClientLedgerRequest
+import org.athletica.crm.api.generated.models.ClientLedgerResponse
+import org.athletica.crm.api.generated.models.CreateSaleRequest
+import org.athletica.crm.api.generated.models.PaySaleRequest
+import org.athletica.crm.api.generated.models.PayoutAdvanceRequest
+import org.athletica.crm.api.generated.models.ReturnSaleRequest
+import org.athletica.crm.api.generated.models.ReverseTransactionRequest
+import org.athletica.crm.api.generated.models.SaleDetailResponse
+import org.athletica.crm.api.generated.models.SaleRequest
+import org.athletica.crm.api.generated.models.SaveCashAccountRequest
+import org.athletica.crm.api.generated.models.SaveCashArticleRequest
+import org.athletica.crm.api.generated.models.TopUpAdvanceRequest
+import org.athletica.crm.api.generated.models.TransferCashRequest
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.CashDirection
-import org.athletica.crm.core.money.formatted
 import org.athletica.crm.domain.cashaccounts.CashAccounts
 import org.athletica.crm.domain.casharticles.CashArticles
 import org.athletica.crm.domain.clients.Clients
@@ -46,133 +46,220 @@ import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.finance.CashFlowReportQuery
 import org.athletica.crm.read.finance.CashJournalQuery
 import org.athletica.crm.read.finance.SaleDetailQuery
+import org.athletica.crm.routes.export.ExportCell
+import org.athletica.crm.routes.export.ExportTable
+import org.athletica.crm.routes.export.exportFile
+import org.athletica.crm.routes.export.textCell
 import org.athletica.crm.storage.Database
 import org.athletica.crm.usecases.finance.CashOperations
 import org.athletica.crm.usecases.finance.ClientPayments
 import org.athletica.crm.usecases.finance.SaleActions
 
+/** Реализация [CashAccountsApi]: кассы и счета организации с остатками. */
+context(db: Database)
+fun cashAccountsApi(
+    accounts: CashAccounts,
+    views: ReadViews,
+): CashAccountsApi =
+    object : CashAccountsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall): CashAccountBalancesResponse = db.transaction { views.cashAccountBalances.all() }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun save(call: RoutingCall, body: SaveCashAccountRequest) {
+            db.transaction { accounts.save(body.id, body.name, body.kind, body.branchId, body.openingBalance, body.openingOn) }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun archive(call: RoutingCall, body: ArchiveCashAccountRequest) {
+            db.transaction { accounts.archive(body.id, body.archived) }
+        }
+    }
+
+/** Реализация [CashArticlesApi]: статьи движения денег. */
+context(db: Database)
+fun cashArticlesApi(
+    articles: CashArticles,
+    views: ReadViews,
+): CashArticlesApi =
+    object : CashArticlesApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall): CashArticlesResponse = db.transaction { views.cashArticles.all() }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun save(call: RoutingCall, body: SaveCashArticleRequest) {
+            db.transaction { articles.save(body.id, body.name, body.direction, body.parentId, body.isGroup) }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun archive(call: RoutingCall, body: ArchiveCashArticleRequest) {
+            db.transaction { articles.archive(body.id, body.archived) }
+        }
+    }
+
 /**
- * Финансовые команды и проекции; идентификаторы передаются в теле запроса.
- * Нормализация запросов журнала и ДДС (период, страница, «сегодня» организации из [calendar]) — здесь.
+ * Реализация [FinanceApi]: финансовые команды и проекции. Нормализация запросов журнала и ДДС
+ * (период, страница, «сегодня» организации из [calendar]) — здесь.
  */
 context(db: Database)
-fun RouteWithContext.financeRoutes(
+fun financeApi(
     payments: ClientPayments,
-    saleActions: SaleActions,
     operations: CashOperations,
-    accounts: CashAccounts,
-    articles: CashArticles,
-    sales: Sales,
     clients: Clients,
     calendar: OrgCalendar,
     views: ReadViews,
-) {
-    route("/finance") {
-        post<Unit, CashAccountBalancesResponse>("/cash-accounts") { db.transaction { views.cashAccountBalances.all() } }
-        post<SaveCashAccountRequest, Unit>("/cash-accounts/save") { r -> db.transaction { accounts.save(r.id, r.name, r.kind, r.branchId, r.openingBalance, r.openingOn) } }
-        post<ArchiveCashAccountRequest, Unit>("/cash-accounts/archive") { r -> db.transaction { accounts.archive(r.id, r.archived) } }
-        post<Unit, CashArticlesResponse>("/cash-articles") { db.transaction { views.cashArticles.all() } }
-        post<SaveCashArticleRequest, Unit>("/cash-articles/save") { r -> db.transaction { articles.save(r.id, r.name, r.direction, r.parentId, r.isGroup) } }
-        post<ArchiveCashArticleRequest, Unit>("/cash-articles/archive") { r -> db.transaction { articles.archive(r.id, r.archived) } }
-        post<ClientLedgerRequest, ClientLedgerResponse>("/client-ledger") { r -> db.transaction { views.clientLedger.byClient(r.clientId) } }
-        post<ClientLedgerRequest, ClientLedgerResponse>("/client-payment-options") { r -> db.transaction { views.clientPaymentOptions.byClient(r.clientId) } }
-        post<TopUpAdvanceRequest, Unit>("/advance/top-up") { r ->
-            db.transaction {
-                payments.pay(null, r.clientId, r.payment, r.occurredOn, r.comment)
-                Unit
-            }
+): FinanceApi =
+    object : FinanceApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun clientLedger(call: RoutingCall, body: ClientLedgerRequest): ClientLedgerResponse = db.transaction { views.clientLedger.byClient(body.clientId) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun clientPaymentOptions(call: RoutingCall, body: ClientLedgerRequest): ClientLedgerResponse = db.transaction { views.clientPaymentOptions.byClient(body.clientId) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun advanceTopUp(call: RoutingCall, body: TopUpAdvanceRequest) {
+            db.transaction { payments.pay(null, body.clientId, body.payment, body.occurredOn, body.comment) }
         }
-        post<PayoutAdvanceRequest, Unit>("/advance/payout") { r ->
-            db.transaction {
-                payments.payout(r.clientId, r.cashAccountId, r.amount, r.occurredOn, r.comment)
-                Unit
-            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun advancePayout(call: RoutingCall, body: PayoutAdvanceRequest) {
+            db.transaction { payments.payout(body.clientId, body.cashAccountId, body.amount, body.occurredOn, body.comment) }
         }
-        post<AdjustAdvanceRequest, Unit>("/advance/adjust") { r -> db.transaction { payments.adjust(clients.activeById(r.clientId), r.amount, r.comment) } }
-        post<ReverseTransactionRequest, Unit>("/payments/reverse") { r ->
-            db.transaction {
-                payments.reverse(r.transactionId, r.reason)
-                Unit
-            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun advanceAdjust(call: RoutingCall, body: AdjustAdvanceRequest) {
+            db.transaction { payments.adjust(clients.activeById(body.clientId), body.amount, body.comment) }
         }
-        post<CashOperationRequest, Unit>("/income") { r ->
-            db.transaction {
-                operations.record(r, CashDirection.INCOME)
-                Unit
-            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun paymentsReverse(call: RoutingCall, body: ReverseTransactionRequest) {
+            db.transaction { payments.reverse(body.transactionId, body.reason) }
         }
-        post<CashOperationRequest, Unit>("/expense") { r ->
-            db.transaction {
-                operations.record(r, CashDirection.EXPENSE)
-                Unit
-            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun income(call: RoutingCall, body: CashOperationRequest) {
+            db.transaction { operations.record(body, CashDirection.INCOME) }
         }
-        post<TransferCashRequest, Unit>("/transfer") { r ->
-            db.transaction {
-                operations.transfer(r)
-                Unit
-            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun expense(call: RoutingCall, body: CashOperationRequest) {
+            db.transaction { operations.record(body, CashDirection.EXPENSE) }
         }
-        post<ReverseTransactionRequest, Unit>("/operations/reverse") { r ->
-            db.transaction {
-                operations.reverse(r.transactionId, r.reason)
-                Unit
-            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun transfer(call: RoutingCall, body: TransferCashRequest) {
+            db.transaction { operations.transfer(body) }
         }
-        post<CashJournalRequest, CashJournalResponse>("/journal") { r -> db.transaction { views.cashJournal.page(r.toQuery(calendar.today(), r.limit.coerceIn(1, 100), r.offset.coerceAtLeast(0))) } }
-        post<CashFlowReportRequest, CashFlowReportResponse>("/cash-flow") { r -> db.transaction { views.cashFlowReport.report(r.toQuery()) } }
-        post<CashJournalRequest, ByteArray>("/journal/export") { r, call ->
-            val result = db.transaction { views.cashJournal.page(r.toQuery(calendar.today(), Int.MAX_VALUE, 0)) }
-            call.response.headers.append(HttpHeaders.ContentType, "text/csv; charset=UTF-8")
-            call.response.headers.append(HttpHeaders.ContentDisposition, "attachment; filename=\"cash-journal.csv\"")
-            financeCsv(
-                listOf("Date", "Kind", "Cash account", "Article", "Amount", "Client", "Sale", "Counterparty", "Comment", "Author", "Reversed", "Reversal reason", "Reversed by"),
-                result.entries.map {
-                    listOf(it.occurredOn.toString(), it.kind.name, listOfNotNull(it.cashAccountName, it.counterCashAccountName).joinToString(" / "), it.articleName.orEmpty(), it.amount.formatted, it.clientName.orEmpty(), it.saleId?.toString().orEmpty(), it.counterparty.orEmpty(), it.comment.orEmpty(), it.performedBy?.name.orEmpty(), it.reversed.toString(), it.reversalReason.orEmpty(), it.reversedBy?.name.orEmpty())
-                },
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun operationsReverse(call: RoutingCall, body: ReverseTransactionRequest) {
+            db.transaction { operations.reverse(body.transactionId, body.reason) }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun journal(call: RoutingCall, body: CashJournalRequest): CashJournalResponse = db.transaction { views.cashJournal.page(body.toQuery(calendar.today(), body.limit.coerceIn(1, 100), body.offset.coerceAtLeast(0))) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun cashFlow(call: RoutingCall, body: CashFlowReportRequest): CashFlowReportResponse = db.transaction { views.cashFlowReport.report(body.toQuery()) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun journalExport(call: RoutingCall, body: CashJournalRequest): ByteArray {
+            val result = db.transaction { views.cashJournal.page(body.toQuery(calendar.today(), Int.MAX_VALUE, 0)) }
+            return call.exportFile(
+                "cash-journal",
+                exportFormat(call.request.queryParameters["format"]),
+                ExportTable(
+                    listOf("Date", "Kind", "Cash account", "Article", "Amount", "Client", "Sale", "Counterparty", "Comment", "Author", "Reversed", "Reversal reason", "Reversed by"),
+                    result.entries.map {
+                        listOf(
+                            ExportCell.Day(it.occurredOn),
+                            ExportCell.Text(it.kind.name),
+                            textCell(listOfNotNull(it.cashAccountName, it.counterCashAccountName).joinToString(" / ")),
+                            textCell(it.articleName),
+                            ExportCell.Amount(it.amount),
+                            textCell(it.clientName),
+                            textCell(it.saleId?.toString()),
+                            textCell(it.counterparty),
+                            textCell(it.comment),
+                            textCell(it.performedBy?.name),
+                            ExportCell.Text(it.reversed.toString()),
+                            textCell(it.reversalReason),
+                            textCell(it.reversedBy?.name),
+                        )
+                    },
+                ),
             )
         }
-        post<CashFlowReportRequest, ByteArray>("/cash-flow/export") { r, call ->
-            val result = db.transaction { views.cashFlowReport.report(r.toQuery()) }
-            call.response.headers.append(HttpHeaders.ContentType, "text/csv; charset=UTF-8")
-            call.response.headers.append(HttpHeaders.ContentDisposition, "attachment; filename=\"cash-flow.csv\"")
-            financeCsv(
-                listOf("Article", "Group") + result.months + "Total",
-                result.rows.map { listOf(it.name, it.parentName.orEmpty()) + it.amounts.map { amount -> amount.formatted } + it.total.formatted } +
-                    listOf(listOf("Opening", "") + result.months.map { "" } + result.opening.formatted, listOf("Closing", "") + result.months.map { "" } + result.closing.formatted),
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun cashFlowExport(call: RoutingCall, body: CashFlowReportRequest): ByteArray {
+            val result = db.transaction { views.cashFlowReport.report(body.toQuery()) }
+            val noMonths = result.months.map { ExportCell.Empty }
+            return call.exportFile(
+                "cash-flow",
+                exportFormat(call.request.queryParameters["format"]),
+                ExportTable(
+                    listOf("Article", "Group") + result.months + "Total",
+                    result.rows.map { listOf(ExportCell.Text(it.name), textCell(it.parentName)) + it.amounts.map(ExportCell::Amount) + ExportCell.Amount(it.total) } +
+                        listOf(
+                            listOf(ExportCell.Text("Opening"), ExportCell.Empty) + noMonths + ExportCell.Amount(result.opening),
+                            listOf(ExportCell.Text("Closing"), ExportCell.Empty) + noMonths + ExportCell.Amount(result.closing),
+                        ),
+                ),
             )
         }
     }
-    route("/sales") {
-        post<CreateSaleRequest, Unit>("/create") { r -> db.transaction { saleActions.create(r) } }
-        post<SaleRequest, SaleDetailResponse>("/detail") { r -> db.transaction { views.saleDetail.byId(SaleDetailQuery(r.saleId, calendar.today())) } }
-        post<PaySaleRequest, Unit>("/pay") { r ->
-            db.transaction {
-                payments.pay(r.saleId, sales.byId(r.saleId).clientId, r.payment, r.occurredOn, r.comment)
-                Unit
-            }
+
+/** Реализация [SalesApi]: продажи — создание, карточка, оплата, возврат и отмена. */
+context(db: Database)
+fun salesApi(
+    payments: ClientPayments,
+    saleActions: SaleActions,
+    sales: Sales,
+    calendar: OrgCalendar,
+    views: ReadViews,
+): SalesApi =
+    object : SalesApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun create(call: RoutingCall, body: CreateSaleRequest) {
+            db.transaction { saleActions.create(body) }
         }
-        post<ReturnSaleRequest, Unit>("/return") { r -> db.transaction { saleActions.returnSale(r.saleId, r.amount, r.reason, r.cashAccountId) } }
-        post<CancelSaleRequest, Unit>("/cancel") { r -> db.transaction { saleActions.cancel(r.saleId, r.reason) } }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun detail(call: RoutingCall, body: SaleRequest): SaleDetailResponse = db.transaction { views.saleDetail.byId(SaleDetailQuery(body.saleId, calendar.today())) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun pay(call: RoutingCall, body: PaySaleRequest) {
+            db.transaction { payments.pay(body.saleId, sales.byId(body.saleId).clientId, body.payment, body.occurredOn, body.comment) }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun `return`(call: RoutingCall, body: ReturnSaleRequest) {
+            db.transaction { saleActions.returnSale(body.saleId, body.amount, body.reason, body.cashAccountId) }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun cancel(call: RoutingCall, body: CancelSaleRequest) {
+            db.transaction { saleActions.cancel(body.saleId, body.reason) }
+        }
     }
-}
 
 /** Нормализованный запрос журнала со страницей [limit]/[offset] и сегодняшней датой [today]. */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext)
 private fun CashJournalRequest.toQuery(today: LocalDate, limit: Int, offset: Int): CashJournalQuery {
     ensurePeriod(from, to)
     return CashJournalQuery(from, to, cashAccountIds, articleIds, kinds, clientId, employeeId, includeReversed, limit, offset, today)
 }
 
 /** Нормализованный запрос ДДС. */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext)
 private fun CashFlowReportRequest.toQuery(): CashFlowReportQuery {
     ensurePeriod(from, to)
     return CashFlowReportQuery(from, to, cashAccountIds)
 }
 
 /** Проверяет, что период [from]..[to] не перевёрнут. */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext)
 private fun ensurePeriod(from: LocalDate, to: LocalDate) {
     ensure(from <= to) { CommonDomainError("FINANCE_PERIOD_INVALID", FinancePeriodInvalid.localize()) }
 }
@@ -180,16 +267,4 @@ private fun ensurePeriod(from: LocalDate, to: LocalDate) {
 private object FinancePeriodInvalid : LocalizationKey {
     override val ru = "Начало периода позже его конца"
     override val en = "The period start is after its end"
-}
-
-/**
- * CSV-файл с заголовками [headers] и строками [rows] в UTF-8 с BOM. Значения, которые табличный
- * редактор принял бы за формулу, экранируются апострофом.
- */
-private fun financeCsv(headers: List<String>, rows: List<List<String>>): ByteArray {
-    val text = StringBuilder()
-    CSVPrinter(text, CSVFormat.DEFAULT.builder().setHeader(*headers.toTypedArray()).get()).use { csv ->
-        rows.forEach { row -> csv.printRecord(row.map { if (it.trimStart().firstOrNull() in listOf('=', '+', '-', '@') || it.firstOrNull() in listOf('\t', '\r', '\n')) "'$it" else it }) }
-    }
-    return ("\uFEFF" + text).toByteArray(Charsets.UTF_8)
 }

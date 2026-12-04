@@ -1,8 +1,5 @@
 package org.athletica.crm.schedule
 
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.TestPostgres
@@ -18,8 +15,6 @@ import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toBranchId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
@@ -47,27 +42,25 @@ class ScheduleFixture(private val permissions: EmployeePermission = EmployeePerm
 
     /** Создаёт организацию с филиалом и запоминает их как текущие. */
     suspend fun setUp(name: String = "Test Org") {
-        orThrow {
-            orgId = Uuid.generateV7()
-            TestPostgres.db
-                .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                .bind("id", orgId)
-                .bind("name", name)
-                .execute()
-            val branch = Uuid.generateV7()
-            TestPostgres.db
-                .sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
-                .bind("id", branch)
-                .bind("orgId", orgId)
-                .bind("name", "Основной")
-                .execute()
-            branchId = branch.toBranchId()
-        }
+        orgId = Uuid.generateV7()
+        TestPostgres.db
+            .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+            .bind("id", orgId)
+            .bind("name", name)
+            .execute()
+        val branch = Uuid.generateV7()
+        TestPostgres.db
+            .sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, :name)")
+            .bind("id", branch)
+            .bind("orgId", orgId)
+            .bind("name", "Основной")
+            .execute()
+        branchId = branch.toBranchId()
     }
 
     /** Создаёт зал [name] в текущем филиале. */
     suspend fun insertHall(name: String = "Зал ${Uuid.generateV7()}"): HallId =
-        orThrow {
+        run {
             val id = HallId.new()
             TestPostgres.db
                 .sql("INSERT INTO halls (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, :name)")
@@ -81,7 +74,7 @@ class ScheduleFixture(private val permissions: EmployeePermission = EmployeePerm
 
     /** Создаёт группу [name] в текущем филиале. */
     suspend fun insertGroup(name: String = "Группа ${Uuid.generateV7()}"): GroupId =
-        orThrow {
+        run {
             val id = GroupId.new()
             TestPostgres.db
                 .sql("INSERT INTO groups (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, :name)")
@@ -95,7 +88,7 @@ class ScheduleFixture(private val permissions: EmployeePermission = EmployeePerm
 
     /** Создаёт сотрудника [name] с доступом ко всем филиалам организации. */
     suspend fun insertEmployee(name: String = "Тренер ${Uuid.generateV7()}"): EmployeeId =
-        orThrow {
+        run {
             val id = EmployeeId.new()
             TestPostgres.db
                 .sql(
@@ -116,13 +109,11 @@ class ScheduleFixture(private val permissions: EmployeePermission = EmployeePerm
 
     /** Привязывает сотрудника [employeeId] к группе [groupId] как её тренера. */
     suspend fun linkGroupEmployee(groupId: GroupId, employeeId: EmployeeId) {
-        orThrow {
-            TestPostgres.db
-                .sql("INSERT INTO group_employees (group_id, employee_id) VALUES (:g, :e)")
-                .bind("g", groupId)
-                .bind("e", employeeId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("INSERT INTO group_employees (group_id, employee_id) VALUES (:g, :e)")
+            .bind("g", groupId)
+            .bind("e", employeeId)
+            .execute()
     }
 
     /** Вставляет версию слота с периодом действия [from]..[to] (верхняя граница исключительна). */
@@ -135,7 +126,7 @@ class ScheduleFixture(private val permissions: EmployeePermission = EmployeePerm
         from: LocalDate,
         to: LocalDate? = null,
     ): SlotId =
-        orThrow {
+        run {
             val id = SlotId.new()
             TestPostgres.db
                 .sql(
@@ -172,7 +163,7 @@ class ScheduleFixture(private val permissions: EmployeePermission = EmployeePerm
         notes: String? = null,
         isEmployeeAssignmentOverridden: Boolean = false,
     ): SessionId =
-        orThrow {
+        run {
             val id = SessionId.new()
             TestPostgres.db
                 .sql(
@@ -203,13 +194,11 @@ class ScheduleFixture(private val permissions: EmployeePermission = EmployeePerm
 
     /** Привязывает сотрудника [employeeId] к занятию [sessionId]. */
     suspend fun linkSessionEmployee(sessionId: SessionId, employeeId: EmployeeId) {
-        orThrow {
-            TestPostgres.db
-                .sql("INSERT INTO session_employees (session_id, employee_id) VALUES (:s, :e)")
-                .bind("s", sessionId)
-                .bind("e", employeeId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("INSERT INTO session_employees (session_id, employee_id) VALUES (:s, :e)")
+            .bind("s", sessionId)
+            .bind("e", employeeId)
+            .execute()
     }
 
     /** Тот же граф сущностей, но запросы идут от сотрудника с правами [permissions]. */
@@ -235,24 +224,16 @@ class ScheduleFixture(private val permissions: EmployeePermission = EmployeePerm
         )
 
     /** Выполняет [block] в транзакции с контекстом сотрудника; ошибка домена роняет тест. */
-    suspend fun <T> inContext(block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T): T = runInContext(block).getOrElse { error(it.toString()) }
-
-    /** Выполняет [block] в транзакции с контекстом сотрудника, возвращая результат вместе с ошибкой домена. */
-    suspend fun <T> runInContext(
-        block: suspend context(EmployeeRequestContext, Transaction, Raise<AppError>) () -> T,
-    ): arrow.core.Either<AppError, T> {
+    suspend fun <T> inContext(block: suspend context(EmployeeRequestContext, Transaction) () -> T): T {
         val context = ctx()
-        return either {
-            val raise: Raise<AppError> = this
-            TestPostgres.db.transaction {
-                context(context, this, raise) { block() }
-            }
+        return TestPostgres.db.transaction {
+            context(context, this) { block() }
         }
     }
 
     /** Количество занятий группы [groupId]; без группы — по всей организации. */
     suspend fun sessionCount(groupId: GroupId? = null): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql(
                     "SELECT COUNT(*) AS cnt FROM sessions WHERE org_id = :orgId" +

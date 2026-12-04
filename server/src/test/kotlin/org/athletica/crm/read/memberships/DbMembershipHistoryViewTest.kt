@@ -4,9 +4,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.memberships.MembershipActivatedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipCloseNotifiedEventSchema
-import org.athletica.crm.api.schemas.memberships.MembershipIssuedEventSchema
+import org.athletica.crm.api.generated.models.MembershipEventSchemaActivated
+import org.athletica.crm.api.generated.models.MembershipEventSchemaCloseNotified
+import org.athletica.crm.api.generated.models.MembershipEventSchemaIssued
 import org.athletica.crm.core.subscription.ActivationMode
 import org.athletica.crm.core.subscription.ActivationReason
 import org.athletica.crm.core.subscription.CloseMode
@@ -27,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Clock
 
 /** DB-тесты проекции истории абонемента. */
 class DbMembershipHistoryViewTest {
@@ -36,11 +37,11 @@ class DbMembershipHistoryViewTest {
         MembershipScheduler(
             db = TestPostgres.db,
             memberships = fixture.memberships,
-            notifications = DbNotifications(),
-            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+            notifications = DbNotifications(Clock.System),
+            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
             calendar = DbOrgCalendar(fixture.clock),
             unpaidSessions = DbUnpaidSessionsView(),
-            tasks = DbTasks(),
+            tasks = DbTasks(Clock.System),
             clock = fixture.clock,
         )
 
@@ -60,10 +61,10 @@ class DbMembershipHistoryViewTest {
             val entries = history(issued.id)
 
             assertEquals(2, entries.size)
-            val activated = assertIs<MembershipActivatedEventSchema>(entries[0].event)
+            val activated = assertIs<MembershipEventSchemaActivated>(entries[0].event)
             assertEquals(ActivationReason.ON_ISSUE, activated.reason)
             assertEquals(LocalDate(2026, 10, 16), activated.startDate)
-            val issuedEvent = assertIs<MembershipIssuedEventSchema>(entries[1].event)
+            val issuedEvent = assertIs<MembershipEventSchemaIssued>(entries[1].event)
             assertEquals(ActivationMode.IMMEDIATE, issuedEvent.activationMode)
             assertEquals(CloseMode.MANUAL, issuedEvent.closeMode)
             entries.forEach {
@@ -81,7 +82,7 @@ class DbMembershipHistoryViewTest {
 
             val latest = history(issued.id).first()
 
-            assertIs<MembershipCloseNotifiedEventSchema>(latest.event)
+            assertIs<MembershipEventSchemaCloseNotified>(latest.event)
             assertNull(latest.actorId)
             assertNull(latest.actorName)
         }

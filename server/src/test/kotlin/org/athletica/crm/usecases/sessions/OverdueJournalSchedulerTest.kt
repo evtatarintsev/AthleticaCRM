@@ -6,7 +6,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.SessionsFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.tasks.DbTasks
 import org.athletica.crm.read.sessions.dueJournalSessions
 import org.athletica.crm.storage.asString
@@ -15,6 +14,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
@@ -25,7 +25,7 @@ import kotlin.time.Instant
  */
 class OverdueJournalSchedulerTest {
     private val fixture = SessionsFixture(timezone = "Asia/Yekaterinburg")
-    private val scheduler = OverdueJournalScheduler(TestPostgres.db, DbTasks(), fixture.clock)
+    private val scheduler = OverdueJournalScheduler(TestPostgres.db, DbTasks(Clock.System), fixture.clock)
     private val day = LocalDate(2026, 10, 17)
 
     @Before
@@ -43,7 +43,7 @@ class OverdueJournalSchedulerTest {
     )
 
     private suspend fun tasks(): List<TaskRow> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT title, description, assignee_id::text AS a, created_by::text AS c FROM tasks WHERE org_id = :orgId")
                 .bind("orgId", fixture.orgId)
@@ -64,7 +64,7 @@ class OverdueJournalSchedulerTest {
 
     @Test
     fun `резервирование перепроверяет перенос выключение и новое окно после выборки`() =
-        orThrow {
+        run {
             runTest {
                 val id = fixture.insertSession(fixture.insertGroup(), day)
                 fixture.now = Instant.parse("2026-10-17T16:00:00Z")
@@ -134,7 +134,7 @@ class OverdueJournalSchedulerTest {
 
     @Test
     fun `повторный проход не создаёт вторую задачу даже после удаления первой`() =
-        orThrow {
+        run {
             runTest {
                 fixture.insertSession(fixture.insertGroup(), day)
 

@@ -1,29 +1,28 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
+import io.ktor.server.routing.RoutingCall
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
-import org.athletica.crm.api.schemas.attendance.AttendanceLabelListRequest
-import org.athletica.crm.api.schemas.attendance.AttendanceLabelListResponse
-import org.athletica.crm.api.schemas.attendance.AttendanceLabelRequest
-import org.athletica.crm.api.schemas.attendance.AttendanceLabelSchema
-import org.athletica.crm.api.schemas.attendance.ClientAttendanceRequest
-import org.athletica.crm.api.schemas.attendance.ClientAttendanceResponse
-import org.athletica.crm.api.schemas.attendance.CompleteSessionRequest
-import org.athletica.crm.api.schemas.attendance.CreateAttendanceLabelRequest
-import org.athletica.crm.api.schemas.attendance.GroupAttendanceRequest
-import org.athletica.crm.api.schemas.attendance.GroupAttendanceResponse
-import org.athletica.crm.api.schemas.attendance.JournalParticipantRequest
-import org.athletica.crm.api.schemas.attendance.MarkAttendanceRequest
-import org.athletica.crm.api.schemas.attendance.MarkRemainingAbsentRequest
-import org.athletica.crm.api.schemas.attendance.SessionDebitPreviewRequest
-import org.athletica.crm.api.schemas.attendance.SessionDebitPreviewResponse
-import org.athletica.crm.api.schemas.attendance.SessionJournalRequest
-import org.athletica.crm.api.schemas.attendance.SessionJournalResponse
-import org.athletica.crm.api.schemas.attendance.UpdateAttendanceLabelRequest
+import org.athletica.crm.api.generated.AttendanceApi
+import org.athletica.crm.api.generated.AttendanceLabelsApi
+import org.athletica.crm.api.generated.models.AttendanceLabelListResponse
+import org.athletica.crm.api.generated.models.AttendanceLabelRequest
+import org.athletica.crm.api.generated.models.AttendanceLabelSchema
+import org.athletica.crm.api.generated.models.ClientAttendanceResponse
+import org.athletica.crm.api.generated.models.CompleteSessionRequest
+import org.athletica.crm.api.generated.models.CreateAttendanceLabelRequest
+import org.athletica.crm.api.generated.models.GroupAttendanceResponse
+import org.athletica.crm.api.generated.models.JournalParticipantRequest
+import org.athletica.crm.api.generated.models.MarkAttendanceRequest
+import org.athletica.crm.api.generated.models.MarkRemainingAbsentRequest
+import org.athletica.crm.api.generated.models.SessionDebitPreviewResponse
+import org.athletica.crm.api.generated.models.SessionJournalResponse
+import org.athletica.crm.api.generated.models.UpdateAttendanceLabelRequest
+import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.entityids.ClientId
+import org.athletica.crm.core.entityids.GroupId
+import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.domain.attendance.AttendanceLabel
 import org.athletica.crm.domain.attendance.AttendanceLabels
@@ -36,131 +35,126 @@ import org.athletica.crm.read.ReadViews
 import org.athletica.crm.read.attendance.ClientAttendanceQuery
 import org.athletica.crm.read.attendance.GroupAttendanceQuery
 import org.athletica.crm.storage.Database
+import kotlin.time.Clock
 
 /** Предельная длина периода отчёта о посещаемости в днях, включая обе границы. */
 internal const val MAX_ATTENDANCE_PERIOD_DAYS = 366
 
-/**
- * Регистрирует маршруты журнала посещаемости: справочник меток, журнал занятия,
- * проведение занятия и сводки посещаемости. Команды над журналом отвечают обновлённым
- * журналом, чтобы карточка занятия не делала повторный запрос.
- */
+/** Реализация [AttendanceLabelsApi]: справочник меток посещаемости. */
 context(db: Database)
-fun RouteWithContext.attendanceRoutes(
-    labels: AttendanceLabels,
+fun attendanceLabelsApi(labels: AttendanceLabels): AttendanceLabelsApi =
+    object : AttendanceLabelsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall, includeArchived: Boolean): AttendanceLabelListResponse = db.transaction { AttendanceLabelListResponse(labels.list(includeArchived).map { it.toSchema() }) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun create(call: RoutingCall, body: CreateAttendanceLabelRequest) {
+            db.transaction { labels.new(body.id, body.name, body.scope).save() }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun update(call: RoutingCall, body: UpdateAttendanceLabelRequest) {
+            db.transaction { labels.byId(body.id).renamed(body.name).movedTo(body.position).save() }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun archive(call: RoutingCall, body: AttendanceLabelRequest) {
+            db.transaction { labels.byId(body.id).archived().save() }
+        }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun restore(call: RoutingCall, body: AttendanceLabelRequest) {
+            db.transaction { labels.byId(body.id).restored().save() }
+        }
+    }
+
+/**
+ * Реализация [AttendanceApi]: журнал занятия, проведение занятия и сводки посещаемости. Команды над
+ * журналом отвечают обновлённым журналом, чтобы карточка занятия не делала повторный запрос.
+ */
+context(db: Database, clock: Clock)
+fun attendanceApi(
     journals: SessionJournals,
     sessions: Sessions,
     views: ReadViews,
-) {
-    route("/attendance-labels") {
-        get<AttendanceLabelListRequest, AttendanceLabelListResponse>("/list") { request ->
-            db.transaction {
-                AttendanceLabelListResponse(labels.list(request.includeArchived).map { it.toSchema() })
+): AttendanceApi =
+    object : AttendanceApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun journal(call: RoutingCall, sessionId: SessionId): SessionJournalResponse = db.transaction { views.sessionJournal.journal(sessionId, clock.now()) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun debitPreview(call: RoutingCall, sessionId: SessionId): SessionDebitPreviewResponse = db.transaction { views.sessionDebitPreview.preview(sessionId, clock.now()) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun journalMark(call: RoutingCall, body: MarkAttendanceRequest): SessionJournalResponse {
+            val mark = AttendanceMark.from(body.presence, body.labelIds)
+            return db.transaction {
+                journals.byId(body.sessionId).mark(body.clientId, mark)
+                views.sessionJournal.journal(body.sessionId, clock.now())
             }
         }
 
-        post<CreateAttendanceLabelRequest, Unit>("/create") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun journalMarkRemainingAbsent(call: RoutingCall, body: MarkRemainingAbsentRequest): SessionJournalResponse =
             db.transaction {
-                labels.new(request.id, request.name, request.scope).save()
+                journals.byId(body.sessionId).markRemainingAbsent(body.labelId)
+                views.sessionJournal.journal(body.sessionId, clock.now())
             }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun journalAddParticipant(call: RoutingCall, body: JournalParticipantRequest): SessionJournalResponse =
+            db.transaction {
+                journals.byId(body.sessionId).addOneTime(body.clientId)
+                views.sessionJournal.journal(body.sessionId, clock.now())
+            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun journalRemoveParticipant(call: RoutingCall, body: JournalParticipantRequest): SessionJournalResponse =
+            db.transaction {
+                journals.byId(body.sessionId).removeOneTime(body.clientId)
+                views.sessionJournal.journal(body.sessionId, clock.now())
+            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun complete(call: RoutingCall, body: CompleteSessionRequest): SessionJournalResponse =
+            db.transaction {
+                sessions.byId(body.sessionId).complete()
+                views.sessionJournal.journal(body.sessionId, clock.now())
+            }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun group(
+            call: RoutingCall,
+            groupId: GroupId,
+            from: LocalDate,
+            to: LocalDate,
+        ): GroupAttendanceResponse {
+            ensureAttendancePeriod(from, to)
+            return db.transaction { views.groupAttendance.summary(GroupAttendanceQuery(groupId, from, to)) }
         }
 
-        post<UpdateAttendanceLabelRequest, Unit>("/update") { request ->
-            db.transaction {
-                labels.byId(request.id).renamed(request.name).movedTo(request.position).save()
-            }
-        }
-
-        post<AttendanceLabelRequest, Unit>("/archive") { request ->
-            db.transaction {
-                labels.byId(request.id).archived().save()
-            }
-        }
-
-        post<AttendanceLabelRequest, Unit>("/restore") { request ->
-            db.transaction {
-                labels.byId(request.id).restored().save()
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun client(
+            call: RoutingCall,
+            clientId: ClientId,
+            from: LocalDate,
+            to: LocalDate,
+        ): ClientAttendanceResponse {
+            ensureAttendancePeriod(from, to)
+            return db.transaction { views.clientAttendance.list(ClientAttendanceQuery(clientId, from, to)) }
         }
     }
-
-    route("/sessions") {
-        get<SessionJournalRequest, SessionJournalResponse>("/journal") { request ->
-            db.transaction {
-                views.sessionJournal.journal(request.sessionId)
-            }
-        }
-
-        get<SessionDebitPreviewRequest, SessionDebitPreviewResponse>("/debit-preview") { request ->
-            db.transaction {
-                views.sessionDebitPreview.preview(request.sessionId)
-            }
-        }
-
-        post<MarkAttendanceRequest, SessionJournalResponse>("/journal/mark") { request ->
-            val mark = AttendanceMark.from(request.presence, request.labelIds)
-            db.transaction {
-                journals.byId(request.sessionId).mark(request.clientId, mark)
-                views.sessionJournal.journal(request.sessionId)
-            }
-        }
-
-        post<MarkRemainingAbsentRequest, SessionJournalResponse>("/journal/mark-remaining-absent") { request ->
-            db.transaction {
-                journals.byId(request.sessionId).markRemainingAbsent(request.labelId)
-                views.sessionJournal.journal(request.sessionId)
-            }
-        }
-
-        post<JournalParticipantRequest, SessionJournalResponse>("/journal/add-participant") { request ->
-            db.transaction {
-                journals.byId(request.sessionId).addOneTime(request.clientId)
-                views.sessionJournal.journal(request.sessionId)
-            }
-        }
-
-        post<JournalParticipantRequest, SessionJournalResponse>("/journal/remove-participant") { request ->
-            db.transaction {
-                journals.byId(request.sessionId).removeOneTime(request.clientId)
-                views.sessionJournal.journal(request.sessionId)
-            }
-        }
-
-        post<CompleteSessionRequest, SessionJournalResponse>("/complete") { request ->
-            db.transaction {
-                sessions.byId(request.sessionId).complete()
-                views.sessionJournal.journal(request.sessionId)
-            }
-        }
-    }
-
-    route("/attendance") {
-        get<GroupAttendanceRequest, GroupAttendanceResponse>("/group") { request ->
-            ensureAttendancePeriod(request.from, request.to)
-            db.transaction {
-                views.groupAttendance.summary(GroupAttendanceQuery(request.groupId, request.from, request.to))
-            }
-        }
-
-        get<ClientAttendanceRequest, ClientAttendanceResponse>("/client") { request ->
-            ensureAttendancePeriod(request.from, request.to)
-            db.transaction {
-                views.clientAttendance.list(ClientAttendanceQuery(request.clientId, request.from, request.to))
-            }
-        }
-    }
-}
 
 /** Схема метки для ответа. */
 private fun AttendanceLabel.toSchema() = AttendanceLabelSchema(id = id, name = name, scope = scope, position = position, isArchived = isArchived)
 
 /** Проверяет период отчёта [from]..[to]: конец не раньше начала и не длиннее [MAX_ATTENDANCE_PERIOD_DAYS]. */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 private fun ensureAttendancePeriod(from: LocalDate, to: LocalDate) {
     if (to < from) {
-        raise(CommonDomainError("INVALID_ATTENDANCE_PERIOD", Messages.InvalidAttendancePeriod.localize()))
+        throw CommonDomainError("INVALID_ATTENDANCE_PERIOD", Messages.InvalidAttendancePeriod.localize())
     }
     if (from.daysUntil(to) + 1 > MAX_ATTENDANCE_PERIOD_DAYS) {
-        raise(CommonDomainError("ATTENDANCE_PERIOD_TOO_LONG", Messages.AttendancePeriodTooLong.localize()))
+        throw CommonDomainError("ATTENDANCE_PERIOD_TOO_LONG", Messages.AttendancePeriodTooLong.localize())
     }
 }

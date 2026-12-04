@@ -1,11 +1,9 @@
 package org.athletica.crm.read.finance
 
-import arrow.core.raise.context.Raise
-import org.athletica.crm.api.schemas.finance.CashArticleSchema
-import org.athletica.crm.api.schemas.finance.CashArticlesResponse
+import org.athletica.crm.api.generated.models.CashArticleSchema
+import org.athletica.crm.api.generated.models.CashArticlesResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toCashArticleId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.finance.CashDirection
 import org.athletica.crm.core.permissions.UserPermission.CAN_ACCEPT_PAYMENTS
 import org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_FINANCE
@@ -20,7 +18,7 @@ import org.athletica.crm.storage.asUuidOrNull
 
 /** [CashArticlesView] одним SQL по `cash_articles`. */
 class DbCashArticlesView : CashArticlesView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun all(): CashArticlesResponse {
         requireAnyFinancePermission(CAN_ACCEPT_PAYMENTS, CAN_MANAGE_FINANCE, CAN_VIEW_FINANCE)
         return CashArticlesResponse(

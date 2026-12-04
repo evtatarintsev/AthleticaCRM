@@ -1,7 +1,5 @@
 package org.athletica.crm.domain
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -13,8 +11,8 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
+import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.domain.enrollments.DbEnrollments
@@ -25,30 +23,29 @@ import org.athletica.crm.storage.asUuid
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 class AddClientsToGroupTest {
     private val userId = UserId.new()
-    private val enrollments = DbEnrollments()
+    private val enrollments = DbEnrollments(Clock.System)
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db
-                    .sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
-                    .bind("id", userId)
-                    .bind("login", "${userId.value}@example.com")
-                    .bind("hash", "hash")
-                    .execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db
+                .sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")
+                .bind("id", userId)
+                .bind("login", "${userId.value}@example.com")
+                .bind("hash", "hash")
+                .execute()
         }
     }
 
     private suspend fun insertOrg(name: String = "Test Org"): Uuid =
-        orThrow {
+        run {
             val orgId = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
@@ -59,7 +56,7 @@ class AddClientsToGroupTest {
         }
 
     private suspend fun insertClient(orgId: Uuid, name: String = "Клиент"): ClientId =
-        orThrow {
+        run {
             val clientId = ClientId.new()
             TestPostgres.db
                 .sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
@@ -71,7 +68,7 @@ class AddClientsToGroupTest {
         }
 
     private suspend fun ensureBranch(orgId: Uuid): Uuid =
-        orThrow {
+        run {
             val existing =
                 TestPostgres.db
                     .sql("SELECT id FROM branches WHERE org_id = :orgId LIMIT 1")
@@ -89,7 +86,7 @@ class AddClientsToGroupTest {
         }
 
     private suspend fun insertGroup(orgId: Uuid, name: String = "Группа"): GroupId =
-        orThrow {
+        run {
             val groupId = GroupId.new()
             val branchId = ensureBranch(orgId)
             TestPostgres.db
@@ -103,7 +100,7 @@ class AddClientsToGroupTest {
         }
 
     private suspend fun activeEnrollmentCount(clientId: ClientId, groupId: GroupId): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) FROM enrollments WHERE client_id = :clientId AND group_id = :groupId AND left_at IS NULL")
                 .bind("clientId", clientId)
@@ -132,13 +129,13 @@ class AddClientsToGroupTest {
             val clientId = insertClient(orgId)
             val groupId = insertGroup(orgId)
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(orgId)) {
                         enrollments.add(groupId, listOf(clientId))
                     }
                 }
-            }.getOrElse { error(it.message) }
+            }
 
             assertEquals(1L, activeEnrollmentCount(clientId, groupId))
         }
@@ -152,13 +149,13 @@ class AddClientsToGroupTest {
             val clientId3 = insertClient(orgId, "Клиент 3")
             val groupId = insertGroup(orgId)
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(orgId)) {
                         enrollments.add(groupId, listOf(clientId1, clientId2, clientId3))
                     }
                 }
-            }.getOrElse { error(it.message) }
+            }
 
             assertEquals(1L, activeEnrollmentCount(clientId1, groupId))
             assertEquals(1L, activeEnrollmentCount(clientId2, groupId))
@@ -172,14 +169,14 @@ class AddClientsToGroupTest {
             val clientId = insertClient(orgId)
             val groupId = insertGroup(orgId)
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(orgId)) {
                         enrollments.add(groupId, listOf(clientId))
                         enrollments.add(groupId, listOf(clientId))
                     }
                 }
-            }.getOrElse { error(it.message) }
+            }
 
             assertEquals(1L, activeEnrollmentCount(clientId, groupId))
         }
@@ -191,27 +188,27 @@ class AddClientsToGroupTest {
             val clientId = insertClient(orgId)
             val groupId = insertGroup(orgId)
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(orgId)) {
                         enrollments.add(groupId, listOf(clientId))
                         enrollments.remove(groupId, listOf(clientId))
                     }
                 }
-            }.getOrElse { error(it.message) }
+            }
 
             assertEquals(0L, activeEnrollmentCount(clientId, groupId))
         }
 
     @Test
     fun `повторная запись после выхода создаёт новый период`() =
-        orThrow {
+        run {
             runTest {
                 val orgId = insertOrg()
                 val clientId = insertClient(orgId)
                 val groupId = insertGroup(orgId)
 
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx(orgId)) {
                             enrollments.add(groupId, listOf(clientId))
@@ -219,7 +216,7 @@ class AddClientsToGroupTest {
                             enrollments.add(groupId, listOf(clientId))
                         }
                     }
-                }.getOrElse { error(it.message) }
+                }
 
                 assertEquals(1L, activeEnrollmentCount(clientId, groupId))
                 val totalCount =
@@ -238,18 +235,15 @@ class AddClientsToGroupTest {
             val orgId = insertOrg()
             val clientId = insertClient(orgId)
 
-            var raised = false
-            either {
-                TestPostgres.db.transaction {
-                    context(ctx(orgId)) {
-                        enrollments.add(GroupId.new(), listOf(clientId))
+            val error =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.transaction {
+                        context(ctx(orgId)) {
+                            enrollments.add(GroupId.new(), listOf(clientId))
+                        }
                     }
                 }
-            }.onLeft { error ->
-                raised = true
-                assertEquals("GROUP_NOT_FOUND", (error as CommonDomainError).code)
-            }
-            assertTrue(raised)
+            assertEquals("GROUP_NOT_FOUND", (error as CommonDomainError).code)
         }
 
     @Test
@@ -260,18 +254,15 @@ class AddClientsToGroupTest {
             val clientId = insertClient(orgId1)
             val foreignGroupId = insertGroup(orgId2)
 
-            var raised = false
-            either {
-                TestPostgres.db.transaction {
-                    context(ctx(orgId1)) {
-                        enrollments.add(foreignGroupId, listOf(clientId))
+            val error =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.transaction {
+                        context(ctx(orgId1)) {
+                            enrollments.add(foreignGroupId, listOf(clientId))
+                        }
                     }
                 }
-            }.onLeft { error ->
-                raised = true
-                assertEquals("GROUP_NOT_FOUND", (error as CommonDomainError).code)
-            }
-            assertTrue(raised)
+            assertEquals("GROUP_NOT_FOUND", (error as CommonDomainError).code)
             assertEquals(0L, activeEnrollmentCount(clientId, foreignGroupId))
         }
 
@@ -283,13 +274,13 @@ class AddClientsToGroupTest {
             val groupId1 = insertGroup(orgId, "Группа 1")
             val groupId2 = insertGroup(orgId, "Группа 2")
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(orgId)) {
                         enrollments.addToGroups(clientId, listOf(groupId1, groupId2))
                     }
                 }
-            }.getOrElse { error(it.message) }
+            }
 
             assertEquals(1L, activeEnrollmentCount(clientId, groupId1))
             assertEquals(1L, activeEnrollmentCount(clientId, groupId2))
@@ -304,18 +295,15 @@ class AddClientsToGroupTest {
             val ownGroupId = insertGroup(orgId1)
             val foreignGroupId = insertGroup(orgId2)
 
-            var raised = false
-            either {
-                TestPostgres.db.transaction {
-                    context(ctx(orgId1)) {
-                        enrollments.addToGroups(clientId, listOf(ownGroupId, foreignGroupId))
+            val error =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.transaction {
+                        context(ctx(orgId1)) {
+                            enrollments.addToGroups(clientId, listOf(ownGroupId, foreignGroupId))
+                        }
                     }
                 }
-            }.onLeft { error ->
-                raised = true
-                assertEquals("GROUP_NOT_FOUND", (error as CommonDomainError).code)
-            }
-            assertTrue(raised)
+            assertEquals("GROUP_NOT_FOUND", (error as CommonDomainError).code)
             assertEquals(0L, activeEnrollmentCount(clientId, ownGroupId))
             assertEquals(0L, activeEnrollmentCount(clientId, foreignGroupId))
         }
@@ -327,22 +315,22 @@ class AddClientsToGroupTest {
             val clientId = insertClient(orgId)
             val groupId = insertGroup(orgId)
 
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(orgId)) {
                         enrollments.add(groupId, listOf(clientId))
                     }
                 }
-            }.getOrElse { error(it.message) }
+            }
 
             val result =
-                either {
+                run {
                     TestPostgres.db.transaction {
                         context(ctx(orgId)) {
                             enrollments.activeIn(groupId, LocalDate(2000, 1, 1), LocalDate(2099, 12, 31))
                         }
                     }
-                }.getOrElse { error(it.message) }
+                }
 
             assertEquals(1, result.size)
             assertEquals(clientId, result.first().clientId)

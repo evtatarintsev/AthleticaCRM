@@ -1,6 +1,5 @@
 package org.athletica.crm.assistant
 
-import arrow.core.raise.Raise
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -22,8 +21,6 @@ import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
-import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.clients.AuditClients
 import org.athletica.crm.domain.employees.Employee
@@ -48,7 +45,7 @@ class AssistantRoutesTest {
 
     @Before
     fun setup(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 TestPostgres.truncate()
                 val base = testDi()
@@ -103,7 +100,7 @@ class AssistantRoutesTest {
             val id = ClientId.new()
             val response = post("clients/create", """{"id":"$id","name":"Иван","gender":"MALE"}""")
             assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
-            orThrow {
+            run {
                 val count =
                     di.database.sql("SELECT count(*)::int AS count FROM audit_logs WHERE entity_type = 'client' AND entity_id = :client AND action_type = 'create' AND user_id = :user")
                         .bind("client", id).bind("user", owner.userId).firstOrNull { it.asInt("count") }
@@ -118,9 +115,9 @@ class AssistantRoutesTest {
             val fake = FakeAssistant()
             di = di.copy(assistantConnection = fake.connection)
             val card =
-                orThrow {
+                run {
                     context(owner) {
-                        di.assistant.updateSettings(org.athletica.crm.api.schemas.assistant.AssistantSettingsRequest(true, 100))
+                        di.assistant.updateSettings(org.athletica.crm.api.generated.models.AssistantSettingsRequest(true, 100))
                         fake.respond = { prompt ->
                             if (prompt.messages.last().parts.any { it is ai.koog.prompt.message.MessagePart.Tool.Result }) {
                                 FakeAssistant.answer("Проверьте")
@@ -128,7 +125,7 @@ class AssistantRoutesTest {
                                 FakeAssistant.call("prepare_client", """{"name":"Иван","gender":"MALE"}""")
                             }
                         }
-                        di.assistant.send(di.assistant.current().id, "Иван").messages.last().blocks.filterIsInstance<org.athletica.crm.api.schemas.assistant.AssistantBlock.ClientDraft>().single()
+                        di.assistant.send(di.assistant.current().id, "Иван").messages.last().blocks.filterIsInstance<org.athletica.crm.api.generated.models.AssistantBlockClientDraft>().single()
                     }
                 }
             val calls = fake.prompts.size
@@ -137,7 +134,7 @@ class AssistantRoutesTest {
             assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
             assertTrue(response.bodyAsText().contains(card.clientId.toString()))
             assertEquals(calls, fake.prompts.size)
-            orThrow { context(owner) { assertEquals(1, di.assistant.settings().acceptedMessages) } }
+            context(owner) { assertEquals(1, di.assistant.settings().acceptedMessages) }
         }
 
     /** Статус загружает сотрудника один раз за запрос и видит отзыв права в следующем запросе. */
@@ -149,7 +146,7 @@ class AssistantRoutesTest {
             application { context(di) { configureServer() } }
             val permission = UserPermission.CAN_USE_ASSISTANT
             val staff =
-                orThrow {
+                run {
                     context(owner) {
                         val created = di.database.transaction { di.employees.new(EmployeeId.new(), testName("Staff"), null, null, null, EmployeePermissionSelection(grantedPermissions = setOf(permission))) }
                         di.database.transaction { created.invite(EmailAddress("status-staff@example.com"), "password123") }
@@ -163,7 +160,7 @@ class AssistantRoutesTest {
             assertTrue(permitted.bodyAsText().contains("\"permitted\":true"), permitted.bodyAsText())
             assertEquals(1, counting.calls)
 
-            orThrow {
+            run {
                 context(owner) {
                     di.database.transaction {
                         staff.withNew(testName("Staff"), EmployeePermissionSelection(revokedPermissions = setOf(permission)), null, null, null, staff.availableBranches).save()
@@ -200,13 +197,13 @@ class AssistantRoutesTest {
         /** Число вызовов [byId] и [byIds]. */
         var calls = 0
 
-        context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: RequestContext, tr: Transaction)
         override suspend fun byId(id: EmployeeId): Employee {
             calls++
             return delegate.byId(id)
         }
 
-        context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: RequestContext, tr: Transaction)
         override suspend fun byIds(ids: List<EmployeeId>): List<Employee> {
             calls++
             return delegate.byIds(ids)

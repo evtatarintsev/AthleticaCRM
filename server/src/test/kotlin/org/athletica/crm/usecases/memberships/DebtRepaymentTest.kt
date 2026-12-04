@@ -1,7 +1,5 @@
 package org.athletica.crm.usecases.memberships
 
-import arrow.core.Either
-import arrow.core.raise.context.Raise
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -15,7 +13,6 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.subscription.CloseMode
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.domain.attendance.DbParticipations
@@ -43,9 +40,11 @@ import org.athletica.crm.storage.asString
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /** DB-тесты неоплаченных занятий, погашения долга и задачи «Проверить клиента». */
@@ -79,7 +78,7 @@ class DebtRepaymentTest {
     private suspend fun repay(id: MembershipId, sessions: List<SessionId>) = fixture.attempt { fixture.memberships.repayDebt(id, sessions, calendar.today()) }
 
     private suspend fun tasksForClient(client: ClientId): List<String> =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT description FROM tasks WHERE client_id = :c AND created_by IS NULL AND assignee_id IS NULL")
                 .bind("c", client)
@@ -106,7 +105,7 @@ class DebtRepaymentTest {
             val session = attended(client, 10)
             val issued = fixture.issue(client, Activation.OnDate(date(11)), issuedOn = date(16))
 
-            assertIs<Either.Right<*>>(repay(issued.id, listOf(session)))
+            repay(issued.id, listOf(session))
 
             val active = assertIs<ActiveMembership>(fixture.reload(issued.id))
             assertEquals(date(11), active.startDate)
@@ -135,9 +134,9 @@ class DebtRepaymentTest {
             val sessions = listOf(attended(client, 10), attended(client, 11))
             val issued = fixture.issue(client, sessions = 1)
 
-            val result = repay(issued.id, sessions)
+            val result = assertFailsWith<AppError> { repay(issued.id, sessions) }
 
-            assertEquals("DEBT_EXCEEDS_REMAINING", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("DEBT_EXCEEDS_REMAINING", result.code)
             assertEquals(2, unpaidOf(issued.id).size)
             assertEquals(1, fixture.reload(issued.id).sessionsRemaining)
         }
@@ -150,9 +149,9 @@ class DebtRepaymentTest {
             val issued = fixture.issue(client)
             fixture.tx { closeMembership(fixture.memberships, calendar, issued.id) }
 
-            val result = repay(issued.id, listOf(session))
+            val result = assertFailsWith<AppError> { repay(issued.id, listOf(session)) }
 
-            assertEquals("MEMBERSHIP_NOT_ACTIVE", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("MEMBERSHIP_NOT_ACTIVE", result.code)
         }
 
     @Test
@@ -164,15 +163,15 @@ class DebtRepaymentTest {
             val second = fixture.issue(client, name = "Второй")
             repay(first.id, listOf(session))
 
-            val result = repay(second.id, listOf(session))
+            val result = assertFailsWith<AppError> { repay(second.id, listOf(session)) }
 
-            assertEquals("ALREADY_DEBITED", assertIs<Either.Left<AppError>>(result).value.code)
+            assertEquals("ALREADY_DEBITED", result.code)
             assertEquals(8, fixture.reload(second.id).sessionsRemaining)
         }
 
     @Test
     fun `пустой набор и чужая группа не меняют абонемент, повторы списываются один раз`() =
-        orThrow {
+        run {
             runTest {
                 val client = fixture.insertClient()
                 val valid = attended(client, 10)
@@ -191,13 +190,13 @@ class DebtRepaymentTest {
                     "DEBT_SESSIONS_REQUIRED" to emptyList(),
                     "SESSION_NOT_UNPAID" to listOf(valid, invalid),
                 )) {
-                    assertEquals(expected, assertIs<Either.Left<AppError>>(repay(issued.id, ids)).value.code)
+                    assertEquals(expected, assertFailsWith<AppError> { repay(issued.id, ids) }.code)
                     assertEquals(1, fixture.reload(issued.id).sessionsRemaining)
                     assertEquals(history, fixture.eventKinds(issued.id))
                     assertEquals(0, debits.debitRows(valid, client))
                 }
 
-                assertIs<Either.Right<*>>(repay(issued.id, listOf(valid, valid)))
+                repay(issued.id, listOf(valid, valid))
                 assertEquals(0, fixture.reload(issued.id).sessionsRemaining)
                 assertEquals(1, debits.debitRows(valid, client))
             }
@@ -215,8 +214,9 @@ class DebtRepaymentTest {
             val real = DbParticipations()
             val manual =
                 DbMemberships(
+                    Clock.System,
                     object : Participations {
-                        context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+                        context(ctx: RequestContext, tr: Transaction)
                         override suspend fun lock(sessionId: SessionId, clientId: ClientId): Participation? {
                             manualReadyToLock.complete(Unit)
                             return real.lock(sessionId, clientId)
@@ -236,10 +236,10 @@ class DebtRepaymentTest {
             val repayment =
                 async {
                     autoLocked.await()
-                    fixture.attempt { manual.repayDebt(issued.id, listOf(session), date(16)) }
+                    runCatching { fixture.attempt { manual.repayDebt(issued.id, listOf(session), date(16)) } }
                 }
             assertEquals(issued.id, automatic.await()?.membership?.id)
-            assertEquals("ALREADY_DEBITED", assertIs<Either.Left<AppError>>(repayment.await()).value.code)
+            assertEquals("ALREADY_DEBITED", assertIs<AppError>(repayment.await().exceptionOrNull()).code)
             assertEquals(1, debits.debitRows(session, client))
         }
 
@@ -308,8 +308,8 @@ class DebtRepaymentTest {
             val issued = fixture.issue(client, Activation.OnFirstVisit(null), issuedOn = date(5))
             fixture.at(date(10))
             val failingTasks =
-                object : Tasks by DbTasks() {
-                    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+                object : Tasks by DbTasks(Clock.System) {
+                    context(ctx: RequestContext, tr: Transaction)
                     override suspend fun new(
                         id: TaskId,
                         title: NonBlankName,
@@ -324,11 +324,12 @@ class DebtRepaymentTest {
                     TestPostgres.db,
                     fixture.memberships,
                     DbParticipations(),
-                    DbNotifications(),
-                    DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+                    DbNotifications(Clock.System),
+                    DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
                     calendar,
                     unpaid,
                     failingTasks,
+                    fixture.clock,
                 )
             val session = debits.session(date(10))
             debits.mark(session, client, "present")
@@ -343,11 +344,11 @@ class DebtRepaymentTest {
         MembershipScheduler(
             db = TestPostgres.db,
             memberships = fixture.memberships,
-            notifications = DbNotifications(),
-            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles()),
+            notifications = DbNotifications(Clock.System),
+            employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System),
             calendar = calendar,
             unpaidSessions = unpaid,
-            tasks = DbTasks(),
+            tasks = DbTasks(Clock.System),
             clock = fixture.clock,
         )
 }

@@ -1,7 +1,5 @@
 package org.athletica.crm
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -16,9 +14,9 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.auth.LoginResponse
-import org.athletica.crm.api.schemas.employees.EmployeeAccessStatus
-import org.athletica.crm.api.schemas.employees.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.EmployeeAccessStatus
+import org.athletica.crm.api.generated.models.EmployeeDetailResponse
+import org.athletica.crm.api.generated.models.LoginResponse
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.EmployeeId
@@ -27,7 +25,6 @@ import org.athletica.crm.domain.auth.SignUp
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -46,7 +43,7 @@ class EmployeeAccessRoutesTest {
     /** Регистрирует организацию и возвращает её владельца. */
     private suspend fun signUpOwner(): AuthenticatedUser {
         val result =
-            either {
+            run {
                 di.database.transaction {
                     di.auth.signup(
                         SignUp(
@@ -62,7 +59,7 @@ class EmployeeAccessRoutesTest {
                     )
                 }
             }
-        return assertIs<Either.Right<AuthenticatedUser>>(result).value
+        return result
     }
 
     /** Отправляет POST-запрос [body] на [path] с токеном [token]. */
@@ -152,7 +149,7 @@ class EmployeeAccessRoutesTest {
         }
 
     @Test
-    fun `владельца и себя заблокировать нельзя`() =
+    fun `владелец себя не блокирует, сотрудник не блокирует никого`() =
         runTest {
             val owner = signUpOwner()
             testApplication {
@@ -162,13 +159,15 @@ class EmployeeAccessRoutesTest {
                 invite(ownerToken, id, "anna@example.com")
                 val employeeToken = json.decodeFromString<LoginResponse>(login(owner, "anna@example.com").bodyAsText()).accessToken
 
-                val ownerBlock = post(employeeToken, "employees/block", """{"employeeId":"${owner.employeeId}"}""")
-                assertEquals(HttpStatusCode.BadRequest, ownerBlock.status)
-                assertTrue("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED" in ownerBlock.bodyAsText())
+                val ownerSelfBlock = post(ownerToken, "employees/block", """{"employeeId":"${owner.employeeId}"}""")
+                assertEquals(HttpStatusCode.BadRequest, ownerSelfBlock.status)
+                assertTrue("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED" in ownerSelfBlock.bodyAsText())
 
-                val selfBlock = post(employeeToken, "employees/block", """{"employeeId":"$id"}""")
-                assertEquals(HttpStatusCode.BadRequest, selfBlock.status)
-                assertTrue("EMPLOYEE_CANNOT_BLOCK_SELF" in selfBlock.bodyAsText())
+                listOf(owner.employeeId.toString(), id.toString()).forEach { target ->
+                    val denied = post(employeeToken, "employees/block", """{"employeeId":"$target"}""")
+                    assertEquals(HttpStatusCode.BadRequest, denied.status)
+                    assertTrue("PERMISSION_DENIED" in denied.bodyAsText())
+                }
             }
         }
 }

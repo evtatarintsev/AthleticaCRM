@@ -1,7 +1,5 @@
 package org.athletica.crm.schedule
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -20,7 +18,7 @@ import kotlinx.datetime.plus
 import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.schedule.ScheduleListResponse
+import org.athletica.crm.api.generated.models.ScheduleListResponse
 import org.athletica.crm.configureServer
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
@@ -28,7 +26,6 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.sessionAccessToken
@@ -39,7 +36,6 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -62,7 +58,7 @@ class ScheduleListRouteTest {
     /** Регистрирует организацию и запоминает её первого сотрудника и его токен. */
     private suspend fun signUpOwner() {
         val result =
-            either {
+            run {
                 di.database.transaction {
                     di.auth.signup(
                         SignUp(
@@ -78,13 +74,13 @@ class ScheduleListRouteTest {
                     )
                 }
             }
-        user = assertIs<Either.Right<AuthenticatedUser>>(result).value
+        user = result
         token = testJwtConfig.sessionAccessToken(user)
     }
 
     /** Создаёт в филиале владельца зал, группу и занятие с тренером-владельцем в понедельник. */
     private suspend fun insertSession(): SessionId =
-        orThrow {
+        run {
             val hallId = HallId.new()
             TestPostgres.db
                 .sql("INSERT INTO halls (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, 'Большой зал')")
@@ -122,7 +118,7 @@ class ScheduleListRouteTest {
         }
 
     private suspend fun sessionCount(): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) AS cnt FROM sessions")
                 .firstOrNull { it.asLong("cnt") } ?: 0L

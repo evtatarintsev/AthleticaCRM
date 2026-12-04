@@ -1,17 +1,13 @@
 package org.athletica.crm.read.home
 
-import arrow.core.getOrElse
-import arrow.core.raise.Raise
-import arrow.core.raise.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.athletica.crm.SessionsFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.home.UnclosedSessionsResponse
+import org.athletica.crm.api.generated.models.UnclosedSessionsResponse
 import org.athletica.crm.core.entityids.BranchId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.employeeContext
 import org.junit.Before
 import kotlin.test.Test
@@ -35,14 +31,13 @@ class DbUnclosedSessionsViewTest {
     }
 
     private suspend fun unclosed(now: String, limit: Int = 10): UnclosedSessionsResponse =
-        either {
-            val raise: Raise<AppError> = this
+        run {
             TestPostgres.db.transaction {
-                context(employeeContext(orgId = fixture.orgId, branchId = fixture.branchId), this, raise) {
+                context(employeeContext(orgId = fixture.orgId, branchId = fixture.branchId), this) {
                     view.unclosed(UnclosedSessionsQuery(Instant.parse(now), limit))
                 }
             }
-        }.getOrElse { kotlin.test.fail("Unexpected error: $it") }
+        }
 
     @Test
     fun `только закончившиеся запланированные занятия своего филиала`() =

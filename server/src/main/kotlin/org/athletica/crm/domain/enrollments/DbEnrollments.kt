@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.enrollments
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toJavaLocalDate
 import org.athletica.crm.core.EmployeeRequestContext
@@ -11,17 +9,17 @@ import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toEnrollmentId
 import org.athletica.crm.core.entityids.toGroupId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asInstantOrNull
 import org.athletica.crm.storage.asUuid
+import kotlin.time.Clock
 
-/** Реализация [Enrollments] с доступом к PostgreSQL через R2DBC. */
-class DbEnrollments : Enrollments {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+/** Реализация [Enrollments] с доступом к PostgreSQL через R2DBC; моменты записи в группу и выхода из неё — по [clock]. */
+class DbEnrollments(private val clock: Clock) : Enrollments {
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun add(groupId: GroupId, clientIds: List<ClientId>) {
         verifyGroupOwnership(groupId)
 
@@ -29,19 +27,20 @@ class DbEnrollments : Enrollments {
             tr
                 .sql(
                     """
-                    INSERT INTO enrollments (group_id, client_id)
-                    VALUES (:groupId, :clientId)
+                    INSERT INTO enrollments (group_id, client_id, enrolled_at)
+                    VALUES (:groupId, :clientId, :now)
                     ON CONFLICT (client_id, group_id) WHERE left_at IS NULL DO NOTHING
                     """.trimIndent(),
                 )
                 .bind("groupId", groupId)
                 .bind("clientId", clientId)
+                .bind("now", clock.now())
                 .onViolation("enrollments_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
                 .execute()
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun remove(groupId: GroupId, clientIds: List<ClientId>) {
         verifyGroupOwnership(groupId)
 
@@ -50,17 +49,18 @@ class DbEnrollments : Enrollments {
                 .sql(
                     """
                     UPDATE enrollments
-                    SET left_at = now()
+                    SET left_at = :now
                     WHERE group_id = :groupId AND client_id = :clientId AND left_at IS NULL
                     """.trimIndent(),
                 )
                 .bind("groupId", groupId)
                 .bind("clientId", clientId)
+                .bind("now", clock.now())
                 .execute()
         }
     }
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun activeIn(
         groupId: GroupId,
         from: LocalDate,
@@ -91,13 +91,13 @@ class DbEnrollments : Enrollments {
             }
 
     /** Проверяет, что группа [groupId] принадлежит организации из контекста. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun verifyGroupOwnership(groupId: GroupId) {
         tr
             .sql("SELECT id FROM groups WHERE id = :groupId AND org_id = :orgId")
             .bind("groupId", groupId)
             .bind("orgId", ctx.orgId)
             .firstOrNull { _ -> EnrollmentId.new() }
-            ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+            ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
     }
 }

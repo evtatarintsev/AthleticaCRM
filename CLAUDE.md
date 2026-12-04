@@ -4,44 +4,64 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Mandatory Checks
 
-Before reporting any task as done, always run:
+Before reporting any task as done, always run inside `server/` (Gradle-проект сервера; в корне Gradle нет):
 ```bash
 ./gradlew build
 ./gradlew ktlintFormat
 ```
 Never propose changes that fail to compile or violate the linter.
 
-When touching `web/` (React-фронтенд), additionally run inside `web/`:
+When touching `server/`, additionally run from the root:
+```bash
+mise run check-clock   # бизнес-время только через Di.clock
+```
+«Сейчас» и «сегодня» продукта берутся из `Di.clock` (на стенде e2e — `TestClock`, см. `e2e/README.md`):
+в конструктор или запрос проекции, в SQL — привязанные `:now` / `:today`. Задача запрещает `Clock.System`
+вне корней сборки (`Di.kt`, `admin/AdminDi.kt`), `TestClock`, безопасности (`security/`, `domain/auth/`,
+`domain/clientapp/codes/` — сроки токенов, сессий и кодов входа идут по системному времени) и метаданных
+сообщений LLM, а также `now()` / `CURRENT_DATE` / `CURRENT_TIMESTAMP` в `domain/`, `read/`, `usecases/`
+(кроме очередей outbox `domain/events/`, `domain/mail/`). Технические `created_at` / `updated_at`
+остаются на `DEFAULT now()` колонки.
+
+When touching `crm/web/` (React-фронтенд), additionally run inside `crm/web/`:
 ```bash
 npm run format
 npm run check   # typecheck + eslint + prettier --check + vitest
 ```
 
-When touching `cabinet/` (веб-кабинет клиента, см. `cabinet/README.md`), additionally run inside `cabinet/`:
+When touching `cabinet/web/` (веб-кабинет клиента, см. `cabinet/web/README.md`), additionally run inside `cabinet/web/`:
 ```bash
 npm run format
 npm run check   # typecheck + eslint + type-coverage + prettier --check + vitest
 ```
-Правила те же, что у `web/` (раздел «Web Client» ниже).
+Правила те же, что у `crm/web/` (раздел «Web Client» ниже).
 
-When changing request/response schemas in `shared` or routes in `server`, regenerate
-the web client contracts and commit `web/src/api/generated/` (CI job `contracts` fails otherwise):
+When touching `typespec/` (спека API и эмиттеры, см. `typespec/README.md`), additionally run:
 ```bash
-cd web && npm run contracts
+mise run typespec-test   # golden-тесты эмиттеров
+mise run generate        # спека компилируется, код генерируется
+```
+
+Схемы запросов и ответов описываются в спеке `typespec/main.tsp`, а не в Kotlin: модели сервера
+(`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и контракты клиентов генерируются из неё.
+После изменения схем или маршрутов поправить спеку, перегенерировать и закоммитить `server/.../api/generated/`,
+`crm/web/src/api/generated/` и `cabinet/web/src/api/generated/` (CI job `contracts` fails otherwise):
+```bash
+mise run generate   # модели сервера + zod-контракты web и cabinet
 ```
 
 ### Environment Variables
 
 When adding or changing environment variables in `application.conf`:
-1. Add the variable to `docker-compose.prod.yaml` (under the server service's `environment:` block) so it is passed from the host into the container.
-2. Add the variable (with a placeholder or example value) to `.env.prod.example` — this file documents all variables required for a production deployment.
+1. Add the variable to `deploy/docker-compose.prod.yaml` (under the server service's `environment:` block) so it is passed from the host into the container.
+2. Add the variable (with a placeholder or example value) to `deploy/.env.prod.example` — this file documents all variables required for a production deployment.
 
 Both files must be updated in the same commit as the `application.conf` change.
 
 ### End-to-end тесты
 
 Смоук-набор на полном стенде (`e2e/`, см. `e2e/README.md`) в CI не запускается, поэтому прогон — обязанность автора изменения:
-- изменён `docker-compose.prod.yaml`, `nginx/prod.conf.template`, Dockerfile, аутентификация, почта или загрузка файлов — прогнать `mise run e2e`;
+- изменён `deploy/docker-compose.prod.yaml`, `deploy/nginx/prod.conf.template`, Dockerfile, аутентификация, почта или загрузка файлов — прогнать `mise run e2e`;
 - появился новый ключевой путь пользователя — добавить сценарий в `e2e/tests/`.
 
 When touching `e2e/`, additionally run inside `e2e/`:
@@ -53,8 +73,9 @@ npm run check   # typecheck + eslint + prettier --check
 ## Quick Start Commands
 
 ### Build and Test
+Gradle-команды выполняются в `server/` (`cd server`); `mise run …` — из корня.
 ```bash
-# Build the entire project (server + shared modules)
+# Build the server
 ./gradlew build
 
 # Run all tests
@@ -75,7 +96,7 @@ npm run check   # typecheck + eslint + prettier --check
 # Run tests in parallel (faster)
 ./gradlew test --parallel --max-workers=4
 
-# E2E: собрать образы, поднять стенд, прогнать Playwright, удалить стенд
+# E2E (из корня): собрать образы, поднять стенд, прогнать Playwright, удалить стенд
 mise run e2e
 ```
 
@@ -87,18 +108,20 @@ mise run e2e
 ### Running the Server and CLI
 Tooling (Java 25, Node 24) and tasks live in `mise.toml`; `mise tasks` lists them.
 ```bash
-mise run server              # = bin/athletica serve
-mise run admin org find ЦР   # = bin/athletica admin org find ЦР
+mise run server              # = server/bin/athletica serve
+mise run admin org find ЦР   # = server/bin/athletica admin org find ЦР
 ```
-`bin/athletica` quietly rebuilds `athletica.jar` and runs it (see `docs/cli.md`).
+`server/bin/athletica` quietly rebuilds `athletica.jar` and runs it (see `docs/cli.md`).
 
 ## Project Structure
 
 ### Modules
-- **server**: Ktor backend (REST API, database access, business logic)
-- **shared**: Kotlin Multiplatform code (shared request/response schemas, IDs), пока только JVM-таргет; задел под будущие мобильные KMP-клиенты
-- **web**: веб-фронтенд — TypeScript + React + Vite, отдаётся с `/`. Не Gradle-модуль, см. `web/README.md`
+- **server**: Ktor backend (REST API, database access, business logic) — общий для CRM и кабинета; самостоятельный Gradle-проект
+- **crm/web**: веб-фронтенд CRM (с лендингом) — TypeScript + React + Vite, отдаётся с `/`, см. `crm/web/README.md`
+- **cabinet/web**: веб-кабинет клиента, см. `cabinet/web/README.md`
+- **typespec**: спека HTTP API на TypeSpec (`main.tsp`) и собственные эмиттеры (`emitters/`), по которым генерируется код сервера и клиентов; переход на spec-first в процессе, см. `typespec/README.md`
 - **e2e**: смоук-тесты Playwright на полном стенде (прод-compose + оверлей), см. `e2e/README.md`
+- **dev**: локальное окружение (compose, dev-nginx, сертификаты); **deploy**: всё, что уходит на сервер, в раскладке `/opt/athletica-crm`, см. `deploy/DEPLOY.md`
 
 ### Key Directories in `server/src/main/kotlin/org/athletica/crm/`
 
@@ -138,8 +161,9 @@ mise run admin org find ЦР   # = bin/athletica admin org find ЦР
 │   ├── sessions/         # Session commands
 │   └── messaging/        # Messaging commands
 │
-├── routes/                # HTTP route definitions
-│   ├── RouteWithContext.kt  # post/get helpers
+├── api/generated/         # Из спеки: модели, интерфейсы XxxApi и Route.xxxRoutes() (не редактируются)
+├── routes/                # Реализации сгенерированных XxxApi
+│   ├── EmployeeContexts.kt  # contextFromRequest(), язык и IP запроса
 │   ├── AuthRoutes.kt
 │   ├── ClientsRoutes.kt
 │   └── [domain]Routes.kt   # One per domain
@@ -169,7 +193,7 @@ mise run admin org find ЦР   # = bin/athletica admin org find ЦР
 
 | Элемент | Правило |
 |---|---|
-| Интерфейс `XxxView` | один метод, `context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<DomainError>)` |
+| Интерфейс `XxxView` | один метод, `context(ctx: EmployeeRequestContext, tr: Transaction)` |
 | Реализация `DbXxxView` | один SQL на запрос (+ отдельный `COUNT` для пагинации) |
 | Вход `XxxQuery` | собственный тип; нормализация (`limit.coerceIn`, `blank → null`, маппинг полей сортировки) — работа routes |
 | Выход | **тип из `api.schemas` напрямую** |
@@ -185,7 +209,7 @@ mise run admin org find ЦР   # = bin/athletica admin org find ЦР
   `ClientAccountContext` (приглашения и список профилей аккаунта), а не `EmployeeRequestContext`; данные
   клиента проверяют подключённый доступ в том же SQL (`ClientProfileContexts.CONNECTED_ACCESS_IDS`);
   см. «Клиентский контур» в `docs/ARCHITECTURE_CORE.md`.
-- Исключение из «сортировки в SQL»: признак, выведенный общим правилом из `shared` (например
+- Исключение из «сортировки в SQL»: признак, выведенный общим правилом из `core` (например
   `ActiveStatus` — «заканчивается», «к закрытию»), считается в Kotlin, а не копируется в SQL;
   сортировать по нему в Kotlin допустимо только в непостраничной проекции с небольшим ответом
   (состав одной группы — `DbGroupRosterView`). «Сегодня» такая проекция получает из `XxxQuery`
@@ -201,30 +225,36 @@ mise run admin org find ЦР   # = bin/athletica admin org find ЦР
 синхронным SQL по таблицам записи. Интерфейс `XxxView` — точка, в которой такой
 переход был бы возможен без изменения routes.
 
-### 2. Arrow Either for Error Handling
+### 2. Ошибки — исключения
 ```kotlin
-// Return type: Either<DomainError, SuccessValue>
-context(RequestContext, tr: Transaction)
-suspend fun doSomething(): Either<DomainError, String> = either {
-    val result = validate().bind()  // Short-circuit on error
-    processData(result)
+context(ctx: EmployeeRequestContext, tr: Transaction)
+suspend fun rename(id: GroupId, name: NonBlankName): Group {
+    val group = ensureNotNull(groups.byId(id)) { CommonDomainError("GROUP_NOT_FOUND", "Группа не найдена") }
+    ensure(ctx.hasPermission(CAN_MANAGE_GROUPS)) { CommonDomainError("PERMISSION_DENIED", "Нет прав") }
+    return group.renamed(name)
 }
-
-// Caller uses assertIs<Either.Right<T>> in tests or .getOrElse { } in production
 ```
 
-- **Logical errors** (bad input, business constraints, unavailable resource) → `Either.Left`
-- **`fold`** — terminal handling of both branches (e.g., in routes)
-- **`map`/`mapLeft`** — transform values in a pipeline; not for side effects
-- **`when` on type** — only when different subtypes need different logic
-- **`throw`/`try-catch`** — only for true exceptional conditions (JVM bugs, OOM) or wrapping third-party libraries at the boundary; never inside business logic
-- Explicit `catch` inside business logic is a sign the error should be modelled as `Either`
+- Иерархия (`core/errors/AppError.kt`): `AppError` — `open class` поверх `RuntimeException`
+  с `code` и `message`; `DomainError : AppError` — бизнес-ошибка; `CommonDomainError` — data class на 80% случаев.
+- Ожидаемая ошибка бросается `throw` или через `ensure`/`ensureNotNull` из `core/errors` (Kotlin contracts:
+  после вызова работает smart cast). `require`/`check` не подходят — у них нет `code`.
+- HTTP-ответ на ошибку даёт только `StatusPages` в `Application.kt`: `EmployeeBlocked`/`SessionRevoked` → 401,
+  `DomainError` и `InvalidValue` → 400 `ErrorResponse(code, message)`, всё остальное → 500 `INTERNAL_ERROR` с записью в лог.
+  Маршрут ошибки не ловит.
+- `catch` — только по конкретному типу и только на границах: `StatusPages`; верхний цикл фоновых задач и CLI
+  (`Exception`); вызов инструмента в `AssistantService` (`DomainError` → JSON для модели); сериализаторы умных
+  конструкторов (`DomainError` → `SerializationException`); `ValueParsers` и разбор строк импорта (ошибка строки);
+  `VerificationCodeDelivery` (`CodeDeliveryError.Undeliverable` → следующий канал); вебхук ЮKassa
+  (`PaymentAlreadyProcessed` → 200). Обёртки библиотек на границе
+  ловят исключения библиотеки. Широкий `catch` в бизнес-логике запрещён.
+- Транзакция `Database.transaction` откатывается на любом исключении.
 
 ### 3. Kotlin Context Parameters (Receiver Types)
 ```kotlin
 // Function requires RequestContext in scope
 context(RequestContext)
-suspend fun clientList(request: ClientListRequest): Either<DomainError, List<ClientListItem>> {
+suspend fun clientList(request: ClientListRequest): List<ClientListItem> {
     // RequestContext is implicitly available (userId, orgId, acting employee)
 }
 
@@ -243,11 +273,11 @@ context(db, requestContext) {
 ```
 HTTP Request
     ↓
-RouteWithContext (post/get)
+Сгенерированный Route.xxxRoutes(): authenticate("EmployeeJwt"), разбор тела и query
     ↓
-contextFromRequest() → RequestContext (JWT claims + permissions)
+contextFromRequest() → EmployeeRequestContext (JWT claims + permissions)
     ↓
-body() executes with RequestContext in scope
+метод реализации XxxApi с context(ctx: EmployeeRequestContext)
     ↓
 UseCase function (context(RequestContext) suspend fun ...)
     ↓
@@ -287,16 +317,18 @@ fun `my test`() = runTest {
     val clientId = insertClient(orgId, "Test Client")
 
     // Act: Call function with test context
-    val result = TestPostgres.db.transaction {
+    val clients = TestPostgres.db.transaction {
         context(testContext, this) {
             clientList(ClientListRequest())
         }
     }
 
-    // Assert: Use Arrow assertion
-    val clients = assertIs<Either.Right<List<ClientListItem>>>(result).value
     assertEquals(1, clients.size)
 }
+
+// Ожидаемая ошибка — assertFailsWith с проверкой кода
+val error = assertFailsWith<CommonDomainError> { /* вызов */ }
+assertEquals("GROUP_NOT_FOUND", error.code)
 
 // Test context: shared helper employeeContext() (server/src/test/.../TestEmployeeContext.kt)
 // builds EmployeeRequestContext around an EmployeeStub; no permissions by default
@@ -323,19 +355,19 @@ private val managerContext =
 
 ### Database Access: R2DBC
 - **Why**: Non-blocking reactive database access (compatible with Kotlin coroutines)
-- **Pattern**: `Transaction` receiver type for queries; use `.bind()` for prepared statements
+- **Pattern**: `Transaction` receiver type for queries; `.bind(name, value)` for prepared statement parameters
 - **Pooling**: `r2dbc-pool` for connection pooling
 
 ### Multimodule Gradle
-- **shared**: KMP-модуль (сейчас только `jvm()`); request/response schemas, entity IDs, `Money`, `appJson`. Не зависит от server и не содержит серверной логики
-- **server**: JVM-only, depends on shared
-- Use `projects.shared` in dependencies (type-safe project accessors)
+- **server**: JVM-only; entity IDs, `Money` и прочие типы `core` — в нём же
+- Модели запросов и ответов — сгенерированные из спеки классы `org.athletica.crm.api.generated.models`
+  (не редактируются). Логика над ними (`reportChange`, `exportFormat` и т. п.) — функции-расширения в
+  `org.athletica.crm.api`, а не в моделях
 
 ### Error Handling Strategy
-- **Иерархия ошибок** (`core/errors/AppError.kt`): `AppError` — любая ожидаемая ошибка в `Raise<AppError>`;
-  `DomainError : AppError` — бизнес-ошибка, маршрут отвечает HTTP 400 с её `code`/`message`;
-  любая другая `AppError` (например, ошибка инфраструктуры) — HTTP 500 через `UnhandledAppError` и `StatusPages`.
-  Ответ на ошибку в маршрутах — только через `RoutingCall.respondError`
+- **Иерархия ошибок** (`core/errors/AppError.kt`): `AppError` — любая ожидаемая ошибка (исключение);
+  `DomainError : AppError` — бизнес-ошибка, `StatusPages` отвечает HTTP 400 с её `code`/`message`;
+  любая другая `AppError` (например, ошибка инфраструктуры) — HTTP 500 `INTERNAL_ERROR`. См. «Ошибки — исключения»
 - **Common errors**: `CommonDomainError(code: String, message: String)` for 80% of cases
 - **Client errors**: HTTP 400 (validation) → 404 (not found) → 409 (conflict)
 - **Server errors**: HTTP 500 (log to audit trail)
@@ -348,33 +380,34 @@ private val managerContext =
 **Parse, Don't Validate** (Alexis King) и **Make Illegal States Unrepresentable** (Yaron Minsky).
 
 Реализация в Kotlin: `value class` с приватным основным конструктором и фабричным методом
-в `companion object` с `context(raise: Raise<DomainError>)`, как и остальной код. Дополнительно — `String.toX()`-расширение
-для удобства и кастомный `KSerializer`, чтобы инвариант проверялся уже на десериализации.
-Там, где ошибку нужно разобрать на месте (сериализатор, чтение из БД, тесты), вызов оборачивается
-в `either { ... }`.
+в `companion object`, который бросает `DomainError`. Дополнительно — `String.toX()`-расширение
+для удобства и кастомный `KSerializer`, чтобы инвариант проверялся уже на десериализации:
+сериализатор ловит `DomainError` и бросает `SerializationException`.
 
-**Пример** — `CustomFieldKey` (`shared/src/commonMain/kotlin/org/athletica/crm/core/customfields/CustomFieldKey.kt`):
+**Пример** — `CustomFieldKey` (`server/src/main/kotlin/org/athletica/crm/core/customfields/CustomFieldKey.kt`):
 ```kotlin
 @Serializable(with = CustomFieldKey.Serializer::class)
 @JvmInline
 value class CustomFieldKey private constructor(val value: String) {
     companion object {
         private val REGEX = Regex("[a-z_]+")
-        context(raise: Raise<DomainError>)
         fun from(value: String): CustomFieldKey {
             if (!value.matches(REGEX)) {
-                raise(CommonDomainError("INVALID_FIELD_KEY", "..."))
+                throw CommonDomainError("INVALID_FIELD_KEY", "...")
             }
             return CustomFieldKey(value)
         }
     }
     object Serializer : KSerializer<CustomFieldKey> {
         override fun deserialize(decoder: Decoder): CustomFieldKey =
-            either { from(decoder.decodeString()) }.getOrElse { throw SerializationException(it.message) }
+            try {
+                from(decoder.decodeString())
+            } catch (err: DomainError) {
+                throw SerializationException(err.message)
+            }
         // ...
     }
 }
-context(raise: Raise<DomainError>)
 fun String.toFieldKey(): CustomFieldKey = CustomFieldKey.from(this)
 ```
 
@@ -423,12 +456,14 @@ Domain ничего не знает про схемы запросов и отв
 `@Serializable` на доменной сущности, поля-объекты соседних агрегатов в data class-ах.
 
 ### Нарушения ограничений БД
-- `execute`/`list`/`firstOrNull` требуют `Raise<AppError>`; нарушение ограничения (unique, FK, check)
-  поднимается как `ConstraintViolation(constraint)` (`storage/DbError.kt`) — HTTP 500, если не перемаплено.
+- Нарушение ограничения (unique, FK, check) в `execute`/`list`/`firstOrNull`
+  бросается как `ConstraintViolation(constraint)` (`storage/DbError.kt`) — HTTP 500, если не перемаплено.
 - Ожидаемое нарушение переводится в доменную ошибку по имени ограничения прямо в запросе:
   `.onViolation("uq_groups_org_name") { CommonDomainError(...) }`. `catch` исключений драйвера в `domain/` не нужен.
+- Значение, которое PostgreSQL отверг как данные (SQLSTATE класса 22 из списка в `storage/DbError.kt`: длина строки,
+  переполнение числа, неразбираемая дата), бросается как `InvalidValue` — HTTP 400 `INVALID_VALUE`: значение пришло
+  от клиента. Прочие ошибки класса 22 (деление на ноль, неизвестный пояс в `AT TIME ZONE`) — ошибка запроса, HTTP 500.
 - Прочие ошибки драйвера (соединение, синтаксис SQL) остаются исключениями.
-- Код вне HTTP-запроса (фоновые задачи, CLI, тестовые фикстуры) оборачивает обращения к БД в `orThrow { }`.
 
 ## Dependency Injection (Manual)
 
@@ -445,8 +480,9 @@ No reflection-based DI framework; all wiring is explicit and visible.
 ### Adding a New Usecase (команда)
 1. Create business logic in `usecases/[domain]/` (context-based)
 2. Create test in `server/src/test/kotlin/org/athletica/crm/usecases/`
-3. Register route in `routes/[Domain]Routes.kt` using `post` or `get`
-4. Return `Either<DomainError, SuccessType>`
+3. Описать операцию в спеке `typespec/main.tsp`, выполнить `mise run generate` и реализовать
+   новый метод сгенерированного `XxxApi` в `routes/[Domain]Routes.kt`
+4. Return the result; expected failures are thrown as `DomainError`
 
 Если функция ничего не меняет и только собирает данные — это не usecase,
 а проекция: см. ниже.
@@ -455,7 +491,8 @@ No reflection-based DI framework; all wiring is explicit and visible.
 1. Создать `read/[раздел]/XxxView.kt`: интерфейс + `XxxQuery`; возвращать тип из `api.schemas`
 2. Создать `read/[раздел]/DbXxxView.kt` — один SQL, скоуп по `ctx.orgId`
 3. Зарегистрировать в `ReadViews`
-4. В маршруте вызвать `views.xxx` и отдать результат; нормализацию запроса делать в routes
+4. Описать операцию в спеке, перегенерировать и в методе `XxxApi` (routes) вызвать `views.xxx`;
+   нормализацию запроса делать там же
 5. Написать DB-тест в `server/src/test/kotlin/org/athletica/crm/read/[раздел]/`
 
 ### Adding a New Domain Aggregate
@@ -585,7 +622,7 @@ if (updatedRows == 0L) {
 ### Dependency Injection
 Inject via constructor only. Field injection and `lateinit var` are forbidden except when no other initialization is possible. Prefer `val`; use `by lazy` when the dependency requires a resource that starts after class construction.
 
-## Web Client (`web/`, TypeScript)
+## Web Client (`crm/web/`, TypeScript)
 
 Строгость держат инструменты (`tsc`, ESLint `strictTypeChecked`, `type-coverage --strict` 100%);
 `npm run check` падает на любом нарушении, так же падают Docker-сборка и CI.
@@ -593,12 +630,12 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
 - Запрещены `any`, `as` (кроме `as const`), non-null `!`, `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`.
   `eslint-disable` в коде не действует (`noInlineConfig`) и сам считается ошибкой.
 - Исключения — только в конфигурации (`eslint.config.js`, `package.json`) с комментарием о причине,
-  и с записью в `web/README.md` («Исключения из строгих правил»).
+  и с записью в `crm/web/README.md` («Исключения из строгих правил»).
 - Данные извне (ответы API, `JSON.parse`, `localStorage`, search-параметры) декодируются zod-схемой,
   а не приводятся к типу. Ответы API декодирует `api/client.ts` сгенерированными схемами.
-- Схемы API не пишутся руками: они генерируются из Kotlin (`npm run contracts`) в
-  `web/src/api/generated/contracts.ts`. Файл не редактируется, после изменения схем в `shared`
-  или маршрутов на сервере — перегенерировать и закоммитить.
+- Схемы API не пишутся руками: zod-эмиттер генерирует их из спеки `typespec/main.tsp`
+  (`npm run contracts`) в `crm/web/src/api/generated/contracts.ts`. Файл не редактируется: после изменения
+  схем или маршрутов на сервере — поправить спеку, перегенерировать и закоммитить.
 - Варианты объединений разбираются исчерпывающим `switch` без `default`
   (`switch-exhaustiveness-check`); `ApiError` — только так.
 - Ошибки API — значения `ApiResult`, не исключения; в исключение `ApiResult` превращается только
@@ -606,7 +643,7 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
 - Все видимые строки — из словарей `src/i18n/ru.ts` / `en.ts`; KDoc и комментарии — на русском,
   как в Kotlin-коде.
 
-Типовые приёмы с примерами — в `web/README.md`.
+Типовые приёмы с примерами — в `crm/web/README.md`.
 
 ## Known Constraints & Gotchas
 
@@ -614,7 +651,7 @@ Inject via constructor only. Field injection and `lateinit var` are forbidden ex
 
 2. **TestPostgres.truncate() Is Global**: All tests share the same database connection pool. Use `@Before` to clean up between tests, or tests will pollute each other.
 
-3. **Arrow Either Short-Circuit**: `.bind()` only works inside `either { }` blocks; calling `.bind()` on a raw `Either` type outside throws an exception. Use `.getOrElse { }` or pattern match instead.
+3. **Broad `catch` Swallows Domain Errors**: `catch (e: Exception)` also catches `DomainError`. Catch only concrete types, and only at the boundaries listed in «Ошибки — исключения».
 
 4. **FK Constraints on Insert**: If you insert a client with a non-existent orgId, PostgreSQL will reject it. Tests use valid IDs; production must validate.
 

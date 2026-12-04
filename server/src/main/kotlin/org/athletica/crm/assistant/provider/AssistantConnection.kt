@@ -6,6 +6,7 @@ import ai.koog.prompt.executor.clients.anthropic.AnthropicClientSettings
 import ai.koog.prompt.executor.clients.anthropic.AnthropicLLMClient
 import ai.koog.prompt.executor.clients.deepseek.DeepSeekClientSettings
 import ai.koog.prompt.executor.clients.deepseek.DeepSeekLLMClient
+import ai.koog.prompt.executor.clients.openai.OpenAIClientSettings
 import ai.koog.prompt.executor.clients.openai.OpenAILLMClient
 import ai.koog.prompt.executor.clients.openai.base.AbstractOpenAILLMClient
 import ai.koog.prompt.executor.clients.openrouter.OpenRouterLLMClient
@@ -38,15 +39,24 @@ class AssistantConnection internal constructor(
             val provider = config.propertyOrNull("$path.provider")?.getString().orEmpty()
             val model = config.propertyOrNull("$path.model")?.getString().orEmpty()
             val key = config.propertyOrNull("$path.apiKey")?.getString().orEmpty()
-            val connection = create(provider, model, key)
+            val baseUrl = config.propertyOrNull("$path.baseUrl")?.getString().orEmpty()
+            val connection = create(provider, model, key, baseUrl)
             if (!connection.available && listOf(provider, model, key).any { it.isNotBlank() }) {
                 org.slf4j.LoggerFactory.getLogger(AssistantConnection::class.java).warn("Assistant connection {} unavailable: incomplete configuration or unsupported provider", path)
             }
             return connection
         }
 
-        /** Неполные и неизвестные настройки оставляют CRM работоспособной без AI. */
-        internal fun create(provider: String, model: String, apiKey: String): AssistantConnection {
+        /**
+         * Неполные и неизвестные настройки оставляют CRM работоспособной без AI. Непустой [baseUrl]
+         * подключает провайдера `openai` к OpenAI-совместимому API по этому адресу (на стенде e2e — заглушка).
+         */
+        internal fun create(
+            provider: String,
+            model: String,
+            apiKey: String,
+            baseUrl: String = "",
+        ): AssistantConnection {
             if (model.isBlank() || apiKey.isBlank()) {
                 return unavailable()
             }
@@ -69,7 +79,7 @@ class AssistantConnection internal constructor(
                 )
             val client =
                 when (name) {
-                    "openai" -> OpenAILLMClient(apiKey)
+                    "openai" -> if (baseUrl.isBlank()) OpenAILLMClient(apiKey) else OpenAILLMClient(apiKey, OpenAIClientSettings(baseUrl.trim()))
                     "anthropic" -> AnthropicLLMClient(apiKey, AnthropicClientSettings(modelVersionsMap = mapOf(languageModel to languageModel.id)))
                     "openrouter" -> OpenRouterLLMClient(apiKey)
                     "deepseek" -> deepSeekClient(apiKey)

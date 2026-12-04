@@ -1,17 +1,14 @@
 package org.athletica.crm.read.employees
 
-import arrow.core.getOrElse
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.employees.EmployeeAccessStatus
+import org.athletica.crm.api.generated.models.EmployeeAccessStatus
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
@@ -21,7 +18,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -50,20 +46,18 @@ class DbEmployeeListViewTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", orgId).bind("name", "Org").execute()
-                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                    .bind("id", otherOrgId).bind("name", "Other Org").execute()
-            }
+        TestPostgres.truncate()
+        runBlocking {
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", orgId).bind("name", "Org").execute()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                .bind("id", otherOrgId).bind("name", "Other Org").execute()
         }
     }
 
     /** Вставляет сотрудника [name] в организацию [org]; [isOwner] — признак владельца. */
     private suspend fun insertEmployee(name: String, org: OrgId = orgId, isOwner: Boolean = false): EmployeeId =
-        orThrow {
+        run {
             val id = EmployeeId.new()
             TestPostgres.db
                 .sql("INSERT INTO employees (id, org_id, name, is_owner) VALUES (:id, :orgId, :name, :isOwner)")
@@ -74,7 +68,7 @@ class DbEmployeeListViewTest {
 
     /** Создаёт роль [name] и назначает её сотруднику [employeeId]. */
     private suspend fun assignRole(employeeId: EmployeeId, name: String): Uuid =
-        orThrow {
+        run {
             val roleId = Uuid.random()
             TestPostgres.db
                 .sql("INSERT INTO roles (id, org_id, name) VALUES (:id, :orgId, :name)")
@@ -88,9 +82,9 @@ class DbEmployeeListViewTest {
         }
 
     private suspend fun list(now: Instant = NOW) =
-        either {
+        run {
             TestPostgres.db.transaction { context(ctx) { view.list(EmployeeListQuery(now)) } }
-        }.getOrElse { fail("Unexpected error: $it") }
+        }
 
     @Test
     fun `возвращает пустой список если сотрудников нет`() =
@@ -98,7 +92,7 @@ class DbEmployeeListViewTest {
             val response = list()
 
             assertTrue(response.employees.isEmpty())
-            assertEquals(0u, response.total)
+            assertEquals(0, response.total)
         }
 
     @Test
@@ -110,7 +104,7 @@ class DbEmployeeListViewTest {
             val response = list()
 
             assertEquals(listOf("Свой"), response.employees.map { it.name })
-            assertEquals(1u, response.total)
+            assertEquals(1, response.total)
         }
 
     @Test
@@ -125,6 +119,21 @@ class DbEmployeeListViewTest {
 
             assertEquals(listOf("Борис", "Антон", "Михаил", "Яков"), response.employees.map { it.name })
             assertTrue(response.employees.first().isOwner)
+        }
+
+    @Test
+    fun `отдаёт телефон и email сотрудника`() =
+        runTest {
+            val id = insertEmployee("Анна")
+            TestPostgres.db
+                .sql("UPDATE employees SET phone_no = '+79990001122', email = 'anna@example.com' WHERE id = :id")
+                .bind("id", id)
+                .execute()
+            insertEmployee("Борис")
+
+            val response = list()
+
+            assertEquals(listOf("+79990001122" to "anna@example.com", null to null), response.employees.map { it.phoneNo to it.email })
         }
 
     @Test
@@ -147,7 +156,7 @@ class DbEmployeeListViewTest {
      * [blocked] — признак блокировки.
      */
     private suspend fun grantAccess(id: EmployeeId, lastSeenAgo: Duration? = null, blocked: Boolean = false) =
-        orThrow {
+        run {
             val userId = UserId.new()
             TestPostgres.db
                 .sql("INSERT INTO users (id, login, password_hash) VALUES (:id, :login, :hash)")

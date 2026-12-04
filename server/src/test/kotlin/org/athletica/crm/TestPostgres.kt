@@ -1,7 +1,6 @@
 package org.athletica.crm
 
 import kotlinx.coroutines.runBlocking
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.audit.PostgresAuditLog
 import org.athletica.crm.domain.auth.DbAuth
 import org.athletica.crm.domain.auth.DbUsers
@@ -17,6 +16,7 @@ import org.athletica.crm.domain.settings.DbUserDisplaySettings
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.storage.Database
 import org.testcontainers.containers.PostgreSQLContainer
+import kotlin.time.Clock
 
 /**
  * Singleton-контейнер PostgreSQL, общий для всех интеграционных тестов.
@@ -35,8 +35,8 @@ object TestPostgres {
     val auth =
         PasswordHasher().let { hasher ->
             DbAuth(
-                hasher, DbEmployees(DbUsers(hasher), DbRoles()), DbOrganizations(), DbBranches(), DbUserDisplaySettings(),
-                EmailVerifications(DbOrgEmails(), DbNotifications(), PostgresAuditLog(), EmailVerificationConfig("http://localhost:5173")),
+                hasher, DbEmployees(DbUsers(hasher), DbRoles(), Clock.System), DbOrganizations(), DbBranches(), DbUserDisplaySettings(),
+                EmailVerifications(DbOrgEmails(), DbNotifications(Clock.System), PostgresAuditLog(), EmailVerificationConfig("http://localhost:5173")),
             )
         }
 
@@ -46,7 +46,7 @@ object TestPostgres {
      * удаление users тянет employees (ON DELETE CASCADE) → employee_roles.
      */
     fun truncate(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 db.sql("TRUNCATE users, organizations, channel_integrations, client_app_accounts, client_app_codes CASCADE").execute()
             }

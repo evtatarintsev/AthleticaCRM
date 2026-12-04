@@ -1,12 +1,10 @@
 package org.athletica.crm.read.clients
 
-import arrow.core.Either
-import arrow.core.raise.either
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.clients.ClientListResponse
-import org.athletica.crm.api.schemas.clients.ClientState
+import org.athletica.crm.api.generated.models.ClientListResponse
+import org.athletica.crm.api.generated.models.ClientState
 import org.athletica.crm.core.DateRange
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.Lang
@@ -17,7 +15,6 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.entityids.toGroupId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.domain.employees.EmployeePermission
@@ -26,7 +23,6 @@ import org.athletica.crm.storage.asUuid
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -43,7 +39,7 @@ class DbClientListViewTest {
     private val orgToday = LocalDate(2026, 11, 20)
 
     private suspend fun insertOrg(name: String = "Test Org"): Uuid =
-        orThrow {
+        run {
             val orgId = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
@@ -60,7 +56,7 @@ class DbClientListViewTest {
         birthday: LocalDate? = null,
         archived: Boolean = false,
     ): ClientId =
-        orThrow {
+        run {
             val clientId = ClientId.new()
             TestPostgres.db
                 .sql(
@@ -80,7 +76,7 @@ class DbClientListViewTest {
         }
 
     private suspend fun ensureBranch(orgId: Uuid): Uuid =
-        orThrow {
+        run {
             val existing =
                 TestPostgres.db
                     .sql("SELECT id FROM branches WHERE org_id = :orgId LIMIT 1")
@@ -98,7 +94,7 @@ class DbClientListViewTest {
         }
 
     private suspend fun insertGroup(orgId: Uuid, name: String): Uuid =
-        orThrow {
+        run {
             val groupId = Uuid.generateV7()
             val branchId = ensureBranch(orgId)
             TestPostgres.db
@@ -112,18 +108,16 @@ class DbClientListViewTest {
         }
 
     private suspend fun addClientToGroup(clientId: ClientId, groupId: Uuid) {
-        orThrow {
-            TestPostgres.db
-                .sql("INSERT INTO enrollments (client_id, group_id) VALUES (:clientId, :groupId)")
-                .bind("clientId", clientId)
-                .bind("groupId", groupId)
-                .execute()
-        }
+        TestPostgres.db
+            .sql("INSERT INTO enrollments (client_id, group_id) VALUES (:clientId, :groupId)")
+            .bind("clientId", clientId)
+            .bind("groupId", groupId)
+            .execute()
     }
 
     /** Создаёт пользователя и сотрудника-владельца организации; возвращает id сотрудника. */
     private suspend fun insertEmployee(orgId: Uuid): EmployeeId =
-        orThrow {
+        run {
             val userId = UserId.new()
             val employeeId = EmployeeId.new()
             TestPostgres.db
@@ -164,24 +158,22 @@ class DbClientListViewTest {
         label: String? = null,
         isPrimary: Boolean = false,
     ) {
-        orThrow {
-            TestPostgres.db
-                .sql(
-                    """
-                    INSERT INTO client_contacts (id, org_id, client_id, type, value, label, is_primary, position)
-                    VALUES (:id, :orgId, :clientId, :type, :value, :label, :isPrimary OR NOT EXISTS (SELECT 1 FROM client_contacts WHERE client_id = :clientId AND type = :type), :position)
-                    """.trimIndent(),
-                )
-                .bind("id", Uuid.generateV7())
-                .bind("orgId", orgId)
-                .bind("clientId", clientId)
-                .bind("type", type)
-                .bind("value", value)
-                .bind("label", label)
-                .bind("isPrimary", isPrimary)
-                .bind("position", nextContactPosition++)
-                .execute()
-        }
+        TestPostgres.db
+            .sql(
+                """
+                INSERT INTO client_contacts (id, org_id, client_id, type, value, label, is_primary, position)
+                VALUES (:id, :orgId, :clientId, :type, :value, :label, :isPrimary OR NOT EXISTS (SELECT 1 FROM client_contacts WHERE client_id = :clientId AND type = :type), :position)
+                """.trimIndent(),
+            )
+            .bind("id", Uuid.generateV7())
+            .bind("orgId", orgId)
+            .bind("clientId", clientId)
+            .bind("type", type)
+            .bind("value", value)
+            .bind("label", label)
+            .bind("isPrimary", isPrimary)
+            .bind("position", nextContactPosition++)
+            .execute()
     }
 
     private fun ctx(orgId: Uuid) =
@@ -199,14 +191,14 @@ class DbClientListViewTest {
 
     private suspend fun page(orgId: Uuid, query: ClientListQuery): ClientListResponse {
         val result =
-            either {
+            run {
                 TestPostgres.db.transaction {
                     context(ctx(orgId)) {
                         DbClientListView().page(query)
                     }
                 }
             }
-        return assertIs<Either.Right<ClientListResponse>>(result).value
+        return result
     }
 
     @Test
@@ -215,7 +207,7 @@ class DbClientListViewTest {
             val orgId = insertOrg()
             val result = page(orgId, ClientListQuery(today = orgToday))
             assertTrue(result.clients.isEmpty())
-            assertEquals(0u, result.total)
+            assertEquals(0, result.total)
         }
 
     @Test
@@ -226,7 +218,7 @@ class DbClientListViewTest {
             insertClient(orgId, "Борис")
             val result = page(orgId, ClientListQuery(today = orgToday))
             assertEquals(2, result.clients.size)
-            assertEquals(2u, result.total)
+            assertEquals(2, result.total)
         }
 
     @Test
@@ -380,7 +372,7 @@ class DbClientListViewTest {
                 )
             val first = page(orgId, query)
             assertEquals(listOf(today, annas.first()), first.clients.map { it.id })
-            assertEquals(5u, first.total)
+            assertEquals(5, first.total)
             val all = (0..4 step 2).flatMap { page(orgId, query.copy(offset = it)).clients }.map { it.id }
             assertEquals(listOf(today) + annas + listOf(boris, january), all)
             assertEquals(
@@ -468,11 +460,11 @@ class DbClientListViewTest {
 
             val firstPage = page(orgId, ClientListQuery(today = orgToday, sort = listOf(ClientSortCriterion(ClientSortColumn.NAME)), limit = 2, offset = 0))
             assertEquals(listOf("A", "B"), firstPage.clients.map { it.name })
-            assertEquals(5u, firstPage.total)
+            assertEquals(5, firstPage.total)
 
             val secondPage = page(orgId, ClientListQuery(today = orgToday, sort = listOf(ClientSortCriterion(ClientSortColumn.NAME)), limit = 2, offset = 2))
             assertEquals(listOf("C", "D"), secondPage.clients.map { it.name })
-            assertEquals(5u, secondPage.total)
+            assertEquals(5, secondPage.total)
         }
 
     @Test
@@ -482,7 +474,7 @@ class DbClientListViewTest {
             listOf("A", "B", "C").forEach { insertClient(orgId, it) }
             val result = page(orgId, ClientListQuery(today = orgToday, limit = 10, offset = 100))
             assertTrue(result.clients.isEmpty())
-            assertEquals(3u, result.total)
+            assertEquals(3, result.total)
         }
 
     @Test
@@ -494,7 +486,7 @@ class DbClientListViewTest {
             val result = page(orgId, ClientListQuery(today = orgToday, limit = null))
 
             assertEquals(listOf("A", "B", "C", "D", "E"), result.clients.map { it.name })
-            assertEquals(5u, result.total)
+            assertEquals(5, result.total)
         }
 
     @Test
@@ -591,7 +583,7 @@ class DbClientListViewTest {
             val result = page(orgId, ClientListQuery(today = orgToday, birthday = DateRange(LocalDate(2026, 6, 19), LocalDate(2026, 6, 19))))
             assertEquals(1, result.clients.size)
             assertEquals("Именинник", result.clients.single().name)
-            assertEquals(1u, result.total)
+            assertEquals(1, result.total)
         }
 
     @Test
@@ -604,7 +596,7 @@ class DbClientListViewTest {
             insertClient(orgId, "Без ДР", birthday = null)
             val result = page(orgId, ClientListQuery(today = orgToday, birthday = DateRange(LocalDate(2026, 6, 19), LocalDate(2026, 6, 25))))
             assertEquals(2, result.clients.size)
-            assertEquals(2u, result.total)
+            assertEquals(2, result.total)
             assertTrue(result.clients.any { it.name == "Начало недели" })
             assertTrue(result.clients.any { it.name == "Конец недели" })
         }
@@ -616,7 +608,7 @@ class DbClientListViewTest {
             insertClient(orgId, "Без ДР", birthday = null)
             val result = page(orgId, ClientListQuery(today = orgToday, birthday = DateRange(LocalDate(2026, 6, 19), LocalDate(2026, 6, 19))))
             assertEquals(0, result.clients.size)
-            assertEquals(0u, result.total)
+            assertEquals(0, result.total)
         }
 
     @Test

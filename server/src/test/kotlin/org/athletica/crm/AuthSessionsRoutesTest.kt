@@ -1,7 +1,5 @@
 package org.athletica.crm
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import io.ktor.client.request.get
@@ -18,9 +16,9 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.auth.DevicePlatform
-import org.athletica.crm.api.schemas.auth.LoginResponse
-import org.athletica.crm.api.schemas.auth.SessionListResponse
+import org.athletica.crm.api.generated.models.DevicePlatform
+import org.athletica.crm.api.generated.models.LoginResponse
+import org.athletica.crm.api.generated.models.SessionListResponse
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.EmployeeId
@@ -31,7 +29,6 @@ import org.junit.Before
 import java.util.Date
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -49,7 +46,7 @@ class AuthSessionsRoutesTest {
     /** Регистрирует организацию с владельцем `owner@example.com` и возвращает владельца. */
     private suspend fun signUpOwner(): AuthenticatedUser {
         val result =
-            either {
+            run {
                 di.database.transaction {
                     di.auth.signup(
                         SignUp(
@@ -65,7 +62,7 @@ class AuthSessionsRoutesTest {
                     )
                 }
             }
-        return assertIs<Either.Right<AuthenticatedUser>>(result).value
+        return result
     }
 
     /** Входит логином [login] в филиал владельца [owner] с User-Agent [userAgent]. */
@@ -140,6 +137,21 @@ class AuthSessionsRoutesTest {
                 assertEquals(HttpStatusCode.Unauthorized, get(phone.accessToken, "auth/me").status)
                 assertNotEquals(HttpStatusCode.OK, refresh(phone.refreshToken).status)
                 assertEquals(1, sessions(laptop.accessToken).items.size)
+            }
+        }
+
+    @Test
+    fun `обновление без токена или с испорченным токеном — ошибка с кодом`() =
+        runTest {
+            testApplication {
+                application { context(di) { configureServer() } }
+                val missing = client.post("/api/auth/refresh-token")
+                val broken = refresh("not-a-jwt")
+
+                listOf(missing, broken).forEach {
+                    assertEquals(HttpStatusCode.BadRequest, it.status)
+                    assertTrue("INVALID_REFRESH_TOKEN" in it.bodyAsText())
+                }
             }
         }
 
@@ -274,7 +286,7 @@ class AuthSessionsRoutesTest {
         }
 
     @Test
-    fun `сеанс сотрудника завершается из карточки, сеанс владельца — нет`() =
+    fun `владелец завершает сеанс сотрудника из карточки, сотруднику чужие сеансы недоступны`() =
         runTest {
             val owner = signUpOwner()
             testApplication {
@@ -290,10 +302,13 @@ class AuthSessionsRoutesTest {
                 assertEquals(HttpStatusCode.Unauthorized, get(anna.accessToken, "auth/me").status)
 
                 val annaAgain = login(owner, "anna@example.com")
-                val ownerSession = sessions(annaAgain.accessToken, "employees/sessions?employeeId=${owner.employeeId}").items.first().id
+                val ownerSession = sessions(ownerToken, "auth/sessions").items.first().id
+                val listed = get(annaAgain.accessToken, "employees/sessions?employeeId=${owner.employeeId}")
+                assertEquals(HttpStatusCode.BadRequest, listed.status)
+                assertTrue("PERMISSION_DENIED" in listed.bodyAsText())
                 val rejected = post(annaAgain.accessToken, "employees/sessions/terminate", """{"employeeId":"${owner.employeeId}","sessionId":"$ownerSession"}""")
                 assertEquals(HttpStatusCode.BadRequest, rejected.status)
-                assertTrue("EMPLOYEE_OWNER_CANNOT_BE_BLOCKED" in rejected.bodyAsText())
+                assertTrue("PERMISSION_DENIED" in rejected.bodyAsText())
             }
         }
 

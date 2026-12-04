@@ -1,11 +1,9 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
-import org.athletica.crm.api.schemas.clientapp.ClientAppInvitationSchema
-import org.athletica.crm.api.schemas.clientapp.ClientAppInvitationsResponse
+import org.athletica.crm.api.generated.models.ClientAppInvitationSchema
+import org.athletica.crm.api.generated.models.ClientAppInvitationsResponse
 import org.athletica.crm.core.ClientAccountContext
 import org.athletica.crm.core.entityids.toOrgId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
 import org.athletica.crm.storage.asInt
@@ -14,7 +12,7 @@ import org.athletica.crm.storage.asUuid
 
 /** [ClientAppInvitationsView] одним SQL по доступам номера аккаунта. */
 class DbClientAppInvitationsView : ClientAppInvitationsView {
-    context(ctx: ClientAccountContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientAccountContext, tr: Transaction)
     override suspend fun invitations(): ClientAppInvitationsResponse =
         ClientAppInvitationsResponse(
             tr.sql(

@@ -9,7 +9,7 @@ import {
   todayInOrg,
 } from "../support/data";
 import { call } from "../support/api";
-import { uuidv7 } from "../../web/src/lib/uuid";
+import { uuidv7 } from "../../crm/web/src/lib/uuid";
 import { expect, test } from "../support/fixtures";
 import { t } from "../support/i18n";
 

@@ -1,10 +1,9 @@
 package org.athletica.crm.usecases.payments
 
-import arrow.core.raise.context.Raise
-import org.athletica.crm.api.schemas.payment.PaymentUrlResponse
+import org.athletica.crm.api.generated.models.PaymentUrlResponse
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Money
+import org.athletica.crm.core.permissions.requireOrgBalanceAccess
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.audit.logCreate
 import org.athletica.crm.domain.payment.PaymentCreateRequest
@@ -18,11 +17,11 @@ import kotlin.uuid.Uuid
  * Инициирует платёж на [amount] с назначением [description]: создаёт платёж у шлюза,
  * сохраняет ожидающую транзакцию и возвращает URL формы оплаты.
  *
- * Сумма проверяется до обращения к шлюзу. Сетевой вызов выполняется вне БД-транзакции,
+ * Пополняет сотрудник с правом на баланс организации. Сумма проверяется до обращения к шлюзу. Сетевой вызов выполняется вне БД-транзакции,
  * чтобы не держать соединение во время запроса; сбой шлюза поднимается как
  * [org.athletica.crm.domain.payment.PaymentGatewayError].
  */
-context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext)
 suspend fun initiatePayment(
     db: Database,
     audit: AuditLog,
@@ -31,6 +30,7 @@ suspend fun initiatePayment(
     amount: Money,
     description: String,
 ): PaymentUrlResponse {
+    requireOrgBalanceAccess()
     ensurePaymentAmountPositive(amount)
 
     val gatewayResult =

@@ -1,15 +1,13 @@
 package org.athletica.crm.read.sessions
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.sessions.SessionDetailResponse
+import org.athletica.crm.api.generated.models.SessionDetailResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toHallId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
@@ -20,7 +18,7 @@ import org.athletica.crm.storage.asStringOrNull
 import org.athletica.crm.storage.asUuid
 
 class DbSessionDetailView : SessionDetailView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun detail(id: SessionId): SessionDetailResponse =
         tr.sql(
             """
@@ -39,7 +37,7 @@ class DbSessionDetailView : SessionDetailView {
             .firstOrNull { row ->
                 val groupName =
                     row.asStringOrNull("group_name")
-                        ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+                        ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
                 SessionDetailResponse(
                     id = id,
                     groupId = row.asUuid("group_id").toGroupId(),
@@ -48,12 +46,12 @@ class DbSessionDetailView : SessionDetailView {
                     startTime = row.asLocalTime("start_time"),
                     endTime = row.asLocalTime("end_time"),
                     hallId = row.asUuid("hall_id").toHallId(),
-                    status = row.asString("status"),
+                    status = SessionStatus.valueOf(row.asString("status").uppercase()),
                     isManual = row.asBoolean("is_manual"),
                     isRescheduled = row.asBoolean("is_rescheduled"),
                     notes = row.asStringOrNull("notes"),
                     employeeIds = Json.decodeFromString(row.asString("employee_ids")),
                     isEmployeeAssignmentOverridden = row.asBoolean("is_employee_assignment_overridden"),
                 )
-            } ?: raise(CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено"))
+            } ?: throw CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено")
 }

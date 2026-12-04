@@ -1,12 +1,10 @@
 package org.athletica.crm.read.finance
 
-import arrow.core.raise.context.Raise
-import org.athletica.crm.api.schemas.finance.CashAccountBalancesResponse
-import org.athletica.crm.api.schemas.finance.CashAccountSchema
+import org.athletica.crm.api.generated.models.CashAccountBalancesResponse
+import org.athletica.crm.api.generated.models.CashAccountSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toBranchId
 import org.athletica.crm.core.entityids.toCashAccountId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.finance.CashAccountKind
 import org.athletica.crm.core.money.sum
 import org.athletica.crm.core.permissions.UserPermission.CAN_ACCEPT_PAYMENTS
@@ -22,7 +20,7 @@ import org.athletica.crm.storage.asUuidOrNull
 
 /** [CashAccountBalancesView] одним SQL: остатки — сумма проводок по счёту кассы. */
 class DbCashAccountBalancesView : CashAccountBalancesView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun all(): CashAccountBalancesResponse {
         requireAnyFinancePermission(CAN_ACCEPT_PAYMENTS, CAN_MANAGE_FINANCE, CAN_VIEW_FINANCE)
         val rows =

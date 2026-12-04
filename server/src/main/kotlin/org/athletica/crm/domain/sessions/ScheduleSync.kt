@@ -1,9 +1,7 @@
 package org.athletica.crm.domain.sessions
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
 import org.athletica.crm.core.RequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 
 /**
@@ -16,6 +14,6 @@ import org.athletica.crm.storage.Transaction
  */
 interface ScheduleSync {
     /** Приводит занятия в соответствие с расписанием на [today] или текущую дату организации. */
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     suspend fun sync(today: LocalDate? = null)
 }

@@ -1,21 +1,24 @@
 package org.athletica.crm.assistant
 
+import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.MessagePart
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.assistant.AssistantBlock
-import org.athletica.crm.api.schemas.assistant.AssistantDraftStatus
-import org.athletica.crm.api.schemas.assistant.AssistantSettingsRequest
+import org.athletica.crm.api.generated.models.AssistantBlockClientCreated
+import org.athletica.crm.api.generated.models.AssistantBlockClientDraft
+import org.athletica.crm.api.generated.models.AssistantDraftStatus
+import org.athletica.crm.api.generated.models.AssistantSettingsRequest
 import org.athletica.crm.core.EmployeeRequestContext
+import org.athletica.crm.core.Lang
+import org.athletica.crm.core.customfields.CustomFieldDefinition
+import org.athletica.crm.core.customfields.CustomFieldKey
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.errors.AppError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.clients.AuditClients
 import org.athletica.crm.domain.employees.EmployeePermissionSelection
 import org.athletica.crm.storage.asInt
@@ -25,8 +28,8 @@ import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Полный прикладной сценарий с настоящими Koog, PostgreSQL, доменом и fake-моделью. */
@@ -37,7 +40,7 @@ class AssistantServiceTest {
 
     @Before
     fun setup(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 TestPostgres.truncate()
                 val base = testDi()
@@ -50,17 +53,17 @@ class AssistantServiceTest {
     /** Владелец управляет включением; обычный сотрудник не получает доступ автоматически. */
     @Test
     fun settingsAndPermissions(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     assertFalse(di.assistant.status().enabled)
-                    assertEquals("ASSISTANT_DISABLED", assertIs<Either.Left<AppError>>(either { di.assistant.current() }).value.code)
-                    assertEquals("ASSISTANT_VALIDATION", assertIs<Either.Left<AppError>>(either { di.assistant.updateSettings(AssistantSettingsRequest(true, 0)) }).value.code)
+                    assertEquals("ASSISTANT_DISABLED", assertFailsWith<AppError> { di.assistant.current() }.code)
+                    assertEquals("ASSISTANT_VALIDATION", assertFailsWith<AppError> { di.assistant.updateSettings(AssistantSettingsRequest(true, 0)) }.code)
                     val employee = di.database.transaction { di.employees.new(EmployeeId.new(), testName("Employee"), null, null, null, EmployeePermissionSelection()) }
                     context(owner.copy(employee = employee)) {
                         assertFalse(di.assistant.status().permitted)
-                        assertEquals("ASSISTANT_FORBIDDEN", assertIs<Either.Left<AppError>>(either { di.assistant.updateSettings(AssistantSettingsRequest(true, 100)) }).value.code)
-                        assertEquals("ASSISTANT_FORBIDDEN", assertIs<Either.Left<AppError>>(either { di.assistant.current() }).value.code)
+                        assertEquals("ASSISTANT_FORBIDDEN", assertFailsWith<AppError> { di.assistant.updateSettings(AssistantSettingsRequest(true, 100)) }.code)
+                        assertEquals("ASSISTANT_FORBIDDEN", assertFailsWith<AppError> { di.assistant.current() }.code)
                     }
                 }
             }
@@ -69,7 +72,7 @@ class AssistantServiceTest {
     /** `permitted` считается по сотруднику из контекста: активность и право использования. */
     @Test
     fun statusPermittedFromContextEmployee(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     val assistantRight = EmployeePermissionSelection(grantedPermissions = setOf(org.athletica.crm.core.permissions.UserPermission.CAN_USE_ASSISTANT))
@@ -90,7 +93,7 @@ class AssistantServiceTest {
     /** Фраза, исправление, «да» и повторный «ОК» создают одного клиента с одним аудитом. */
     @Test
     fun prepareCorrectSaveAndRepeat(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
@@ -102,7 +105,7 @@ class AssistantServiceTest {
                     val active = di.database.transaction { di.employees.byId(employee.id) }
                     val staff = owner.copy(employee = active, userId = checkNotNull(active.userId))
                     context(staff) {
-                        var card: AssistantBlock.ClientDraft? = null
+                        var card: AssistantBlockClientDraft? = null
                         fake.respond = { prompt ->
                             assertEquals(0, di.database.pool.metrics.orElseThrow().acquiredSize())
                             if (prompt.messages.last().parts.any { it is MessagePart.Tool.Result }) {
@@ -119,20 +122,20 @@ class AssistantServiceTest {
                         }
                         val dialog = di.assistant.current()
                         val first = di.assistant.send(dialog.id, "добавь клиента Иванов Иван 89091302211")
-                        val old = first.messages.last().blocks.filterIsInstance<AssistantBlock.ClientDraft>().single()
+                        val old = first.messages.last().blocks.filterIsInstance<AssistantBlockClientDraft>().single()
                         assertEquals(0, count("clients"))
                         val corrected = di.assistant.send(dialog.id, "телефон 89091302212")
-                        card = corrected.messages.last().blocks.filterIsInstance<AssistantBlock.ClientDraft>().single()
+                        card = corrected.messages.last().blocks.filterIsInstance<AssistantBlockClientDraft>().single()
                         assertEquals("89091302212", card.payload.contacts.single().value)
                         assertEquals("мама", card.payload.contacts.single().label)
-                        assertEquals(AssistantDraftStatus.SUPERSEDED, corrected.messages.flatMap { it.blocks }.filterIsInstance<AssistantBlock.ClientDraft>().first().status)
-                        assertEquals("ASSISTANT_DRAFT_SUPERSEDED", assertIs<Either.Left<AppError>>(either { di.assistant.confirm(old.clientId) }).value.code)
+                        assertEquals(AssistantDraftStatus.SUPERSEDED, corrected.messages.flatMap { it.blocks }.filterIsInstance<AssistantBlockClientDraft>().first().status)
+                        assertEquals("ASSISTANT_DRAFT_SUPERSEDED", assertFailsWith<AppError> { di.assistant.confirm(old.clientId) }.code)
                         val saved = di.assistant.send(dialog.id, "да")
-                        val receipt = saved.messages.last().blocks.filterIsInstance<AssistantBlock.ClientCreated>().single()
+                        val receipt = saved.messages.last().blocks.filterIsInstance<AssistantBlockClientCreated>().single()
                         assertEquals(card.clientId, receipt.clientId)
                         val modelCalls = fake.prompts.size
-                        val repeated = listOf(async { either { di.assistant.confirm(receipt.clientId) } }, async { either { di.assistant.confirm(receipt.clientId) } }).awaitAll()
-                        assertTrue(repeated.all { it == Either.Right(receipt) })
+                        val repeated = listOf(async { runCatching { di.assistant.confirm(receipt.clientId) } }, async { runCatching { di.assistant.confirm(receipt.clientId) } }).awaitAll()
+                        assertTrue(repeated.all { it == Result.success(receipt) })
                         assertEquals(modelCalls, fake.prompts.size)
                         assertEquals(1, count("clients"))
                         assertEquals(1, di.database.sql("SELECT count(*)::int AS count FROM client_contacts WHERE client_id = :id").bind("id", receipt.clientId).firstOrNull { it.asInt("count") })
@@ -143,7 +146,7 @@ class AssistantServiceTest {
                             di.database.sql("SELECT count(*)::int AS count FROM audit_logs WHERE entity_type = 'client' AND action_type = 'create' AND user_id = :user")
                                 .bind("user", staff.userId).firstOrNull { it.asInt("count") }
                         assertEquals(1, audits)
-                        assertEquals(AssistantDraftStatus.EXECUTED, di.assistant.current().messages.flatMap { it.blocks }.filterIsInstance<AssistantBlock.ClientDraft>().last().status)
+                        assertEquals(AssistantDraftStatus.EXECUTED, di.assistant.current().messages.flatMap { it.blocks }.filterIsInstance<AssistantBlockClientDraft>().last().status)
                     }
                 }
             }
@@ -152,7 +155,7 @@ class AssistantServiceTest {
     /** Заблокированная модель не держит транзакцию; второе сообщение не принимается и не расходует квоту. */
     @Test
     fun busyAndProviderFailureCountOnlyAcceptedMessage(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
@@ -164,11 +167,11 @@ class AssistantServiceTest {
                         release.await()
                         error("secret-provider-payload")
                     }
-                    val first = async { either { di.assistant.send(dialog.id, "first") } }
+                    val first = async { runCatching { di.assistant.send(dialog.id, "first") } }
                     entered.await()
-                    assertEquals("ASSISTANT_BUSY", assertIs<Either.Left<AppError>>(either { di.assistant.send(dialog.id, "second") }).value.code)
+                    assertEquals("ASSISTANT_BUSY", assertFailsWith<AppError> { di.assistant.send(dialog.id, "second") }.code)
                     release.complete(Unit)
-                    val result = assertIs<Either.Right<org.athletica.crm.api.schemas.assistant.AssistantDialogResponse>>(first.await()).value
+                    val result = first.await().getOrThrow()
                     assertEquals("ASSISTANT_PROVIDER_FAILURE", result.messages.last().errorCode)
                     assertEquals(1, di.assistant.settings().acceptedMessages)
                     assertEquals(1, fake.prompts.size)
@@ -179,7 +182,7 @@ class AssistantServiceTest {
     /** Кнопка «ОК» не сохраняет карточку, пока в диалоге обрабатывается следующее сообщение. */
     @Test
     fun confirmWaitsForProcessingTurn(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
@@ -191,7 +194,7 @@ class AssistantServiceTest {
                             FakeAssistant.call("prepare_client", """{"name":"Иванов Иван","gender":"MALE"}""")
                         }
                     }
-                    val card = di.assistant.send(dialog.id, "добавь клиента Иванов Иван").messages.last().blocks.filterIsInstance<AssistantBlock.ClientDraft>().single()
+                    val card = di.assistant.send(dialog.id, "добавь клиента Иванов Иван").messages.last().blocks.filterIsInstance<AssistantBlockClientDraft>().single()
                     val entered = CompletableDeferred<Unit>()
                     val release = CompletableDeferred<Unit>()
                     fake.respond = {
@@ -199,13 +202,13 @@ class AssistantServiceTest {
                         release.await()
                         FakeAssistant.answer("Уточните исправление")
                     }
-                    val turn = async { either { di.assistant.send(dialog.id, "исправь телефон") } }
+                    val turn = async { runCatching { di.assistant.send(dialog.id, "исправь телефон") } }
                     entered.await()
-                    assertEquals("ASSISTANT_BUSY", assertIs<Either.Left<AppError>>(either { di.assistant.confirm(card.clientId) }).value.code)
+                    assertEquals("ASSISTANT_BUSY", assertFailsWith<AppError> { di.assistant.confirm(card.clientId) }.code)
                     release.complete(Unit)
-                    assertIs<Either.Right<*>>(turn.await())
+                    turn.await()
                     assertEquals(0, count("clients"))
-                    assertEquals(Either.Right(AssistantBlock.ClientCreated(card.clientId)), either { di.assistant.confirm(card.clientId) })
+                    assertEquals(AssistantBlockClientCreated(card.clientId), di.assistant.confirm(card.clientId))
                 }
             }
         }
@@ -213,7 +216,7 @@ class AssistantServiceTest {
     /** Ошибки неизвестного tool и типизации возвращаются модели; никаких доменных записей нет. */
     @Test
     fun unsupportedAndInvalidToolsStayControlled(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
@@ -237,7 +240,7 @@ class AssistantServiceTest {
     /** Бесконечные tool calls останавливаются после шести обращений, длинный ответ отвергается. */
     @Test
     fun boundsModelStepsAndOutput(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
@@ -255,7 +258,7 @@ class AssistantServiceTest {
     /** Модельный текст сам по себе никогда не создаёт квитанцию. */
     @Test
     fun fabricatedSuccessIsOnlyText(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
@@ -271,7 +274,7 @@ class AssistantServiceTest {
     /** Длинная история обрезается по целым обменам; сырые тексты не попадают в журнал. */
     @Test
     fun boundsHistoryAndKeepsLogsPrivate(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
@@ -304,7 +307,7 @@ class AssistantServiceTest {
     /** Ограничение 45 секунд освобождает диалог и сохраняет принятую единицу квоты. */
     @Test
     fun timesOutModelWithoutRetry(): Unit =
-        orThrow {
+        run {
             runBlocking {
                 context(owner) {
                     di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
@@ -320,7 +323,89 @@ class AssistantServiceTest {
             }
         }
 
+    /** `help_article` только читает: известная статья приходит модели текстом, неизвестная — ошибкой. */
+    @Test
+    fun helpArticleIsReadOnly(): Unit =
+        run {
+            runBlocking {
+                context(owner) {
+                    di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
+                    val article = checkNotNull(di.helpArticles.article(Lang.RU, "client-extra-info"))
+                    listOf("client-extra-info" to article.markdown, "no-such-article" to "HELP_ARTICLE_NOT_FOUND").forEach { (id, expected) ->
+                        val results = mutableListOf<String>()
+                        fake.respond = helpTurn(id, results)
+                        val response = di.assistant.send(di.assistant.create().id, "как добавить модель велосипеда?")
+                        assertTrue(results.single().contains(expected))
+                        assertEquals("Ответ по справке", response.messages.last().text)
+                        assertEquals(null, response.messages.last().errorCode)
+                        assertEquals(emptyList(), response.messages.last().blocks)
+                    }
+                    assertEquals(0, count("clients"))
+                    assertEquals(0, count("assistant_client_drafts"))
+                    assertEquals(0, count("assistant_import_drafts"))
+                }
+            }
+        }
+
+    /** Инструкция содержит оглавление на языке сотрудника и атрибуты организации, без запрета отвечать на вопросы. */
+    @Test
+    fun systemPromptHasHelpContents(): Unit =
+        run {
+            runBlocking {
+                context(owner) {
+                    di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
+                    di.database.transaction { di.customFieldDefinitions.saveAll("CLIENT", listOf(CustomFieldDefinition.Text(CustomFieldKey.from("bike_model"), "Модель велосипеда"))) }
+                    fake.respond = { FakeAssistant.answer("ok") }
+                    di.assistant.send(di.assistant.current().id, "привет")
+                    val system = fake.prompts.last().messages.first().parts.filterIsInstance<MessagePart.Text>().single().text
+                    di.helpArticles.contents(Lang.RU).flatMap { it.articles }.forEach { assertTrue(system.contains("${it.id} — ${it.title}")) }
+                    assertFalse(system.contains(checkNotNull(di.helpArticles.article(Lang.EN, "client-extra-info")).title))
+                    assertTrue(system.contains("bike_model"))
+                    assertTrue(system.contains("Модель велосипеда"))
+                    assertFalse(system.contains("You can ONLY add NEW clients"))
+                }
+            }
+        }
+
+    /** Вызов `help_article` и текст статьи не сохраняются в истории и не уходят в следующий ход. */
+    @Test
+    fun helpArticleStaysOutOfHistory(): Unit =
+        run {
+            runBlocking {
+                context(owner) {
+                    di.assistant.updateSettings(AssistantSettingsRequest(true, 100))
+                    val article = checkNotNull(di.helpArticles.article(Lang.RU, "client-extra-info"))
+                    fake.respond = helpTurn("client-extra-info", mutableListOf())
+                    val dialog = di.assistant.current()
+                    di.assistant.send(dialog.id, "как добавить модель велосипеда?")
+                    val saved =
+                        di.database.sql("SELECT provider_history::text AS history FROM assistant_messages WHERE dialog_id = :dialog AND role = 'assistant'")
+                            .bind("dialog", dialog.id).firstOrNull { it.asString("history") }
+                    val history = Json.decodeFromString<List<Message>>(checkNotNull(saved))
+                    assertTrue(history.flatMap { it.parts }.none { it is MessagePart.Tool })
+                    assertEquals(listOf("как добавить модель велосипеда?", "Ответ по справке"), history.flatMap { it.parts }.filterIsInstance<MessagePart.Text>().map { it.text })
+                    fake.respond = { FakeAssistant.answer("ещё") }
+                    di.assistant.send(dialog.id, "спасибо")
+                    val prior = fake.prompts.last().messages.drop(1).flatMap { it.parts }
+                    assertTrue(prior.none { it is MessagePart.Tool })
+                    assertTrue(prior.filterIsInstance<MessagePart.Text>().none { it.text.contains(article.markdown) })
+                    assertTrue(prior.filterIsInstance<MessagePart.Text>().any { it.text == "как добавить модель велосипеда?" })
+                }
+            }
+        }
+
+    /** Модель читает статью [id], собирает результаты операции в [results] и отвечает текстом. */
+    private fun helpTurn(id: String, results: MutableList<String>): suspend (ai.koog.prompt.Prompt) -> Message.Assistant =
+        { prompt ->
+            val result = prompt.messages.last().parts.filterIsInstance<MessagePart.Tool.Result>().singleOrNull()
+            if (result == null) {
+                FakeAssistant.call("help_article", """{"id":"$id"}""")
+            } else {
+                results.add(Json.decodeFromString<String>(result.output))
+                FakeAssistant.answer("Ответ по справке")
+            }
+        }
+
     /** Количество доменных строк используется только в тесте, не в assistant. */
-    context(raise: arrow.core.raise.Raise<AppError>)
     private suspend fun count(table: String): Int = di.database.sql("SELECT count(*)::int AS count FROM $table").firstOrNull { it.asInt("count") }!!
 }

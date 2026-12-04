@@ -1,6 +1,5 @@
 package org.athletica.crm.domain.employees
 
-import arrow.core.raise.Raise
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
@@ -9,7 +8,6 @@ import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.permissions.UserActor
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.storage.Transaction
@@ -20,6 +18,9 @@ import kotlin.uuid.Uuid
  * Сотрудник организации — агрегат и одновременно актор запроса:
  * ответ «что может сотрудник» даёт [hasPermission]. Устройство прав (роли,
  * персональные выдачи и отзывы) — вход команд [withNew] и `Employees.new`.
+ *
+ * Команды над сотрудниками (создание, правка, выдача доступа, блокировка, завершение сессий)
+ * выполняет только владелец организации; иначе ошибка `PERMISSION_DENIED`.
  */
 interface Employee : UserActor {
     val id: EmployeeId
@@ -46,32 +47,32 @@ interface Employee : UserActor {
     /** Есть ли доступ к филиалу организации, независимо от способа его назначения. */
     fun hasAccessTo(branchId: BranchId): Boolean = availableBranches.contains(branchId)
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun save()
 
     /** Выдаёт сотруднику логин [email] с паролем [password]; только из [EmployeeAccess.NoLogin]. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun invite(email: EmailAddress, password: String)
 
     /**
      * Блокирует сотрудника и завершает все его сессии; владельца и самого себя заблокировать нельзя,
      * повторная блокировка ничего не меняет.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun block()
 
     /**
      * Завершает сессию входа [sessionId] сотрудника. Правила те же, что у [block]: сессии владельца
      * и свои через сотрудника не завершаются; чужая или несуществующая сессия — ошибка.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun terminateSession(sessionId: AuthSessionId)
 
     /** Снимает блокировку с сотрудника, логин сохраняется; снятие с незаблокированного ничего не меняет. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun unblock()
 
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun withNew(
         newName: NonBlankName,
         newPermissions: EmployeePermissionSelection,

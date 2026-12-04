@@ -49,7 +49,7 @@ class ProviderProtocolTest {
                 AssistantConnection.create("deepseek", "deepseek-flash", "test-key").use { configured ->
                     val client = AssistantConnection.deepSeekClient("test-key", DeepSeekClientSettings(baseUrl = "http://127.0.0.1:${server.address.port}"))
                     AssistantConnection(MultiLLMPromptExecutor(LLMProvider.DeepSeek to client), checkNotNull(configured.model)).use { connection ->
-                        val answer = AssistantRunner(connection).run("Добавь клиента", "ru", emptyList(), ToolRegistry {}, "[]")
+                        val answer = AssistantRunner(connection).run("Добавь клиента", "ru", emptyList(), ToolRegistry {}, "[]", "", "help_article")
                         assertEquals("Как зовут клиента?", answer.text)
                         assertEquals("Bearer test-key", authorization.await())
                         assertEquals("application/json", contentType.await())
@@ -58,6 +58,31 @@ class ProviderProtocolTest {
                         assertEquals("2048", body["max_tokens"]?.jsonPrimitive?.content)
                         assertEquals("disabled", body["thinking"]?.jsonObject?.get("type")?.jsonPrimitive?.content)
                     }
+                }
+            } finally {
+                server.stop(0)
+            }
+        }
+
+    /** Провайдер `openai` с заданным адресом ходит в OpenAI-совместимый `/v1/chat/completions` по этому адресу. */
+    @Test
+    fun openAiWithBaseUrlCallsCompatibleApi(): Unit =
+        runBlocking {
+            val path = CompletableDeferred<String>()
+            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            server.createContext("/") { exchange ->
+                path.complete(exchange.requestURI.path)
+                exchange.responseHeaders.set("Content-Type", "application/json")
+                val bytes = """{"id":"chatcmpl_1","object":"chat.completion","created":0,"model":"fake","choices":[{"index":0,"message":{"role":"assistant","content":"Готово"},"finish_reason":"stop"}]}""".toByteArray()
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            server.start()
+            try {
+                AssistantConnection.create("openai", "fake", "test-key", "http://127.0.0.1:${server.address.port}").use { connection ->
+                    val answer = AssistantRunner(connection).run("Привет", "ru", emptyList(), ToolRegistry {}, "[]", "", "help_article")
+                    assertEquals("Готово", answer.text)
+                    assertEquals("/v1/chat/completions", path.await())
                 }
             } finally {
                 server.stop(0)

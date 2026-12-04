@@ -4,7 +4,7 @@ package org.athletica.crm.read.attendance
 internal object AttendanceSql {
     /**
      * Метки строки журнала под псевдонимом [alias] JSON-массивом в форме
-     * [org.athletica.crm.api.schemas.attendance.AttendanceLabelSchema], в порядке справочника.
+     * [org.athletica.crm.api.generated.models.AttendanceLabelSchema], в порядке справочника.
      * Для участника без строки журнала (`[alias].id IS NULL`) — пустой массив.
      */
     fun labelsJson(alias: String): String =

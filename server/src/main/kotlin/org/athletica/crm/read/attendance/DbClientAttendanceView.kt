@@ -1,17 +1,15 @@
 package org.athletica.crm.read.attendance
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.attendance.AttendanceLabelSchema
-import org.athletica.crm.api.schemas.attendance.ClientAttendanceItemSchema
-import org.athletica.crm.api.schemas.attendance.ClientAttendanceResponse
-import org.athletica.crm.api.schemas.schedule.ScheduleGroupSchema
+import org.athletica.crm.api.generated.models.AttendanceLabelSchema
+import org.athletica.crm.api.generated.models.ClientAttendanceItemSchema
+import org.athletica.crm.api.generated.models.ClientAttendanceResponse
+import org.athletica.crm.api.generated.models.ScheduleGroupSchema
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.attendance.AttendancePresence
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLocalDate
 import org.athletica.crm.storage.asLocalTime
@@ -20,7 +18,7 @@ import org.athletica.crm.storage.asUuid
 
 /** Реализация [ClientAttendanceView] одним SQL по строкам журнала проведённых занятий. */
 class DbClientAttendanceView : ClientAttendanceView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun list(query: ClientAttendanceQuery): ClientAttendanceResponse =
         tr
             .sql(

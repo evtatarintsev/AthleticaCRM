@@ -1,9 +1,9 @@
 package org.athletica.crm.storage
 
-import arrow.core.raise.Raise
 import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.R2dbcDataIntegrityViolationException
+import io.r2dbc.spi.R2dbcException
 import io.r2dbc.spi.Row
 import io.r2dbc.spi.RowMetadata
 import kotlinx.coroutines.flow.toList
@@ -17,7 +17,6 @@ import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinLocalTime
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.entityids.EntityId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
@@ -185,7 +184,6 @@ class QueryBuilder(
      *
      * [mapper] — функция преобразования строки результата в доменный объект.
      */
-    context(raise: Raise<AppError>)
     suspend fun <T : Any> firstOrNull(mapper: (Row, RowMetadata) -> T): T? = execute(mapper).firstOrNull()
 
     /**
@@ -193,7 +191,6 @@ class QueryBuilder(
      *
      * [mapper] — функция преобразования строки результата в доменный объект.
      */
-    context(raise: Raise<AppError>)
     suspend fun <T : Any> firstOrNull(mapper: (Row) -> T): T? = execute { row, _ -> mapper(row) }.firstOrNull()
 
     /**
@@ -201,7 +198,6 @@ class QueryBuilder(
      *
      * [mapper] — функция преобразования строки результата в доменный объект.
      */
-    context(raise: Raise<AppError>)
     suspend fun <T : Any> list(mapper: (Row, RowMetadata) -> T): List<T> = execute(mapper)
 
     /**
@@ -209,32 +205,33 @@ class QueryBuilder(
      *
      * [mapper] — функция преобразования строки результата в доменный объект.
      */
-    context(raise: Raise<AppError>)
     suspend fun <T : Any> list(mapper: (Row) -> T): List<T> = execute { row, _ -> mapper(row) }
 
     /**
      * Выполняет запрос и возвращает количество затронутых строк (INSERT / UPDATE / DELETE).
      */
-    context(raise: Raise<AppError>)
     suspend fun execute(): Long = guarded { it.executeStatement(sql, bindings) }
 
-    context(raise: Raise<AppError>)
     private suspend fun <T : Any> execute(mapper: (Row, RowMetadata) -> T): List<T> = guarded { it.executeStatement(sql, bindings, mapper) }
 
     /**
      * Выполняет [block] на соединении, поднимая нарушение ограничения как ошибку:
-     * зарегистрированную через [onViolation] доменную или [ConstraintViolation].
+     * зарегистрированную через [onViolation] доменную или [ConstraintViolation]; отвергнутое значение — [InvalidValue].
      * Прочие исключения драйвера (обрыв соединения, синтаксис SQL) пробрасываются как есть.
      */
-    context(raise: Raise<AppError>)
     private suspend fun <R> guarded(block: suspend (Connection) -> R): R {
         val violation =
             try {
                 return scope.use(block)
             } catch (e: R2dbcDataIntegrityViolationException) {
                 e.toConstraintViolation()
+            } catch (e: R2dbcException) {
+                if (!e.isDataException) {
+                    throw e
+                }
+                throw InvalidValue(e.message.orEmpty())
             }
-        raise.raise(violations[violation.constraint]?.invoke() ?: violation)
+        throw violations[violation.constraint]?.invoke() ?: violation
     }
 }
 
@@ -372,3 +369,15 @@ fun Row.asBoolean(pos: Int) = asBooleanOrNull(pos)!!
 fun Row.asBoolean(column: String) = asBooleanOrNull(column)!!
 
 fun Row.asLocalTime(column: String): LocalTime = get(column, java.time.LocalTime::class.java)!!.toKotlinLocalTime()
+
+/**
+ * Значение из [block], собранное из сохранённых данных: [DomainError] умного конструктора здесь означает
+ * нарушение инварианта в БД — ошибку программы, а не клиента, поэтому она становится [IllegalStateException]
+ * (HTTP 500 с записью в лог) с описанием [what].
+ */
+inline fun <T> stored(what: String, block: () -> T): T =
+    try {
+        block()
+    } catch (e: DomainError) {
+        throw IllegalStateException("Некорректные данные в БД: $what — ${e.message}", e)
+    }

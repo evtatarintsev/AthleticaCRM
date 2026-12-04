@@ -6,11 +6,12 @@ import kotlinx.datetime.toKotlinLocalDate
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.entityids.GroupId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.groups.DbGroupSchedule
 import org.athletica.crm.domain.groups.DbGroups
 import org.athletica.crm.domain.groups.NewSlot
+import org.athletica.crm.domain.sessions.DbScheduleSync
 import org.athletica.crm.storage.asLong
+import org.athletica.crm.systemCalendar
 import org.athletica.crm.testName
 import org.junit.Before
 import kotlin.test.Test
@@ -22,8 +23,8 @@ import kotlin.test.assertTrue
  * ни действующие слоты, ни историю их версий, а создание группы не требует расписания.
  */
 class GroupWithoutScheduleTest {
-    private val groups = DbGroups()
-    private val schedule = DbGroupSchedule()
+    private val groups = DbGroups(DbScheduleSync(systemCalendar()))
+    private val schedule = DbGroupSchedule(systemCalendar())
     private val fixture = ScheduleFixture()
     private val today = java.time.LocalDate.now().toKotlinLocalDate()
 
@@ -34,7 +35,7 @@ class GroupWithoutScheduleTest {
 
     /** Все версии слотов группы, включая закрытые. */
     private suspend fun versionCount(groupId: GroupId): Long =
-        orThrow {
+        run {
             TestPostgres.db
                 .sql("SELECT COUNT(*) AS cnt FROM schedule_slots WHERE group_id = :g")
                 .bind("g", groupId)

@@ -1,9 +1,7 @@
 package org.athletica.crm.read.clientapp
 
-import arrow.core.raise.context.Raise
-import org.athletica.crm.api.schemas.clientapp.ClientAppMembershipsResponse
+import org.athletica.crm.api.generated.models.ClientAppMembershipsResponse
 import org.athletica.crm.core.ClientProfileContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -15,6 +13,6 @@ data class ClientAppMembershipsQuery(
 /** Абонементы выбранного профиля кабинета с историей списаний. */
 interface ClientAppMembershipsView {
     /** Абонементы клиента [ctx] на момент [query]; нет подключённого доступа — `CLIENT_NOT_FOUND`. */
-    context(ctx: ClientProfileContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: ClientProfileContext, tr: Transaction)
     suspend fun memberships(query: ClientAppMembershipsQuery): ClientAppMembershipsResponse
 }

@@ -1,0 +1,27 @@
+{
+  "mappings": [
+    {
+      "name": "OpenAI-совместимый chat/completions: ответ по умолчанию; сценарии регистрируют свои стабы с priority 1 (support/providers.ts)",
+      "priority": 10,
+      "request": { "method": "POST", "url": "/v1/chat/completions" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "id": "chatcmpl-e2e",
+          "object": "chat.completion",
+          "created": 0,
+          "model": "e2e",
+          "choices": [
+            {
+              "index": 0,
+              "message": { "role": "assistant", "content": "Ответ заглушки" },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 }
+        }
+      }
+    }
+  ]
+}

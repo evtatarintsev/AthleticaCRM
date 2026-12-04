@@ -1,8 +1,5 @@
 package org.athletica.crm.domain.sessions
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import arrow.core.raise.context.raise
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toJavaLocalDate
@@ -11,15 +8,13 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.GroupId
 import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
-import org.athletica.crm.core.entityids.SlotId
 import org.athletica.crm.core.entityids.toBranchId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toHallId
 import org.athletica.crm.core.entityids.toSessionId
-import org.athletica.crm.core.entityids.toSlotId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.sessions.SessionStatus
 import org.athletica.crm.domain.employees.Employee
 import org.athletica.crm.domain.events.DomainEvents
@@ -27,19 +22,18 @@ import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
 import org.athletica.crm.storage.asLocalDate
-import org.athletica.crm.storage.asLocalDateOrNull
 import org.athletica.crm.storage.asLocalTime
 import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asStringOrNull
 import org.athletica.crm.storage.asUuid
-import org.athletica.crm.storage.asUuidOrNull
+import kotlin.time.Clock
 
 /**
  * Реализация [Sessions] с доступом к PostgreSQL через R2DBC.
- * [events] передаётся занятиям для публикации событий о проведении и отмене.
+ * [events] передаётся занятиям для публикации событий о проведении и отмене, [clock] — для моментов переходов.
  */
-class DbSessions(private val events: DomainEvents) : Sessions {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+class DbSessions(private val events: DomainEvents, private val clock: Clock) : Sessions {
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun new(
         id: SessionId,
         groupId: GroupId,
@@ -57,7 +51,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
                 .bind("groupId", groupId)
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { row -> row.asUuid("branch_id").toBranchId() }
-                ?: raise(CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize()))
+                ?: throw CommonDomainError("GROUP_NOT_FOUND", Messages.GroupNotFound.localize())
         val distinctEmployees = employees.distinctBy { it.id }
         distinctEmployees.forEach { employee ->
             ensure(employee.hasAccessTo(branchId)) { CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()) }
@@ -93,7 +87,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
         return byId(id)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun list(
         groupId: GroupId,
         from: LocalDate,
@@ -104,7 +98,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
                 .sql(
                     """
                     SELECT s.id, s.group_id, s.date, s.start_time, s.end_time, s.hall_id,
-                           s.status, s.is_rescheduled, s.origin_slot_id, s.origin_date,
+                           s.status, s.is_rescheduled,
                            s.notes, s.is_employee_assignment_overridden
                     FROM sessions s
                     WHERE s.org_id = :orgId AND s.group_id = :groupId
@@ -122,11 +116,11 @@ class DbSessions(private val events: DomainEvents) : Sessions {
         val sessionIds = rows.map { it.id }
         val employeeIdsBySession = loadEmployeeIds(sessionIds)
         return rows.map { row ->
-            row.toSession(employeeIdsBySession[row.id] ?: emptyList(), events)
+            row.toSession(employeeIdsBySession[row.id] ?: emptyList(), events, clock)
         }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun listAll(
         from: LocalDate,
         to: LocalDate,
@@ -136,7 +130,7 @@ class DbSessions(private val events: DomainEvents) : Sessions {
                 .sql(
                     """
                     SELECT s.id, s.group_id, s.date, s.start_time, s.end_time, s.hall_id,
-                           s.status, s.is_rescheduled, s.origin_slot_id, s.origin_date,
+                           s.status, s.is_rescheduled,
                            s.notes, s.is_employee_assignment_overridden
                     FROM sessions s
                     WHERE s.org_id = :orgId
@@ -153,22 +147,22 @@ class DbSessions(private val events: DomainEvents) : Sessions {
         val sessionIds = rows.map { it.id }
         val employeeIdsBySession = loadEmployeeIds(sessionIds)
         return rows.map { row ->
-            row.toSession(employeeIdsBySession[row.id] ?: emptyList(), events)
+            row.toSession(employeeIdsBySession[row.id] ?: emptyList(), events, clock)
         }
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byId(id: SessionId): Session =
         byIdOrNull(id)
-            ?: raise(CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено"))
+            ?: throw CommonDomainError("SESSION_NOT_FOUND", "Занятие не найдено")
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun byIdOrNull(id: SessionId): Session? =
         tr
             .sql(
                 """
                 SELECT s.id, s.group_id, s.date, s.start_time, s.end_time, s.hall_id,
-                       s.status, s.is_rescheduled, s.origin_slot_id, s.origin_date,
+                       s.status, s.is_rescheduled,
                        s.notes, s.is_employee_assignment_overridden
                 FROM sessions s
                 WHERE s.id = :id AND s.org_id = :orgId
@@ -178,10 +172,10 @@ class DbSessions(private val events: DomainEvents) : Sessions {
             .firstOrNull { row -> row.toSessionRow() }
             ?.let { row ->
                 val employeeIdsBySession = loadEmployeeIds(listOf(id))
-                row.toSession(employeeIdsBySession[id] ?: emptyList(), events)
+                row.toSession(employeeIdsBySession[id] ?: emptyList(), events, clock)
             }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     private suspend fun loadEmployeeIds(sessionIds: List<SessionId>): Map<SessionId, List<EmployeeId>> =
         tr
             .sql(
@@ -204,8 +198,6 @@ private data class SessionRow(
     val hallId: HallId,
     val status: SessionStatus,
     val isRescheduled: Boolean,
-    val originSlotId: SlotId?,
-    val originDate: LocalDate?,
     val notes: String?,
     val isEmployeeAssignmentOverridden: Boolean,
 )
@@ -220,8 +212,6 @@ private fun io.r2dbc.spi.Row.toSessionRow(): SessionRow =
         hallId = asUuid("hall_id").toHallId(),
         status = SessionStatus.valueOf(asString("status").uppercase()),
         isRescheduled = asBoolean("is_rescheduled"),
-        originSlotId = asUuidOrNull("origin_slot_id")?.toSlotId(),
-        originDate = asLocalDateOrNull("origin_date"),
         notes = asStringOrNull("notes"),
         isEmployeeAssignmentOverridden = asBoolean("is_employee_assignment_overridden"),
     )
@@ -230,6 +220,7 @@ private fun io.r2dbc.spi.Row.toSessionRow(): SessionRow =
 private fun SessionRow.toSession(
     employeeIds: List<EmployeeId>,
     events: DomainEvents,
+    clock: Clock,
 ): Session {
     val data =
         StoredSessionData(
@@ -240,21 +231,19 @@ private fun SessionRow.toSession(
             endTime = endTime,
             hallId = hallId,
             isRescheduled = isRescheduled,
-            originSlotId = originSlotId,
-            originDate = originDate,
             notes = notes,
             employeeIds = employeeIds,
             isEmployeeAssignmentOverridden = isEmployeeAssignmentOverridden,
         )
     return when (status) {
-        SessionStatus.SCHEDULED -> DbScheduledSession(data, events)
+        SessionStatus.SCHEDULED -> DbScheduledSession(data, events, clock)
         SessionStatus.COMPLETED -> DbCompletedSession(data)
         SessionStatus.CANCELLED -> DbCancelledSession(data)
     }
 }
 
 /** Проверяет, что зал [hallId] принадлежит организации и филиалу группы [groupId]; иначе ошибка `HALL_NOT_FOUND`. */
-context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: RequestContext, tr: Transaction)
 internal suspend fun requireHallInGroupBranch(
     groupId: GroupId,
     hallId: HallId,
@@ -272,10 +261,9 @@ internal suspend fun requireHallInGroupBranch(
         .bind("groupId", groupId)
         .bind("orgId", ctx.orgId)
         .firstOrNull { 1 }
-        ?: raise(CommonDomainError("HALL_NOT_FOUND", Messages.HallNotFound.localize()))
+        ?: throw CommonDomainError("HALL_NOT_FOUND", Messages.HallNotFound.localize())
 }
 
-context(raise: Raise<AppError>)
 internal fun ensureValidSessionTime(startTime: LocalTime, endTime: LocalTime) {
     ensure(endTime > startTime) {
         CommonDomainError("INVALID_SESSION_TIME", "Время окончания должно быть позже времени начала")

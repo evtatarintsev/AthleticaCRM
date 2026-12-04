@@ -1,15 +1,16 @@
 package org.athletica.crm.read.channels
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.appJson
-import org.athletica.crm.api.schemas.channels.ChannelListResponse
-import org.athletica.crm.api.schemas.channels.ChannelSettingsSchema
-import org.athletica.crm.api.schemas.channels.ChannelShareSchema
+import org.athletica.crm.api.generated.models.ChannelListResponse
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaSmsAeroSms
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaSmscSms
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaTelegramBot
+import org.athletica.crm.api.generated.models.ChannelSettingsSchemaTwilioSms
+import org.athletica.crm.api.generated.models.ChannelShareSchema
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.messaging.ChannelConfig
 import org.athletica.crm.core.messaging.toChannelConfig
@@ -18,7 +19,6 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 
 /** Тесты проекции списка каналов [DbChannelListView]: маски секретов и ссылка на бота. */
 class DbChannelListViewTest {
@@ -30,10 +30,7 @@ class DbChannelListViewTest {
         runBlocking { MessagingFixture.insertOrg(orgId) }
     }
 
-    private suspend fun list(): ChannelListResponse =
-        assertIs<Either.Right<ChannelListResponse>>(
-            either { TestPostgres.db.transaction { context(employeeContext(orgId = orgId)) { DbChannelListView().list() } } },
-        ).value
+    private suspend fun list(): ChannelListResponse = TestPostgres.db.transaction { context(employeeContext(orgId = orgId)) { DbChannelListView().list() } }
 
     @Test
     fun `проверенный бот получает ссылку на t me`() =
@@ -59,7 +56,7 @@ class DbChannelListViewTest {
             val channel = list().channels.single()
 
             assertEquals(null, channel.share)
-            assertEquals(ChannelSettingsSchema.TelegramBot(tokenMask = "••••", botUsername = ""), channel.settings)
+            assertEquals(ChannelSettingsSchemaTelegramBot(tokenMask = "••••", botUsername = ""), channel.settings)
         }
 
     @Test
@@ -92,10 +89,10 @@ class DbChannelListViewTest {
 
             assertEquals(
                 listOf(
-                    ChannelSettingsSchema.TelegramBot(tokenMask = "••••a1B9", botUsername = "club_bot"),
-                    ChannelSettingsSchema.SmscSms(login = "club"),
-                    ChannelSettingsSchema.TwilioSms(accountSid = "AC123", authTokenMask = "••••f3c2", from = "+15550001"),
-                    ChannelSettingsSchema.SmsAeroSms(email = "club@example.com", sign = "Dinamo", apiKeyMask = "••••Xy7Q"),
+                    ChannelSettingsSchemaTelegramBot(tokenMask = "••••a1B9", botUsername = "club_bot"),
+                    ChannelSettingsSchemaSmscSms(login = "club"),
+                    ChannelSettingsSchemaTwilioSms(accountSid = "AC123", authTokenMask = "••••f3c2", from = "+15550001"),
+                    ChannelSettingsSchemaSmsAeroSms(email = "club@example.com", sign = "Dinamo", apiKeyMask = "••••Xy7Q"),
                 ),
                 response.channels.map { it.settings },
             )

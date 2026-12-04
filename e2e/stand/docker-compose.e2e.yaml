@@ -1,30 +1,31 @@
-# Оверлей стенда e2e поверх docker-compose.prod.yaml (design изменения openspec e2e-tests, §3).
-# Пути относительны корня репозитория: это каталог первого файла в `docker compose -f`.
+# Оверлей стенда e2e поверх deploy/docker-compose.prod.yaml (design изменения openspec e2e-tests, §3).
+# Пути относительны каталога deploy/: это каталог первого файла в `docker compose -f`.
 # Меняется только перечисленное здесь, остальное берётся из прод-описания без изменений.
 services:
   server:
-    image: athletica-server:e2e
+    image: athletica-server:e2e-${E2E_STAND:-local}
     build:
-      context: .
-      dockerfile: Dockerfile.server
+      context: ../server
     depends_on:
       mailpit:
         condition: service_started
+      wiremock:
+        condition: service_healthy
 
   frontend:
-    image: athletica-frontend:e2e
+    image: athletica-frontend:e2e-${E2E_STAND:-local}
     build:
-      context: ./web
+      context: ../crm/web
 
   cabinet:
-    image: athletica-cabinet:e2e
+    image: athletica-cabinet:e2e-${E2E_STAND:-local}
     build:
-      context: ./cabinet
+      context: ../cabinet/web
 
   nginx:
     ports: !reset []
     volumes:
-      - ./e2e/stand/.letsencrypt:/etc/letsencrypt:ro
+      - ../e2e/stand/.letsencrypt:/etc/letsencrypt:ro
     networks:
       default:
         aliases:
@@ -41,6 +42,19 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"
 
+  # Заглушка провайдеров: Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru и OpenAI-совместимый LLM.
+  # Адреса задаёт stand/e2e.env; тесты читают журнал вызовов через /__admin (support/providers.ts).
+  wiremock:
+    image: wiremock/wiremock:3.13.1
+    command: ["--disable-banner", "--max-request-journal-entries", "100000"]
+    volumes:
+      - ../e2e/stand/wiremock:/home/wiremock:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/__admin/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
   playwright:
     # Тег совпадает с точной версией @playwright/test в e2e/package.json.
     image: mcr.microsoft.com/playwright:v1.65.1-noble
@@ -55,14 +69,51 @@ services:
       PGDATABASE: athletica
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      # токен тестовых хуков сервера для support/hooks.ts
+      E2E_TEST_HOOKS_TOKEN: ${E2E_TEST_HOOKS_TOKEN}
+      # секрет подписи вебхука ЮKassa для сценария M19 (scenarios/money/org-balance.spec.ts)
+      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY}
+      # каталог HTML-отчёта: у второго запуска (проект time) свой, см. stand/run.sh
+      E2E_REPORT_DIR: ${E2E_REPORT_DIR:-playwright-report}
     volumes:
-      - ./e2e:/work/e2e
-      - ./web/src:/work/web/src:ro
-      - ./web/tsconfig.base.json:/work/web/tsconfig.base.json:ro
-      - ./cabinet/src/i18n:/work/cabinet/src/i18n:ro
-      # Импорт zod из web/src/api/generated разрешается вверх по дереву до /work/node_modules.
-      - ./e2e/node_modules:/work/node_modules:ro
+      - ../e2e:/work/e2e
+      - ../crm/web/src:/work/crm/web/src:ro
+      - ../crm/web/tsconfig.base.json:/work/crm/web/tsconfig.base.json:ro
+      - ../cabinet/web/src/i18n:/work/cabinet/web/src/i18n:ro
+      # схемы ответов кабинета для подготовки фаззера (e2e/fuzz/prepare.spec.ts)
+      - ../cabinet/web/src/api/generated:/work/cabinet/web/src/api/generated:ro
+      # Импорт zod из crm/web/src/api/generated разрешается вверх по дереву до /work/node_modules.
+      - ../e2e/node_modules:/work/node_modules:ro
     depends_on:
       - nginx
       - mailpit
+      - wiremock
     entrypoint: ["npx", "playwright", "test"]
+
+  schemathesis:
+    # Фаззер: прогон операций e2e/openapi/openapi.json (генерируется из спеки typespec/) на стенде.
+    # Версия совпадает с проверенной при настройке e2e/fuzz/schemathesis.toml; меняются вместе.
+    image: schemathesis/schemathesis:4.34.4
+    profiles: ["test"]
+    # рабочий каталог — каталог отчёта: туда же Schemathesis кладёт кэш и schema-coverage.html
+    working_dir: /work/e2e/fuzz-report
+    env_file:
+      # учётные данные прогона пишет e2e/fuzz/prepare.spec.ts
+      - path: ../e2e/fuzz/.run/fuzz.env
+        required: false
+    environment:
+      # хук аутентификации кабинета клиента (e2e/fuzz/hooks.py)
+      PYTHONPATH: /work/e2e/fuzz
+      SCHEMATHESIS_HOOKS: hooks
+    volumes:
+      - ../e2e:/work/e2e
+    depends_on:
+      - nginx
+    entrypoint:
+      [
+        "st",
+        "--config-file",
+        "/work/e2e/fuzz/schemathesis.toml",
+        "run",
+        "/work/e2e/openapi/openapi.json",
+      ]

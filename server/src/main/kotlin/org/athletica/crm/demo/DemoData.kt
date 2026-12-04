@@ -1,7 +1,5 @@
 package org.athletica.crm.demo
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -12,8 +10,8 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
-import org.athletica.crm.api.schemas.finance.CashPaymentInput
-import org.athletica.crm.api.schemas.finance.PaymentInput
+import org.athletica.crm.api.generated.models.CashPaymentInput
+import org.athletica.crm.api.generated.models.PaymentInput
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.EmployeeRequestContext
@@ -39,8 +37,8 @@ import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.entityids.MembershipId
 import org.athletica.crm.core.entityids.SaleId
 import org.athletica.crm.core.entityids.TariffPlanId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.finance.CashAccountKind
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.permissions.UserPermission
@@ -99,6 +97,7 @@ import org.athletica.crm.domain.leadSource.AuditLeadSources
 import org.athletica.crm.domain.leadSource.DbLeadSources
 import org.athletica.crm.domain.leadSource.LeadSourceDescription
 import org.athletica.crm.domain.leadSource.LeadSources
+import org.athletica.crm.domain.ledger.Ledger
 import org.athletica.crm.domain.memberships.Activation
 import org.athletica.crm.domain.memberships.ActiveMembership
 import org.athletica.crm.domain.memberships.AuditMemberships
@@ -107,6 +106,7 @@ import org.athletica.crm.domain.memberships.MembershipDuration
 import org.athletica.crm.domain.memberships.Memberships
 import org.athletica.crm.domain.notifications.DbNotifications
 import org.athletica.crm.domain.notifications.Notifications
+import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.sales.Sales
 import org.athletica.crm.domain.sessions.AuditSessions
 import org.athletica.crm.domain.sessions.DbScheduleSync
@@ -128,6 +128,7 @@ import org.athletica.crm.usecases.groups.setGroupSchedule
 import org.athletica.crm.usecases.memberships.freezeMembership
 import org.athletica.crm.usecases.memberships.issueMembership
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /**
@@ -143,30 +144,31 @@ import kotlin.uuid.Uuid
  * Зависимости — доменные репозитории и команды; по умолчанию те же реализации, что и в `Di`.
  */
 class DemoData(
+    private val clock: Clock,
     private val audit: AuditLog = PostgresAuditLog(),
     private val branches: Branches = AuditBranches(DbBranches(), audit),
     private val halls: Halls = AuditHalls(DbHalls(), audit),
     private val roles: Roles = DbRoles(),
-    private val employees: Employees = AuditEmployees(DbEmployees(DbUsers(PasswordHasher()), roles), audit),
+    private val employees: Employees = AuditEmployees(DbEmployees(DbUsers(PasswordHasher()), roles, clock), audit),
     private val disciplines: Disciplines = AuditDisciplines(DbDisciplines(), audit),
     private val leadSources: LeadSources = AuditLeadSources(DbLeadSources(), audit),
     private val customFields: CustomFieldDefinitions = DbCustomFieldDefinitions(),
     private val tariffPlans: TariffPlans = AuditTariffPlans(DbTariffPlans(), audit),
-    private val attendanceLabels: AttendanceLabels = AuditAttendanceLabels(DbAttendanceLabels(), audit),
-    private val cashAccounts: CashAccounts = CashAccounts(),
+    private val attendanceLabels: AttendanceLabels = AuditAttendanceLabels(DbAttendanceLabels(clock), audit),
+    private val cashAccounts: CashAccounts = CashAccounts(Ledger(DbOrgCalendar(clock), clock), DbOrgCalendar(clock)),
     private val clients: Clients = AuditClients(DbClients(customFields), audit),
-    private val clientContacts: ClientContacts = DbClientContacts(),
-    private val clientNotes: ClientNotes = DbClientNotes(),
-    private val groups: Groups = AuditGroups(DbGroups(), audit),
-    private val enrollments: Enrollments = AuditEnrollments(DbEnrollments(), audit),
+    private val clientContacts: ClientContacts = DbClientContacts(clock),
+    private val clientNotes: ClientNotes = DbClientNotes(clock),
+    private val groups: Groups = AuditGroups(DbGroups(DbScheduleSync(DbOrgCalendar(clock))), audit),
+    private val enrollments: Enrollments = AuditEnrollments(DbEnrollments(clock), audit),
     private val events: DomainEvents = DomainEventBus(),
-    private val sessions: Sessions = AuditSessions(DbSessions(events), audit),
-    private val journals: SessionJournals = DbSessionJournals(attendanceLabels, events),
-    private val memberships: Memberships = AuditMemberships(DbMemberships(), audit),
-    private val sales: Sales = Sales(),
-    private val clientPayments: ClientPayments = ClientPayments(audit = audit),
-    private val tasks: Tasks = DbTasks(),
-    private val notifications: Notifications = DbNotifications(),
+    private val sessions: Sessions = AuditSessions(DbSessions(events, clock), audit),
+    private val journals: SessionJournals = DbSessionJournals(attendanceLabels, events, clock),
+    private val memberships: Memberships = AuditMemberships(DbMemberships(clock), audit),
+    private val sales: Sales = Sales(Ledger(DbOrgCalendar(clock), clock), DbOrgCalendar(clock)),
+    private val clientPayments: ClientPayments = ClientPayments(Ledger(DbOrgCalendar(clock), clock), cashAccounts, sales = sales, calendar = DbOrgCalendar(clock), audit = audit),
+    private val tasks: Tasks = DbTasks(clock = clock),
+    private val notifications: Notifications = DbNotifications(clock),
 ) {
     /**
      * Наполняет пустую организацию контекста [ctx] (контекст её владельца) историей профиля [profile],
@@ -174,7 +176,7 @@ class DemoData(
      * периода истории, по умолчанию из профиля. Уже заполненная организация (см. [ensureEmpty])
      * отклоняется ошибкой `DEMO_ORG_NOT_EMPTY` до первой записи.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun fill(
         profile: DemoProfile,
         random: Random,
@@ -204,7 +206,7 @@ class DemoData(
      * с названием из наполнения. Иначе наполнение упало бы посередине на уникальности названий
      * или перезаписало бы настройки организации.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun ensureEmpty() {
         val busy =
             tr.sql(
@@ -230,7 +232,7 @@ class DemoData(
     }
 
     /** Часовой пояс организации контекста. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     private suspend fun timezone(): TimeZone =
         TimeZone.of(
             tr.sql("SELECT timezone FROM organizations WHERE id = :org").bind("org", ctx.orgId).firstOrNull { it.asString("timezone") } ?: "UTC",
@@ -262,7 +264,7 @@ class DemoData(
          * Справочники и структура до цикла по дням: филиалы и залы, роли и сотрудники,
          * дисциплины, источники лидов, кастомные поля, тарифы, метки, кассы и план групп.
          */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         suspend fun setUp() {
             val trainerRole = role("Тренер", emptySet())
             val adminRole = role("Администратор", setOf(UserPermission.CAN_VIEW_CLIENT_BALANCE, UserPermission.CAN_ACCEPT_PAYMENTS, UserPermission.CAN_MANAGE_TASKS))
@@ -271,6 +273,7 @@ class DemoData(
                     "Менеджер",
                     setOf(
                         UserPermission.CAN_VIEW_CLIENT_BALANCE, UserPermission.CAN_ACCEPT_PAYMENTS, UserPermission.CAN_VIEW_FINANCE,
+                        UserPermission.CAN_VIEW_REPORTS,
                         UserPermission.CAN_VIEW_ALL_TASKS, UserPermission.CAN_MANAGE_TASKS,
                     ),
                 )
@@ -326,7 +329,7 @@ class DemoData(
         }
 
         /** Шаги одного дня [day] в порядке, в котором их выполнила бы организация. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         suspend fun simulate(day: LocalDate) {
             openGroups(day)
             DbScheduleSync(DemoCalendar(day)).sync(day)
@@ -343,7 +346,7 @@ class DemoData(
         }
 
         /** Планирует группы: половина открыта с первого дня, остальные — в первые две трети истории. */
-        context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext)
         private fun planGroups(disciplineIds: List<Pair<DisciplineId, String>>) {
             val names = disciplineIds.flatMap { (id, name) -> GROUP_LEVELS.map { level -> id to "$name · $level" } }.shuffled(random).take(profile.groups)
             val laterDays = maxOf(0, start.daysUntil(today) * 2 / 3 - 7)
@@ -371,7 +374,7 @@ class DemoData(
         }
 
         /** Открывает группы, запланированные на [day]: создание, расписание с этого дня и запись «клиента всех групп». */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun openGroups(day: LocalDate) {
             world.groups.filter { it.opensOn == day }.forEach { group ->
                 context(ctx.copy(branchId = group.branchId)) {
@@ -385,7 +388,7 @@ class DemoData(
         }
 
         /** Новые клиенты дня [day] с контактами, заметками и кастомными полями; часть записывается в группы. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun arrive(day: LocalDate) {
             arrivals.withIndex().filter { it.value == day }.forEach { (index, _) ->
                 val openBranches = world.branches.filter { branch -> world.groups.any { it.opened && it.branchId == branch.id } }
@@ -460,14 +463,14 @@ class DemoData(
         }
 
         /** Записывает клиента [client] в группу [groupId]. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun enroll(client: DemoClient, groupId: GroupId) {
             enrollments.add(groupId, listOf(client.id))
             client.groups += groupId
         }
 
         /** Уход клиентов в день [day]: выход из всех групп. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun churn(day: LocalDate) {
             world.clients.filter { it.churnOn == day }.forEach { client ->
                 client.groups.forEach { enrollments.remove(it, listOf(client.id)) }
@@ -487,7 +490,7 @@ class DemoData(
          * Заморозки дня [day]: изредка у действующих абонементов; за три дня до сегодняшнего —
          * обязательно, если иначе на сегодня не будет замороженного абонемента.
          */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun freeze(day: LocalDate) {
             val candidates =
                 world.clients.filter { client ->
@@ -507,7 +510,7 @@ class DemoData(
         }
 
         /** Продажи дня [day] тем, кому запланирована покупка; сегодняшние — с активацией по первому посещению. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun sell(day: LocalDate) {
             world.clients.filter { it.buyOn != null && checkNotNull(it.buyOn) <= day && it.groups.isNotEmpty() && !it.churnedBy(day) }.forEach { client ->
                 client.buyOn = null
@@ -555,7 +558,7 @@ class DemoData(
         }
 
         /** Принимает оплаты, запланированные на [day]. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun collect(day: LocalDate) {
             val due = world.payments.filter { it.day == day }
             world.payments.removeAll { it.day == day }
@@ -570,7 +573,7 @@ class DemoData(
          * закрытие журнала. В последние три дня до сегодняшнего часть журналов остаётся открытой;
          * сегодняшние занятия не трогаются.
          */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun hold(day: LocalDate) {
             if (day >= today) {
                 return
@@ -594,7 +597,7 @@ class DemoData(
         private var openJournalLeft = false
 
         /** Проводит занятие [session] дня [day]; при [leaveOpen] отмечает часть участников и не закрывает журнал. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun holdSession(session: ScheduledSession, day: LocalDate, leaveOpen: Boolean) {
             val group = world.group(session.groupId)
             val regular = journals.byId(session.id).participants.map { it.clientId }.toSet()
@@ -639,7 +642,7 @@ class DemoData(
         }
 
         /** Задачи дня [day]: новые с исполнителями и закрытие запланированных; последняя неделя остаётся открытой. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun work(day: LocalDate) {
             world.tasks.filter { it.closeOn == day }.forEach { tasks.byId(it.id).complete().save() }
             val candidates = world.clients.filter { it.groups.isNotEmpty() }
@@ -657,11 +660,11 @@ class DemoData(
         }
 
         /** Создаёт роль [name] с правами [permissions]. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun role(name: String, permissions: Set<UserPermission>): EmployeeRole = EmployeeRole(Uuid.generateV7(), NonBlankName.from(name), permissions).also { roles.new(it) }
 
         /** Создаёт сотрудника без учётной записи с ролью [role] и доступом [access]. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun employee(role: EmployeeRole, access: EmployeeBranchAccess): Employee {
             val person = random.person()
             return employees.new(
@@ -671,7 +674,7 @@ class DemoData(
         }
 
         /** Создаёт тариф и возвращает его вместе с режимом закрытия абонементов. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun tariff(
             name: String,
             sessionCount: Int?,
@@ -686,7 +689,7 @@ class DemoData(
         }
 
         /** Создаёт кассу организации. */
-        context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+        context(ctx: EmployeeRequestContext, tr: Transaction)
         private suspend fun cashAccount(name: String, kind: CashAccountKind): CashAccountId = CashAccountId.new().also { cashAccounts.save(it, name, kind, null, null, null) }
     }
 

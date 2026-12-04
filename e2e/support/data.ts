@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { uuidv7 } from "../../web/src/lib/uuid";
+import { uuidv7 } from "../../crm/web/src/lib/uuid";
 import { call } from "./api";
 
 /** Подготовка данных сценария через API от имени владельца [request]. Возвращает идентификаторы. */

@@ -1,0 +1,15 @@
+{
+  "type": "active",
+  "startDate": "2045-03-01",
+  "endDate": "2045-04-05",
+  "termPosition": "IN_TERM",
+  "endingSoon": [],
+  "closePending": false,
+  "freeze": {
+    "startDate": "2045-03-10",
+    "endDate": "2045-03-14",
+    "reason": "Болезнь",
+    "frozenBy": "<id:1>",
+    "status": "SCHEDULED"
+  }
+}

@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.memberships
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
@@ -25,7 +23,6 @@ import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toMembershipId
 import org.athletica.crm.core.entityids.toSessionId
 import org.athletica.crm.core.entityids.toTariffPlanId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.subscription.ActivationMode
 import org.athletica.crm.core.subscription.ActivationReason
@@ -46,14 +43,15 @@ import org.athletica.crm.storage.asString
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
 import org.athletica.crm.storage.sql.MembershipCandidateSql
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /**
  * R2DBC-реализация хранилища абонементов. Все запросы фильтруются по `org_id`.
  * Валюта цены берётся из контекста организации, отдельной колонки нет.
  */
-class DbMemberships(private val participations: Participations = DbParticipations()) : Memberships {
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+class DbMemberships(private val clock: Clock, private val participations: Participations = DbParticipations()) : Memberships {
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun issue(
         id: MembershipId,
         clientId: ClientId,
@@ -70,7 +68,13 @@ class DbMemberships(private val participations: Participations = DbParticipation
         if (tr.sql("SELECT i.id FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE i.id = :id AND s.org_id = :org AND s.client_id = :client AND i.kind = 'membership' AND s.cancelled_at IS NULL")
                 .bind("id", saleItemId).bind("org", ctx.orgId).bind("client", clientId).firstOrNull { 1 } == null
         ) {
-            raise(CommonDomainError("SALE_ITEM_NOT_FOUND", Messages.MembershipSaleItemNotFound.localize()))
+            throw CommonDomainError("SALE_ITEM_NOT_FOUND", Messages.MembershipSaleItemNotFound.localize())
+        }
+        if (tariffPlanId != null &&
+            tr.sql("SELECT 1 FROM subscription_tariffs WHERE id = :id AND org_id = :orgId")
+                .bind("id", tariffPlanId).bind("orgId", ctx.orgId).firstOrNull { 1 } == null
+        ) {
+            throw CommonDomainError("TARIFF_NOT_FOUND", Messages.MembershipTariffNotFound.localize())
         }
         val outcome = issueOutcome(activation, closeMode, sessions?.value, groupIds, issuedOn)
         val startDate = (outcome as? IssueOutcome.Active)?.startDate
@@ -120,7 +124,7 @@ class DbMemberships(private val participations: Participations = DbParticipation
                 .bind("orgId", ctx.orgId)
                 .execute()
         if (linked != groupIds.distinct().size.toLong()) {
-            raise(CommonDomainError("GROUP_NOT_FOUND", Messages.MembershipGroupNotFound.localize()))
+            throw CommonDomainError("GROUP_NOT_FOUND", Messages.MembershipGroupNotFound.localize())
         }
         recordMembershipEvent(
             id,
@@ -138,51 +142,51 @@ class DbMemberships(private val participations: Participations = DbParticipation
         return byId(id)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byId(id: MembershipId): Membership =
         tr
             .sql("$SELECT_MEMBERSHIP m WHERE m.id = :id AND m.org_id = :orgId FOR UPDATE OF m")
             .bind("id", id)
             .bind("orgId", ctx.orgId)
             .firstOrNull { it.toMembership() }
-            ?: raise(CommonDomainError("MEMBERSHIP_NOT_FOUND", Messages.MembershipNotFound.localize()))
+            ?: throw CommonDomainError("MEMBERSHIP_NOT_FOUND", Messages.MembershipNotFound.localize())
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun repayDebt(id: MembershipId, sessionIds: List<SessionId>, today: LocalDate): Membership {
         val ids = sessionIds.distinct()
         if (ids.isEmpty()) {
-            raise(CommonDomainError("DEBT_SESSIONS_REQUIRED", Messages.DebtSessionsRequired.localize()))
+            throw CommonDomainError("DEBT_SESSIONS_REQUIRED", Messages.DebtSessionsRequired.localize())
         }
         val clientId =
             tr.sql("SELECT client_id FROM memberships WHERE id = :id AND org_id = :orgId")
                 .bind("id", id)
                 .bind("orgId", ctx.orgId)
                 .firstOrNull { it.asUuid("client_id").toClientId() }
-                ?: raise(CommonDomainError("MEMBERSHIP_NOT_FOUND", Messages.MembershipNotFound.localize()))
+                ?: throw CommonDomainError("MEMBERSHIP_NOT_FOUND", Messages.MembershipNotFound.localize())
         // Сверка списаний тоже блокирует участие до абонемента.
         val locked = ids.sortedBy { it.value }.associateWith { participations.lock(it, clientId) }
         val membership = byId(id)
         if (membership !is DbActiveMembership) {
             if (membership is ClosedMembership && ids.any { activeDebit(it, clientId)?.membershipId == id }) {
-                raise(sessionAlreadyDebited())
+                throw sessionAlreadyDebited()
             }
-            raise(CommonDomainError("MEMBERSHIP_NOT_ACTIVE", Messages.MembershipNotActive.localize()))
+            throw CommonDomainError("MEMBERSHIP_NOT_ACTIVE", Messages.MembershipNotActive.localize())
         }
         val sessions =
             ids.map { sessionId ->
                 val participation = locked[sessionId]
                 if (participation == null || !membership.matchesParticipation(participation)) {
-                    raise(CommonDomainError("SESSION_NOT_UNPAID", Messages.SessionNotUnpaid.localize()))
+                    throw CommonDomainError("SESSION_NOT_UNPAID", Messages.SessionNotUnpaid.localize())
                 }
                 if (activeDebit(sessionId, clientId) != null) {
-                    raise(sessionAlreadyDebited())
+                    throw sessionAlreadyDebited()
                 }
                 participation
             }
         return membership.recordDebt(sessions, today)
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun debitCandidate(
         clientId: ClientId,
         groupId: GroupId,
@@ -217,7 +221,7 @@ class DbMemberships(private val participations: Participations = DbParticipation
         )
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun activeDebit(sessionId: SessionId, clientId: ClientId): MembershipDebit? =
         tr
             .sql(
@@ -243,7 +247,7 @@ class DbMemberships(private val participations: Participations = DbParticipation
                 )
             }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun forClient(clientId: ClientId): List<Membership> =
         tr
             .sql("$SELECT_MEMBERSHIP m WHERE m.client_id = :clientId AND m.org_id = :orgId ORDER BY m.created_at DESC, m.id DESC")
@@ -252,7 +256,7 @@ class DbMemberships(private val participations: Participations = DbParticipation
             .list { it.toMembership() }
 
     /** Собирает доменный абонемент нужного состояния из строки результата. */
-    context(ctx: RequestContext, raise: Raise<AppError>)
+    context(ctx: RequestContext)
     private fun Row.toMembership(): Membership {
         val terms =
             StoredMembershipTerms(
@@ -267,6 +271,7 @@ class DbMemberships(private val participations: Participations = DbParticipation
                 closeMode = CloseMode.valueOf(asString("close_mode")),
                 issuedOn = asLocalDate("issued_on"),
                 issuedBy = asUuidOrNull("issued_by")?.toEmployeeId(),
+                clock = clock,
             )
         val remaining = asIntOrNull("sessions_remaining")
         val activation =

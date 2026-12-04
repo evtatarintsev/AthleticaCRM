@@ -3,7 +3,6 @@ package org.athletica.crm.domain.mail
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.storage.Database
 import org.athletica.infra.mail.Email
 import org.athletica.infra.mail.EmailHtmlBody
@@ -19,6 +18,9 @@ import kotlin.time.Duration.Companion.seconds
 interface EmailDispatcher {
     /** Запускает бесконечный цикл отправки. Должен выполняться в отдельной корутине. */
     suspend fun dispatchPending()
+
+    /** Отправляет одну порцию писем из очереди и возвращает число захваченных писем. */
+    suspend fun pollOnce(): Int
 }
 
 /**
@@ -51,26 +53,25 @@ class DbEmailDispatcher(
         }
     }
 
-    /** Обрабатывает одну порцию писем из очереди. Выделено для прямого вызова в тестах. */
-    suspend fun pollOnce() {
-        db.transaction { orThrow { emails.claimPending(20, lease) } }.forEach { dispatch(it) }
+    override suspend fun pollOnce(): Int {
+        val claimed = db.transaction { emails.claimPending(20, lease) }
+        claimed.forEach { dispatch(it) }
+        return claimed.size
     }
 
     private suspend fun dispatch(email: DbOrgEmail) {
         // TODO: Убрать runCatching когда smtp.send перестанет бросать исключения
         runCatching { smtp.send(email.toSmtpEmail()) }
             .onFailure { e -> if (e is CancellationException) throw e }
-            .onSuccess { db.transaction { orThrow { email.markSent() } } }
+            .onSuccess { db.transaction { email.markSent() } }
             .onFailure { e ->
                 val error = e.message ?: "unknown error"
                 logger.warn("Не удалось отправить письмо ${email.id}, попытка ${email.attemptCount + 1}: $error")
                 db.transaction {
-                    orThrow {
-                        if (email.attemptCount + 1 >= maxAttempts) {
-                            email.markFailed(error)
-                        } else {
-                            email.retryLater(retryDelay)
-                        }
+                    if (email.attemptCount + 1 >= maxAttempts) {
+                        email.markFailed(error)
+                    } else {
+                        email.retryLater(retryDelay)
                     }
                 }
             }

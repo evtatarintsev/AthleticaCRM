@@ -12,7 +12,6 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.auth.AuthenticatedUser
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.auth.SignUp
 import org.athletica.crm.storage.asString
@@ -32,14 +31,14 @@ class PasswordResetRoutesTest {
     }
 
     private suspend fun signup(): AuthenticatedUser =
-        orThrow {
+        run {
             TestPostgres.db.transaction {
                 di.auth.signup(SignUp(testName("Club"), testName("Owner"), "owner@example.com", "old-password", "UTC", Currency.RUB), Lang.EN, null)
             }
         }
 
     private suspend fun token(): String =
-        orThrow {
+        run {
             TestPostgres.db.sql("SELECT text_body FROM org_emails WHERE text_body LIKE '%reset-password#token=%'")
                 .firstOrNull { it.asString("text_body") }!!.substringAfter("#token=").substringBefore('\n').trim()
         }

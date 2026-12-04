@@ -1,13 +1,11 @@
 package org.athletica.crm.read.tasks
 
-import arrow.core.raise.context.Raise
 import io.r2dbc.spi.Row
-import org.athletica.crm.api.schemas.tasks.TaskListItemSchema
-import org.athletica.crm.api.schemas.tasks.TaskListResponse
+import org.athletica.crm.api.generated.models.TaskListItemSchema
+import org.athletica.crm.api.generated.models.TaskListResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toEmployeeId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.tasks.TaskStatus
 import org.athletica.crm.core.tasks.toTaskId
@@ -25,14 +23,14 @@ import org.athletica.crm.storage.asUuidOrNull
  * приходят из `LEFT JOIN`, поэтому дополнительных запросов за ними не требуется.
  */
 class DbTaskListView : TaskListView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun page(query: TaskListQuery): TaskListResponse {
         val total =
             buildQuery(query, "COUNT(*) AS cnt", paginate = false)
                 .firstOrNull { row -> row.asLong("cnt") }
-                ?.toUInt() ?: 0u
-        if (total == 0u) {
-            return TaskListResponse(emptyList(), 0u)
+                ?.toInt() ?: 0
+        if (total == 0) {
+            return TaskListResponse(emptyList(), 0)
         }
 
         val tasks =

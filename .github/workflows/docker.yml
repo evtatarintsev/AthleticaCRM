@@ -31,8 +31,7 @@ jobs:
 
       - uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile.server
+          context: server
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha,scope=server
@@ -64,8 +63,7 @@ jobs:
 
       - uses: docker/build-push-action@v6
         with:
-          context: web
-          file: web/Dockerfile
+          context: crm/web
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha,scope=frontend
@@ -97,8 +95,7 @@ jobs:
 
       - uses: docker/build-push-action@v6
         with:
-          context: cabinet
-          file: cabinet/Dockerfile
+          context: cabinet/web
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha,scope=cabinet
@@ -116,8 +113,9 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
-          source: "docker-compose.prod.yaml,nginx/prod.conf.template,scripts/renew-certificates.sh"
+          source: "deploy/docker-compose.prod.yaml,deploy/nginx/prod.conf.template,deploy/scripts/renew-certificates.sh"
           target: ${{ secrets.DEPLOY_PATH }}
+          strip_components: 1
 
       - name: Deploy to production via SSH
         uses: appleboy/ssh-action@v1.2.0

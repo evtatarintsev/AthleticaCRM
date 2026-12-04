@@ -1,0 +1,14 @@
+[
+  {
+    "sessionId": "<id:1>",
+    "startTime": "00:00",
+    "groupId": "<id:2>",
+    "groupName": "Взрослые"
+  },
+  {
+    "sessionId": "<id:3>",
+    "startTime": "00:02",
+    "groupId": "<id:2>",
+    "groupName": "Взрослые"
+  }
+]

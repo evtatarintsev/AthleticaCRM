@@ -1,21 +1,19 @@
 package org.athletica.crm.read.finance
 
-import arrow.core.raise.context.Raise
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.finance.CashJournalResponse
+import org.athletica.crm.api.generated.models.CashJournalResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.CashAccountId
 import org.athletica.crm.core.entityids.CashArticleId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.finance.LedgerKind
 import org.athletica.crm.storage.Transaction
 
 /** Журнал показывает исходные операции, а сторно — признаком отмены; итоги исключают отменённые. */
 interface CashJournalView {
     /** Страница журнала по фильтрам [query] с общим количеством и итогами прихода и расхода. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun page(query: CashJournalQuery): CashJournalResponse
 }
 

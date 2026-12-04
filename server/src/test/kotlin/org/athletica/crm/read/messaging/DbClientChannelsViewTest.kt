@@ -1,14 +1,11 @@
 package org.athletica.crm.read.messaging
 
-import arrow.core.Either
-import arrow.core.raise.context.either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.MessagingFixture
 import org.athletica.crm.TestPostgres
-import org.athletica.crm.api.schemas.messaging.ChannelProviderSchema
-import org.athletica.crm.api.schemas.messaging.ClientChannelSchema
-import org.athletica.crm.api.schemas.messaging.ClientChannelsResponse
+import org.athletica.crm.api.generated.models.ChannelProviderSchema
+import org.athletica.crm.api.generated.models.ClientChannelSchema
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.ChannelBindingId
@@ -18,7 +15,6 @@ import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
@@ -26,7 +22,6 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Тесты проекции каналов клиента: доступность по способу адресации, скоуп организации, отсутствие выключенных. */
@@ -52,16 +47,14 @@ class DbClientChannelsViewTest {
 
     @Before
     fun setUp() {
-        orThrow {
-            TestPostgres.truncate()
-            runBlocking {
-                listOf(orgId, otherOrgId).forEach { org ->
-                    TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
-                        .bind("id", org).bind("name", "Org").execute()
-                }
-                TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
-                    .bind("id", clientId).bind("orgId", orgId).bind("name", "Клиент").execute()
+        TestPostgres.truncate()
+        runBlocking {
+            listOf(orgId, otherOrgId).forEach { org ->
+                TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, :name)")
+                    .bind("id", org).bind("name", "Org").execute()
             }
+            TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, :name, 'MALE'::gender)")
+                .bind("id", clientId).bind("orgId", orgId).bind("name", "Клиент").execute()
         }
     }
 
@@ -72,7 +65,7 @@ class DbClientChannelsViewTest {
         enabled: Boolean = true,
         org: OrgId = orgId,
     ): ChannelIntegrationId =
-        orThrow {
+        run {
             val id = ChannelIntegrationId.new()
             TestPostgres.db.sql(
                 """
@@ -93,35 +86,31 @@ class DbClientChannelsViewTest {
         label: String? = null,
         isPrimary: Boolean = false,
     ) {
-        orThrow {
-            TestPostgres.db.sql(
-                """
-                INSERT INTO client_contacts (id, org_id, client_id, type, value, label, is_primary, position)
-                VALUES (:id, :orgId, :clientId, :type, :value, :label, :isPrimary OR NOT EXISTS (SELECT 1 FROM client_contacts WHERE client_id = :clientId AND type = :type), :position)
-                """.trimIndent(),
-            ).bind("id", ClientContactId.new()).bind("orgId", orgId).bind("clientId", clientId)
-                .bind("type", type).bind("value", value).bind("label", label).bind("isPrimary", isPrimary)
-                .bind("position", nextContactPosition++).execute()
-        }
+        TestPostgres.db.sql(
+            """
+            INSERT INTO client_contacts (id, org_id, client_id, type, value, label, is_primary, position)
+            VALUES (:id, :orgId, :clientId, :type, :value, :label, :isPrimary OR NOT EXISTS (SELECT 1 FROM client_contacts WHERE client_id = :clientId AND type = :type), :position)
+            """.trimIndent(),
+        ).bind("id", ClientContactId.new()).bind("orgId", orgId).bind("clientId", clientId)
+            .bind("type", type).bind("value", value).bind("label", label).bind("isPrimary", isPrimary)
+            .bind("position", nextContactPosition++).execute()
     }
 
     /** Связывает клиента с каналом [integrationId] по адресу [address]. */
     private suspend fun insertBinding(integrationId: ChannelIntegrationId, address: String) {
-        orThrow {
-            TestPostgres.db.sql(
-                """
-                INSERT INTO channel_bindings (id, org_id, integration_id, client_id, address)
-                VALUES (:id, :orgId, :integrationId, :clientId, :address)
-                """.trimIndent(),
-            ).bind("id", ChannelBindingId.new()).bind("orgId", orgId).bind("integrationId", integrationId)
-                .bind("clientId", clientId).bind("address", address).execute()
-        }
+        TestPostgres.db.sql(
+            """
+            INSERT INTO channel_bindings (id, org_id, integration_id, client_id, address)
+            VALUES (:id, :orgId, :integrationId, :clientId, :address)
+            """.trimIndent(),
+        ).bind("id", ChannelBindingId.new()).bind("orgId", orgId).bind("integrationId", integrationId)
+            .bind("clientId", clientId).bind("address", address).execute()
     }
 
     /** Каналы клиента через проекцию. */
     private suspend fun channels(): List<ClientChannelSchema> {
-        val result = either { TestPostgres.db.transaction { context(ctx) { view.list(clientId) } } }
-        return assertIs<Either.Right<ClientChannelsResponse>>(result).value.channels
+        val result = TestPostgres.db.transaction { context(ctx) { view.list(clientId) } }
+        return result.channels
     }
 
     @Test

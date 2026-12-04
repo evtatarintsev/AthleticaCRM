@@ -1,7 +1,5 @@
 package org.athletica.crm.usecases.sessions
 
-import arrow.core.Either
-import arrow.core.raise.Raise
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -12,7 +10,6 @@ import org.athletica.crm.core.entityids.HallId
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.domain.audit.AuditEvent
 import org.athletica.crm.domain.audit.AuditLog
 import org.athletica.crm.domain.auth.DbUsers
@@ -29,8 +26,10 @@ import org.athletica.crm.storage.Transaction
 import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 /**
@@ -38,8 +37,8 @@ import kotlin.uuid.Uuid
  * явный состав тренеров без признака замены и принадлежность зала филиалу группы.
  */
 class CreateSessionTest {
-    private val sessions = DbSessions(DomainEventBus())
-    private val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles())
+    private val sessions = DbSessions(DomainEventBus(), Clock.System)
+    private val employees = DbEmployees(DbUsers(PasswordHasher()), DbRoles(), Clock.System)
     private val fixture = ScheduleFixture()
     private val date = LocalDate(2026, 10, 22)
 
@@ -54,7 +53,7 @@ class CreateSessionTest {
         hallId: HallId,
         employeeIds: List<EmployeeId>,
         id: SessionId = SessionId.new(),
-    ) = fixture.runInContext {
+    ) = fixture.inContext {
         createSession(
             sessions = sessions,
             employees = employees,
@@ -71,7 +70,7 @@ class CreateSessionTest {
 
     /** Создаёт филиал организации теста и зал в нём. */
     private suspend fun hallInOtherBranch(): HallId =
-        orThrow {
+        run {
             val branch = Uuid.generateV7()
             TestPostgres.db
                 .sql("INSERT INTO branches (id, org_id, name) VALUES (:id, :orgId, 'Второй')")
@@ -83,7 +82,7 @@ class CreateSessionTest {
 
     /** Создаёт отдельную организацию с филиалом и зал в ней. */
     private suspend fun hallInOtherOrg(): HallId =
-        orThrow {
+        run {
             val org = Uuid.generateV7()
             val branch = Uuid.generateV7()
             TestPostgres.db
@@ -100,7 +99,7 @@ class CreateSessionTest {
 
     /** Вставляет зал в филиал [branch] организации [org]. */
     private suspend fun insertHall(org: Uuid, branch: Uuid): HallId =
-        orThrow {
+        run {
             val id = HallId.new()
             TestPostgres.db
                 .sql("INSERT INTO halls (id, org_id, branch_id, name) VALUES (:id, :orgId, :branchId, 'Зал')")
@@ -112,9 +111,8 @@ class CreateSessionTest {
         }
 
     /** Ожидает ошибку домена с кодом [code]. */
-    private fun assertError(code: String, result: Either<*, *>) {
-        val error = assertIs<Either.Left<*>>(result).value
-        assertEquals(code, assertIs<CommonDomainError>(error).code)
+    private inline fun assertError(code: String, block: () -> Unit) {
+        assertEquals(code, assertIs<CommonDomainError>(assertFailsWith<AppError> { block() }).code)
     }
 
     @Test
@@ -128,7 +126,7 @@ class CreateSessionTest {
             fixture.linkGroupEmployee(group, groupTrainer)
             val id = SessionId.new()
 
-            assertIs<Either.Right<*>>(create(group, hall, listOf(otherTrainer), id))
+            create(group, hall, listOf(otherTrainer), id)
 
             val detail = fixture.inContext { DbSessionDetailView().detail(id) }
             assertEquals(group, detail.groupId)
@@ -146,14 +144,14 @@ class CreateSessionTest {
             fixture.linkGroupEmployee(group, fixture.insertEmployee())
             val id = SessionId.new()
 
-            assertIs<Either.Right<*>>(create(group, hall, emptyList(), id))
+            create(group, hall, emptyList(), id)
 
             assertEquals(emptyList(), fixture.inContext { sessions.byId(id) }.employeeIds)
         }
 
     @Test
     fun `тренер без доступа к филиалу группы отклоняется`() =
-        orThrow {
+        run {
             runTest {
                 fixture.setUp()
                 val hall = fixture.insertHall()
@@ -170,7 +168,7 @@ class CreateSessionTest {
                     .bind("orgId", fixture.orgId)
                     .execute()
 
-                assertError("EMPLOYEE_NOT_FOUND", create(group, hall, listOf(stranger)))
+                assertError("EMPLOYEE_NOT_FOUND") { create(group, hall, listOf(stranger)) }
                 assertEquals(0L, fixture.sessionCount())
             }
         }
@@ -181,7 +179,7 @@ class CreateSessionTest {
             fixture.setUp()
             val group = fixture.insertGroup()
 
-            assertError("HALL_NOT_FOUND", create(group, hallInOtherBranch(), emptyList()))
+            assertError("HALL_NOT_FOUND") { create(group, hallInOtherBranch(), emptyList()) }
             assertEquals(0L, fixture.sessionCount())
         }
 
@@ -191,7 +189,7 @@ class CreateSessionTest {
             fixture.setUp()
             val group = fixture.insertGroup()
 
-            assertError("HALL_NOT_FOUND", create(group, hallInOtherOrg(), emptyList()))
+            assertError("HALL_NOT_FOUND") { create(group, hallInOtherOrg(), emptyList()) }
             assertEquals(0L, fixture.sessionCount())
         }
 
@@ -204,12 +202,11 @@ class CreateSessionTest {
             val id = fixture.insertSession(group, hall, date, LocalTime(15, 0), LocalTime(16, 0))
             val otherHall = hallInOtherBranch()
 
-            val result =
-                fixture.runInContext {
+            assertError("HALL_NOT_FOUND") {
+                fixture.inContext {
                     sessions.byId(id).reschedule(LocalDate(2026, 10, 23), LocalTime(17, 0), LocalTime(18, 0), otherHall)
                 }
-
-            assertError("HALL_NOT_FOUND", result)
+            }
             val session = fixture.inContext { sessions.byId(id) }
             assertEquals(date, session.date)
             assertEquals(LocalTime(15, 0), session.startTime)
@@ -225,7 +222,7 @@ class CreateSessionTest {
             val group = fixture.insertGroup()
             val id = SessionId.new()
 
-            assertIs<Either.Right<*>>(create(group, hall, emptyList(), id))
+            create(group, hall, emptyList(), id)
             fixture.inContext {
                 sessions.byId(id).reschedule(LocalDate(2026, 10, 23), LocalTime(17, 0), LocalTime(18, 0), otherHall)
             }
@@ -244,14 +241,8 @@ class CreateSessionTest {
             val id = fixture.insertSession(group, hall, date, start, end)
 
             for (invalidEnd in listOf(start, LocalTime(14, 0))) {
-                assertError(
-                    "INVALID_SESSION_TIME",
-                    fixture.runInContext { sessions.new(SessionId.new(), group, date, start, invalidEnd, hall, null, emptyList()) },
-                )
-                assertError(
-                    "INVALID_SESSION_TIME",
-                    fixture.runInContext { sessions.byId(id).reschedule(date, start, invalidEnd, hall) },
-                )
+                assertError("INVALID_SESSION_TIME") { fixture.inContext { sessions.new(SessionId.new(), group, date, start, invalidEnd, hall, null, emptyList()) } }
+                assertError("INVALID_SESSION_TIME") { fixture.inContext { sessions.byId(id).reschedule(date, start, invalidEnd, hall) } }
             }
             assertEquals(1L, fixture.sessionCount())
             assertEquals(end, fixture.inContext { sessions.byId(id) }.endTime)
@@ -270,7 +261,7 @@ class CreateSessionTest {
                 AuditSessions(
                     sessions,
                     object : AuditLog {
-                        context(tr: Transaction, raise: Raise<AppError>)
+                        context(tr: Transaction)
                         override suspend fun log(event: AuditEvent) {
                             auditEvents.add(event)
                         }
@@ -278,12 +269,12 @@ class CreateSessionTest {
                 )
 
             suspend fun create() =
-                fixture.runInContext {
+                fixture.inContext {
                     audited.new(id, group, date, LocalTime(15, 0), LocalTime(16, 0), hall, null, employees.byIds(trainers))
                 }
 
-            assertEquals(trainers.toSet(), create().getOrNull()?.employeeIds?.toSet())
-            assertError("SESSION_ALREADY_EXISTS", create())
+            assertEquals(trainers.toSet(), create().employeeIds?.toSet())
+            assertError("SESSION_ALREADY_EXISTS") { create() }
             assertEquals(1L, fixture.sessionCount())
             assertEquals(id.value, auditEvents.single().entityId)
         }

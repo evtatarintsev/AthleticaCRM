@@ -1,12 +1,9 @@
 package org.athletica.crm.read.finance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.schemas.finance.ClientLedgerResponse
+import org.athletica.crm.api.generated.models.ClientLedgerResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.ClientId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.UserPermission.CAN_VIEW_CLIENT_BALANCE
 import org.athletica.crm.core.permissions.requireFinancePermission
@@ -16,7 +13,7 @@ import org.athletica.crm.storage.asString
 
 /** [ClientLedgerView] одним SQL; баланс после операции считает оконная функция. */
 class DbClientLedgerView : ClientLedgerView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun byClient(clientId: ClientId): ClientLedgerResponse {
         requireFinancePermission(CAN_VIEW_CLIENT_BALANCE)
         return clientLedger(clientId, includeHistory = true)
@@ -24,11 +21,11 @@ class DbClientLedgerView : ClientLedgerView {
 }
 
 /** Лицевой счёт клиента [clientId]; история операций включается флагом [includeHistory]. */
-context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+context(ctx: EmployeeRequestContext, tr: Transaction)
 internal suspend fun clientLedger(clientId: ClientId, includeHistory: Boolean): ClientLedgerResponse =
     tr.sql(CLIENT_LEDGER_SQL).bind("org", ctx.orgId).bind("client", clientId).bind("currency", ctx.currency.code).bind("history", includeHistory)
         .firstOrNull { Json.decodeFromString<ClientLedgerResponse>(it.asString("response")) }
-        ?: raise(CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()))
+        ?: throw CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize())
 
 private val CLIENT_LEDGER_SQL =
     """

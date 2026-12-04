@@ -1,12 +1,10 @@
 package org.athletica.crm.usecases.finance
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.ensure
-import org.athletica.crm.api.schemas.finance.CreateSaleRequest
+import org.athletica.crm.api.generated.models.CreateSaleRequest
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.CashAccountId
 import org.athletica.crm.core.entityids.SaleId
-import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.money.Money
 import org.athletica.crm.core.permissions.UserPermission.CAN_MANAGE_FINANCE
 import org.athletica.crm.core.permissions.requireFinancePermission
@@ -18,7 +16,6 @@ import org.athletica.crm.domain.ledger.ledgerError
 import org.athletica.crm.domain.memberships.Memberships
 import org.athletica.crm.domain.memberships.RevokedMembership
 import org.athletica.crm.domain.memberships.revokeManually
-import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.domain.sales.SaleLine
 import org.athletica.crm.domain.sales.Sales
@@ -28,14 +25,14 @@ import org.athletica.crm.storage.asMoney
 /** Продажа, возврат и отмена; каждая команда выполняется внутри одной транзакции БД вызывающего. */
 class SaleActions(
     private val memberships: Memberships,
-    private val ledger: Ledger = Ledger(),
-    private val sales: Sales = Sales(),
-    private val payments: ClientPayments = ClientPayments(),
-    private val cashAccounts: CashAccounts = CashAccounts(),
-    private val calendar: OrgCalendar = DbOrgCalendar(),
+    private val ledger: Ledger,
+    private val sales: Sales,
+    private val payments: ClientPayments,
+    private val cashAccounts: CashAccounts,
+    private val calendar: OrgCalendar,
 ) {
     /** Оформляет продажу из [request] и, если в нём есть оплата, сразу принимает её датой продажи. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun create(request: CreateSaleRequest) {
         sales.create(request.id, request.clientId, request.soldOn, request.items.map { SaleLine(it.name, it.quantity, it.unitPrice) })
         request.payment?.let { payments.pay(request.id, request.clientId, it, request.soldOn) }
@@ -46,7 +43,7 @@ class SaleActions(
      * по продаже, остаток зачисляется на аванс клиента. Если задана касса [cashAccountId], клиенту
      * выплачивается только зачисленная на аванс часть: погашенный долг деньгами не возвращается.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun returnSale(
         id: SaleId,
         amount: Money,
@@ -82,7 +79,7 @@ class SaleActions(
      * неотменённые оплаты, возвраты и выплаты по ней одной операцией. Уже отозванный абонемент
      * пропускается; абонемент, который отозвать нельзя, отклоняет отмену целиком.
      */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun cancel(id: SaleId, reason: String) {
         requireFinancePermission(CAN_MANAGE_FINANCE)
         ensure(reason.isNotBlank()) { ledgerError("FINANCE_REASON_REQUIRED") }

@@ -1,7 +1,5 @@
 package org.athletica.crm.domain.employees
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.athletica.crm.core.EmailAddress
@@ -14,9 +12,9 @@ import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toUploadId
 import org.athletica.crm.core.entityids.toUserId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.UserPermission
+import org.athletica.crm.core.permissions.requireManageEmployees
 import org.athletica.crm.core.toEmailAddress
 import org.athletica.crm.domain.auth.AuthSessions
 import org.athletica.crm.domain.auth.DbAuthSessions
@@ -47,14 +45,15 @@ private class RoleRow(
 
 /**
  * Репозиторий сотрудников поверх PostgreSQL; [roles] — каталог ролей для назначений при записи,
- * [sessions] — сессии входа, которые сотрудник завершает при блокировке.
+ * [sessions] — сессии входа, которые сотрудник завершает при блокировке; [clock] — время найма и блокировки.
  */
 class DbEmployees(
     private val users: Users,
     private val roles: Roles,
+    private val clock: Clock,
     private val sessions: AuthSessions = DbAuthSessions(),
 ) : Employees {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun new(
         id: EmployeeId,
         name: NonBlankName,
@@ -64,6 +63,7 @@ class DbEmployees(
         permissions: EmployeePermissionSelection,
         availableBranches: EmployeeBranchAccess,
     ): Employee {
+        requireManageEmployees()
         val permissionSettings = roles.resolve(permissions)
         val (allBranchesAccess, branchIds) =
             when (availableBranches) {
@@ -71,10 +71,11 @@ class DbEmployees(
                 is EmployeeBranchAccess.Selected -> false to resolveEmployeeBranchIds(availableBranches.ids)
             }
 
+        val joinedAt = clock.now()
         tr.sql(
             """
-            INSERT INTO employees (id, org_id, name, avatar_id, phone_no, email, all_branches_access)
-            VALUES (:id, :orgId, :name, :avatarId, :phoneNo, :email, :allBranchesAccess)
+            INSERT INTO employees (id, org_id, name, avatar_id, phone_no, email, all_branches_access, joined_at)
+            VALUES (:id, :orgId, :name, :avatarId, :phoneNo, :email, :allBranchesAccess, :joinedAt)
             """.trimIndent(),
         )
             .bind("id", id)
@@ -84,6 +85,8 @@ class DbEmployees(
             .bind("phoneNo", phoneNo)
             .bind("email", email)
             .bind("allBranchesAccess", allBranchesAccess)
+            .bind("joinedAt", joinedAt)
+            .onViolation("employees_avatar_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) }
             .onViolation("employees_pkey") { CommonDomainError("EMPLOYEE_ALREADY_EXISTS", Messages.EmployeeAlreadyExists.localize()) }
             .execute()
         permissionSettings.roles.forEach { role ->
@@ -113,22 +116,23 @@ class DbEmployees(
         return DbEmployee(
             id = id, access = EmployeeAccess.NoLogin,
             name = name.value, avatarId = avatarId, isOwner = false,
-            joinedAt = Clock.System.now(), phoneNo = phoneNo, email = email,
+            joinedAt = joinedAt, phoneNo = phoneNo, email = email,
             users = users,
             permissionSettings = permissionSettings,
             roleCatalog = roles,
             orgId = ctx.orgId,
             availableBranches = availableBranches,
             sessions = sessions,
+            clock = clock,
         )
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byId(id: EmployeeId): Employee =
         byIds(listOf(id)).singleOrNull()
-            ?: raise(CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()))
+            ?: throw CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize())
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun byIds(ids: List<EmployeeId>): List<Employee> {
         val distinctIds = ids.distinct()
         if (distinctIds.isEmpty()) {
@@ -153,6 +157,7 @@ class DbEmployees(
                         roleCatalog = roles,
                         orgId = ctx.orgId,
                         sessions = sessions,
+                        clock = clock,
                         permissionSettings =
                             EmployeePermission(
                                 roles =
@@ -171,12 +176,12 @@ class DbEmployees(
                     )
                 }
         if (result.size != distinctIds.size) {
-            raise(CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize()))
+            throw CommonDomainError("EMPLOYEE_NOT_FOUND", Messages.EmployeeNotFound.localize())
         }
         return result
     }
 
-    context(ctx: RequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: RequestContext, tr: Transaction)
     override suspend fun activeIdsWithAccessTo(branchId: BranchId): List<EmployeeId> =
         tr
             .sql(

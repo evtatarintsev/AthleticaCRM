@@ -1,13 +1,10 @@
 package org.athletica.crm.usecases.clients.import
 
-import arrow.core.Either
-import arrow.core.left
-import arrow.core.raise.context.either
-import arrow.core.right
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toKotlinLocalDate
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.NonBlankName
+import org.athletica.crm.core.errors.DomainError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.core.money.Money
 import java.time.format.DateTimeFormatter
@@ -44,13 +41,13 @@ object ValueParsers {
      * - значение есть в [mapping] → возвращается соответствующий [Gender];
      * - значение не пустое и не покрыто [mapping] → ошибка `UNMAPPED_GENDER_VALUE`.
      */
-    fun parseGender(raw: String?, mapping: Map<String, Gender>): Either<String, Gender?> {
+    fun parseGender(raw: String?, mapping: Map<String, Gender>): Parsed<Gender?> {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty()) {
-            return null.right()
+            return Parsed.Ok(null)
         }
-        return mapping[trimmed]?.right()
-            ?: "UNMAPPED_GENDER_VALUE: $trimmed".left()
+        return mapping[trimmed]?.let { Parsed.Ok(it) }
+            ?: Parsed.Invalid("UNMAPPED_GENDER_VALUE: $trimmed")
     }
 
     /**
@@ -58,19 +55,19 @@ object ValueParsers {
      * Если [customPattern] задан — пробует только его (строгий разбор).
      * Иначе перебирает [DEFAULT_DATE_FORMATS]. Пустая строка → `null`.
      */
-    fun parseDate(raw: String?, customPattern: String?): Either<String, LocalDate?> {
+    fun parseDate(raw: String?, customPattern: String?): Parsed<LocalDate?> {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty()) {
-            return null.right()
+            return Parsed.Ok(null)
         }
         val patterns = customPattern?.let { listOf(it) } ?: DEFAULT_DATE_FORMATS
         patterns.forEach { pattern ->
             val parsed = tryParseDate(trimmed, pattern)
             if (parsed != null) {
-                return parsed.right()
+                return Parsed.Ok(parsed)
             }
         }
-        return "INVALID_DATE: $trimmed".left()
+        return Parsed.Invalid("INVALID_DATE: $trimmed")
     }
 
     /**
@@ -78,18 +75,18 @@ object ValueParsers {
      * Поддерживает запятую и точку как десятичный разделитель, удаляет обычные и неразрывные пробелы.
      * Пустая строка → `null`.
      */
-    fun parseDecimal(raw: String?): Either<String, Double?> {
+    fun parseDecimal(raw: String?): Parsed<Double?> {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty()) {
-            return null.right()
+            return Parsed.Ok(null)
         }
         val normalized =
             trimmed
                 .replace(" ", "")
                 .replace(" ", "")
                 .replace(',', '.')
-        return normalized.toDoubleOrNull()?.right()
-            ?: "INVALID_DECIMAL: $trimmed".left()
+        return normalized.toDoubleOrNull()?.let { Parsed.Ok(it) }
+            ?: Parsed.Invalid("INVALID_DECIMAL: $trimmed")
     }
 
     /**
@@ -98,35 +95,40 @@ object ValueParsers {
      * между разрядами. Больше дробных знаков, чем [Currency.fractionDigits], — ошибка.
      * Пустая строка → `null`.
      */
-    fun parseMoney(raw: String?, currency: Currency): Either<String, Money?> {
+    fun parseMoney(raw: String?, currency: Currency): Parsed<Money?> {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty()) {
-            return null.right()
+            return Parsed.Ok(null)
         }
         val normalized =
             trimmed
                 .replace(" ", "")
                 .replace("\u00A0", "")
                 .replace(',', '.')
-        val match = MONEY_REGEX.matchEntire(normalized) ?: return "INVALID_DECIMAL: $trimmed".left()
+        val match = MONEY_REGEX.matchEntire(normalized) ?: return Parsed.Invalid("INVALID_DECIMAL: $trimmed")
         val (sign, whole, fraction) = match.destructured
         if (whole.isEmpty() && fraction.isEmpty()) {
-            return "INVALID_DECIMAL: $trimmed".left()
+            return Parsed.Invalid("INVALID_DECIMAL: $trimmed")
         }
         if (fraction.length > currency.fractionDigits) {
-            return "TOO_MANY_FRACTION_DIGITS: $trimmed".left()
+            return Parsed.Invalid("TOO_MANY_FRACTION_DIGITS: $trimmed")
         }
         val minor =
             (whole + fraction.padEnd(currency.fractionDigits, '0')).ifEmpty { "0" }.toLongOrNull()
-                ?: return "INVALID_DECIMAL: $trimmed".left()
-        return Money(if (sign == "-") -minor else minor, currency).right()
+                ?: return Parsed.Invalid("INVALID_DECIMAL: $trimmed")
+        return Parsed.Ok(Money(if (sign == "-") -minor else minor, currency))
     }
 
     /**
      * Парсит ФИО клиента: trim и проверка непустоты.
      * Никакой постобработки — хвосты вида «(чт,сб)» остаются в имени.
      */
-    fun parseName(raw: String?): Either<String, NonBlankName> = either { NonBlankName.from(raw.orEmpty()) }.mapLeft { "EMPTY_NAME" }
+    fun parseName(raw: String?): Parsed<NonBlankName> =
+        try {
+            Parsed.Ok(NonBlankName.from(raw.orEmpty()))
+        } catch (e: DomainError) {
+            Parsed.Invalid("EMPTY_NAME")
+        }
 
     private fun tryParseDate(value: String, pattern: String): LocalDate? =
         try {
@@ -138,4 +140,23 @@ object ValueParsers {
         } catch (e: IllegalArgumentException) {
             null
         }
+}
+
+/** Результат разбора значения ячейки CSV: значение или причина ошибки. */
+sealed interface Parsed<out T> {
+    /** Значение разобрано: [value]. */
+    data class Ok<out T>(val value: T) : Parsed<T>
+
+    /** Значение не разобрано; [reason] — код ошибки с исходным значением. */
+    data class Invalid(val reason: String) : Parsed<Nothing>
+
+    /** Результат [ifInvalid] для ошибки или [ifOk] для значения. */
+    fun <R> fold(ifInvalid: (String) -> R, ifOk: (T) -> R): R =
+        when (this) {
+            is Ok -> ifOk(value)
+            is Invalid -> ifInvalid(reason)
+        }
+
+    /** Значение или `null` при ошибке. */
+    fun getOrNull(): T? = fold({ null }, { it })
 }

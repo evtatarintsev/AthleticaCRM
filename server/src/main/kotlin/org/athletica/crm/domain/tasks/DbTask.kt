@@ -1,14 +1,11 @@
 package org.athletica.crm.domain.tasks
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.tasks.TaskId
@@ -37,7 +34,7 @@ internal data class DbTask(
     /** Источник времени для момента завершения и `updated_at`. */
     private val clock: Clock,
 ) : Task {
-    context(tr: Transaction, raise: Raise<AppError>)
+    context(tr: Transaction)
     override suspend fun save() {
         val update =
             tr.sql(
@@ -61,11 +58,12 @@ internal data class DbTask(
                 .bind("updatedAt", clock.now())
                 .bind("id", id)
                 .bind("orgId", orgId)
+                .onViolation("tasks_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", "Клиент не найден") }
                 .bind("claimingUnassigned", claimingUnassigned)
                 .execute()
 
         if (claimingUnassigned && update != 1L) {
-            raise(CommonDomainError("TASK_ALREADY_ASSIGNED", "Задача $id уже назначена другому сотруднику"))
+            throw CommonDomainError("TASK_ALREADY_ASSIGNED", "Задача $id уже назначена другому сотруднику")
         }
 
         val removed = persistedAttachments - attachments.toSet()
@@ -86,11 +84,12 @@ internal data class DbTask(
             )
                 .bind("taskId", id)
                 .bind("uploadId", uploadId)
+                .onViolation("task_attachments_upload_id_fkey") { CommonDomainError("UPLOAD_NOT_FOUND", "Файл не найден") }
                 .execute()
         }
     }
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun withNew(
         newTitle: NonBlankName,
         newDescription: String,
@@ -108,7 +107,7 @@ internal data class DbTask(
         )
     }
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun assignTo(employee: Employee): Task {
         val takesForSelf = assigneeId == null && employee.id == ctx.employee.id
         if (!takesForSelf) {
@@ -117,13 +116,13 @@ internal data class DbTask(
         return copy(assigneeId = employee.id, claimingUnassigned = takesForSelf)
     }
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun unassign(): Task {
         requireEditable()
         return copy(assigneeId = null)
     }
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun complete(): Task {
         requireEditable()
         if (state is TaskState.Completed) {
@@ -132,13 +131,13 @@ internal data class DbTask(
         return copy(state = TaskState.Completed(clock.now()))
     }
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun moveTo(to: TaskState.Open): Task {
         requireEditable()
         return copy(state = to)
     }
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun attach(uploadId: UploadId): Task {
         requireEditable()
         if (uploadId in attachments) {
@@ -147,7 +146,7 @@ internal data class DbTask(
         return copy(attachments = attachments + uploadId)
     }
 
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     override fun detach(uploadId: UploadId): Task {
         requireEditable()
         return copy(attachments = attachments.filterNot { it == uploadId })
@@ -157,11 +156,11 @@ internal data class DbTask(
      * Проверяет право на редактирование задачи. Без [UserPermission.CAN_MANAGE_TASKS] разрешены
      * только свои задачи (автор или исполнитель); неназначенную чужую задачу сначала нужно взять себе.
      */
-    context(ctx: EmployeeRequestContext, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext)
     private fun requireEditable() {
         if (ctx.hasPermission(UserPermission.CAN_MANAGE_TASKS) || createdBy == ctx.employee.id || assigneeId == ctx.employee.id) {
             return
         }
-        raise(CommonDomainError("PERMISSION_DENIED", "Нет прав для редактирования задачи $id"))
+        throw CommonDomainError("PERMISSION_DENIED", "Нет прав для редактирования задачи $id")
     }
 }

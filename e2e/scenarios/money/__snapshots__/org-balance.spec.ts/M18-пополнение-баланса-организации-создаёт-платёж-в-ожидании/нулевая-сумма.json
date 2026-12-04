@@ -1,0 +1,5 @@
+{
+  "status": 400,
+  "contentType": "application/json",
+  "code": "PAYMENT_AMOUNT_NOT_POSITIVE"
+}

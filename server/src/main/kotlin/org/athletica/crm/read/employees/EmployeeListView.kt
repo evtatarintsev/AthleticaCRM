@@ -1,9 +1,7 @@
 package org.athletica.crm.read.employees
 
-import arrow.core.raise.context.Raise
-import org.athletica.crm.api.schemas.employees.EmployeeListResponse
+import org.athletica.crm.api.generated.models.EmployeeListResponse
 import org.athletica.crm.core.EmployeeRequestContext
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -13,7 +11,7 @@ import kotlin.time.Instant
  */
 interface EmployeeListView {
     /** Возвращает всех сотрудников организации по запросу [query]: сначала владелец, затем по имени. */
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
+    context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun list(query: EmployeeListQuery): EmployeeListResponse
 }
 

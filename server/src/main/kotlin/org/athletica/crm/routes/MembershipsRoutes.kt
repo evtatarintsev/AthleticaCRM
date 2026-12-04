@@ -1,33 +1,33 @@
 package org.athletica.crm.routes
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
+import io.ktor.server.routing.RoutingCall
 import kotlinx.datetime.LocalDate
-import org.athletica.crm.api.schemas.memberships.ActiveMembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.CloseMembershipRequest
-import org.athletica.crm.api.schemas.memberships.ClosedMembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.ExtendMembershipRequest
-import org.athletica.crm.api.schemas.memberships.FreezeMembershipRequest
-import org.athletica.crm.api.schemas.memberships.InactiveMembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.IssueMembershipRequest
-import org.athletica.crm.api.schemas.memberships.MembershipFreezeSchema
-import org.athletica.crm.api.schemas.memberships.MembershipGroupSchema
-import org.athletica.crm.api.schemas.memberships.MembershipHistoryRequest
-import org.athletica.crm.api.schemas.memberships.MembershipHistoryResponse
-import org.athletica.crm.api.schemas.memberships.MembershipListRequest
-import org.athletica.crm.api.schemas.memberships.MembershipListResponse
-import org.athletica.crm.api.schemas.memberships.MembershipSaleSchema
-import org.athletica.crm.api.schemas.memberships.MembershipSchema
-import org.athletica.crm.api.schemas.memberships.MembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.RepayDebtRequest
-import org.athletica.crm.api.schemas.memberships.RevokeMembershipRequest
-import org.athletica.crm.api.schemas.memberships.RevokedMembershipStateSchema
-import org.athletica.crm.api.schemas.memberships.UnfreezeMembershipRequest
-import org.athletica.crm.api.schemas.memberships.UnpaidSessionsRequest
-import org.athletica.crm.api.schemas.memberships.UnpaidSessionsResponse
+import org.athletica.crm.api.generated.MembershipsApi
+import org.athletica.crm.api.generated.models.CloseMembershipRequest
+import org.athletica.crm.api.generated.models.ExtendMembershipRequest
+import org.athletica.crm.api.generated.models.FreezeMembershipRequest
+import org.athletica.crm.api.generated.models.IssueMembershipRequest
+import org.athletica.crm.api.generated.models.MembershipFreezeSchema
+import org.athletica.crm.api.generated.models.MembershipGroupSchema
+import org.athletica.crm.api.generated.models.MembershipHistoryRequest
+import org.athletica.crm.api.generated.models.MembershipHistoryResponse
+import org.athletica.crm.api.generated.models.MembershipListRequest
+import org.athletica.crm.api.generated.models.MembershipListResponse
+import org.athletica.crm.api.generated.models.MembershipSaleSchema
+import org.athletica.crm.api.generated.models.MembershipSchema
+import org.athletica.crm.api.generated.models.MembershipStateSchema
+import org.athletica.crm.api.generated.models.MembershipStateSchemaActive
+import org.athletica.crm.api.generated.models.MembershipStateSchemaClosed
+import org.athletica.crm.api.generated.models.MembershipStateSchemaInactive
+import org.athletica.crm.api.generated.models.MembershipStateSchemaRevoked
+import org.athletica.crm.api.generated.models.RepayDebtRequest
+import org.athletica.crm.api.generated.models.RevokeMembershipRequest
+import org.athletica.crm.api.generated.models.UnfreezeMembershipRequest
+import org.athletica.crm.api.generated.models.UnpaidSessionsRequest
+import org.athletica.crm.api.generated.models.UnpaidSessionsResponse
+import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.RequestContext
 import org.athletica.crm.core.entityids.SaleId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.subscription.ActivationMode
 import org.athletica.crm.domain.memberships.Activation
@@ -51,100 +51,96 @@ import org.athletica.crm.usecases.memberships.issueMembership
 import org.athletica.crm.usecases.memberships.revokeMembership
 import org.athletica.crm.usecases.memberships.unfreezeMembership
 
-/**
- * Маршруты выданных абонементов (требуют JWT-авторизации).
- * «Сегодня» — по часовому поясу организации из [calendar].
- */
+/** Реализация [MembershipsApi]: выданные абонементы; «сегодня» — по часовому поясу организации из [calendar]. */
 context(db: Database)
-fun RouteWithContext.membershipsRoutes(
+fun membershipsApi(
     memberships: Memberships,
     calendar: OrgCalendar,
     views: ReadViews,
     payments: ClientPayments,
     sales: Sales,
-) {
-    route("/memberships") {
-        post<IssueMembershipRequest, Unit>("/issue") { request ->
+): MembershipsApi =
+    object : MembershipsApi {
+        context(ctx: EmployeeRequestContext)
+        override suspend fun issue(call: RoutingCall, body: IssueMembershipRequest) {
             db.transaction {
                 val saleId = SaleId.new()
                 issueMembership(
                     memberships = memberships,
-                    id = request.id,
-                    clientId = request.clientId,
-                    tariffPlanId = request.tariffPlanId,
-                    name = request.name,
-                    sessions = request.sessions,
-                    groupIds = request.groupIds,
-                    duration = MembershipDuration(request.durationValue, request.durationUnit),
-                    price = request.price,
-                    activation = request.activation(),
-                    closeMode = request.closeMode,
+                    id = body.id,
+                    clientId = body.clientId,
+                    tariffPlanId = body.tariffPlanId,
+                    name = body.name,
+                    sessions = body.sessions,
+                    groupIds = body.groupIds,
+                    duration = MembershipDuration(body.durationValue, body.durationUnit),
+                    price = body.price,
+                    activation = body.activation(),
+                    closeMode = body.closeMode,
                     issuedOn = calendar.today(),
                     saleId = saleId,
                     sales = sales,
                 )
-                request.payment?.let { payments.pay(saleId, request.clientId, it, calendar.today()) }
+                body.payment?.let { payments.pay(saleId, body.clientId, it, calendar.today()) }
             }
         }
 
-        post<MembershipListRequest, MembershipListResponse>("/list") { request ->
+        context(ctx: EmployeeRequestContext)
+        override suspend fun list(call: RoutingCall, body: MembershipListRequest): MembershipListResponse =
             db.transaction {
                 val today = calendar.today()
-                val saleStates = views.membershipSales.byClient(request.clientId)
-                memberships.forClient(request.clientId)
+                val saleStates = views.membershipSales.byClient(body.clientId)
+                memberships
+                    .forClient(body.clientId)
                     .map { it.toSchema(today, checkNotNull(saleStates[it.id])) }
                     .let { MembershipListResponse(it) }
             }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun history(call: RoutingCall, body: MembershipHistoryRequest): MembershipHistoryResponse = db.transaction { views.membershipHistory.byMembership(body.membershipId) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun close(call: RoutingCall, body: CloseMembershipRequest) {
+            db.transaction { closeMembership(memberships, calendar, body.membershipId) }
         }
 
-        post<MembershipHistoryRequest, MembershipHistoryResponse>("/history") { request ->
-            db.transaction { views.membershipHistory.byMembership(request.membershipId) }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun unpaidSessions(call: RoutingCall, body: UnpaidSessionsRequest): UnpaidSessionsResponse = db.transaction { views.unpaidSessions.byMembership(body.membershipId) }
+
+        context(ctx: EmployeeRequestContext)
+        override suspend fun repayDebt(call: RoutingCall, body: RepayDebtRequest) {
+            db.transaction { memberships.repayDebt(body.membershipId, body.sessionIds, calendar.today()) }
         }
 
-        post<CloseMembershipRequest, Unit>("/close") { request ->
-            db.transaction { closeMembership(memberships, calendar, request.membershipId) }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun revoke(call: RoutingCall, body: RevokeMembershipRequest) {
+            db.transaction { revokeMembership(memberships, body.membershipId) }
         }
 
-        post<UnpaidSessionsRequest, UnpaidSessionsResponse>("/unpaid-sessions") { request ->
-            db.transaction { views.unpaidSessions.byMembership(request.membershipId) }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun freeze(call: RoutingCall, body: FreezeMembershipRequest) {
+            db.transaction { freezeMembership(memberships, calendar, body.membershipId, body.startDate, body.endDate, body.reason) }
         }
 
-        post<RepayDebtRequest, Unit>("/repay-debt") { request ->
-            db.transaction {
-                memberships.repayDebt(request.membershipId, request.sessionIds, calendar.today())
-            }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun extend(call: RoutingCall, body: ExtendMembershipRequest) {
+            db.transaction { extendMembership(memberships, calendar, body.membershipId, body.endDate, body.reason) }
         }
 
-        post<RevokeMembershipRequest, Unit>("/revoke") { request ->
-            db.transaction { revokeMembership(memberships, request.membershipId) }
-        }
-
-        post<FreezeMembershipRequest, Unit>("/freeze") { request ->
-            db.transaction {
-                freezeMembership(memberships, calendar, request.membershipId, request.startDate, request.endDate, request.reason)
-            }
-        }
-
-        post<ExtendMembershipRequest, Unit>("/extend") { request ->
-            db.transaction {
-                extendMembership(memberships, calendar, request.membershipId, request.endDate, request.reason)
-            }
-        }
-
-        post<UnfreezeMembershipRequest, Unit>("/unfreeze") { request ->
-            db.transaction { unfreezeMembership(memberships, calendar, request.membershipId) }
+        context(ctx: EmployeeRequestContext)
+        override suspend fun unfreeze(call: RoutingCall, body: UnfreezeMembershipRequest) {
+            db.transaction { unfreezeMembership(memberships, calendar, body.membershipId) }
         }
     }
-}
 
 /** Режим активации запроса с его датой; дата обязательна для режима «с даты». */
-context(ctx: RequestContext, raise: Raise<AppError>)
+context(ctx: RequestContext)
 private fun IssueMembershipRequest.activation(): Activation =
     when (activationMode) {
         ActivationMode.IMMEDIATE -> Activation.Immediate
         ActivationMode.ON_DATE ->
             Activation.OnDate(
-                activateOn ?: raise(CommonDomainError("ACTIVATION_DATE_REQUIRED", Messages.MembershipActivationDateRequired.localize())),
+                activateOn ?: throw CommonDomainError("ACTIVATION_DATE_REQUIRED", Messages.MembershipActivationDateRequired.localize()),
             )
         ActivationMode.ON_FIRST_VISIT -> Activation.OnFirstVisit(activationDeadline)
     }
@@ -172,10 +168,10 @@ private fun Membership.toSchema(today: LocalDate, sale: MembershipSaleSchema): M
 /** Состояние абонемента для ответа; для активного — свойства на дату [today]. */
 private fun Membership.stateSchema(today: LocalDate): MembershipStateSchema =
     when (this) {
-        is InactiveMembership -> InactiveMembershipStateSchema(activateOn = (activation as? Activation.OnDate)?.date)
+        is InactiveMembership -> MembershipStateSchemaInactive(activateOn = (activation as? Activation.OnDate)?.date)
         is ActiveMembership -> {
             val status = statusAt(today)
-            ActiveMembershipStateSchema(
+            MembershipStateSchemaActive(
                 startDate = startDate,
                 endDate = endDate,
                 termPosition = status.termPosition,
@@ -187,6 +183,6 @@ private fun Membership.stateSchema(today: LocalDate): MembershipStateSchema =
                     },
             )
         }
-        is ClosedMembership -> ClosedMembershipStateSchema(startDate, endDate, closedOn, closeReason)
-        is RevokedMembership -> RevokedMembershipStateSchema(startDate, endDate)
+        is ClosedMembership -> MembershipStateSchemaClosed(startDate, endDate, closedOn, closeReason)
+        is RevokedMembership -> MembershipStateSchemaRevoked(startDate, endDate)
     }

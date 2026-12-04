@@ -16,7 +16,6 @@ import org.athletica.crm.configureServer
 import org.athletica.crm.core.auth.AuthenticatedUser
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
-import org.athletica.crm.core.errors.orThrow
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.domain.employees.EmployeeBranchAccess
 import org.athletica.crm.domain.employees.EmployeePermissionSelection
@@ -44,7 +43,7 @@ class ContextFromRequestBenchmark {
         TestPostgres.truncate()
         val di = testDi()
         val (owner, employeeId) =
-            orThrow {
+            run {
                 runBlocking {
                     val owner = assistantOwner(di)
                     val employeeId = EmployeeId.new()
@@ -92,10 +91,10 @@ class ContextFromRequestBenchmark {
             application {
                 context(di) { configureServer() }
                 routing {
-                    authenticate("auth-jwt") {
+                    authenticate(EMPLOYEE_JWT) {
                         get("/bench/context") {
                             val started = TimeSource.Monotonic.markNow()
-                            call.contextFromRequest(di.database, di.employees, di.organizations, di.employeePresence, di.authSessions)
+                            call.contextFromRequest(di.database, di.employees, di.organizations, di.employeePresence, di.authSessions, di.clock)
                             samples += started.elapsedNow()
                             call.respond(HttpStatusCode.NoContent)
                         }

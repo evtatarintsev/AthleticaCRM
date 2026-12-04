@@ -1,22 +1,19 @@
 package org.athletica.crm.read.sessions
 
-import arrow.core.raise.context.Raise
-import arrow.core.raise.context.raise
 import io.r2dbc.spi.Row
-import org.athletica.crm.api.schemas.attendance.DebitFreezeSchema
-import org.athletica.crm.api.schemas.attendance.DebitMembershipSchema
-import org.athletica.crm.api.schemas.attendance.DebitedParticipantDebitSchema
-import org.athletica.crm.api.schemas.attendance.NoMembershipParticipantDebitSchema
-import org.athletica.crm.api.schemas.attendance.NotDebitedParticipantDebitSchema
-import org.athletica.crm.api.schemas.attendance.ParticipantDebitSchema
-import org.athletica.crm.api.schemas.attendance.ParticipantDebitStateSchema
-import org.athletica.crm.api.schemas.attendance.SessionDebitPreviewResponse
-import org.athletica.crm.api.schemas.attendance.WillDebitParticipantDebitSchema
+import org.athletica.crm.api.generated.models.DebitFreezeSchema
+import org.athletica.crm.api.generated.models.DebitMembershipSchema
+import org.athletica.crm.api.generated.models.ParticipantDebitSchema
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchema
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaDebited
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaNoMembership
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaNotDebited
+import org.athletica.crm.api.generated.models.ParticipantDebitStateSchemaWillDebit
+import org.athletica.crm.api.generated.models.SessionDebitPreviewResponse
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.entityids.SessionId
 import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toMembershipId
-import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
@@ -27,6 +24,7 @@ import org.athletica.crm.storage.asStringOrNull
 import org.athletica.crm.storage.asUuid
 import org.athletica.crm.storage.asUuidOrNull
 import org.athletica.crm.storage.sql.MembershipCandidateSql
+import kotlin.time.Instant
 
 /**
  * Реализация [SessionDebitPreviewView] одним SQL: состав занятия (отметки журнала и, для
@@ -35,19 +33,20 @@ import org.athletica.crm.storage.sql.MembershipCandidateSql
  * занятие попадает в её период.
  */
 class DbSessionDebitPreviewView : SessionDebitPreviewView {
-    context(ctx: EmployeeRequestContext, tr: Transaction, raise: Raise<AppError>)
-    override suspend fun preview(sessionId: SessionId): SessionDebitPreviewResponse {
+    context(ctx: EmployeeRequestContext, tr: Transaction)
+    override suspend fun preview(sessionId: SessionId, now: Instant): SessionDebitPreviewResponse {
         tr
             .sql("SELECT 1 FROM sessions WHERE id = :sessionId AND org_id = :orgId")
             .bind("sessionId", sessionId)
             .bind("orgId", ctx.orgId)
             .firstOrNull { 1 }
-            ?: raise(CommonDomainError("SESSION_NOT_FOUND", Messages.SessionNotFound.localize()))
+            ?: throw CommonDomainError("SESSION_NOT_FOUND", Messages.SessionNotFound.localize())
         val participants =
             tr
                 .sql(SQL)
                 .bind("sessionId", sessionId)
                 .bind("orgId", ctx.orgId)
+                .bind("now", now)
                 .list { it.toParticipant() }
         return SessionDebitPreviewResponse(participants)
     }
@@ -64,20 +63,20 @@ class DbSessionDebitPreviewView : SessionDebitPreviewView {
         val debitedId = asUuidOrNull("debited_id")
         val candidateId = asUuidOrNull("candidate_id")
         return when {
-            debitedId != null -> DebitedParticipantDebitSchema(membership("debited"))
+            debitedId != null -> ParticipantDebitStateSchemaDebited(membership("debited"))
             asString("status") == "completed" ->
                 if (asStringOrNull("presence") == "present") {
-                    NoMembershipParticipantDebitSchema
+                    ParticipantDebitStateSchemaNoMembership
                 } else {
-                    NotDebitedParticipantDebitSchema
+                    ParticipantDebitStateSchemaNotDebited
                 }
             candidateId != null ->
-                WillDebitParticipantDebitSchema(
+                ParticipantDebitStateSchemaWillDebit(
                     membership("candidate"),
                     activates = asString("candidate_state") == "INACTIVE",
                     freeze = asLocalDateOrNull("candidate_freeze_end")?.let { DebitFreezeSchema(it, asString("candidate_freeze_reason")) },
                 )
-            else -> NoMembershipParticipantDebitSchema
+            else -> ParticipantDebitStateSchemaNoMembership
         }
     }
 
@@ -96,7 +95,7 @@ class DbSessionDebitPreviewView : SessionDebitPreviewView {
             """
             WITH s AS (
                 SELECT s.id, s.org_id, s.group_id, s.date, s.status::text AS status,
-                       (now() AT TIME ZONE o.timezone)::date AS today
+                       (CAST(:now AS TIMESTAMPTZ) AT TIME ZONE o.timezone)::date AS today
                   FROM sessions s
                   JOIN organizations o ON o.id = s.org_id
                  WHERE s.id = :sessionId AND s.org_id = :orgId

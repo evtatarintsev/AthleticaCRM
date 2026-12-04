@@ -1,0 +1,86 @@
+{
+  "memberships": [
+    {
+      "id": "<id:1>",
+      "name": "Месяц",
+      "tariffPlanId": null,
+      "sessionsTotal": 8,
+      "sessionsRemaining": 8,
+      "durationValue": 1,
+      "durationUnit": "MONTHS",
+      "price": {
+        "minorUnits": 300000,
+        "currency": "RUB"
+      },
+      "activationMode": "ON_DATE",
+      "activationDeadline": null,
+      "closeMode": "MANUAL",
+      "issuedOn": "2049-02-01",
+      "groups": [
+        {
+          "id": "<id:2>",
+          "name": "Взрослые"
+        }
+      ],
+      "state": {
+        "type": "revoked",
+        "startDate": null,
+        "endDate": null
+      },
+      "sale": {
+        "saleId": "<id:3>",
+        "paid": {
+          "minorUnits": 0,
+          "currency": "RUB"
+        },
+        "debt": {
+          "minorUnits": 300000,
+          "currency": "RUB"
+        },
+        "paymentState": "UNPAID"
+      }
+    },
+    {
+      "id": "<id:4>",
+      "name": "Месяц",
+      "tariffPlanId": null,
+      "sessionsTotal": 8,
+      "sessionsRemaining": 8,
+      "durationValue": 1,
+      "durationUnit": "MONTHS",
+      "price": {
+        "minorUnits": 300000,
+        "currency": "RUB"
+      },
+      "activationMode": "IMMEDIATE",
+      "activationDeadline": null,
+      "closeMode": "MANUAL",
+      "issuedOn": "2049-02-01",
+      "groups": [
+        {
+          "id": "<id:2>",
+          "name": "Взрослые"
+        }
+      ],
+      "state": {
+        "type": "closed",
+        "startDate": "2049-02-01",
+        "endDate": "2049-02-28",
+        "closedOn": "2049-02-01",
+        "reason": "MANUAL"
+      },
+      "sale": {
+        "saleId": "<id:5>",
+        "paid": {
+          "minorUnits": 0,
+          "currency": "RUB"
+        },
+        "debt": {
+          "minorUnits": 300000,
+          "currency": "RUB"
+        },
+        "paymentState": "UNPAID"
+      }
+    }
+  ]
+}

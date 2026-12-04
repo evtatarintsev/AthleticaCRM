@@ -17,7 +17,7 @@ class PostgresAuditLog : AuditLog {
             .bind("actionType", event.actionType.code)
             .bind("entityType", event.entityType)
             .bind("entityId", event.entityId)
-            .bind("data", event.data)
+            .bind("data", event.data?.ifEmpty { null })
             .bind("ipAddress", event.ipAddress)
             .execute()
     }

@@ -102,7 +102,7 @@ suspend fun AuditLog.logUpdate(entityType: String, entityId: EntityId, data: Str
 
 /**
  * Логирует удаление сущности типа [entityType] с идентификатором [entityId].
- * [data] — JSON-снапшот сущности после изменения.
+ * [data] — JSON-снапшот сущности после изменения; пустая строка — удаление без снапшота.
  * Организация, пользователь и IP берутся из контекста запроса [ctx].
  */
 context(ctx: EmployeeRequestContext, tr: Transaction)

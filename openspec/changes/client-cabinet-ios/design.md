@@ -47,13 +47,15 @@
   в `ApiSupport.swift`. Альтернатива `String` отвергнута: календарь посещений и неделя расписания
   считают даты, разбор строк расползся бы по экранам;
 - `utcDateTime`/`offsetDateTime` → `Date`; `ApiSupport.swift` даёт `JSONDecoder` со стратегией
-  `.custom`: ISO 8601 сначала с долями секунды, затем без (`ISO8601FormatStyle`);
+  `.custom`: ISO 8601 сначала с долями секунды, затем без (`ISO8601FormatStyle`), и `JSONEncoder`
+  со стратегией `.iso8601` — иначе `Date` в теле запроса ушёл бы числом (`deferredToDate`);
 - nullable → опционал, дефолт поля → значение по умолчанию в `init` и `decodeIfPresent`;
   неизвестные поля JSON игнорируются (поведение `Codable` по умолчанию);
 - `protocol CabinetApi: Sendable` с `async`-методом на операцию и `struct URLSessionCabinetApi`;
   query — `URLQueryItem`, тело — JSON, multipart (`medicalCertificateUpload`) — тело из
-  `UploadFile(fileName, contentType, url)`, которое пишется во временный файл и отправляется
-  `upload(for:fromFile:)` (файл не читается в память целиком); `void` → `Void`;
+  `UploadFile(fileName, contentType, data)`, собранное в `Data` и положенное в `httpBody`: справка —
+  фото или PDF в несколько мегабайт, а готовое тело транспорт может отправить повторно после
+  refresh (поток `httpBodyStream` повторно не прочитать); `void` → `Void`;
 - результат — `ApiResult<T>` = `success(T) | failure(ApiError)`, `ApiError` —
   `business(status, code, message) | unauthenticated | unavailable | contract(endpoint, details)`,
   как в `kotlin-client`;
@@ -75,13 +77,19 @@
 `actor AuthorizedTransport` реализует транспорт из решения 1:
 - подставляет `Authorization: Bearer`, `User-Agent`
   `Athletica/<версия> (iPhone; iOS <версия>; <модель>)` — сервер подписывает сеанс «iOS» —
-  и `Accept-Language` из `Locale.preferredLanguages`;
+  и `Accept-Language` — язык, который приложение выбрало для интерфейса
+  (`Bundle.main.preferredLocalizations.first`), а не `Locale.preferredLanguages`: сервер смотрит
+  только на первый тег, и при языках устройства `[de, en]` интерфейс был бы на английском,
+  а ответы сервера — на русском. `CFBundleDevelopmentRegion = ru`: если ни один язык устройства
+  не поддержан, интерфейс и сервер — на русском;
 - на 401 запускает refresh одной задачей `Task` на всех: параллельные запросы ждут ту же задачу,
   затем повторяются один раз. Refresh — `mobileRefresh` через транспорт без авторизации
   (401 на нём не запускает refresh снова). Не зависит от `WWW-Authenticate`: сервер отвечает
   на отозванный сеанс 401 без него;
-- неудачный refresh очищает Keychain и токены в памяти и публикует «выход» — приложение
-  показывает вход.
+- отказ сервера в refresh (401 или бизнес-ошибка, кроме 429) очищает Keychain и токены в памяти
+  и публикует «выход» — приложение показывает вход. Сбой сети и 429 сеанс не трогают: запрос
+  завершается ошибкой `unavailable`/`business`, сеанс жив (как в `CabinetClient` Android) —
+  иначе открытие приложения без сети после истечения access-токена выкидывало бы на вход.
 Адрес API — ключ `ApiURL` в `Info.plist` из build setting `ATHLETICA_API_URL`
 (`Config/Cabinet.xcconfig`), по умолчанию прод `https://clients.athletictools.ru/api/`, как у Android.
 Локальный сервер — переопределение в `Config/Local.xcconfig` (в `.gitignore`); для
@@ -134,7 +142,7 @@
   Проверка: `xcodebuild test -scheme Cabinet -destination 'platform=iOS Simulator,…'` + lint.
 - Первая задача — проба: пустой проект с синхронизированной папкой собирается и тестируется
   `xcodebuild` без открытия Xcode, а новый файл в папке подхватывается без правки pbxproj.
-  Если нет — фолбэк XcodeGen (меняет только задачу 2.1 и `mise.toml`).
+  Если нет — фолбэк XcodeGen (меняет только задачу 3.1 и `mise.toml`).
 
 ## Risks / Trade-offs
 

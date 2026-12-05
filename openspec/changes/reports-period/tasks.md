@@ -32,8 +32,8 @@
 
 ## 7. E2E
 
-- [ ] 7.1 В `e2e/scenarios/money/exports.spec.ts` (`M22`) отправлять фильтр `{ from, to }` без `period`; добавить негативный путь «запрос без даты конца → `REPORT_PERIOD_INVALID`»; обновить строку `M22` в `e2e/SCENARIOS.md`. Проверка: `npm run format` и `npm run check` в `e2e/`.
-- [ ] 7.2 Перезаписать снимки `M22` (прошлый период 1–28 февраля стал 1 декабря – 31 января): `mise run e2e -- --only-scenarios --update-snapshots`, причину указать в коммите. Проверка: повторный `mise run e2e -- --only-scenarios` зелёный.
+- [x] 7.1 В `e2e/scenarios/money/exports.spec.ts` (`M22`) отправлять фильтр `{ from, to }` без `period`; добавить негативный путь «запрос без даты конца → `REPORT_PERIOD_INVALID`»; обновить строку `M22` в `e2e/SCENARIOS.md`. Проверка: `npm run format` и `npm run check` в `e2e/`.
+- [x] 7.2 Перезаписать снимки `M22` (прошлый период 1–28 февраля стал 1 декабря – 31 января): `mise run e2e -- --only-scenarios --update-snapshots`, причину указать в коммите. Проверка: повторный `mise run e2e -- --only-scenarios` зелёный.
 
 ## Workflow follow-up
 

@@ -1,0 +1,21 @@
+{
+  "weekStart": "2026-11-16",
+  "today": "2026-11-20",
+  "sessions": [
+    {
+      "sessionId": "0190a000-0000-7000-8000-000000000010",
+      "date": "2026-11-20",
+      "startTime": "18:00",
+      "endTime": "19:30",
+      "groupName": "Футбол U-10",
+      "hallName": "Большой зал",
+      "coaches": ["Пётр Сидоров"],
+      "status": "SCHEDULED",
+      "movedFrom": { "date": "2026-11-19", "startTime": "17:00" },
+      "hasStarted": false,
+      "absenceNoticeAt": "2026-11-18T09:15:30.123456Z",
+      "room": "новое поле сервера"
+    }
+  ],
+  "next": null
+}

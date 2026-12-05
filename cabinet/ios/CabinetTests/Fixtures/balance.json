@@ -1,0 +1,8 @@
+{
+  "balance": { "minorUnits": -120050, "currency": "RUB" },
+  "unpaidSessions": 2,
+  "entries": [
+    { "id": "0190a000-0000-7000-8000-000000000020", "occurredOn": "2026-11-03", "kind": "PAYMENT", "amount": { "minorUnits": 500000, "currency": "RUB" } },
+    { "id": "0190a000-0000-7000-8000-000000000021", "occurredOn": "2026-11-01", "kind": "ADJUSTMENT", "amount": { "minorUnits": -620050, "currency": "RUB" } }
+  ]
+}

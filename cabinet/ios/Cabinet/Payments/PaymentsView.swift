@@ -197,4 +197,3 @@ private struct SectionTitle: View {
             .accessibilityAddTraits(.isHeader)
     }
 }
-

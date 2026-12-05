@@ -41,10 +41,11 @@ scenario("M22 табличный отчёт и его выгрузка", async (
   const clientId = await createClient(request, "Вера");
   const cashAccountId = await createCashAccount(request, "Касса");
   await sell(request, clientId, 1000, { cashAccountId, paid: 600 });
-  const filter = { period: "custom", ...PERIOD } as const;
+  const filter = PERIOD;
 
   const table = await call(request, "reports/table", filter);
   snap("table", table);
+  snap("без даты конца", await callError(request, "reports/table", { from: PERIOD.from }));
   const file = await download(request, "reports/table/export", { filter, format: "csv" });
   expect(file.rows.length).toBe(1 + table.rows.length);
   snap("table.csv", file.rows);

@@ -3401,18 +3401,10 @@ export type RepayDebtRequest = z.output<typeof RepayDebtRequestSchema>;
 export const ReportBetterSchema = z.enum(["up", "down"]);
 export type ReportBetter = z.output<typeof ReportBetterSchema>;
 
-export const ReportCompareModeSchema = z.enum(["days-before", "month-before"]);
-export type ReportCompareMode = z.output<typeof ReportCompareModeSchema>;
-
-export const ReportPeriodKindSchema = z.enum(["month", "last-month", "30d", "quarter", "custom"]);
-export type ReportPeriodKind = z.output<typeof ReportPeriodKindSchema>;
-
 export const ReportFilterSchema = z
   .object({
-    period: ReportPeriodKindSchema.optional(),
     from: LocalDateSchema.nullable().optional(),
     to: LocalDateSchema.nullable().optional(),
-    compare: ReportCompareModeSchema.optional(),
     branchId: BranchIdSchema.nullable().optional(),
   })
   .readonly();

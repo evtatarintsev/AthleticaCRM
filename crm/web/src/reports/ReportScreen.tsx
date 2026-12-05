@@ -23,6 +23,8 @@ export interface ReportHero {
   readonly caption: string;
   /** Изменение к прошлому периоду; `null` — прошлого периода нет. */
   readonly change: ReportChangeView | null;
+  /** Значение за прошлый период с его датами ([baseNote]); без него — не показывается. */
+  readonly baseNote?: string;
   /** Столбцы графика за последние периоды. */
   readonly chart: readonly BarPoint[];
   /** Текстовый пересказ графика. */
@@ -196,6 +198,9 @@ export function ReportScreen({
             <span className="self-start">
               <ReportChangeBadge change={hero.change} />
             </span>
+          )}
+          {hero.baseNote !== undefined && (
+            <span className="text-sm opacity-80">{hero.baseNote}</span>
           )}
         </div>
         <div className="rounded-xl bg-white/95 p-3 text-slate-700">

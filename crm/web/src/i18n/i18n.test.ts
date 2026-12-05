@@ -105,6 +105,23 @@ describe("форматирование", () => {
     expect(enFormat.numericDate(LocalDateSchema.parse("2026-12-01"))).toBe("12/01/2026");
   });
 
+  it("диапазон дат — с годом и без повтора месяца", () => {
+    const d = (value: string) => LocalDateSchema.parse(value);
+    expect(spaces(ruFormat.dateRange(d("2026-10-01"), d("2026-10-27")))).toBe(
+      "1–27 октября 2026 г.",
+    );
+    expect(spaces(ruFormat.dateRange(d("2026-09-28"), d("2026-10-05")))).toBe(
+      "28 сентября – 5 октября 2026 г.",
+    );
+    expect(spaces(ruFormat.dateRange(d("2025-12-01"), d("2026-01-05")))).toBe(
+      "1 декабря 2025 г. – 5 января 2026 г.",
+    );
+    expect(spaces(ruFormat.dateRange(d("2026-10-05"), d("2026-10-05")))).toBe("5 октября 2026 г.");
+    expect(spaces(enFormat.dateRange(d("2026-10-01"), d("2026-10-27")))).toBe(
+      "October 1 – 27, 2026",
+    );
+  });
+
   it("время суток и момент времени", () => {
     expect(spaces(enFormat.time(LocalTimeSchema.parse("18:30:00")))).toBe("6:30 PM");
     expect(ruFormat.dateTime(InstantSchema.parse("2025-01-31T09:05:00Z"))).toContain("2025");

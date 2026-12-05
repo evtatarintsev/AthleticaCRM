@@ -2,8 +2,8 @@ import Foundation
 
 @testable import Cabinet
 
-/// Подмена `CabinetApi` для тестов: операции входа отвечают настроенными ответами и запоминают запросы,
-/// прочие операции не нужны входу и отвечают `unavailable`.
+/// Подмена `CabinetApi` для тестов: операции входа и профилей отвечают настроенными ответами и запоминают запросы,
+/// прочие операции отвечают `unavailable`.
 actor FakeCabinetApi: CabinetApi {
     /// Ответ на запрос звонка.
     var call: ApiResult<ClientAppRequestCallResponse> = .success(
@@ -17,6 +17,18 @@ actor FakeCabinetApi: CabinetApi {
         .business(status: 400, code: "CLIENT_APP_CALL_PENDING", message: "Ждём звонка"))
     /// Запросы входа.
     private(set) var logins: [ClientAppLoginRequest] = []
+    /// Ответ на профили.
+    var profilesResult: ApiResult<ClientAppProfilesResponse> = .failure(.unavailable)
+    /// Ответ на «Подключить» и «Это не я».
+    var answerResult: ApiResult<Void> = .success(())
+    /// Ответы на приглашения: действие и организация.
+    private(set) var answers: [(String, OrgId)] = []
+
+    /// Задаёт ответы: [profiles] — на профили, [answer] — на ответ на приглашение.
+    func respond(profiles: ApiResult<ClientAppProfilesResponse>? = nil, answer: ApiResult<Void>? = nil) {
+        profilesResult = profiles ?? profilesResult
+        answerResult = answer ?? answerResult
+    }
 
     /// Задаёт ответы: [call] — на звонок, [code] — на код, [login] — на вход.
     func respond(
@@ -48,7 +60,10 @@ actor FakeCabinetApi: CabinetApi {
         .failure(.unavailable)
     }
 
-    func connect(body: ClientAppInvitationRequest) async -> ApiResult<Void> { .failure(.unavailable) }
+    func connect(body: ClientAppInvitationRequest) async -> ApiResult<Void> {
+        answers.append(("connect", body.orgId))
+        return answerResult
+    }
 
     func home(orgId: OrgId, clientId: ClientId) async -> ApiResult<ClientAppHomeResponse> { .failure(.unavailable) }
 
@@ -74,11 +89,14 @@ actor FakeCabinetApi: CabinetApi {
         .failure(.unavailable)
     }
 
-    func notMe(body: ClientAppInvitationRequest) async -> ApiResult<Void> { .failure(.unavailable) }
+    func notMe(body: ClientAppInvitationRequest) async -> ApiResult<Void> {
+        answers.append(("notMe", body.orgId))
+        return answerResult
+    }
 
     func privacyPolicy() async -> ApiResult<ClientAppDocumentResponse> { .failure(.unavailable) }
 
-    func profiles() async -> ApiResult<ClientAppProfilesResponse> { .failure(.unavailable) }
+    func profiles() async -> ApiResult<ClientAppProfilesResponse> { profilesResult }
 
     func refresh() async -> ApiResult<Void> { .failure(.unavailable) }
 

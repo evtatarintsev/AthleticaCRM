@@ -36,8 +36,7 @@ enum Page: Hashable {
 /// удалением аккаунта или отказом сервера в продлении (`AppModel.watchSignedOut`) — тогда снова вход.
 /// Смена состояния пересоздаёт поддерево: после выхода и входа в другой аккаунт данные прежнего не показываются.
 ///
-/// Куда подключаются экраны (сейчас — заглушки из `Placeholders.swift`):
-/// - вход — `SignInView(api: model.api, onSignedIn: model.signIn)` вместо `SignInPlaceholder` в ветке `signedIn == false`;
+/// Куда подключаются экраны (пока не готовые — заглушки из `Placeholders.swift`):
 /// - разделы — корень каждой вкладки в `CabinetTabs.root(_:)`;
 /// - вложенные экраны «Ещё» (посещения, устройства, политика) — `CabinetTabs.page(_:)`, переход по `NavigationLink(value: Page)`;
 /// - выход и удаление аккаунта вызывают `model.signOut()`.
@@ -49,7 +48,7 @@ struct RootView: View {
             if model.signedIn {
                 CabinetTabs(model: model)
             } else {
-                SignInPlaceholder(model: model)
+                SignInView(api: model.api) { tokens in Task { await model.signIn(tokens) } }
             }
         }
         .task { await model.watchSignedOut() }
@@ -90,7 +89,7 @@ struct CabinetTabs: View {
         switch page {
         case .visits: SectionPlaceholder(title: tr("more.visits"))
         case .devices: SectionPlaceholder(title: tr("more.devices"))
-        case .policy: SectionPlaceholder(title: tr("more.policy"))
+        case .policy: PolicyView(api: model.api)
         }
     }
 }

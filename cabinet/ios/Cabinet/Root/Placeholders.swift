@@ -1,17 +1,5 @@
 import SwiftUI
 
-/// Заглушка входа до подключения `SignInView`.
-struct SignInPlaceholder: View {
-    let model: AppModel
-
-    var body: some View {
-        Text(tr("app.brand"))
-            .font(.title)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Palette.background)
-    }
-}
-
 /// Заглушка экрана раздела с заголовком [title].
 struct SectionPlaceholder: View {
     let title: String

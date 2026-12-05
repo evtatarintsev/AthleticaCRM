@@ -35705,34 +35705,9 @@
           }
         }
       },
-      "ReportPeriodKind": {
-        "type": "string",
-        "enum": [
-          "month",
-          "last-month",
-          "30d",
-          "quarter",
-          "custom"
-        ]
-      },
-      "ReportCompareMode": {
-        "type": "string",
-        "enum": [
-          "days-before",
-          "month-before"
-        ]
-      },
       "ReportFilter": {
         "type": "object",
         "properties": {
-          "period": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReportPeriodKind"
-              }
-            ],
-            "default": "month"
-          },
           "from": {
             "type": "string",
             "allOf": [
@@ -35752,14 +35727,6 @@
             ],
             "nullable": true,
             "default": null
-          },
-          "compare": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReportCompareMode"
-              }
-            ],
-            "default": "days-before"
           },
           "branchId": {
             "type": "string",

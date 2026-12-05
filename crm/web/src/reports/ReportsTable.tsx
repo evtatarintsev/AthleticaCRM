@@ -13,7 +13,7 @@ import { useSession } from "@/query/session";
 import { groupColor } from "./charts/colors";
 import { ReportChangeBadge } from "./ReportChangeBadge";
 import { formatRange, formatReportValue, reportChangeView } from "./reportFormat";
-import { reportFilter, type ReportSearch } from "./reportSearch";
+import { reportFilter, useOrgToday, type ReportSearch } from "./reportSearch";
 import { reportById, reportGroups } from "./registry";
 import { reportsTableQuery } from "./reportsTableQuery";
 
@@ -34,7 +34,7 @@ export function ReportsTable({
   const i18n = useI18n();
   const { t } = i18n;
   const branchId = useSession(api).currentBranch.id;
-  const filter = reportFilter(search);
+  const filter = reportFilter(search, useOrgToday(api));
   const table = useQuery(reportsTableQuery(api, branchId, filter));
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [failure, setFailure] = useState<string | null>(null);

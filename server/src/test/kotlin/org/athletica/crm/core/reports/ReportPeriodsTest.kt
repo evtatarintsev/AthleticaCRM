@@ -2,115 +2,85 @@ package org.athletica.crm.core.reports
 
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
-import org.athletica.crm.api.generated.models.ReportCompareMode
 import org.athletica.crm.api.generated.models.ReportFilter
-import org.athletica.crm.api.generated.models.ReportPeriodKind
 import org.athletica.crm.core.DateRange
 import org.athletica.crm.core.errors.DomainError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/** Правило периода и прошлого периода отчётов (design §3 изменения `reports-page`). */
+/** Период отчёта и прошлый период «те же числа месяцем раньше» (изменение `reports-period`). */
 class ReportPeriodsTest {
+    private val today = LocalDate(2026, 11, 27)
+
     private fun d(
         year: Int,
         month: Int,
         day: Int,
     ) = LocalDate(year, month, day)
 
-    private fun range(
+    /** Прошлый период для периода [from] … [to]. */
+    private fun base(
         from: LocalDate,
         to: LocalDate,
-    ) = DateRange(from, to)
-
-    private fun periods(
-        filter: ReportFilter,
-        today: LocalDate,
-    ): ReportPeriods = ReportPeriods.of(filter, today)
-
-    private fun error(
-        filter: ReportFilter,
-        today: LocalDate,
-    ): String = assertFailsWith<DomainError> { ReportPeriods.of(filter, today) }.code
+    ): DateRange = ReportPeriods.of(ReportFilter(from, to), today).basePeriod
 
     @Test
-    fun `этот месяц — с 1-го по сегодня против того же отрезка прошлого месяца`() {
-        val result = periods(ReportFilter(ReportPeriodKind.MONTH), d(2026, 11, 27))
-        assertEquals(range(d(2026, 11, 1), d(2026, 11, 27)), result.period)
-        assertEquals(range(d(2026, 10, 1), d(2026, 10, 27)), result.basePeriod)
+    fun `период — выбранные даты`() {
+        assertEquals(DateRange(d(2026, 10, 11), d(2026, 10, 20)), ReportPeriods.of(ReportFilter(d(2026, 10, 11), d(2026, 10, 20)), today).period)
+        assertEquals(DateRange(d(2026, 11, 5), d(2026, 11, 5)), ReportPeriods.of(ReportFilter(d(2026, 11, 5), d(2026, 11, 5)), today).period)
     }
 
     @Test
-    fun `этот месяц 31 марта сравнивается с февралём до его последнего дня`() {
-        assertEquals(range(d(2026, 2, 1), d(2026, 2, 28)), periods(ReportFilter(ReportPeriodKind.MONTH), d(2026, 3, 31)).basePeriod)
-        assertEquals(range(d(2028, 2, 1), d(2028, 2, 29)), periods(ReportFilter(ReportPeriodKind.MONTH), d(2028, 3, 31)).basePeriod)
+    fun `те же числа месяцем раньше`() {
+        assertEquals(DateRange(d(2026, 9, 11), d(2026, 9, 20)), base(d(2026, 10, 11), d(2026, 10, 20)))
     }
 
     @Test
-    fun `этот месяц в январе сравнивается с декабрём прошлого года`() {
-        assertEquals(range(d(2025, 12, 1), d(2025, 12, 15)), periods(ReportFilter(ReportPeriodKind.MONTH), d(2026, 1, 15)).basePeriod)
+    fun `весь месяц сравнивается со всем прошлым`() {
+        assertEquals(DateRange(d(2026, 8, 1), d(2026, 8, 31)), base(d(2026, 9, 1), d(2026, 9, 30)))
+        assertEquals(DateRange(d(2026, 2, 1), d(2026, 2, 28)), base(d(2026, 3, 1), d(2026, 3, 31)))
+        assertEquals(DateRange(d(2024, 2, 1), d(2024, 2, 29)), base(d(2024, 3, 1), d(2024, 3, 31)))
     }
 
     @Test
-    fun `прошлый месяц — весь месяц против позапрошлого, через год`() {
-        val result = periods(ReportFilter(ReportPeriodKind.LAST_MONTH), d(2026, 1, 10))
-        assertEquals(range(d(2025, 12, 1), d(2025, 12, 31)), result.period)
-        assertEquals(range(d(2025, 11, 1), d(2025, 11, 30)), result.basePeriod)
+    fun `числа нет в прошлом месяце — его последний день`() {
+        assertEquals(DateRange(d(2026, 2, 1), d(2026, 2, 28)), base(d(2026, 3, 1), d(2026, 3, 30)))
+        assertEquals(DateRange(d(2024, 2, 1), d(2024, 2, 29)), base(d(2024, 3, 1), d(2024, 3, 30)))
     }
 
     @Test
-    fun `30 дней — сегодня и 29 дней до против 30 дней вплотную перед ними`() {
-        val result = periods(ReportFilter(ReportPeriodKind.LAST_30_DAYS), d(2026, 3, 1))
-        assertEquals(range(d(2026, 1, 31), d(2026, 3, 1)), result.period)
-        assertEquals(range(d(2026, 1, 1), d(2026, 1, 30)), result.basePeriod)
+    fun `последний день месяца — последний день прошлого`() {
+        assertEquals(DateRange(d(2026, 8, 31), d(2026, 8, 31)), base(d(2026, 9, 30), d(2026, 9, 30)))
     }
 
     @Test
-    fun `квартал — с начала квартала против того же отрезка прошлого`() {
-        val result = periods(ReportFilter(ReportPeriodKind.QUARTER), d(2026, 5, 31))
-        assertEquals(range(d(2026, 4, 1), d(2026, 5, 31)), result.period)
-        assertEquals(range(d(2026, 1, 1), d(2026, 2, 28)), result.basePeriod)
+    fun `граница года`() {
+        assertEquals(DateRange(d(2025, 12, 1), d(2025, 12, 10)), base(d(2026, 1, 1), d(2026, 1, 10)))
     }
 
     @Test
-    fun `первый квартал сравнивается с последним кварталом прошлого года`() {
-        val result = periods(ReportFilter(ReportPeriodKind.QUARTER), d(2026, 2, 10))
-        assertEquals(range(d(2026, 1, 1), d(2026, 2, 10)), result.period)
-        assertEquals(range(d(2025, 10, 1), d(2025, 11, 10)), result.basePeriod)
+    fun `период длиннее месяца пересекается с прошлым`() {
+        assertEquals(DateRange(d(2025, 12, 1), d(2026, 5, 31)), base(d(2026, 1, 1), d(2026, 6, 30)))
     }
 
     @Test
-    fun `свой период — те же дни перед ним`() {
-        val filter = ReportFilter(ReportPeriodKind.CUSTOM, d(2026, 3, 10), d(2026, 3, 19), ReportCompareMode.DAYS_BEFORE)
-        assertEquals(range(d(2026, 2, 28), d(2026, 3, 9)), periods(filter, d(2026, 11, 27)).basePeriod)
-    }
-
-    @Test
-    fun `свой период — тот же отрезок месяцем раньше с обрезкой до конца месяца`() {
-        val filter = ReportFilter(ReportPeriodKind.CUSTOM, d(2026, 3, 15), d(2026, 3, 31), ReportCompareMode.MONTH_BEFORE)
-        val result = periods(filter, d(2026, 11, 27))
-        assertEquals(range(d(2026, 3, 15), d(2026, 3, 31)), result.period)
-        assertEquals(range(d(2026, 2, 15), d(2026, 2, 28)), result.basePeriod)
-    }
-
-    @Test
-    fun `свой период проверяется при создании`() {
-        val today = d(2026, 11, 27)
+    fun `неверный период отклоняется`() {
         listOf(
-            ReportFilter(ReportPeriodKind.CUSTOM, null, today),
-            ReportFilter(ReportPeriodKind.CUSTOM, today, null),
-            ReportFilter(ReportPeriodKind.CUSTOM, d(2026, 11, 20), d(2026, 11, 10)),
-            ReportFilter(ReportPeriodKind.CUSTOM, d(2026, 11, 20), d(2026, 11, 28)),
-            ReportFilter(ReportPeriodKind.CUSTOM, d(2025, 11, 26), today),
-        ).forEach { assertEquals("REPORT_PERIOD_INVALID", error(it, today), it.toString()) }
-        assertEquals(range(d(2025, 11, 27), today), periods(ReportFilter(ReportPeriodKind.CUSTOM, d(2025, 11, 27), today), today).period)
+            ReportFilter(null, today),
+            ReportFilter(today, null),
+            ReportFilter(d(2026, 11, 20), d(2026, 11, 10)),
+            ReportFilter(d(2026, 11, 20), d(2026, 11, 28)),
+            ReportFilter(d(2025, 11, 26), today),
+        ).forEach {
+            assertEquals("REPORT_PERIOD_INVALID", assertFailsWith<DomainError> { ReportPeriods.of(it, today) }.code, it.toString())
+        }
+        assertEquals(DateRange(d(2025, 11, 27), today), ReportPeriods.of(ReportFilter(d(2025, 11, 27), today), today).period)
     }
 
     @Test
-    fun `фильтр читается из JSON по именам пунктов адреса`() {
-        val filter = Json.decodeFromString<ReportFilter>("""{"period":"custom","from":"2026-11-01","to":"2026-11-05","compare":"month-before"}""")
-        assertEquals(ReportFilter(ReportPeriodKind.CUSTOM, d(2026, 11, 1), d(2026, 11, 5), ReportCompareMode.MONTH_BEFORE), filter)
+    fun `фильтр читается из JSON`() {
+        assertEquals(ReportFilter(d(2026, 11, 1), d(2026, 11, 5)), Json.decodeFromString<ReportFilter>("""{"from":"2026-11-01","to":"2026-11-05"}"""))
         assertEquals(ReportFilter(), Json.decodeFromString<ReportFilter>("{}"))
     }
 }

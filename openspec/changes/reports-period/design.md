@@ -50,7 +50,8 @@
 ### 2. Сервер: `ReportPeriod` и правило «месяцем раньше»
 
 - `CustomPeriod` переименовывается в `ReportPeriod` (слова «свой» больше нет); проверки те же.
-- `ReportPeriods.of(from, to, today)`: `period = ReportPeriod.of(...).range`,
+- `ReportPeriods.of(filter, today)` (форма вызова прежняя, фильтр несёт даты):
+  `period = ReportPeriod.of(filter.from, filter.to, today).range`,
   `basePeriod = DateRange(from.monthBefore(), to.monthBefore())`.
 - `LocalDate.monthBefore()`: если дата — последний день своего месяца, результат — последний день
   прошлого месяца; иначе `minus(1, MONTH)` (kotlinx-datetime сам прижимает 30 марта к 28/29

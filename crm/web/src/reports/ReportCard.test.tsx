@@ -68,7 +68,7 @@ describe("ReportCard", () => {
     renderPage(<DebtsCard value={rub(100)} base={null} better="down" />);
     const link = await screen.findByRole("link", { name: /Долги клиентов/ });
     expect(link).toHaveAttribute("href", expect.stringContaining("/reports/debts?"));
-    expect(link).toHaveAttribute("href", expect.stringContaining("period=month"));
+    expect(link).toHaveAttribute("href", expect.stringContaining("view=cards"));
     expect(screen.queryByText(/[▲▼]/)).not.toBeInTheDocument();
     expect(screen.getByText("14 клиентов должны")).toBeInTheDocument();
   });

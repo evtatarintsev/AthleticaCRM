@@ -82,7 +82,7 @@ class ReportsRoutesTest {
 
     private fun table(
         permissions: Set<UserPermission>,
-        filter: ReportFilter = ReportFilter(),
+        filter: ReportFilter = ReportFilter(LocalDate(2026, 11, 1), today),
         branches: EmployeeBranchAccess = EmployeeBranchAccess.All,
     ): ReportsTableResponse =
         runBlocking {
@@ -106,8 +106,13 @@ class ReportsRoutesTest {
     }
 
     @Test
+    fun `запрос без дат — неверный период`() {
+        assertEquals("REPORT_PERIOD_INVALID", assertFailsWith<AppError> { table(setOf(UserPermission.CAN_VIEW_REPORTS), ReportFilter()) }.code)
+    }
+
+    @Test
     fun `чужой филиал — отказ`() {
-        val result = assertFailsWith<AppError> { table(setOf(UserPermission.CAN_VIEW_REPORTS), ReportFilter(branchId = BranchId.new()), EmployeeBranchAccess.Selected(listOf(fixture.branchId))) }
+        val result = assertFailsWith<AppError> { table(setOf(UserPermission.CAN_VIEW_REPORTS), ReportFilter(LocalDate(2026, 11, 1), today, BranchId.new()), EmployeeBranchAccess.Selected(listOf(fixture.branchId))) }
         assertEquals("PERMISSION_DENIED", result.code)
     }
 
@@ -121,7 +126,7 @@ class ReportsRoutesTest {
                     client.post("/api/reports/table") {
                         header(HttpHeaders.Authorization, "Bearer ${token()}")
                         contentType(ContentType.Application.Json)
-                        setBody("""{"period":"30d"}""")
+                        setBody("""{"from":"2026-01-01","to":"2026-01-31"}""")
                     }
                 assertEquals(HttpStatusCode.OK, table.status, table.bodyAsText())
                 assertEquals(emptyList(), Json.decodeFromString<ReportsTableResponse>(table.bodyAsText()).rows)
@@ -129,7 +134,7 @@ class ReportsRoutesTest {
                     client.post("/api/reports/table/export") {
                         header(HttpHeaders.Authorization, "Bearer ${token()}")
                         contentType(ContentType.Application.Json)
-                        setBody("""{"filter":{"period":"month"},"format":"csv"}""")
+                        setBody("""{"filter":{"from":"2026-01-01","to":"2026-01-31"},"format":"csv"}""")
                     }
                 assertEquals(HttpStatusCode.OK, file.status)
                 assertTrue(file.headers[HttpHeaders.ContentDisposition].orEmpty().contains(".csv"))

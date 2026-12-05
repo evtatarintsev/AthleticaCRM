@@ -35,12 +35,13 @@ function renderScreen() {
       <ReportScreen
         api={api}
         report={report}
-        search={ReportSearchSchema.parse({ period: "30d" })}
+        search={ReportSearchSchema.parse({ from: "2026-10-01", to: "2026-10-10" })}
         onSearchChange={() => undefined}
         hero={{
           value: "394",
           caption: "клиентов в группах",
           change: { text: "▲ 9", tone: "good" },
+          baseNote: "за 1–10 сентября 2026 г. было 385",
           chart: [{ key: "2026-11", label: "ноя", value: 394, tooltip: "Ноябрь: 394" }],
           chartLabel: "Клиентов в группах по месяцам",
         }}
@@ -78,6 +79,7 @@ describe("ReportScreen", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("394")).toBeInTheDocument();
     expect(screen.getByText("▲ 9")).toHaveAttribute("data-tone", "good");
+    expect(screen.getByText("за 1–10 сентября 2026 г. было 385")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Клиентов в группах по месяцам" })).toBeInTheDocument();
     expect(screen.getByText("+19 клиентов")).toHaveAttribute("data-tone", "good");
     expect(screen.getByRole("heading", { name: "По группам" })).toBeInTheDocument();
@@ -92,6 +94,6 @@ describe("ReportScreen", () => {
     renderScreen();
     const back = await screen.findByRole("link", { name: ru["reports.allReports"] });
     expect(back).toHaveAttribute("href", expect.stringContaining("/reports?"));
-    expect(back).toHaveAttribute("href", expect.stringContaining("period=30d"));
+    expect(back).toHaveAttribute("href", expect.stringContaining("from=2026-10-01"));
   });
 });

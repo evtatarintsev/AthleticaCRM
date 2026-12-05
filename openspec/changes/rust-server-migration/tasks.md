@@ -1,10 +1,10 @@
 # Tasks
 
-Общее правило для групп 2–10 (перевод раздела): домен и проекции переносятся с DB-тестами на
+Общее правило для групп 5–13 (перевод разделов 1–9): домен и проекции переносятся с DB-тестами на
 `#[sqlx::test]`, локализуемые тексты раздела — в `i18n`, реализации `XxxApi` — в `server`;
 раздел считается переведённым, когда `mise run check-rs` зелёный, `mise run e2e` проходит на смешанном
 стенде с разделом на Rust без обновления снимков, а `location`-ы раздела в
-`deploy/nginx/prod.conf.template` и оверлее стенда указывают на Rust. Время инкрементальной пересборки
+`deploy/nginx/prod.conf.template`, оверлее стенда и `dev/nginx/dev.conf` указывают на Rust. Время инкрементальной пересборки
 после правки в домене раздела записывается в `server-rs/README.md`.
 
 ## 1. Скелет: workspace, инструменты, сборка
@@ -35,9 +35,11 @@
 
 ## 4. Деплой и стенд сосуществования
 
-- [ ] 4.1 Dockerfile `server-rs` (multi-stage, минимальный runtime-образ) и сервис в `deploy/docker-compose.prod.yaml` с теми же переменными окружения; проверка: образ собирается, контейнер стартует в compose
+- [ ] 4.1 Dockerfile `server-rs` (multi-stage, минимальный runtime-образ с корневыми сертификатами и базой часовых поясов), сервис в `deploy/docker-compose.prod.yaml` с теми же переменными окружения и `depends_on` на здоровый Kotlin-сервис (владелец схемы), сборка и публикация образа в `.github/workflows/docker.yml`; проверка: образ собирается, контейнер стартует в compose после миграций Kotlin, исходящий HTTPS-запрос и «сегодня» в поясе организации работают в контейнере
 - [ ] 4.2 Оверлей стенда e2e: Rust-сервис, `/api/test/rs/clock`; `setDate` в `e2e/support` ставит время обеим реализациям; `npm run check` в `e2e/`; проверка: `mise run e2e` зелёный, nginx на Rust пока ничего не отправляет
-- [ ] 4.3 Описать схему сосуществования, откат раздела и порядок в `deploy/DEPLOY.md` и раздел про `server-rs` в `CLAUDE.md` (Mandatory Checks: `mise run check-rs`, `check-clock-rs`); проверка: описанные команды выполняются как написано
+- [ ] 4.3 Снять в Kotlin `Di.kt` обёртки `LocMemCachedOrganizations` и `LocMemCachedOrgBalances` (D18); проверка: `./gradlew build`, DB-тест — пояс организации, изменённый прямым SQL, виден следующему запросу
+- [ ] 4.4 Локальная разработка на двух серверах: порт Rust, `mise run server-rs`, маршрутизация переведённых разделов в `dev/nginx/dev.conf` (прокси Vite идёт через dev-nginx или повторяет те же пути); проверка: `mise run all` с двумя серверами открывает CRM и кабинет, запрос к заглушке раздела доходит до Rust
+- [ ] 4.5 Описать схему сосуществования, откат раздела и порядок в `deploy/DEPLOY.md` и раздел про `server-rs` в `CLAUDE.md` (Mandatory Checks: `mise run check-rs`, `check-clock-rs`); проверка: описанные команды выполняются как написано
 
 ## 5. Раздел 1 — справочники
 
@@ -48,8 +50,8 @@
 ## 6. Раздел 2 — организация и сотрудники
 
 - [ ] 6.1 Хранилище файлов (трейт + `object_store`/`rust-s3` по пробе с MinIO: загрузка, presigned URL, публичный endpoint) и Uploads; проверка: DB/интеграционный тест на MinIO из dev compose
-- [ ] 6.2 Перевести Org, Employees, Roles, Profile, UserDisplaySettings, Audit с DB-тестами и тестом формата payload поставленных доменных событий; проверка: `mise run check-rs`
-- [ ] 6.3 Переключить раздел; проверка: `mise run e2e` (включая загрузку файлов) на смешанном стенде
+- [ ] 6.2 Перевести Org, Employees, Roles, Profile, UserDisplaySettings, Audit с DB-тестами и тестом формата payload поставленных доменных событий; проверка: `mise run check-rs`, хеш пароля, записанный Rust (смена пароля, создание сотрудника), принимает Kotlin `PasswordHasher` (фикстура)
+- [ ] 6.3 Переключить раздел — пути `ProfileApi` под `/api/auth` точными `location`-ами, остальной `/api/auth` остаётся на Kotlin; проверка: вход через Kotlin с паролем, изменённым через Rust, и `mise run e2e` (включая загрузку файлов) на смешанном стенде
 
 ## 7. Раздел 3 — клиенты
 
@@ -79,7 +81,7 @@
 ## 11. Раздел 7 — кабинет клиента
 
 - [ ] 11.1 Перевести ClientApp и ClientAppAdmin; проекции `read/clientapp` проверяют подключённый доступ в том же SQL; проверка: DB-тесты на чужой профиль и отключённый доступ
-- [ ] 11.2 Переключить раздел; проверка: `mise run e2e` (`cabinet.spec.ts` и сценарии кабинета)
+- [ ] 11.2 Переключить раздел — `/api/client-app/auth/…` остаётся на Kotlin; проверка: `mise run e2e` (`cabinet.spec.ts` и сценарии кабинета)
 
 ## 12. Раздел 8 — ассистент и справка
 
@@ -92,16 +94,16 @@
 
 - [ ] 13.1 Перевести Auth (вход, регистрация, выбор филиала, сброс пароля, подтверждение почты, выход) и демо-вход с выдачей тех же токенов; проверка: DB-тесты и тест, что токен Rust принимает Kotlin-часть (пока она обслуживает воркерные хуки)
 - [ ] 13.2 Перевести ClientAppAuth (коды входа, каналы доставки с переходом к следующему при `Undeliverable`); проверка: DB-тесты и e2e входа в кабинет через перехватчик
-- [ ] 13.3 Переключить раздел (включая `location`-ы `/api/auth/…` с лимитами nginx); проверка: `mise run e2e` полностью
+- [ ] 13.3 Переключить раздел (включая `location`-ы `/api/auth/…` и `/api/client-app/auth/…` с лимитами nginx); проверка: `mise run e2e` полностью
 
 ## 14. Раздел 10 — воркеры, CLI, демо, переключение
 
 - [ ] 14.1 Перевести воркеры: доменные события (с повторами и `FailedDomainEvents`), почта, сообщения в каналы, Telegram polling, абонементы, просроченные журналы, синхронизация расписаний; тестовые хуки `jobs/run` и `drain`; проверка: DB-тесты обработчиков, e2e с `drain` и `jobs/run` против Rust
 - [ ] 14.2 Перевести `demo/` и CLI `athletica` (clap): `serve`, `admin org find|credit|debit`, `admin user` (rpassword), `admin seed`, `admin events`, с подъёмом только нужных зависимостей; проверка: тесты команд по сценариям спеки `admin-cli` (справка, неизвестная подкоманда, код возврата, отказ неинтерактивного пароля)
 - [ ] 14.3 Baseline-миграция `0001_baseline.sql` из `pg_dump --schema-only` без таблиц Liquibase, `sqlx migrate` в `serve`, мигратор-фикстура тестов переключена на baseline; проверка: схема baseline совпадает со схемой Liquibase (сравнение дампов), `serve` применяет миграции на пустой базе
-- [ ] 14.4 Убрать Kotlin-сервис из compose и nginx, временные `/api/test/rs/clock` и двойной `setDate`; проверка: `mise run e2e` полностью на одном Rust-сервере
+- [ ] 14.4 Убрать Kotlin-сервис из compose, nginx (прод, стенд, dev) и `docker.yml`, `SENTRY_DSN` из `deploy/.env.prod.example` и `deploy/DEPLOY.md`, временные `/api/test/rs/clock` и двойной `setDate`; проверка: `mise run e2e` полностью на одном Rust-сервере
 - [ ] 14.5 Удалить `server/`, `typespec/emitters/ktor`, `typespec/bindings/kotlin.tsp`; переименовать `server-rs/` в `server/`; обновить `mise.toml`, CI, `.dockerignore`, `scripts/`, `e2e/stand`; проверка: `mise run check-rs`, `mise run generate` без изменений, `mise run e2e` зелёные
-- [ ] 14.6 Обновить `CLAUDE.md` (Mandatory Checks, структура, примеры кода на Rust), `docs/ARCHITECTURE_CORE.md`, `docs/QUICK_REFERENCE.md`, `docs/cli.md`, `deploy/DEPLOY.md`; проверка: в документах нет ссылок на Gradle, Ktor и `.kt`-пути, описанные команды выполняются
+- [ ] 14.6 Обновить `CLAUDE.md` (Mandatory Checks, структура, примеры кода на Rust), `docs/` целиком, `README.md`, `typespec/README.md`, `e2e/README.md`, README клиентов (`crm/web`, `cabinet/web`, `cabinet/android`), `deploy/DEPLOY.md`, комментарии о Ktor в `vite.config.ts`; проверка: в `*.md` вне `openspec/` нет ссылок на Gradle, Ktor и `.kt`-пути, описанные команды выполняются
 
 ## Workflow follow-up
 

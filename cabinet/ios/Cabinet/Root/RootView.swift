@@ -29,15 +29,17 @@ enum Section: Hashable, CaseIterable {
 
 /// Вложенный экран поверх раздела; «Назад» и смахивание от края — системные `NavigationStack`.
 enum Page: Hashable {
-    case visits, devices, policy
+    case visits, devices, policy, switcher
 }
 
 /// Корень кабинета: вход по номеру, пока на устройстве нет сеанса, иначе разделы. Сеанс удаляется выходом,
 /// удалением аккаунта или отказом сервера в продлении (`AppModel.watchSignedOut`) — тогда снова вход.
 /// Смена состояния пересоздаёт поддерево: после выхода и входа в другой аккаунт данные прежнего не показываются.
 ///
+/// После входа `ProfilesView` загружает профили аккаунта и показывает приглашения или разделы выбранного профиля.
+///
 /// Куда подключаются экраны (пока не готовые — заглушки из `Placeholders.swift`):
-/// - разделы — корень каждой вкладки в `CabinetTabs.root(_:)`;
+/// - разделы — корень каждой вкладки в `CabinetTabs.root(_:)`, экран получает `api` и выбранный `profile`;
 /// - вложенные экраны «Ещё» (посещения, устройства, политика) — `CabinetTabs.page(_:)`, переход по `NavigationLink(value: Page)`;
 /// - выход и удаление аккаунта вызывают `model.signOut()`.
 struct RootView: View {
@@ -46,7 +48,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if model.signedIn {
-                CabinetTabs(model: model)
+                ProfilesView(model: model)
             } else {
                 SignInView(api: model.api) { tokens in Task { await model.signIn(tokens) } }
             }
@@ -55,9 +57,14 @@ struct RootView: View {
     }
 }
 
-/// Разделы вошедшего человека: `TabView` из пяти вкладок, в каждой свой `NavigationStack`.
+/// Разделы профиля [profile]: `TabView` из пяти вкладок, в каждой свой `NavigationStack`. Над главной — шапка
+/// профиля, ведущая к выбору из [profiles]; [onSelect] — выбран другой профиль, [onInvitations] — открыть приглашения.
 struct CabinetTabs: View {
     let model: AppModel
+    let profiles: ClientAppProfilesResponse
+    let profile: ClientAppProfileSchema
+    let onSelect: (ClientAppProfileSchema) -> Void
+    let onInvitations: () -> Void
     @State private var selection = Section.home
 
     var body: some View {
@@ -79,7 +86,10 @@ struct CabinetTabs: View {
     private func root(_ section: Section) -> some View {
         switch section {
         case .more: MorePlaceholder(model: model)
-        case .home, .schedule, .payments, .chat: SectionPlaceholder(title: section.title)
+        case .home:
+            SectionPlaceholder(title: section.title)
+                .safeAreaInset(edge: .top) { ProfileChip(profile: profile, invitations: profiles.newInvitations) }
+        case .schedule, .payments, .chat: SectionPlaceholder(title: section.title)
         }
     }
 
@@ -90,6 +100,8 @@ struct CabinetTabs: View {
         case .visits: SectionPlaceholder(title: tr("more.visits"))
         case .devices: SectionPlaceholder(title: tr("more.devices"))
         case .policy: PolicyView(api: model.api)
+        case .switcher:
+            SwitcherView(profiles: profiles, current: profile, onSelect: onSelect, onInvitations: onInvitations)
         }
     }
 }

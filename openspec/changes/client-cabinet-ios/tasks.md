@@ -23,7 +23,7 @@
 
 ## 5. Общий UI
 
-- [ ] 5.1 `Theme.swift` по `client-app-style` (палитра из `cabinet/web/src/styles.css`), `Loaded<T>` + экран ошибки с повтором, иконки разделов; `Localizable.xcstrings` ru/en с ключами из `cabinet/web/src/i18n/ru.ts`
+- [x] 5.1 `Theme.swift` по `client-app-style` (палитра из `cabinet/web/src/styles.css`), `Loaded<T>` + экран ошибки с повтором, иконки разделов; `Localizable.xcstrings` ru/en с ключами из `cabinet/web/src/i18n/ru.ts`
 - [ ] 5.2 Порты утилит веба с тестами, повторяющими тесты веба: деньги (`ui/money.ts`), «N назад» (`ui/ago.ts`), календарь посещений (`visits/calendar.ts`), Markdown как текст без HTML (`ui/Markdown.tsx`); `xcodebuild test` проходит
 - [ ] 5.3 `RootView`: «вошёл / не вошёл», `TabView` из пяти разделов, `NavigationStack` во вкладках; проверка на симуляторе: «Ещё → Посещения → Назад» и смахивание от края как в вебе
 

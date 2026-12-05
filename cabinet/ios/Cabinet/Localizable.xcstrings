@@ -443,6 +443,23 @@
         }
       }
     },
+    "certificate.file": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл"
+          }
+        }
+      }
+    },
     "certificate.missing": {
       "extractionState": "manual",
       "localizations": {
@@ -477,6 +494,23 @@
         }
       }
     },
+    "certificate.photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фото"
+          }
+        }
+      }
+    },
     "certificate.title": {
       "extractionState": "manual",
       "localizations": {
@@ -507,6 +541,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файл больше 10 МБ. Загрузите файл поменьше"
+          }
+        }
+      }
+    },
+    "certificate.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the file. Choose another one"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать файл. Выберите другой"
           }
         }
       }

@@ -38,10 +38,8 @@ enum Page: Hashable {
 ///
 /// После входа `ProfilesView` загружает профили аккаунта и показывает приглашения или разделы выбранного профиля.
 ///
-/// Куда подключаются экраны (пока не готовые — заглушки из `Placeholders.swift`):
-/// - разделы — корень каждой вкладки в `CabinetTabs.root(_:)`, экран получает `api` и выбранный `profile`;
-/// - вложенные экраны «Ещё» (посещения, устройства, политика) — `CabinetTabs.page(_:)`, переход по `NavigationLink(value: Page)`;
-/// - выход и удаление аккаунта вызывают `model.signOut()`.
+/// Разделы — корень каждой вкладки в `CabinetTabs.root(_:)`, вложенные экраны «Ещё» — `CabinetTabs.page(_:)`;
+/// выход и удаление аккаунта вызывают `model.signOut()`.
 struct RootView: View {
     let model: AppModel
 
@@ -85,11 +83,13 @@ struct CabinetTabs: View {
     @ViewBuilder
     private func root(_ section: Section) -> some View {
         switch section {
-        case .more: MorePlaceholder(model: model)
         case .home:
-            SectionPlaceholder(title: section.title)
+            HomeView(api: model.api, profile: profile)
                 .safeAreaInset(edge: .top) { ProfileChip(profile: profile, invitations: profiles.newInvitations) }
-        case .schedule, .payments, .chat: SectionPlaceholder(title: section.title)
+        case .schedule: ScheduleView(api: model.api, profile: profile)
+        case .payments: PaymentsView(api: model.api, profile: profile)
+        case .chat: ChatView(profile: profile)
+        case .more: MoreView(api: model.api, onSignedOut: model.signOut)
         }
     }
 
@@ -97,8 +97,8 @@ struct CabinetTabs: View {
     @ViewBuilder
     private func page(_ page: Page) -> some View {
         switch page {
-        case .visits: SectionPlaceholder(title: tr("more.visits"))
-        case .devices: SectionPlaceholder(title: tr("more.devices"))
+        case .visits: VisitsView(api: model.api, profile: profile)
+        case .devices: DevicesView(api: model.api, onDeleted: model.signOut)
         case .policy: PolicyView(api: model.api)
         case .switcher:
             SwitcherView(profiles: profiles, current: profile, onSelect: onSelect, onInvitations: onInvitations)

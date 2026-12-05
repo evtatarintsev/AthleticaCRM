@@ -66,7 +66,7 @@ private struct BalanceCard: View {
                 Text(tr("balance.title")).font(.headline).foregroundStyle(Palette.muted)
                 Spacer()
                 if balance.inDebt {
-                    Tag(text: tr("balance.debt"), background: Palette.dangerSoft, foreground: Palette.danger)
+                    Tag(text: tr("balance.debt"), color: Palette.danger, background: Palette.dangerSoft)
                 }
             }
             Text(balance.balance.formatted())
@@ -113,8 +113,8 @@ private struct MembershipCard: View {
                 Spacer()
                 if !membership.endingSoon.isEmpty {
                     Tag(
-                        text: tr("memberships.endingSoon"), background: Palette.warningSoft,
-                        foreground: Palette.warningText)
+                        text: tr("memberships.endingSoon"), color: Palette.warningText,
+                        background: Palette.warningSoft)
                 }
             }
             if let share = membership.remainingShare {
@@ -198,18 +198,3 @@ private struct SectionTitle: View {
     }
 }
 
-/// Метка-«таблетка» с текстом [text] на фоне [background] цветом [foreground].
-private struct Tag: View {
-    let text: String
-    let background: Color
-    let foreground: Color
-
-    var body: some View {
-        Text(text)
-            .font(.caption.bold())
-            .foregroundStyle(foreground)
-            .padding(.vertical, 4)
-            .padding(.horizontal, 10)
-            .background(background, in: Capsule())
-    }
-}

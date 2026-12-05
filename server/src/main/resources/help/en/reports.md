@@ -1,6 +1,6 @@
 # Reports
 
-The **Reports** section answers a club manager's questions: how much money came in, who owes money, whether clients attend sessions. It is visible to employees with the **View reports** permission. Money reports also require **View finance**, and "Client debts" requires **Client balance view**.
+The **Reports** section answers a club manager's questions: how much money came in, who owes money, whether clients attend sessions. It is visible to employees with the **View reports** permission. "Revenue", "Income and expenses" and "Branches" also require **View finance**, and "Client debts" requires **Client balance view**.
 
 ## Choose a period
 
@@ -25,4 +25,4 @@ Each report is compared with the previous period — **the same dates a month ea
 
 A period longer than a month overlaps the previous one: January 1 – June 30 is compared with December 1 – May 31.
 
-The previous period's dates are shown under the section title and in the header of each report, for example "161 for September 1 – 27, 2026".
+The dates of both periods are shown under the section title, for example "October 1 – 27, 2026 · compared with September 1 – 27, 2026".

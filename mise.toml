@@ -70,6 +70,12 @@ run = "athletica serve"
 env = { JAVA_OPTS = "-Dio.ktor.development=true" }
 quiet = true
 
+[tasks.server-rs]
+description = "Запустить Rust-сервер (server-rs/) на порту 8081 рядом с Kotlin: dev-nginx отправляет на него переведённые разделы"
+dir = "server-rs"
+run = "cargo run --bin athletica -- serve"
+env = { PORT = "8081" }
+
 [tasks.admin]
 description = "Административные команды: mise run admin org find ЦР (для --help: mise run admin -- --help)"
 run = "athletica admin"
@@ -110,8 +116,8 @@ dir = "dev"
 run = "docker compose up -d"
 
 [tasks.all]
-description = "Сервер, фронтенд и кабинет клиента разом (параллельно, Ctrl+C останавливает всё)"
-depends = ["server", "web", "cabinet"]
+description = "Серверы Kotlin и Rust, фронтенд и кабинет клиента разом (параллельно, Ctrl+C останавливает всё)"
+depends = ["server", "server-rs", "web", "cabinet"]
 
 [tasks.loc]
 description = "Подсчёт строк кода (cloc): сервер, веб-клиент, кабинет клиента"

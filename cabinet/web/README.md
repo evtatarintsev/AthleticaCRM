@@ -7,7 +7,7 @@
 ## Команды
 
 ```bash
-npm run dev        # dev-сервер на http://localhost:5174, /api → локальный Ktor (API_PROXY)
+npm run dev        # dev-сервер на http://localhost:5174, /api → dev-nginx https://clients.athletica.crm (API_PROXY)
 npm run format
 npm run check      # typecheck + eslint + type-coverage + prettier --check + vitest
 npm run contracts  # перегенерировать src/api/generated/ из спеки typespec/ (namespace Cabinet)

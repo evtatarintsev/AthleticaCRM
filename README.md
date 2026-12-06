@@ -21,7 +21,7 @@
 
 Dev-окружение лежит в `dev/`: compose (`dev/docker-compose.yaml`), конфиг dev-nginx и сертификаты.
 Dev-nginx отдаёт лендинг на `athletica.crm` и проксирует CRM на
-`app.athletica.crm` — фронт (Vite, :5173) и API (Ktor, :8080), — а также RustFS по HTTPS на самоподписанном сертификате. HTTPS нужен, чтобы страница была secure context
+`app.athletica.crm` — фронт (Vite, :5173) и API (Ktor, :8080; разделы, переведённые на Rust, — `server-rs` на :8081), — а также RustFS по HTTPS на самоподписанном сертификате. HTTPS нужен, чтобы страница была secure context
 (без него в браузере нет `crypto.randomUUID`, `navigator.clipboard` и т.п.).
 
 0. Java и Node ставит [mise](https://mise.jdx.dev): `mise trust && mise install`
@@ -59,6 +59,11 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
    `http://localhost:9000`):
    ```bash
    mise run server
+   ```
+   Рядом — Rust-сервер (`server-rs/`, порт 8081): на него dev-nginx отправляет разделы, уже переведённые
+   с Kotlin (`dev/nginx/dev.conf`). Оба сервера, фронтенд и кабинет разом — `mise run all`.
+   ```bash
+   mise run server-rs
    ```
    Ссылки в письмах подтверждения email и сброса пароля берутся из `CRM_PUBLIC_URL`.
    По умолчанию это `https://app.athletica.crm` (dev-nginx). Для другого адреса CRM задайте

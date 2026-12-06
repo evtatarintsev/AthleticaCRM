@@ -170,9 +170,16 @@ mod tests {
         })
     }
 
-    /// Хранилище, до которого сеть не доходит: для тестов, где до него дело не доходит.
+    /// Хранилище по несуществующему адресу: для тестов, где до него дело не доходит (не `localhost:9000` —
+    /// там RustFS разработчика).
     fn offline_storage() -> StorageConfig {
-        Config::from_lookup(|_| None).unwrap().storage
+        StorageConfig {
+            endpoint: "http://storage.unreachable.invalid".into(),
+            public_endpoint: "http://storage.unreachable.invalid".into(),
+            access_key: "access".into(),
+            secret_key: "secret".into(),
+            bucket: TEST_BUCKET.into(),
+        }
     }
 
     fn state(db: PgPool, storage: StorageConfig) -> Arc<AppState> {
@@ -391,14 +398,19 @@ mod tests {
         let state = state(db.pool.clone(), storage);
         state.storage.ensure_bucket().await.unwrap();
         let app = router(state, Arc::new(Fixed(db.ctx().await.unwrap())));
-        let (_, _, photo) = send(
+        // 3 МиБ — больше лимита тела axum по умолчанию (2 МБ), но в пределах nginx (11 МБ)
+        let mut jpeg = vec![0; 3 << 20];
+        jpeg[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+        let (status, _, photo) = send(
             &app,
             upload_request(&[(
                 "Content-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg",
-                &[0xFF, 0xD8, 0xFF][..],
+                &jpeg,
             )]),
         )
         .await;
+        assert_eq!(status, StatusCode::OK, "{photo}");
+        assert_eq!(photo["sizeBytes"], jpeg.len());
         let served = reqwest::get(photo["url"].as_str().unwrap()).await.unwrap();
         assert_eq!(served.status(), reqwest::StatusCode::OK);
         assert_eq!(served.headers()["content-type"], "image/jpeg");

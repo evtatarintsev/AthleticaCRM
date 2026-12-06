@@ -24,6 +24,7 @@ class DbEnrollments(private val clock: Clock) : Enrollments {
         verifyGroupOwnership(groupId)
 
         clientIds.forEach { clientId ->
+            verifyClientOwnership(clientId)
             tr
                 .sql(
                     """
@@ -89,6 +90,17 @@ class DbEnrollments(private val clock: Clock) : Enrollments {
                     leftAt = row.asInstantOrNull("left_at"),
                 )
             }
+
+    /** Проверяет, что клиент [clientId] принадлежит организации из контекста: FK на `clients` организацию не видит. */
+    context(ctx: EmployeeRequestContext, tr: Transaction)
+    private suspend fun verifyClientOwnership(clientId: ClientId) {
+        tr
+            .sql("SELECT 1 FROM clients WHERE id = :clientId AND org_id = :orgId")
+            .bind("clientId", clientId)
+            .bind("orgId", ctx.orgId)
+            .firstOrNull { 1 }
+            ?: throw CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize())
+    }
 
     /** Проверяет, что группа [groupId] принадлежит организации из контекста. */
     context(ctx: EmployeeRequestContext, tr: Transaction)

@@ -1115,6 +1115,56 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn foreign_org_client_is_not_found_for_notes_and_enrollments() {
+        let (db, ctx, own) = given().await;
+        let foreign_ctx = db.ctx().await.unwrap();
+        let foreign = ClientId::generate();
+        let mut tx = db.pool.begin().await.unwrap();
+        ActiveClient::create(&foreign_ctx, &mut tx, foreign, fields("Чужой"))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        sqlx::query("INSERT INTO branches (id, org_id, name) VALUES ($1, $2, 'Основной')")
+            .bind(ctx.branch_id)
+            .bind(ctx.org_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let group = GroupId::generate();
+        sqlx::query(
+            "INSERT INTO groups (id, org_id, branch_id, name) VALUES ($1, $2, $3, 'Самбо')",
+        )
+        .bind(group)
+        .bind(ctx.org_id)
+        .bind(ctx.branch_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        let text = ClientNoteText::try_from("чужая".to_owned()).unwrap();
+        let mut tx = db.pool.begin().await.unwrap();
+        assert_eq!(
+            code(client_notes::add(&ctx, &mut tx, foreign, &text, moment()).await),
+            "CLIENT_NOT_FOUND"
+        );
+        assert_eq!(
+            code(enrollments::add(&ctx, &mut tx, group, &[own, foreign], moment()).await),
+            "CLIENT_NOT_FOUND"
+        );
+        assert_eq!(
+            code(enrollments::add_to_groups(&ctx, &mut tx, foreign, &[group], moment()).await),
+            "CLIENT_NOT_FOUND"
+        );
+        drop(tx);
+        let rows: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM client_notes), (SELECT COUNT(*) FROM enrollments)",
+        )
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+        assert_eq!(rows, (0, 0));
+    }
+
     /// Хранимая справка клиента: срок, документ и файл на проверке.
     async fn certificate(
         db: &TestDb,

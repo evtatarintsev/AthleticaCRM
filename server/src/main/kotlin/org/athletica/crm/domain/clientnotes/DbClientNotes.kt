@@ -56,20 +56,26 @@ class DbClientNotes(private val clock: Clock) : ClientNotes {
     override suspend fun add(clientId: ClientId, text: ClientNoteText): ClientNote {
         val now = clock.now()
         val id = ClientNoteId.new()
-        tr.sql(
-            """
-            INSERT INTO client_notes (id, org_id, client_id, author_id, text, created_at)
-            VALUES (:id, :orgId, :clientId, :authorId, :text, :now)
-            """.trimIndent(),
-        )
-            .bind("id", id)
-            .bind("orgId", ctx.orgId)
-            .bind("clientId", clientId)
-            .bind("authorId", ctx.employee.id)
-            .bind("text", text.value)
-            .bind("now", now)
-            .onViolation("client_notes_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
-            .execute()
+        val inserted =
+            tr.sql(
+                """
+                INSERT INTO client_notes (id, org_id, client_id, author_id, text, created_at)
+                SELECT :id, c.org_id, c.id, :authorId, :text, :now
+                FROM clients c
+                WHERE c.id = :clientId AND c.org_id = :orgId
+                """.trimIndent(),
+            )
+                .bind("id", id)
+                .bind("orgId", ctx.orgId)
+                .bind("clientId", clientId)
+                .bind("authorId", ctx.employee.id)
+                .bind("text", text.value)
+                .bind("now", now)
+                .onViolation("client_notes_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
+                .execute()
+        if (inserted == 0L) {
+            throw CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize())
+        }
 
         return DbClientNote(
             id = id,

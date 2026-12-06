@@ -11,6 +11,7 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
+import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
@@ -122,6 +123,22 @@ class DbClientNotesTest {
             assertEquals(clientId, created.clientId)
             assertEquals("Забрать сумку", created.text.value)
             assertEquals(1L, countRows())
+        }
+
+    @Test
+    fun `add клиенту чужой организации — CLIENT_NOT_FOUND и заметка не создаётся`() =
+        runTest {
+            val error =
+                assertFailsWith<CommonDomainError> {
+                    TestPostgres.db.transaction {
+                        context(authorCtx) {
+                            notes.add(otherOrgClientId, text("Чужая"))
+                        }
+                    }
+                }
+
+            assertEquals("CLIENT_NOT_FOUND", error.code)
+            assertEquals(0L, countRows())
         }
 
     // ─── list() ───────────────────────────────────────────────────────────────

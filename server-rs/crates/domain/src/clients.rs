@@ -342,10 +342,11 @@ impl ActiveClient {
             }))
     }
 
-    /// Сохраняет поля и документы клиента в организации [ctx] и пишет накопленные записи аудита. Клиент успел
-    /// уйти в архив — `CLIENT_ARCHIVED`; несуществующие аватарка, источник или файл документа — `UPLOAD_NOT_FOUND`,
-    /// `LEAD_SOURCE_NOT_FOUND`.
-    pub async fn save(&self, ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<(), AppError> {
+    /// Сохраняет поля и документы клиента в организации [ctx] и пишет накопленные записи аудита; записанные
+    /// записи и сохранённые документы больше не считаются изменениями, так что повторный вызов их не повторяет.
+    /// Клиент успел уйти в архив — `CLIENT_ARCHIVED`; несуществующие аватарка, источник или файл документа —
+    /// `UPLOAD_NOT_FOUND`, `LEAD_SOURCE_NOT_FOUND`.
+    pub async fn save(&mut self, ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<(), AppError> {
         let data = &self.data;
         let updated = sqlx::query(
             "UPDATE clients
@@ -412,17 +413,22 @@ impl ActiveClient {
                 }
             }
         }
-        for entry in &self.audit {
+        for entry in std::mem::take(&mut self.audit) {
             audit::log(
                 ctx,
                 tx,
                 entry.action,
                 entry.entity_type,
                 entry.entity_id,
-                Some(entry.data.clone()),
+                Some(entry.data),
             )
             .await?;
         }
+        self.loaded_doc_names = data
+            .docs
+            .iter()
+            .map(|it| (it.id, it.name.clone()))
+            .collect();
         Ok(())
     }
 
@@ -780,7 +786,7 @@ mod tests {
         drop(tx);
 
         let mut tx = db.pool.begin().await.unwrap();
-        let edited = active_by_id(&ctx, &mut tx, id)
+        let mut edited = active_by_id(&ctx, &mut tx, id)
             .await
             .unwrap()
             .with_new(
@@ -849,7 +855,7 @@ mod tests {
 
         let mut tx = db.pool.begin().await.unwrap();
         let client = active_by_id(&ctx, &mut tx, id).await.unwrap();
-        let renamed = client
+        let mut renamed = client
             .rename_doc(
                 &ctx,
                 doc_id,
@@ -888,6 +894,43 @@ mod tests {
         assert_eq!(
             code(ClientDocName::parse("  ", ctx.lang)),
             "DOC_NAME_REQUIRED"
+        );
+    }
+
+    #[tokio::test]
+    async fn second_save_repeats_neither_audit_nor_docs() {
+        let (db, ctx, id) = given().await;
+        let file = upload(&db, &ctx).await;
+        let doc = ClientDoc {
+            id: ClientDocId::generate(),
+            upload_id: file,
+            name: ClientDocName::parse("Договор", ctx.lang).unwrap(),
+            created_at: moment(),
+        };
+        let mut tx = db.pool.begin().await.unwrap();
+        let mut client = active_by_id(&ctx, &mut tx, id)
+            .await
+            .unwrap()
+            .attach_doc(doc)
+            .with_new(&ctx, &mut tx, fields("Анна Ли"))
+            .await
+            .unwrap();
+        client.save(&ctx, &mut tx).await.unwrap();
+        client.save(&ctx, &mut tx).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(load(&db, &ctx, id).await.data().docs.len(), 1);
+        let entries: Vec<(String, String)> = audit_log(&db, &ctx)
+            .await
+            .into_iter()
+            .skip(1)
+            .map(|it| (it.0, it.1))
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                ("create".into(), "client_doc".into()),
+                ("update".into(), "client".into()),
+            ]
         );
     }
 

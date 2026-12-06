@@ -268,6 +268,44 @@ mod tests {
         );
     }
 
+    /// Байты эталона получены `CSVPrinter(CSVFormat.DEFAULT)` commons-csv 1.14.1 с защитой `TableExport.kt`.
+    #[test]
+    fn csv_bytes_match_commons_csv_on_tricky_values() {
+        let text = |values: [&str; 5]| values.map(|it| ExportCell::Text(it.into())).to_vec();
+        let table = ExportTable {
+            headers: ["Имя", "a,b", "", "#x", " lead"].map(String::from).to_vec(),
+            rows: vec![
+                text(["=1+1", "+7 900", "-5", "@a", " =x"]),
+                text(["\tx", "\rx", "\nx", "a\nb", "a\"b"]),
+                text(["a,b", "trail ", "trail\t", "#hash", "!bang"]),
+                vec![
+                    ExportCell::Text("\"quoted".into()),
+                    ExportCell::Empty,
+                    ExportCell::Text("\u{A0}=x".into()),
+                    ExportCell::Text("日本".into()),
+                    ExportCell::Text("😀 ".into()),
+                ],
+                vec![
+                    ExportCell::Empty,
+                    ExportCell::Text("x".into()),
+                    ExportCell::Text("a\u{85}".into()),
+                    ExportCell::Text("\u{2007}-1".into()),
+                    ExportCell::Text("$".into()),
+                ],
+                vec![
+                    ExportCell::Amount(Money::new(-100_000, Currency::Rub)),
+                    ExportCell::Day(date(2026, 1, 2)),
+                    ExportCell::Empty,
+                    ExportCell::Empty,
+                    ExportCell::Empty,
+                ],
+            ],
+        };
+        let golden = "efbbbfd098d0bcd18f2c22612c62222c2c222378222c22206c656164220d0a273d312b312c272b37203930302c272d352c2740612c27203d780d0a2709782c22270d78222c22270a78222c22610a62222c2261222262220d0a22612c62222c22747261696c20222c22747261696c09222c222368617368222c222162616e67220d0a22222271756f746564222c2c27c2a03d782ce697a5e69cac2c22f09f988020220d0a22222c782c61c2852c27e280872d312c240d0a2d313030302e30302c323032362d30312d30322c2c2c0d0a";
+        let hex: String = csv(&table).iter().map(|it| format!("{it:02x}")).collect();
+        assert_eq!(hex, golden);
+    }
+
     #[test]
     fn xlsx_is_a_zip_book() {
         let bytes = xlsx(&table()).unwrap();

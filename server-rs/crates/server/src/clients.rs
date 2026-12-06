@@ -144,18 +144,15 @@ impl ClientsApi for AppState {
         ctx: EmployeeCtx,
         body: AttachClientDocRequest,
     ) -> Result<(), AppError> {
+        let mut tx = self.db.begin().await?;
+        let client = clients::active_by_id(&ctx, &mut tx, body.client_id).await?;
         let doc = ClientDoc {
             id: body.doc_id,
             upload_id: body.upload_id,
             name: ClientDocName::parse(&body.name, ctx.lang)?,
             created_at: self.clock.now(),
         };
-        let mut tx = self.db.begin().await?;
-        clients::active_by_id(&ctx, &mut tx, body.client_id)
-            .await?
-            .attach_doc(doc)
-            .save(&ctx, &mut tx)
-            .await?;
+        client.attach_doc(doc).save(&ctx, &mut tx).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -208,7 +205,7 @@ impl ClientsApi for AppState {
             custom_fields: body.custom_fields,
         };
         let mut tx = self.db.begin().await?;
-        let client = clients::active_by_id(&ctx, &mut tx, body.id)
+        let mut client = clients::active_by_id(&ctx, &mut tx, body.id)
             .await?
             .with_new(&ctx, &mut tx, fields)
             .await?;
@@ -566,7 +563,9 @@ fn list_query(
         today,
         with_memberships: true,
         archived: request.archived,
-        search: request.name.filter(|it| !it.trim().is_empty()),
+        search: request
+            .name
+            .filter(|it| !it.chars().all(athletica_core::values::is_kotlin_whitespace)),
         gender: request.gender,
         has_debt: request.has_debt,
         no_group: request.no_group,
@@ -698,7 +697,8 @@ mod tests {
     use super::*;
     use crate::config::Config;
 
-    /// Все операции раздела по спеке — то, что nginx отправляет на Rust (`location`-ы раздела 3 без импорта).
+    /// Все операции раздела по спеке — то, что nginx отправляет на Rust (`location`-ы раздела 3 без импорта:
+    /// `/api/clients/import/{parse,commit}` остаются у Kotlin до задачи 7.2).
     const OPERATIONS: [(Method, &str); 22] = [
         (Method::POST, "/api/clients/add-to-group"),
         (Method::POST, "/api/clients/add-to-groups"),
@@ -751,7 +751,11 @@ mod tests {
             );
         }
         assert_eq!(
-            status(Method::POST, "/api/clients/import/preview").await,
+            status(Method::POST, "/api/clients/import/parse").await,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            status(Method::POST, "/api/clients/import/commit").await,
             StatusCode::NOT_FOUND
         );
     }

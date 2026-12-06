@@ -889,7 +889,9 @@ async fn journal_filters_order_and_pagination() {
     assert_eq!(beyond.count, 4);
 }
 
-/// Кассир видит отмену только своей сегодняшней оплаты; оплату продажи с возвратом не отменить и менеджеру.
+/// Кассир видит отмену только своей записанной сегодня оплаты, в том числе с прошлой датой операции («кассир
+/// отменяет свою записанную сегодня оплату даже с прошлой датой операции»); оплату продажи с возвратом не отменить и
+/// менеджеру.
 #[tokio::test]
 async fn journal_can_reverse_by_role() {
     let p = FinanceFixture::new().await.unwrap();
@@ -941,6 +943,22 @@ async fn journal_can_reverse_by_role() {
         flags(&seen),
         [(rub(3_000), false), (rub(2_000), false), (rub(1_000), true)]
     );
+    let yesterday = date(2026, 10, 15);
+    let mut backdated = top_up(p.client, p.cash, rub(500));
+    backdated.occurred_on = LocalDate(yesterday);
+    state
+        .advance_top_up(&mut call(), cashier.clone(), backdated)
+        .await
+        .unwrap();
+    let seen = state
+        .journal(
+            &mut call(),
+            cashier.clone(),
+            journal_request(yesterday, yesterday),
+        )
+        .await
+        .unwrap();
+    assert_eq!(flags(&seen), [(rub(500), true)]);
     let tomorrow = state_at(&p, date(2026, 10, 17));
     let seen = tomorrow
         .journal(&mut call(), cashier, request.clone())

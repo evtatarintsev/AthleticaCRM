@@ -163,3 +163,154 @@ pub async fn create(
     }
     Ok(ids)
 }
+
+#[cfg(test)]
+mod tests {
+    use athletica_core::money::Currency;
+    use jiff::civil::date;
+
+    use super::*;
+    use crate::testing::MembershipFixture;
+
+    fn rub(minor: i64) -> Money {
+        Money::new(minor, Currency::Rub)
+    }
+
+    fn line(name: &str, quantity: i32, unit_price: Money) -> SaleLine {
+        SaleLine {
+            name: name.into(),
+            quantity,
+            unit_price,
+        }
+    }
+
+    /// Продажа позиций [items] клиенту [client] сотрудником [ctx] датой [sold_on] в транзакции, которая
+    /// фиксируется только при успехе.
+    async fn create_as(
+        f: &MembershipFixture,
+        ctx: &EmployeeCtx,
+        client: ClientId,
+        sold_on: Date,
+        items: &[SaleLine],
+    ) -> Result<Vec<SaleItemId>, AppError> {
+        let mut tx = f.db.pool.begin().await.unwrap();
+        let ledger = Ledger::new(MembershipFixture::noon(date(2026, 10, 16)).unwrap());
+        let result = create(
+            ctx,
+            &mut tx,
+            &ledger,
+            SaleId::generate(),
+            client,
+            sold_on,
+            items,
+            SaleItemKind::Service,
+        )
+        .await;
+        if result.is_ok() {
+            tx.commit().await.unwrap();
+        }
+        result
+    }
+
+    async fn count(f: &MembershipFixture, table: &str) -> i64 {
+        sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
+            .fetch_one(&f.db.pool)
+            .await
+            .unwrap()
+    }
+
+    /// «бесплатная продажа и пустые позиции» (`FinanceTest`): нулевой итог не пишет проводку.
+    #[tokio::test]
+    async fn free_sale_records_no_ledger_entry() {
+        let f = MembershipFixture::new().await.unwrap();
+        let client = f.client().await.unwrap();
+        let items = create_as(
+            &f,
+            &f.ctx,
+            client,
+            date(2026, 10, 16),
+            &[line(" Пробное ", 1, rub(0))],
+        )
+        .await
+        .unwrap();
+        assert_eq!(items.len(), 1);
+        let name: String = sqlx::query_scalar("SELECT name FROM sale_items")
+            .fetch_one(&f.db.pool)
+            .await
+            .unwrap();
+        assert_eq!(name, "Пробное");
+        assert_eq!(count(&f, "ledger_transactions").await, 0);
+    }
+
+    /// Отказы `Sales.create` в порядке проверок Kotlin; ни продажа, ни проводка не остаются.
+    #[tokio::test]
+    async fn invalid_sales_are_rejected_and_not_stored() {
+        let f = MembershipFixture::new().await.unwrap();
+        let client = f.client().await.unwrap();
+        let archived = f.client().await.unwrap();
+        sqlx::query("UPDATE clients SET state = 'ARCHIVED' WHERE id = $1")
+            .bind(archived)
+            .execute(&f.db.pool)
+            .await
+            .unwrap();
+        let (other, _) = f.other_org().await.unwrap();
+        let foreign = f.client_of(&other).await.unwrap();
+        let today = date(2026, 10, 16);
+        let service = [line("Service", 1, rub(100))];
+        let cases: Vec<(ClientId, Date, Vec<SaleLine>, &str)> = vec![
+            (
+                client,
+                date(2026, 10, 17),
+                service.to_vec(),
+                "FINANCE_FUTURE_DATE",
+            ),
+            (client, today, Vec::new(), "SALE_ITEMS_REQUIRED"),
+            (
+                client,
+                today,
+                vec![line(" ", 1, rub(100))],
+                "SALE_ITEM_INVALID",
+            ),
+            (
+                client,
+                today,
+                vec![line(&"я".repeat(256), 1, rub(100))],
+                "SALE_ITEM_INVALID",
+            ),
+            (
+                client,
+                today,
+                vec![line("Service", 0, rub(100))],
+                "SALE_ITEM_INVALID",
+            ),
+            (
+                client,
+                today,
+                vec![line("Service", 1, rub(-1))],
+                "SALE_ITEM_INVALID",
+            ),
+            (
+                client,
+                today,
+                vec![line("Service", 1, Money::new(100, Currency::Usd))],
+                "SALE_ITEM_INVALID",
+            ),
+            (
+                client,
+                today,
+                vec![line("Service", 2, rub(500_000_000_000_000_000))],
+                "SALE_AMOUNT_TOO_LARGE",
+            ),
+            (archived, today, service.to_vec(), "SALE_CLIENT_NOT_ACTIVE"),
+            (foreign, today, service.to_vec(), "SALE_CLIENT_NOT_ACTIVE"),
+        ];
+        for (client, sold_on, items, code) in cases {
+            let error = create_as(&f, &f.ctx, client, sold_on, &items)
+                .await
+                .unwrap_err();
+            assert_eq!(error.code(), code, "{items:?}");
+        }
+        assert_eq!(count(&f, "sales").await, 0);
+        assert_eq!(count(&f, "ledger_transactions").await, 0);
+    }
+}

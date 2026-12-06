@@ -18,7 +18,7 @@ fn money_json(expression: &str) -> String {
 }
 
 /// Отбор касс доступных сотруднику `$4` организации `$2` филиалов, включая владельца (`CASH_ACCESS_SQL`).
-const CASH_ACCESS_SQL: &str = "(c.branch_id IS NULL OR EXISTS (
+pub(crate) const CASH_ACCESS_SQL: &str ="(c.branch_id IS NULL OR EXISTS (
     SELECT 1 FROM employees access_employee WHERE access_employee.id = $4 AND access_employee.org_id = $2 AND
     (access_employee.is_owner OR access_employee.all_branches_access OR EXISTS (
         SELECT 1 FROM employee_branches eb WHERE eb.employee_id = access_employee.id AND eb.branch_id = c.branch_id

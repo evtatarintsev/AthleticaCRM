@@ -41,6 +41,7 @@ uuid.workspace = true
 athletica-core = { workspace = true, features = ["test-support"] }
 domain = { workspace = true, features = ["test-support"] }
 tower.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

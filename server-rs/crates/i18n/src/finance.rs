@@ -31,3 +31,21 @@ pub const SALE_NOT_FOUND: Text = Text {
     ru: "Продажа не найдена",
     en: "Sale not found",
 };
+
+/// `CashAccountNameTaken` — название кассы занято другой неархивной кассой (`CashAccounts`).
+pub const CASH_ACCOUNT_NAME_TAKEN: Text = Text {
+    ru: "Название кассы уже занято",
+    en: "Cash account name is already taken",
+};
+
+/// `CashArticleNameTaken` — название статьи занято в той же группе (`CashArticles`).
+pub const CASH_ARTICLE_NAME_TAKEN: Text = Text {
+    ru: "Название статьи уже занято",
+    en: "Cash article name is already taken",
+};
+
+/// `OrgBalanceAccessDenied` — нет права `CAN_MANAGE_ORG_BALANCE` (`requireOrgBalanceAccess`).
+pub const ORG_BALANCE_ACCESS_DENIED: Text = Text {
+    ru: "Недостаточно прав для баланса организации",
+    en: "You do not have permission to manage the organization balance",
+};

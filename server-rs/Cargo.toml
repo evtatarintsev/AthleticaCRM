@@ -52,6 +52,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # проверка CRM_PUBLIC_URL (уже в дереве через reqwest)
 url = "2"
 uuid = { version = "1", features = ["v7", "serde"] }
+# Только в тестах: разбор книг XLSX; та же версия и фичи, что у rust_xlsxwriter.
+zip = { version = "7", default-features = false, features = ["deflate"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"

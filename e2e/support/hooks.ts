@@ -48,7 +48,7 @@ export async function runJob(request: APIRequestContext, job: Job): Promise<void
  */
 export async function hookStatus(
   request: APIRequestContext,
-  path: "clock" | "jobs/run",
+  path: "clock" | "rs/clock" | "jobs/run",
   data: unknown,
 ): Promise<number> {
   return (await request.post(`/api/test/${path}`, { headers: HEADERS, data })).status();

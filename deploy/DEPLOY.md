@@ -194,11 +194,14 @@ Workflow [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) на 
 1. `server` — собирает `server/Dockerfile`, пушит в `ghcr.io/<repo>/server:latest`;
    `server-rs` — то же для `server-rs/Dockerfile` (`ghcr.io/<repo>/server-rs:latest`)
 2. `frontend` — собирает `crm/web/Dockerfile` (проверки + сборка Vite), пушит в `ghcr.io/<repo>/frontend:latest`
-3. `deploy` — после обоих: копирует compose, nginx-шаблон и скрипт автопродления на сервер,
+3. `deploy` — после сборки всех образов (`server`, `server-rs`, `frontend`, `cabinet`): копирует compose, nginx-шаблон и скрипт автопродления на сервер,
    делает `pull`, `up -d`, перезапускает nginx, устанавливает cron и проверяет сертификат
    (при необходимости добавляет `app.`). То же делает `deploy/deploy_to_stand.sh`.
 
 Push образов идёт под встроенным `secrets.GITHUB_TOKEN`, отдельный токен для этого не нужен.
+`deploy` тянет образы анонимно (`docker logout ghcr.io`), поэтому новый пакет ghcr.io — например
+`server-rs` после первой публикации — нужно сделать публичным (страница пакета → Package settings →
+Change visibility), иначе `pull` получит `denied` и деплой упадёт.
 
 Секреты репозитория (Settings → Secrets and variables → Actions):
 
@@ -484,7 +487,13 @@ ssh athletica-crm 'cd /opt/athletica-crm && docker compose -f docker-compose.pro
 ### Локально и на стенде e2e
 
 - Dev: `mise run all` поднимает Kotlin (:8080), Rust (:8081, `mise run server-rs`), фронтенд и кабинет;
-  dev-nginx делит `/api/` между ними по `dev/nginx/dev.conf`, прокси Vite ходит через dev-nginx.
+  dev-nginx делит `/api/` между ними по `dev/nginx/dev.conf`, прокси Vite ходит через dev-nginx
+  (без dev-nginx — `API_PROXY=http://localhost:8080 npm run dev`, только Kotlin).
+- Мобильные кабинеты (`cabinet/android`, `cabinet/ios`) в dev ходят на Kotlin напрямую (`:8080`), минуя
+  dev-nginx: при переводе раздела 7 (кабинет клиента) им нужен адрес dev-nginx `https://clients.athletica.crm`
+  (самоподписанный сертификат) или свой способ попасть на Rust.
+- `deploy/deploy_to_stand.sh` собирает только `server` и `frontend`; `server-rs` (как и `cabinet`) стенд
+  берёт из ghcr.io.
 - Стенд e2e (`e2e/stand/`): оверлей собирает `server-rs` из рабочей копии; маршруты разделов — из прод-шаблона,
   дополнительно только тестовый хук часов Rust `/api/test/rs/clock` (`e2e/stand/nginx/`), которым `setClock`
   ставит время обоим серверам.

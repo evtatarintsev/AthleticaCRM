@@ -36,7 +36,7 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
    Полный список переменных сервера с умолчаниями — `server/src/main/resources/application.conf`.
 2. Хосты в `/etc/hosts`:
    ```
-   127.0.0.1 athletica.crm app.athletica.crm minio.athletica.crm console.minio.athletica.crm
+   127.0.0.1 athletica.crm app.athletica.crm clients.athletica.crm minio.athletica.crm console.minio.athletica.crm
    ```
 3. Сертификат (кладётся в `dev/nginx/certs/`, в git не попадает; перевыпустить, если в нём нет
    `app.athletica.crm`):

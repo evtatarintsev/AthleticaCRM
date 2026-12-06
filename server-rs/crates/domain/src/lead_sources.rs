@@ -119,6 +119,16 @@ pub async fn by_id(
     ))
 }
 
+/// Все источники организации [ctx] по названию — `LeadSources.list`.
+pub async fn all(ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<Vec<LeadSource>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT id, name, description FROM lead_sources WHERE org_id = $1 ORDER BY name",
+    )
+    .bind(ctx.org_id)
+    .fetch_all(tx)
+    .await?)
+}
+
 /// Источники [ids] организации [ctx], повторы не учитываются; `LEAD_SOURCE_NOT_FOUND`, если хотя бы одного нет.
 pub async fn by_ids(
     ctx: &EmployeeCtx,

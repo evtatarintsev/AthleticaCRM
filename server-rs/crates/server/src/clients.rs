@@ -2,7 +2,7 @@
 //! `routes/ClientNotesRoutes.kt`).
 //!
 //! Шаблон — раздел 1 (`refdata.rs`): команда открывает транзакцию и вызывает `domain`, чтение — проекцию `read`.
-//! Импорт клиентов (`/api/clients/import/*`) — отдельный раздел.
+//! Импорт клиентов (`/api/clients/import/*`) — `client_import.rs`.
 
 use std::sync::Arc;
 
@@ -697,8 +697,8 @@ mod tests {
     use super::*;
     use crate::config::Config;
 
-    /// Все операции раздела по спеке — то, что nginx отправляет на Rust (`location`-ы раздела 3 без импорта:
-    /// `/api/clients/import/{parse,commit}` остаются у Kotlin до задачи 7.2).
+    /// Все операции раздела по спеке — то, что nginx отправляет на Rust (`location`-ы раздела 3; импорт —
+    /// `client_import.rs`).
     const OPERATIONS: [(Method, &str); 22] = [
         (Method::POST, "/api/clients/add-to-group"),
         (Method::POST, "/api/clients/add-to-groups"),
@@ -750,14 +750,6 @@ mod tests {
                 "{path}"
             );
         }
-        assert_eq!(
-            status(Method::POST, "/api/clients/import/parse").await,
-            StatusCode::NOT_FOUND
-        );
-        assert_eq!(
-            status(Method::POST, "/api/clients/import/commit").await,
-            StatusCode::NOT_FOUND
-        );
     }
 
     fn request(value: serde_json::Value) -> ClientListRequest {

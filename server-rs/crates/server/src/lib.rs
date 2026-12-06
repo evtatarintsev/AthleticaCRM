@@ -2,6 +2,7 @@
 //! `AppState`, воркеры; `main.rs` — только корень сборки.
 
 pub mod auth;
+pub mod client_import;
 pub mod clients;
 pub mod config;
 pub mod export;
@@ -35,7 +36,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(refdata::routes(&state))
         .merge(org::routes(&state))
         .merge(uploads::routes(&state))
-        .merge(clients::routes(&state));
+        .merge(clients::routes(&state))
+        .merge(client_import::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

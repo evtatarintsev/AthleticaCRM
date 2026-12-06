@@ -209,7 +209,7 @@ server {
     }
 
     # Раздел 3 «Клиенты» целиком, с импортом CSV.
-    location /api/clients/ {
+    location ~ ^/api/clients/ {
         resolver           127.0.0.11 valid=10s;
         set $upstream_rs   http://server-rs:8080;
         proxy_pass         $upstream_rs;

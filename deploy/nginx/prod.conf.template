@@ -107,6 +107,10 @@ server {
     # Страницы CRM нельзя встраивать в чужие сайты; исключение — виджет расписания ниже
     add_header Content-Security-Policy "frame-ancestors 'none'" always;
 
+    # Маршруты окружения поверх прод-набора: стенд e2e кладёт сюда тестовый хук Rust-сервера
+    # (e2e/stand/nginx/); в проде каталога нет, include по маске без совпадений ничего не добавляет.
+    include /etc/nginx/snippets/app.d/*.conf;
+
     # Ход помощника с вложениями длится до 180 с (распознавание фото и подготовка импорта)
     location /api/assistant/ {
         resolver           127.0.0.11 valid=10s;

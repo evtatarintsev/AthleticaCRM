@@ -108,6 +108,11 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 (`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` не стартует, как Kotlin без
 `-Dio.ktor.development=true`. С `E2E_TEST_HOOKS_TOKEN` часы тестовые и есть `POST /api/test/clock`.
 
+Рядом с Kotlin в dev — `mise run server-rs` из корня (порт 8081; dev-nginx отправляет на него переведённые разделы,
+`dev/nginx/dev.conf`), образ — `Dockerfile` (distroless, пользователь `nonroot`). Схема сосуществования, перевод и
+откат раздела — `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты в dev ходят на Kotlin `:8080` напрямую, минуя
+dev-nginx: при переводе раздела 7 их адрес API надо перевести на dev-nginx.
+
 ## DB-тесты
 
 DB-тесты берут Postgres по `TEST_DATABASE_URL` (пользователь с правом `CREATEDB`): локально — из `dev/` compose,

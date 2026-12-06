@@ -36,7 +36,6 @@ class DbEnrollments(private val clock: Clock) : Enrollments {
                 .bind("groupId", groupId)
                 .bind("clientId", clientId)
                 .bind("now", clock.now())
-                .onViolation("enrollments_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
                 .execute()
         }
     }

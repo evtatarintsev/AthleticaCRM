@@ -71,7 +71,6 @@ class DbClientNotes(private val clock: Clock) : ClientNotes {
                 .bind("authorId", ctx.employee.id)
                 .bind("text", text.value)
                 .bind("now", now)
-                .onViolation("client_notes_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
                 .execute()
         if (inserted == 0L) {
             throw CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize())

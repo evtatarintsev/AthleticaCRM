@@ -2,7 +2,7 @@
 //! добавление и выход из группы с записью в журнал аудита по каждому клиенту.
 
 use athletica_core::auth::EmployeeCtx;
-use athletica_core::errors::{AppError, OnViolation};
+use athletica_core::errors::AppError;
 use athletica_core::ids::{ClientId, GroupId};
 use i18n::clients::{CLIENT_NOT_FOUND, GROUP_NOT_FOUND};
 use jiff::Timestamp;
@@ -34,10 +34,7 @@ pub async fn add(
         .bind(client_id)
         .bind(now.to_sqlx())
         .execute(&mut *tx)
-        .await
-        .on_violation("enrollments_client_id_fkey", || {
-            AppError::domain("CLIENT_NOT_FOUND", CLIENT_NOT_FOUND.get(ctx.lang))
-        })?;
+        .await?;
     }
     log(ctx, tx, AuditAction::Create, group_id, client_ids).await
 }

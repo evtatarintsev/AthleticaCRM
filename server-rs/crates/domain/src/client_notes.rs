@@ -4,7 +4,7 @@
 //! Аудита у заметок нет, как в Kotlin. Список заметок с именами авторов — проекция `read::clients`.
 
 use athletica_core::auth::EmployeeCtx;
-use athletica_core::errors::{AppError, OnViolation};
+use athletica_core::errors::AppError;
 use athletica_core::ids::{ClientId, ClientNoteId, EmployeeId};
 use athletica_core::values::ClientNoteText;
 use i18n::clients::CLIENT_NOT_FOUND;
@@ -145,10 +145,7 @@ pub async fn add(
     .bind(text.as_str())
     .bind(now.to_sqlx())
     .execute(tx)
-    .await
-    .on_violation("client_notes_client_id_fkey", || {
-        AppError::domain("CLIENT_NOT_FOUND", CLIENT_NOT_FOUND.get(ctx.lang))
-    })?;
+    .await?;
     athletica_core::ensure!(
         inserted.rows_affected() > 0,
         "CLIENT_NOT_FOUND",

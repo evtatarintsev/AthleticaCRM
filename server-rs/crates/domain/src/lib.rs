@@ -8,12 +8,17 @@
 pub mod attendance_labels;
 pub mod audit;
 pub mod branches;
+pub mod client_contacts;
+pub mod client_notes;
+pub mod clients;
 pub mod custom_fields;
 pub mod disciplines;
 pub mod employees;
+pub mod enrollments;
 pub mod halls;
 pub mod lead_sources;
 pub mod mail;
+pub mod medical_certificates;
 pub mod org;
 pub mod passwords;
 pub mod profile;

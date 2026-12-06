@@ -12,6 +12,7 @@
 //! Тексты раздела переносятся вместе с разделом, который их использует.
 
 pub mod clientapp;
+pub mod clients;
 pub mod org;
 pub mod refdata;
 pub mod uploads;

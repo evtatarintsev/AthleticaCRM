@@ -38,7 +38,9 @@ api_enum! {
         Sunday,
     }
 
-    /// Пол клиента.
+    /// Пол клиента; в БД — enum `gender`.
+    #[derive(sqlx::Type)]
+    #[sqlx(type_name = "gender", rename_all = "SCREAMING_SNAKE_CASE")]
     Gender {
         /// Мужской.
         Male,

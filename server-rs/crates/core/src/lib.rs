@@ -13,6 +13,7 @@ pub mod lang;
 pub mod money;
 pub mod period;
 pub mod permissions;
+pub mod subscription;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod time;

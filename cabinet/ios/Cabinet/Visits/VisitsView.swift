@@ -38,7 +38,10 @@ struct VisitsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: Load(profile: profile, monthOf: monthOf, attempt: attempt)) {
             state = .loading
-            state = Loaded(await api.visits(orgId: profile.orgId, clientId: profile.clientId, monthOf: monthOf))
+            let loaded = Loaded(await api.visits(orgId: profile.orgId, clientId: profile.clientId, monthOf: monthOf))
+            if !Task.isCancelled {
+                state = loaded
+            }
         }
     }
 

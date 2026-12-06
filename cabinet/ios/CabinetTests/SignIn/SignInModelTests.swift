@@ -88,6 +88,18 @@ struct SignInModelTests {
         #expect(signedIn.tokens.isEmpty)
     }
 
+    @Test("отказ входа, пришедший после «Изменить номер», не возвращает на шаг звонка")
+    func staleLoginKeepsStep() async {
+        let model = await onCallStep()
+        await api.whileLoggingIn { await model.changePhone() }
+
+        await model.pollCall()
+
+        #expect(await api.logins.count == 1)
+        #expect(model.step == .phone)
+        #expect(model.waiting == false)
+    }
+
     @Test("ошибка сервера показывает его сообщение")
     func serverErrorShowsMessage() async {
         let error = ApiError.business(status: 400, code: "INVALID_PHONE", message: "Неверный номер")

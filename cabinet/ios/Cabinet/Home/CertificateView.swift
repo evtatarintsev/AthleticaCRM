@@ -86,6 +86,10 @@ struct CertificateView: View {
                 url.stopAccessingSecurityScopedResource()
             }
         }
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > CertificateModel.maxBytes {
+            model.error = tr("certificate.tooLarge")
+            return
+        }
         guard let data = try? Data(contentsOf: url) else {
             model.error = tr("certificate.unreadable")
             return

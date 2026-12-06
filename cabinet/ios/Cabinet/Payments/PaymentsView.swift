@@ -26,16 +26,33 @@ struct PaymentsView: View {
         .background(Palette.background)
         .navigationTitle(tr("payments.title"))
         .refreshable {
-            balanceAttempt += 1
-            membershipsAttempt += 1
+            async let balance: Void = loadBalance()
+            async let memberships: Void = loadMemberships()
+            _ = await (balance, memberships)
         }
         .task(id: Load(profile: profile, attempt: balanceAttempt)) {
             balance = .loading
-            balance = Loaded(await api.balance(orgId: profile.orgId, clientId: profile.clientId))
+            await loadBalance()
         }
         .task(id: Load(profile: profile, attempt: membershipsAttempt)) {
             memberships = .loading
-            memberships = Loaded(await api.memberships(orgId: profile.orgId, clientId: profile.clientId))
+            await loadMemberships()
+        }
+    }
+
+    /// Загружает баланс; отменённая загрузка состояние не трогает.
+    private func loadBalance() async {
+        let loaded = Loaded(await api.balance(orgId: profile.orgId, clientId: profile.clientId))
+        if !Task.isCancelled {
+            balance = loaded
+        }
+    }
+
+    /// Загружает абонементы; отменённая загрузка состояние не трогает.
+    private func loadMemberships() async {
+        let loaded = Loaded(await api.memberships(orgId: profile.orgId, clientId: profile.clientId))
+        if !Task.isCancelled {
+            memberships = loaded
         }
     }
 

@@ -167,11 +167,13 @@ final class SignInModel {
     }
 
     /// Входит номером [current] — с кодом формы или по звонку; [acceptedTermsVersion] — принятая версия условий.
-    /// Пока звонка нет, [quiet] — повторный опрос без ошибки на экране.
+    /// Пока звонка нет, [quiet] — повторный опрос без ошибки на экране. Отказ, пришедший после ухода с шага,
+    /// шаг не меняет.
     private func login(_ current: Verification, acceptedTermsVersion: String?, quiet: Bool) async {
         if !quiet {
             error = nil
         }
+        let started = step
         let byCall = current.callPhone != nil
         let request = ClientAppLoginRequest(
             phone: current.phone, code: byCall ? nil : code, acceptedTermsVersion: acceptedTermsVersion)
@@ -183,6 +185,9 @@ final class SignInModel {
             return
         case .failure(let error):
             failure = error
+        }
+        guard step == started else {
+            return
         }
         var errorCode: String?
         if case .business(_, let code, _) = failure {

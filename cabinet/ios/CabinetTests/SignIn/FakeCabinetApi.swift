@@ -17,6 +17,8 @@ actor FakeCabinetApi: CabinetApi {
         .business(status: 400, code: "CLIENT_APP_CALL_PENDING", message: "Ждём звонка"))
     /// Запросы входа.
     private(set) var logins: [ClientAppLoginRequest] = []
+    /// Действие, пока запрос входа в пути: до его ответа.
+    private var duringLogin: (@Sendable () async -> Void)?
     /// Ответ на профили.
     var profilesResult: ApiResult<ClientAppProfilesResponse> = .failure(.unavailable)
     /// Ответ на «Подключить» и «Это не я».
@@ -45,8 +47,14 @@ actor FakeCabinetApi: CabinetApi {
 
     func requestCode(body: ClientAppRequestCodeRequest) async -> ApiResult<ClientAppRequestCodeResponse> { code }
 
+    /// Выполняет [action], пока запрос входа в пути.
+    func whileLoggingIn(_ action: @escaping @Sendable () async -> Void) {
+        duringLogin = action
+    }
+
     func mobileLogin(body: ClientAppLoginRequest) async -> ApiResult<ClientAppTokensResponse> {
         logins.append(body)
+        await duringLogin?()
         return login
     }
 

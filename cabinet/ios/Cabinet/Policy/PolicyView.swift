@@ -19,9 +19,9 @@ struct PolicyView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: attempt) {
             state = .loading
-            switch await api.privacyPolicy() {
-            case .success(let document): state = .ready(document)
-            case .failure(let error): state = .failed(message: error.text)
+            let loaded = Loaded(await api.privacyPolicy())
+            if !Task.isCancelled {
+                state = loaded
             }
         }
     }

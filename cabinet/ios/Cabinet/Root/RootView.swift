@@ -64,6 +64,8 @@ struct CabinetTabs: View {
     let onSelect: (ClientAppProfileSchema) -> Void
     let onInvitations: () -> Void
     @State private var selection = Section.home
+    /// День недели, которую расписание открывает первой; задаёт карточка занятия на главной.
+    @State private var scheduleDate: LocalDate?
 
     var body: some View {
         TabView(selection: $selection) {
@@ -84,9 +86,12 @@ struct CabinetTabs: View {
     private func root(_ section: Section) -> some View {
         switch section {
         case .home:
-            HomeView(api: model.api, profile: profile)
-                .safeAreaInset(edge: .top) { ProfileChip(profile: profile, invitations: profiles.newInvitations) }
-        case .schedule: ScheduleView(api: model.api, profile: profile)
+            HomeView(api: model.api, profile: profile) { date in
+                scheduleDate = date
+                selection = .schedule
+            }
+            .safeAreaInset(edge: .top) { ProfileChip(profile: profile, invitations: profiles.newInvitations) }
+        case .schedule: ScheduleView(api: model.api, profile: profile, initialDate: scheduleDate).id(scheduleDate)
         case .payments: PaymentsView(api: model.api, profile: profile)
         case .chat: ChatView(profile: profile)
         case .more: MoreView(api: model.api, onSignedOut: model.signOut)

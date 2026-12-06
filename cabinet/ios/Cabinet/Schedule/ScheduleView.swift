@@ -189,9 +189,9 @@ struct NextSessionCard: View {
         }
         .task(id: attempt) {
             state = .loading
-            switch await api.schedule(orgId: profile.orgId, clientId: profile.clientId, weekOf: nil) {
-            case .success(let week): state = .ready(week)
-            case .failure(let error): state = .failed(message: error.text)
+            let loaded = Loaded(await api.schedule(orgId: profile.orgId, clientId: profile.clientId, weekOf: nil))
+            if !Task.isCancelled {
+                state = loaded
             }
         }
     }

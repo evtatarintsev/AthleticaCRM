@@ -23,10 +23,13 @@ final class CertificateModel {
         self.profile = profile
     }
 
-    /// Загружает состояние справки с индикатором.
+    /// Загружает состояние справки с индикатором. Отменённая загрузка состояние не трогает.
     func load() async {
         state = .loading
-        state = await fetched()
+        let loaded = await fetched()
+        if !Task.isCancelled {
+            state = loaded
+        }
     }
 
     /// Отправляет файл [file] на проверку и перечитывает справку; больше 10 МБ — ошибка без запроса.

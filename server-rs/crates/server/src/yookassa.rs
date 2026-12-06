@@ -136,8 +136,12 @@ impl YookassaGateway {
         })
     }
 
-    /// Платёж по данным ЮKassa (`YookassaApi.payment`): 404 — `None`.
+    /// Платёж по данным ЮKassa (`YookassaApi.payment`): 404 — `None`. Идентификатор `.` или `..` — `None` без
+    /// запроса: крейт `url` такой сегмент отбрасывает, и запрос ушёл бы к списку платежей, а не к платежу.
     async fn find(&self, id: &str) -> Result<Option<GatewayPayment>, AppError> {
+        if matches!(id, "." | "..") {
+            return Ok(None);
+        }
         let response = self
             .authorized(self.http.get(self.payment_url(id)?))
             .send()
@@ -378,8 +382,12 @@ mod tests {
 
     #[tokio::test]
     async fn unknown_payment_is_none() {
-        let (gateway, _) = stub(404, r#"{"type":"error","code":"not_found"}"#).await;
+        let (gateway, seen) = stub(404, r#"{"type":"error","code":"not_found"}"#).await;
         assert_eq!(gateway.payment("nope").await.unwrap(), None);
+        for id in [".", ".."] {
+            assert_eq!(gateway.payment(id).await.unwrap(), None);
+        }
+        assert_eq!(seen.lock().unwrap().len(), 1, "к списку платежей не ходим");
     }
 
     #[tokio::test]

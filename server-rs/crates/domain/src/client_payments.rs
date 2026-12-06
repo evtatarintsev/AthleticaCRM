@@ -1,8 +1,9 @@
-//! Платежи клиентов — аналог `usecases/finance/ClientPayments`; пока только корректировка аванса, которую делает
-//! импорт клиентов. Оплата, выплата и отмена операций переводятся с продажами и финансами (задачи 9.1c, 9.2).
+//! Платежи клиентов — аналог `usecases/finance/ClientPayments`: корректировка аванса (импорт клиентов) и оплата
+//! (выдача абонемента с оплатой). Выплата и отмена операций переводятся с продажами и финансами (задачи 9.1c, 9.2).
 
 use athletica_core::auth::EmployeeCtx;
 use athletica_core::errors::AppError;
+use athletica_core::ids::{CashAccountId, ClientId, LedgerTransactionId, SaleId};
 use athletica_core::money::Money;
 use athletica_core::permissions::UserPermission;
 use athletica_core::values::{is_kotlin_whitespace, kotlin_trim};
@@ -13,7 +14,104 @@ use sqlx::PgConnection;
 
 use crate::audit::{self, AuditAction};
 use crate::clients::ActiveClient;
-use crate::ledger::{Ledger, LedgerOwner, RecordDetails, entries, ledger_error};
+use crate::ledger::{Ledger, LedgerOwner, LedgerPosting, RecordDetails, entries, ledger_error};
+
+/// Оплата (`PaymentInput`): кассовые части и часть с аванса.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Payment {
+    /// Кассовые части: касса и сумма.
+    pub cash: Vec<(CashAccountId, Money)>,
+    /// Часть с аванса; `None` — ноль.
+    pub from_advance: Option<Money>,
+}
+
+/// Принимает оплату [payment] от клиента [client_id] датой [occurred_on] с комментарием [comment] книгой [ledger]
+/// (`ClientPayments.pay`). С продажей [sale_id] оплата гасит её долг, переплата зачисляется на аванс; без продажи —
+/// пополняет аванс. Аванс тратится только на долг продажи. Нужно право `CAN_ACCEPT_PAYMENTS`.
+#[allow(clippy::too_many_arguments)]
+pub async fn pay(
+    ctx: &EmployeeCtx,
+    tx: &mut PgConnection,
+    ledger: &Ledger,
+    sale_id: Option<SaleId>,
+    client_id: ClientId,
+    payment: &Payment,
+    occurred_on: jiff::civil::Date,
+    comment: Option<String>,
+) -> Result<LedgerTransactionId, AppError> {
+    athletica_core::ensure!(
+        ctx.has_permission(UserPermission::CanAcceptPayments),
+        "PERMISSION_DENIED",
+        FINANCE_ACCESS_DENIED.get(ctx.lang)
+    );
+    crate::clients::active_by_id(ctx, tx, client_id)
+        .await?
+        .lock_for_write(ctx, tx)
+        .await?;
+    let advance = ledger
+        .account(ctx, tx, LedgerOwner::Advance(client_id))
+        .await?;
+    let receivable = match sale_id {
+        Some(sale_id) => Some(
+            ledger
+                .account(ctx, tx, LedgerOwner::Receivable { sale_id, client_id })
+                .await?,
+        ),
+        None => None,
+    };
+    let accounts: Vec<_> = std::iter::once(advance).chain(receivable).collect();
+    ledger.lock(ctx, tx, &accounts).await?;
+    let zero = Money::zero(ctx.currency);
+    let debt = match (sale_id, receivable) {
+        (Some(sale_id), Some(receivable)) => {
+            let sale = crate::sales::by_id(ctx, tx, sale_id).await?;
+            athletica_core::ensure!(
+                !sale.cancelled && sale.client_id == client_id,
+                ledger_error(ctx, "SALE_CANCELLED")
+            );
+            ledger.balance(ctx, tx, receivable).await?
+        }
+        _ => zero,
+    };
+    let from_advance = payment.from_advance.unwrap_or(zero);
+    let available = -ledger.balance(ctx, tx, advance).await?;
+    athletica_core::ensure!(
+        from_advance.currency == ctx.currency
+            && !from_advance.is_negative()
+            && from_advance <= debt
+            && from_advance <= if available > zero { available } else { zero },
+        ledger_error(ctx, "FINANCE_INSUFFICIENT_ADVANCE")
+    );
+    athletica_core::ensure!(
+        payment
+            .cash
+            .iter()
+            .all(|(_, amount)| amount.currency == ctx.currency && amount.is_positive()),
+        ledger_error(ctx, "FINANCE_AMOUNT_INVALID")
+    );
+    let amount = Money::sum(payment.cash.iter().map(|(_, it)| *it), ctx.currency) + from_advance;
+    athletica_core::ensure!(
+        amount.is_positive(),
+        ledger_error(ctx, "FINANCE_AMOUNT_INVALID")
+    );
+    let article = crate::cash_accounts::system_article(ctx, tx, "client_receipts").await?;
+    let mut cash = Vec::with_capacity(payment.cash.len());
+    for (cash_account_id, amount) in &payment.cash {
+        crate::cash_accounts::ensure_active(ctx, tx, *cash_account_id).await?;
+        let account = ledger
+            .account(ctx, tx, LedgerOwner::Cash(*cash_account_id))
+            .await?;
+        cash.push(LedgerPosting::with_article(account, *amount, article));
+    }
+    let entry = entries::payment(ctx, cash, advance, receivable, from_advance, debt)?;
+    let details = RecordDetails {
+        sale_id,
+        comment,
+        advance_used: Some(from_advance),
+        ..RecordDetails::default()
+    };
+    ledger.record(ctx, tx, &entry, occurred_on, details).await
+}
 
 /// Корректирует аванс клиента [client] на видимую сумму [amount] с обязательным комментарием [note] сегодняшней
 /// датой организации на момент [now]; аванс может уйти в минус. Нужно право `CAN_MANAGE_FINANCE`; нулевая сумма

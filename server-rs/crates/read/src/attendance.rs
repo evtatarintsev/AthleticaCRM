@@ -19,6 +19,7 @@ use athletica_core::auth::EmployeeCtx;
 use athletica_core::enums::{AttendancePresence, SessionStatus};
 use athletica_core::errors::AppError;
 use athletica_core::ids::{ClientId, GroupId, HallId, MembershipId, SessionId};
+use athletica_core::subscription::{candidate_condition, candidate_order};
 use athletica_core::time::{LocalDate, LocalTime};
 use i18n::attendance::SESSION_NOT_FOUND;
 use jiff::Timestamp;
@@ -188,23 +189,12 @@ struct DebitRow {
     candidate_freeze_reason: Option<String>,
 }
 
-/// Дата окончания абонемента «с даты» `m`, если он активируется датой `m.activate_on`
-/// (`MembershipCandidateSql.ON_DATE_END`).
-const ON_DATE_END: &str = "
-    (CASE
-         WHEN m.duration_unit = 'DAYS' THEN m.activate_on + (m.duration_value - 1)
-         WHEN EXTRACT(DAY FROM m.activate_on + make_interval(months => m.duration_value))
-              < EXTRACT(DAY FROM m.activate_on)
-             THEN (m.activate_on + make_interval(months => m.duration_value))::date
-         ELSE (m.activate_on + make_interval(months => m.duration_value))::date - 1
-     END)";
-
 /// Предпросмотр списаний за занятие [session_id] текущего филиала организации [ctx] в момент [now]
 /// (`DbSessionDebitPreviewView`): у проведённого — фактическое списание, у запланированного — кандидат подбора
 /// с активацией и заморозкой; `SESSION_NOT_FOUND`, если занятия нет.
 ///
-/// Правило подбора — копия `MembershipCandidateSql` (условие и порядок), по которому списывает Kotlin
-/// (`DbMemberships.debitCandidate`, раздел 5): пока раздел 5 не переведён, правило меняется в обоих местах.
+/// Правило подбора — общее со списанием (`athletica_core::subscription::candidate_condition`/`candidate_order`,
+/// аналог `MembershipCandidateSql`).
 pub async fn debit_preview(
     ctx: &EmployeeCtx,
     conn: &mut PgConnection,
@@ -221,6 +211,8 @@ pub async fn debit_preview(
     .fetch_optional(&mut *conn)
     .await?;
     athletica_core::ensure_some!(found, "SESSION_NOT_FOUND", SESSION_NOT_FOUND.get(ctx.lang));
+    let condition = candidate_condition("$2", "r.client_id", "s.group_id", "s.date", "s.today");
+    let order = candidate_order("s.date", "s.today");
     let sql = format!(
         "WITH s AS (
              SELECT s.id, s.org_id, s.group_id, s.date, s.status,
@@ -249,27 +241,8 @@ pub async fn debit_preview(
                       m.freeze_reason
                  FROM memberships m
                 WHERE s.status = 'scheduled'
-                  AND m.org_id = $2
-                  AND m.client_id = r.client_id
-                  AND EXISTS (SELECT 1 FROM membership_groups mg
-                               WHERE mg.membership_id = m.id AND mg.group_id = s.group_id)
-                  AND (m.sessions_remaining IS NULL OR m.sessions_remaining > 0)
-                  AND (
-                      (m.state = 'ACTIVE' AND s.date BETWEEN m.start_date AND m.end_date)
-                      OR (m.state = 'INACTIVE' AND m.activation_mode = 'ON_DATE'
-                          AND m.activate_on <= s.today
-                          AND s.date BETWEEN m.activate_on AND {ON_DATE_END})
-                      OR (m.state = 'INACTIVE' AND m.activation_mode = 'ON_FIRST_VISIT'
-                          AND s.date >= m.issued_on
-                          AND (m.activation_deadline IS NULL OR s.date <= m.activation_deadline))
-                  )
-                ORDER BY CASE WHEN m.state = 'ACTIVE' THEN 1 WHEN m.activation_mode = 'ON_DATE' THEN 2 ELSE 3 END,
-                         CASE WHEN m.freeze_end >= s.today AND s.date BETWEEN m.freeze_start AND m.freeze_end
-                              THEN 1 ELSE 0 END,
-                         CASE WHEN m.state = 'ACTIVE' THEN m.end_date
-                              WHEN m.activation_mode = 'ON_DATE' THEN {ON_DATE_END} END NULLS LAST,
-                         m.created_at,
-                         m.id
+                  AND {condition}
+                ORDER BY {order}
                 LIMIT 1
            ) c ON TRUE
           ORDER BY r.client_id"

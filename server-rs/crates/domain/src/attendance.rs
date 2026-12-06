@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use athletica_core::auth::EmployeeCtx;
 use athletica_core::enums::{AttendancePresence, ParticipationKind, SessionStatus};
 use athletica_core::errors::AppError;
-use athletica_core::ids::{AttendanceLabelId, ClientId, GroupId, SessionId};
+use athletica_core::ids::{AttendanceLabelId, ClientId, GroupId, OrgId, SessionId};
 use i18n::attendance::{
     ATTENDANCE_CANNOT_REMOVE_REGULAR, ATTENDANCE_CANNOT_UNMARK_COMPLETED,
     ATTENDANCE_JOURNAL_CLOSED, ATTENDANCE_LABEL_ARCHIVED, ATTENDANCE_LABEL_NOT_APPLICABLE,
@@ -451,6 +451,61 @@ async fn ensure_labels_assignable(
         );
     }
     Ok(())
+}
+
+/// Участие клиента в занятии по текущему состоянию журнала (`Participation`): основание списания абонемента.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Participation {
+    /// Занятие.
+    pub session_id: SessionId,
+    /// Клиент-участник.
+    pub client_id: ClientId,
+    /// Группа занятия; `None`, если группа удалена.
+    pub group_id: Option<GroupId>,
+    /// Дата занятия.
+    pub session_date: Date,
+    /// Занятие проведено.
+    pub completed: bool,
+    /// Отметка «пришёл».
+    pub present: bool,
+}
+
+impl Participation {
+    /// Должно ли за участие быть действующее списание: занятие проведено, отметка «пришёл», группа есть.
+    pub fn should_be_debited(&self) -> bool {
+        self.completed && self.present && self.group_id.is_some()
+    }
+}
+
+/// Участие клиента [client_id] в занятии [session_id] организации [org_id] с блокировкой строки отметки до конца
+/// транзакции (`Participations.lock`, `FOR UPDATE OF a`); `None` — клиента нет в журнале занятия. Блокировка
+/// упорядочивает списание и погашение долга за одно участие. Скоуп — организация, как в Kotlin.
+pub async fn lock_participation(
+    org_id: OrgId,
+    tx: &mut PgConnection,
+    session_id: SessionId,
+    client_id: ClientId,
+) -> Result<Option<Participation>, AppError> {
+    let row: Option<(Option<GroupId>, jiff_sqlx::Date, String, Option<String>)> = sqlx::query_as(
+        "SELECT s.group_id, s.date, s.status::text, a.presence::text
+         FROM session_attendance a
+         JOIN sessions s ON s.id = a.session_id
+         WHERE a.session_id = $1 AND a.client_id = $2 AND s.org_id = $3
+         FOR UPDATE OF a",
+    )
+    .bind(session_id)
+    .bind(client_id)
+    .bind(org_id)
+    .fetch_optional(tx)
+    .await?;
+    Ok(row.map(|(group_id, date, status, presence)| Participation {
+        session_id,
+        client_id,
+        group_id,
+        session_date: date.to_jiff(),
+        completed: status == "completed",
+        present: presence.as_deref() == Some("present"),
+    }))
 }
 
 #[cfg(test)]

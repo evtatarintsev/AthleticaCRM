@@ -319,6 +319,26 @@ impl DurationUnit {
     }
 }
 
+/// Значение колонки БД перечисления, которое Kotlin хранит именем константы (`valueOf`/`name`): совпадает с
+/// именем варианта в JSON (`ON_FIRST_VISIT`).
+pub fn db_code<T: Serialize>(value: T) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(code)) => code,
+        other => unreachable!("перечисление пишется в JSON строкой: {other:?}"),
+    }
+}
+
+/// Вариант перечисления по значению колонки [code]; неизвестное — ошибка сервера, как `valueOf`.
+pub fn from_db_code<T: serde::de::DeserializeOwned>(
+    code: &str,
+) -> Result<T, crate::errors::AppError> {
+    serde_json::from_value(serde_json::Value::String(code.to_owned())).map_err(|_| {
+        crate::errors::AppError::Internal(anyhow::anyhow!(
+            "Неизвестное значение перечисления {code}"
+        ))
+    })
+}
+
 /// Тип операции по балансу организации; в JSON — значение enum `org_balance_operation_type` в БД.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

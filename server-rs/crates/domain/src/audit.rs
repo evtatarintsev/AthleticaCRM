@@ -2,7 +2,7 @@
 //!
 //! Агрегат пишет запись сам, в той же транзакции, что и изменение (в Kotlin — декораторы `AuditXxx`).
 
-use athletica_core::auth::EmployeeCtx;
+use athletica_core::auth::{Actor, EmployeeCtx};
 use athletica_core::errors::AppError;
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -54,6 +54,35 @@ pub async fn log_action(
     .bind(&ctx.username)
     .bind(action.code())
     .bind(&ctx.client_ip)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Записывает действие [action] над сущностью от имени [actor]: сотрудника — как [`log`], системы — автором
+/// «Система» (`AuditSystemActor` на русском) без пользователя и адреса, как декораторы `AuditXxx` Kotlin.
+pub async fn log_by(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    action: AuditAction,
+    entity_type: &str,
+    entity_id: impl Into<Uuid>,
+    data: Option<Value>,
+) -> Result<(), AppError> {
+    let ctx = match actor {
+        Actor::Employee(ctx) => return log(ctx, tx, action, entity_type, entity_id, data).await,
+        Actor::System(ctx) => ctx,
+    };
+    sqlx::query(
+        "INSERT INTO audit_logs (org_id, username, action_type, entity_type, entity_id, data)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(ctx.org_id)
+    .bind(i18n::memberships::AUDIT_SYSTEM_ACTOR.get(actor.lang()))
+    .bind(action.code())
+    .bind(entity_type)
+    .bind(entity_id.into())
+    .bind(data.map(Json))
     .execute(tx)
     .await?;
     Ok(())

@@ -11,6 +11,7 @@ pub mod clients;
 pub mod employees;
 pub mod groups;
 pub mod home;
+pub mod memberships;
 pub mod profile;
 pub mod refdata;
 pub mod schedule;

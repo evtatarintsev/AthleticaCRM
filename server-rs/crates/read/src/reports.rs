@@ -175,6 +175,19 @@ mod tests {
         );
     }
 
+    /// «фильтр читается из JSON» (`ReportPeriodsTest`): даты — строками, пустой объект — фильтр без дат.
+    #[test]
+    fn filter_from_json() {
+        let november: ReportFilter =
+            serde_json::from_str(r#"{"from":"2026-11-01","to":"2026-11-05"}"#).unwrap();
+        assert_eq!(
+            november,
+            filter(Some(date(2026, 11, 1)), Some(date(2026, 11, 5)))
+        );
+        let empty: ReportFilter = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty, ReportFilter::default());
+    }
+
     /// Примеры `ReportsRoutesTest`: право на отчёты, филиал, период; права проверяются раньше периода.
     #[test]
     fn table_needs_reports_permission_and_branch_access() {

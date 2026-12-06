@@ -6,8 +6,13 @@ use std::collections::HashSet;
 
 use axum::http::HeaderMap;
 use axum::http::header::{AUTHORIZATION, COOKIE};
+use hmac::{Hmac, Mac};
+use jsonwebtoken::crypto::{CryptoProvider, JwkUtils};
+use jsonwebtoken::errors::ErrorKind;
+use jsonwebtoken::signature;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 use serde_json::{Map, Value};
+use sha2::Sha256;
 
 /// Издатель токенов.
 pub const ISSUER: &str = "athletica-crm";
@@ -42,6 +47,8 @@ pub struct JwtVerifier {
 impl JwtVerifier {
     /// Проверка токенов, подписанных секретом [secret].
     pub fn new(secret: &str) -> Self {
+        // повторная установка (второе состояние в тестах) отказывает, но провайдер тот же
+        let _ = HS256_ONLY.install_default();
         Self {
             key: DecodingKey::from_secret(secret.as_bytes()),
             employee: validation(EMPLOYEE_AUDIENCE),
@@ -62,6 +69,40 @@ impl JwtVerifier {
     /// проверяет вызывающий.
     pub fn client_claims(&self, token: &str) -> Option<Claims> {
         decode(token, &self.key, &self.client)
+    }
+}
+
+/// Криптография `jsonwebtoken` процесса — только проверка HS256 на `hmac`/`sha2`, которые и так собирает sqlx:
+/// встроенный провайдер `rust_crypto` тянет RSA, ECDSA и Ed25519 ради ненужных алгоритмов (design.md, D3).
+/// Подписывать токены Rust-серверу пока незачем — их выдаёт Kotlin.
+static HS256_ONLY: CryptoProvider = CryptoProvider {
+    signer_factory: |_, _| Err(ErrorKind::InvalidAlgorithm.into()),
+    verifier_factory: |algorithm, key| {
+        if *algorithm != Algorithm::HS256 {
+            return Err(ErrorKind::InvalidAlgorithm.into());
+        }
+        let mac = Hmac::<Sha256>::new_from_slice(key.try_get_hmac_secret()?)
+            .map_err(|_| ErrorKind::InvalidKeyFormat)?;
+        Ok(Box::new(Hs256(mac)))
+    },
+    jwk_utils: JwkUtils::new_unimplemented(),
+};
+
+/// Проверка подписи HMAC-SHA256 с ключом из `JWT_SECRET`.
+struct Hs256(Hmac<Sha256>);
+
+impl signature::Verifier<Vec<u8>> for Hs256 {
+    fn verify(&self, message: &[u8], signature: &Vec<u8>) -> Result<(), signature::Error> {
+        let mut mac = self.0.clone();
+        mac.update(message);
+        mac.verify_slice(signature)
+            .map_err(|_| signature::Error::new())
+    }
+}
+
+impl jsonwebtoken::crypto::JwtVerifier for Hs256 {
+    fn algorithm(&self) -> Algorithm {
+        Algorithm::HS256
     }
 }
 
@@ -87,18 +128,33 @@ fn decode(token: &str, key: &DecodingKey, validation: &Validation) -> Option<Cla
 /// Заголовок `Authorization`, разобранный как в Ktor `parseAuthorizationHeader`.
 #[derive(Debug, PartialEq, Eq)]
 enum AuthHeader {
-    /// Схема `Bearer` (без учёта регистра) с токеном.
-    Bearer(String),
-    /// Другая схема или не одиночный токен: JWT-провайдер Ktor отвечает 401.
-    Other,
+    /// Схема с одиночным токеном (`HttpAuthHeader.Single`).
+    Single {
+        /// Схема.
+        scheme: String,
+        /// Токен.
+        blob: String,
+    },
+    /// Схема без токена или с параметрами (`HttpAuthHeader.Parameterized`).
+    Parameterized,
 }
 
-/// Access токен сотрудника: заголовок `Authorization: Bearer`, а если заголовка нет или он не разбирается —
-/// cookie [`EMPLOYEE_COOKIE`]. Заголовок с другой схемой cookie не заменяет — запрос получит 401.
+impl AuthHeader {
+    /// Токен схемы `Bearer` (без учёта регистра), как `getBlob` JWT-провайдера Ktor; иначе `None` — 401.
+    fn bearer(self) -> Option<String> {
+        match self {
+            Self::Single { scheme, blob } if scheme.eq_ignore_ascii_case("bearer") => Some(blob),
+            _ => None,
+        }
+    }
+}
+
+/// Access токен сотрудника, как `httpAuthHeader` Kotlin: заголовок `Authorization`, а если его нет, схема пуста
+/// или разбор бросил исключение — cookie [`EMPLOYEE_COOKIE`]. Разобранный заголовок не схемы `Bearer` cookie
+/// не заменяет — запрос получит 401.
 pub fn employee_token(headers: &HeaderMap) -> Option<String> {
     match authorization(headers) {
-        Some(AuthHeader::Bearer(token)) => Some(token),
-        Some(AuthHeader::Other) => None,
+        Some(header) => header.bearer(),
         None => cookie(headers, EMPLOYEE_COOKIE),
     }
 }
@@ -106,33 +162,126 @@ pub fn employee_token(headers: &HeaderMap) -> Option<String> {
 /// Access токен кабинета: cookie [`CLIENT_COOKIE`] веб-кабинета, а без неё — `Authorization: Bearer`
 /// мобильного приложения.
 pub fn client_token(headers: &HeaderMap) -> Option<String> {
-    cookie(headers, CLIENT_COOKIE).or_else(|| match authorization(headers) {
-        Some(AuthHeader::Bearer(token)) => Some(token),
-        _ => None,
-    })
+    cookie(headers, CLIENT_COOKIE).or_else(|| authorization(headers)?.bearer())
 }
 
-/// Разбор `Authorization`: `None` — заголовка нет или схема не читается (тогда Ktor берёт cookie).
+/// `Authorization` как Ktor `parseAuthorizationHeader` под `runCatching`: `None` — заголовка нет, схема пуста
+/// или Ktor бросил бы исключение. Байты заголовка читаются как ISO-8859-1, как их отдаёт Netty.
 fn authorization(headers: &HeaderMap) -> Option<AuthHeader> {
-    let value = headers.get(AUTHORIZATION)?.to_str().ok()?;
-    let value = value.trim_start_matches(' ');
-    let scheme_end = value
-        .find(|c: char| !is_token_char(c))
-        .unwrap_or(value.len());
-    let (scheme, rest) = value.split_at(scheme_end);
-    if scheme.is_empty() {
+    let value: Vec<char> = headers
+        .get(AUTHORIZATION)?
+        .as_bytes()
+        .iter()
+        .map(|&byte| char::from(byte))
+        .collect();
+    parse_authorization(&value)
+}
+
+/// Перенос `parseAuthorizationHeader` Ktor 3.5 над символами [s]; исключение Ktor — `None`. Схема проверяется
+/// сразу: любой непустой результат Ktor строит с ней, а конструктор бросает на схеме не из token68.
+fn parse_authorization(s: &[char]) -> Option<AuthHeader> {
+    let start = skip_spaces(s, 0);
+    let mut index = start;
+    while index < s.len() && is_token_char(s[index]) {
+        index += 1;
+    }
+    let scheme: String = s[start..index].iter().collect();
+    index = skip_spaces(s, index);
+    if scheme.is_empty() || !is_token68(&scheme) {
         return None;
     }
-    let token = rest.trim_start_matches(' ');
-    let body = token.trim_end_matches('=');
-    let token68 = !body.is_empty() && body.chars().all(is_token68_char);
-    // shortcut: всё, что не одиночный token68, считается чужой схемой (401); Ktor на части таких заголовков
-    // бросает ParseException и берёт cookie — понадобится, только если клиенты начнут слать такие заголовки.
-    Some(if token68 && scheme.eq_ignore_ascii_case("bearer") {
-        AuthHeader::Bearer(token.to_owned())
+    if index == s.len() {
+        return Some(AuthHeader::Parameterized);
+    }
+    let token68_end = match_token68(s, index);
+    let token68: String = s[index..token68_end].iter().collect();
+    let token68 = token68.trim_end_matches(' ');
+    if !token68.is_empty() && token68_end == s.len() {
+        return is_token68(token68).then(|| AuthHeader::Single {
+            scheme,
+            blob: token68.to_owned(),
+        });
+    }
+    parameters_to_end(s, index).then_some(AuthHeader::Parameterized)
+}
+
+/// Разобраны ли параметры с позиции [start] до конца заголовка, как `matchParameters` Ktor с проверкой имён
+/// в конструкторе `Parameterized`; `false` — Ktor бросил бы исключение.
+fn parameters_to_end(s: &[char], start: usize) -> bool {
+    let mut index = start;
+    while index < s.len() {
+        let Some(next) = match_parameter(s, index) else {
+            return false;
+        };
+        if next == index {
+            return false;
+        }
+        let delimiter = skip_spaces(s, next);
+        if delimiter == s.len() {
+            return true;
+        }
+        if s[delimiter] != ',' {
+            return false;
+        }
+        index = skip_spaces(s, delimiter + 1);
+    }
+    false
+}
+
+/// Конец параметра `имя=значение` с позиции [start], как `matchParameter` Ktor: [start], если это не параметр;
+/// `None` — Ktor бросил бы исключение (нет значения, незакрытая кавычка, имя не token68).
+fn match_parameter(s: &[char], start: usize) -> Option<usize> {
+    let key_start = skip_spaces(s, start);
+    let mut index = key_start;
+    while index < s.len() && is_token_char(s[index]) {
+        index += 1;
+    }
+    let key: String = s[key_start..index].iter().collect();
+    index = skip_spaces(s, index);
+    if s.get(index) != Some(&'=') {
+        return Some(start);
+    }
+    index = skip_spaces(s, index + 1);
+    if *s.get(index)? == '"' {
+        index += 1;
+        let mut escaped = false;
+        while index < s.len() && (s[index] != '"' || escaped) {
+            escaped = !escaped && s[index] == '\\';
+            index += 1;
+        }
+        if index == s.len() {
+            return None;
+        }
+        index += 1;
     } else {
-        AuthHeader::Other
-    })
+        while index < s.len() && s[index] != ' ' && s[index] != ',' {
+            index += 1;
+        }
+    }
+    is_token68(&key).then_some(index)
+}
+
+/// Конец token68 с позиции [start] вместе с завершающими `=` и пробелами, как `matchToken68` Ktor.
+fn match_token68(s: &[char], start: usize) -> usize {
+    let mut index = skip_spaces(s, start);
+    while index < s.len() && is_token68_char(s[index]) {
+        index += 1;
+    }
+    while index < s.len() && s[index] == '=' {
+        index += 1;
+    }
+    skip_spaces(s, index)
+}
+
+/// Первая позиция не пробела с [start]; Ktor пропускает только U+0020.
+fn skip_spaces(s: &[char], start: usize) -> usize {
+    start + s[start..].iter().take_while(|&&c| c == ' ').count()
+}
+
+/// Подходит ли [value] под `token68Pattern` Ktor: `[a-zA-Z0-9\-._~+/]+=*` целиком.
+fn is_token68(value: &str) -> bool {
+    let body = value.trim_end_matches('=');
+    !body.is_empty() && body.chars().all(is_token68_char)
 }
 
 /// Символ `token` из RFC 7230 (имя схемы).
@@ -196,24 +345,72 @@ mod tests {
         assert_eq!(employee_token(&HeaderMap::new()), None);
     }
 
-    #[test]
-    fn foreign_scheme_does_not_fall_back_to_cookie() {
-        let basic = headers(&[
-            ("authorization", "Basic dXNlcg=="),
-            ("cookie", "access_token=c.t.x"),
-        ]);
-        assert_eq!(employee_token(&basic), None);
-        let bare = headers(&[
-            ("authorization", "Bearer"),
-            ("cookie", "access_token=c.t.x"),
-        ]);
-        assert_eq!(employee_token(&bare), None);
+    /// Токен сотрудника по заголовку [authorization] при cookie `access_token=cookie`.
+    fn with_cookie(authorization: &[u8]) -> Option<String> {
+        let mut headers = headers(&[("cookie", "access_token=cookie")]);
+        headers.insert(
+            AUTHORIZATION,
+            HeaderValue::from_bytes(authorization).unwrap(),
+        );
+        employee_token(&headers)
     }
 
     #[test]
-    fn unreadable_header_falls_back_to_cookie() {
-        let empty = headers(&[("authorization", ""), ("cookie", "access_token=c.t.x")]);
-        assert_eq!(employee_token(&empty).as_deref(), Some("c.t.x"));
+    fn parsed_header_wins_over_cookie_as_in_ktor() {
+        let cases: [(&[u8], Option<&str>); 9] = [
+            (b"Bearer h.t.x", Some("h.t.x")),
+            (b"Bearer a=", Some("a=")),
+            (b"  bEaReR   h.t.x==  ", Some("h.t.x==")),
+            (b"Bearer", None),
+            (b"Basic dXNlcg==", None),
+            (b"Bearer a=b", None),
+            (b"Bearer a=b, c=\"d e\"", None),
+            (b"Bearer a=\"\"", None),
+            (b"Bearer a=\"b\\\"c\" , d=e", None),
+        ];
+        cases.iter().for_each(|(header, expected)| {
+            assert_eq!(
+                with_cookie(header).as_deref(),
+                *expected,
+                "{}",
+                String::from_utf8_lossy(header)
+            );
+        });
+    }
+
+    #[test]
+    fn empty_scheme_or_ktor_exception_falls_back_to_cookie() {
+        let cases: [&[u8]; 10] = [
+            b"",
+            b"Bearer a=b,c=",
+            b"   ",
+            b"=abc",
+            b"Bearer a b",
+            b"Bearer =",
+            b"Bear!er h.t.x",
+            b"Bearer a=\"b",
+            b"Bearer a=b c",
+            b"Bearer t\xF6k",
+        ];
+        cases.iter().for_each(|header| {
+            assert_eq!(
+                with_cookie(header).as_deref(),
+                Some("cookie"),
+                "{}",
+                String::from_utf8_lossy(header)
+            );
+        });
+    }
+
+    #[test]
+    fn client_header_is_used_only_when_parsed_as_bearer() {
+        let header = |value: &str| headers(&[("authorization", value)]);
+        assert_eq!(
+            client_token(&header("Bearer h.t.x ")).as_deref(),
+            Some("h.t.x")
+        );
+        assert_eq!(client_token(&header("Bearer a b")), None);
+        assert_eq!(client_token(&header("Basic dXNlcg==")), None);
     }
 
     #[test]

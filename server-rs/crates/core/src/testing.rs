@@ -181,7 +181,7 @@ async fn build_template(
 }
 
 /// Контекст запроса сотрудника для тестов организации [org_id] — аналог `employeeContext()`: сотрудник
-/// без прав с доступом ко всем филиалам, язык русский, валюта рубль, сессионные поля — новые идентификаторы.
+/// без прав, активный, с доступом ко всем филиалам, язык русский, валюта рубль, сессионные поля — новые идентификаторы.
 /// Тест меняет нужные поля через синтаксис обновления структуры.
 pub fn employee_ctx(org_id: OrgId) -> EmployeeCtx {
     EmployeeCtx {
@@ -196,6 +196,7 @@ pub fn employee_ctx(org_id: OrgId) -> EmployeeCtx {
             id: EmployeeId::generate(),
             name: "Сотрудник".into(),
             is_owner: false,
+            is_active: true,
             permissions: EmployeePermissions::default(),
             available_branches: BranchAccess::All,
         },

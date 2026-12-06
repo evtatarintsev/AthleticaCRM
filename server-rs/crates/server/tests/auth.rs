@@ -21,6 +21,7 @@ use axum::extract::State;
 use axum::http::request::Parts;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use server::auth::client_profile;
 use server::auth::password::password_matches;
@@ -84,11 +85,15 @@ async fn database(fixture: &Value) -> TestDb {
     db
 }
 
-/// Состояние сервера с секретом фикстуры над базой [db].
+/// Состояние сервера с секретом фикстуры и тестовыми часами над базой [db].
 fn state(fixture: &Value, db: &TestDb) -> Arc<AppState> {
     let secret = text(fixture, "jwtSecret");
-    let config =
-        Config::from_lookup(|name| (name == "JWT_SECRET").then(|| secret.clone())).unwrap();
+    let config = Config::from_lookup(|name| match name {
+        "JWT_SECRET" => Some(secret.clone()),
+        "E2E_TEST_HOOKS_TOKEN" => Some("hooks".into()),
+        _ => None,
+    })
+    .unwrap();
     Arc::new(AppState::new(&config, db.pool.clone()))
 }
 
@@ -124,6 +129,7 @@ fn app(state: Arc<AppState>) -> Router {
             "username": ctx.username,
             "name": ctx.employee.name,
             "isOwner": ctx.employee.is_owner,
+            "isActive": ctx.employee.is_active,
             "currency": ctx.currency.code(),
             "clientIp": ctx.client_ip,
             "permissions": permissions,
@@ -190,7 +196,15 @@ fn trim_matches_kotlin_whitespace_set() {
 async fn kotlin_employee_token_is_accepted_in_header_and_cookie() {
     let fixture = fixture();
     let db = database(&fixture).await;
-    let app = app(state(&fixture, &db));
+    let state = state(&fixture, &db);
+    let business_now: Timestamp = "2099-03-01T10:00:00Z".parse().unwrap();
+    state
+        .test_clock
+        .as_ref()
+        .unwrap()
+        .set(business_now)
+        .unwrap();
+    let app = app(state);
     let token = text(&fixture, "employeeToken");
     let expected = json!({
         "lang": "en",
@@ -202,6 +216,7 @@ async fn kotlin_employee_token_is_accepted_in_header_and_cookie() {
         "username": "owner@example.com",
         "name": "Ада",
         "isOwner": true,
+        "isActive": true,
         "currency": "RUB",
         "clientIp": "10.0.0.7",
         "permissions": ["CAN_USE_ASSISTANT", "CAN_VIEW_FINANCE"],
@@ -228,13 +243,45 @@ async fn kotlin_employee_token_is_accepted_in_header_and_cookie() {
         assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), expected);
     }
 
-    let last_seen: bool =
-        sqlx::query_scalar("SELECT last_seen_at IS NOT NULL FROM employees WHERE id = $1")
+    let last_seen: jiff_sqlx::Timestamp =
+        sqlx::query_scalar("SELECT last_seen_at FROM employees WHERE id = $1")
             .bind(uuid(&fixture, "employeeId"))
             .fetch_one(&db.pool)
             .await
             .unwrap();
-    assert!(last_seen, "активность сотрудника отмечена");
+    let last_seen = last_seen.to_jiff();
+    assert!(
+        last_seen >= business_now && last_seen < business_now + SignedDuration::from_secs(5),
+        "активность отмечена бизнес-временем: {last_seen}"
+    );
+}
+
+#[tokio::test]
+async fn token_of_unknown_employee_or_organization_gets_401() {
+    let fixture = fixture();
+    let db = TestDb::new().await.unwrap();
+    let app = app(state(&fixture, &db));
+    let header = format!("Bearer {}", text(&fixture, "employeeToken"));
+    unauthorized(call(&app, "/employee", &[("authorization", &header)]).await);
+}
+
+#[tokio::test]
+async fn employee_without_login_is_not_active() {
+    let fixture = fixture();
+    let db = database(&fixture).await;
+    sqlx::query("UPDATE employees SET user_id = NULL WHERE id = $1")
+        .bind(uuid(&fixture, "employeeId"))
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let app = app(state(&fixture, &db));
+    let header = format!("Bearer {}", text(&fixture, "employeeToken"));
+    let (status, body) = call(&app, "/employee", &[("authorization", &header)]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap()["isActive"],
+        false
+    );
 }
 
 #[tokio::test]
@@ -288,14 +335,25 @@ async fn invalid_employee_tokens_get_401() {
         let header = format!("Bearer {}", text(&fixture, key));
         unauthorized(call(&app, "/employee", &[("authorization", &header)]).await);
     }
-    let basic = format!("access_token={}", text(&fixture, "employeeToken"));
+    let cookie = format!("access_token={}", text(&fixture, "employeeToken"));
     unauthorized(
         call(
             &app,
             "/employee",
-            &[("authorization", "Basic dXNlcg=="), ("cookie", &basic)],
+            &[("authorization", "Basic dXNlcg=="), ("cookie", &cookie)],
         )
         .await,
+    );
+    let (status, body) = call(
+        &app,
+        "/employee",
+        &[("authorization", "Bearer a b"), ("cookie", &cookie)],
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "заголовок, на котором Ktor бросает исключение, уступает cookie: {body}"
     );
 }
 

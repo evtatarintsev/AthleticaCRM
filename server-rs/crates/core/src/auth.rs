@@ -53,8 +53,8 @@ impl EmployeeCtx {
     }
 }
 
-/// Сотрудник как актор запроса — то, что `EmployeeRequestContext` берёт у `Employee`: идентификатор,
-/// имя, признак владельца, права и доступные филиалы. Агрегат сотрудника для команд загружает `domain`.
+/// Сотрудник как актор запроса — то, что код Kotlin берёт у `ctx.employee`: идентификатор, имя, признаки
+/// владельца и активности, права и доступные филиалы. Агрегат сотрудника для команд загружает `domain`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmployeeActor {
     /// Идентификатор сотрудника.
@@ -63,6 +63,8 @@ pub struct EmployeeActor {
     pub name: String,
     /// Владелец организации.
     pub is_owner: bool,
+    /// Есть логин и нет блокировки — `Employee.isActive` (`EmployeeAccess.Active`).
+    pub is_active: bool,
     /// Роли и персональные выдачи и отзывы прав.
     pub permissions: EmployeePermissions,
     /// Доступ к филиалам организации.

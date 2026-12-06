@@ -24,6 +24,7 @@ use athletica_core::values::kotlin_trim;
 use axum::extract::ConnectInfo;
 use axum::http::request::Parts;
 use jiff::{SignedDuration, Timestamp};
+use jiff_sqlx::ToSqlx;
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -117,9 +118,9 @@ impl AuthResolver for AppState {
 }
 
 /// Сотрудник [employee_id] организации [org_id] с действующей сессией [session_id] пользователя [user_id]
-/// и валюта организации — в порядке Kotlin `contextFromRequest`: нет организации — `ORG_NOT_FOUND` (400),
-/// нет сотрудника — [`AppError::SessionRevoked`], заблокирован — [`AppError::EmployeeBlocked`], сессия
-/// завершена — [`AppError::SessionRevoked`]; иначе активность отмечается в [presence] моментом [now].
+/// и валюта организации — в порядке Kotlin `contextFromRequest`: нет сотрудника — [`AppError::SessionRevoked`],
+/// заблокирован — [`AppError::EmployeeBlocked`], сессия завершена — [`AppError::SessionRevoked`]; затем
+/// активность отмечается в [presence] моментом [now] и читается валюта (нет организации — `ORG_NOT_FOUND`).
 async fn active_employee(
     conn: &mut PgConnection,
     org_id: OrgId,
@@ -129,18 +130,6 @@ async fn active_employee(
     presence: &EmployeePresence,
     now: Timestamp,
 ) -> Result<(Currency, EmployeeActor), AppError> {
-    let currency: Option<String> =
-        sqlx::query_scalar("SELECT currency FROM organizations WHERE id = $1")
-            .bind(org_id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    let currency = athletica_core::ensure_some!(
-        currency,
-        "ORG_NOT_FOUND",
-        format!("Organization {org_id} not found")
-    );
-    let currency = Currency::from_code(kotlin_trim(&currency))?;
-
     let row: Option<EmployeeRow> = sqlx::query_as(EMPLOYEE_SQL)
         .bind(employee_id)
         .bind(org_id)
@@ -159,14 +148,28 @@ async fn active_employee(
     athletica_core::ensure!(session_active, AppError::SessionRevoked);
 
     presence.touch(conn, employee_id, now).await?;
-    Ok((currency, row.into_actor(employee_id)))
+    let currency: Option<String> =
+        sqlx::query_scalar("SELECT currency FROM organizations WHERE id = $1")
+            .bind(org_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let currency = athletica_core::ensure_some!(
+        currency,
+        "ORG_NOT_FOUND",
+        format!("Organization {org_id} not found")
+    );
+    Ok((
+        Currency::from_code(kotlin_trim(&currency))?,
+        row.into_actor(employee_id),
+    ))
 }
 
 /// Сотрудник организации с ролями, правами, выдачами и отзывами и филиалами одним запросом — тот же
 /// запрос, что `DbEmployees.BY_IDS_SQL`, с полями актора запроса.
 const EMPLOYEE_SQL: &str = "
     SELECT
-        e.name, e.is_owner, e.blocked_at IS NOT NULL AS blocked, e.all_branches_access,
+        e.name, e.is_owner, e.user_id IS NOT NULL AS has_login, e.blocked_at IS NOT NULL AS blocked,
+        e.all_branches_access,
         (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                     'id', r.id,
                     'name', r.name,
@@ -195,6 +198,8 @@ struct EmployeeRow {
     name: String,
     /// Владелец организации.
     is_owner: bool,
+    /// У сотрудника есть логин.
+    has_login: bool,
     /// Сотрудник заблокирован.
     blocked: bool,
     /// Доступ ко всем филиалам.
@@ -227,6 +232,7 @@ impl EmployeeRow {
             id,
             name: self.name,
             is_owner: self.is_owner,
+            is_active: self.has_login && !self.blocked,
             permissions: EmployeePermissions {
                 roles: self
                     .roles
@@ -273,9 +279,8 @@ impl EmployeePresence {
         if previous.is_some_and(|previous| previous > now - Self::THROTTLE) {
             return Ok(());
         }
-        // shortcut: момент передаётся строкой ISO-8601; заменить общим `Encode` для jiff, когда разделам понадобятся даты в SQL
-        sqlx::query("UPDATE employees SET last_seen_at = $1::timestamptz WHERE id = $2")
-            .bind(now.to_string())
+        sqlx::query("UPDATE employees SET last_seen_at = $1 WHERE id = $2")
+            .bind(now.to_sqlx())
             .bind(employee_id)
             .execute(conn)
             .await?;

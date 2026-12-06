@@ -93,6 +93,10 @@ export TEST_DATABASE_URL=postgres://athletica:secret@localhost:5433/postgres   #
 на набор файлов под advisory lock; изменение файла схемы даёт новый шаблон, старые можно удалить руками.
 `employee_ctx(org_id)` — контекст сотрудника для тестов, аналог Kotlin `employeeContext()`.
 
+Даты и время jiff в sqlx — обёртки крейта `jiff-sqlx` (`timestamptz`, `timestamp`, `date`, `time`, `interval`):
+привязка `.bind(now.to_sqlx())` (трейт `jiff_sqlx::ToSqlx`), чтение — поле или `query_scalar` типа
+`jiff_sqlx::Timestamp` и `.to_jiff()`. Строки с `::timestamptz` не нужны.
+
 Сверка схемы шаблона со схемой Liquibase (тест `template_schema_matches_liquibase`, в обычный прогон не входит):
 базу мигрирует Kotlin, дампы снимает `pg_dump` версии не ниже сервера (в `dev/` — PostgreSQL 18):
 

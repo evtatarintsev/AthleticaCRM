@@ -1,5 +1,50 @@
-//! Корень сборки Rust-сервера: реализации `XxxApi`, ручные маршруты, адаптеры провайдеров,
-//! `AppState`, воркеры, CLI и демо.
+//! Корень сборки Rust-сервера: `athletica serve` поднимает HTTP-сервер над базой, которую мигрирует
+//! Kotlin/Liquibase — миграции здесь не запускаются (design.md, D12). Остальные команды CLI — задача 14.2.
 
-/// Точка входа; сервер появляется в группе 3 задач (`openspec/changes/rust-server-migration/tasks.md`).
-fn main() {}
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use anyhow::Context;
+use server::config::Config;
+use server::state::AppState;
+use sqlx::postgres::PgPoolOptions;
+use tracing_subscriber::EnvFilter;
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .init();
+    match std::env::args().nth(1).as_deref() {
+        Some("serve") => serve().await,
+        _ => {
+            eprintln!("Использование: athletica serve");
+            std::process::exit(2);
+        }
+    }
+}
+
+/// Сервер на порту `PORT`; в отладочной сборке — режим разработки (слабый `JWT_SECRET` допустим).
+async fn serve() -> anyhow::Result<()> {
+    let config = Config::from_env()?;
+    config.check_secrets(cfg!(debug_assertions))?;
+    // пул как у Kotlin: от 2 до 10 соединений
+    let db = PgPoolOptions::new()
+        .min_connections(2)
+        .max_connections(10)
+        .connect_with(config.database_options()?)
+        .await
+        .context("нет соединения с базой POSTGRES_URL")?;
+    let app = server::app(Arc::new(AppState::new(&config, db)));
+    let listener =
+        tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], config.port))).await?;
+    tracing::info!("Слушаю порт {}", config.port);
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
+    Ok(())
+}

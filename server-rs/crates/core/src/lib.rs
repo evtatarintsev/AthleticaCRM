@@ -2,6 +2,7 @@
 //!
 //! Ни от одного крейта workspace не зависит (design.md, D2).
 
+pub mod auth;
 pub mod clock;
 pub mod customfields;
 pub mod enums;
@@ -11,4 +12,6 @@ pub mod lang;
 pub mod money;
 pub mod period;
 pub mod permissions;
+#[cfg(feature = "test-support")]
+pub mod testing;
 pub mod values;

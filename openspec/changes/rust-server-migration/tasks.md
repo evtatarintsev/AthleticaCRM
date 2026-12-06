@@ -28,10 +28,10 @@
 - [x] 3.2 `AppError` с `IntoResponse`, макросы `ensure!`/`ensure_some!`, перевод ошибок sqlx (`on_violation`, SQLSTATE 22 → `InvalidValue`), отказы экстракторов axum → 400 `INVALID_REQUEST`, fallback → 404 `NOT_FOUND`, 401 с текстовым телом как в Kotlin, `CatchPanic` → 500; проверка: тесты статусов и тел для каждого варианта, включая битый JSON, неверный тип поля и неизвестный путь
 - [x] 3.3 `Clock`, `SystemClock`, `TestClock` (только вперёд, `TEST_CLOCK_BACKWARDS`); проверка: unit-тесты установки и попытки вернуть время назад
 - [x] 3.4 `i18n`: каркас `Text`, шаблоны, `plural` ru/en, форматирование дат; разбор `Accept-Language` в `server`; проверка: тесты форм множественного числа и разбора заголовка на тех же примерах, что в Kotlin
-- [ ] 3.5 Фикстура тестовой базы (D9): шаблон `athletica_tpl_<хеш>` из Liquibase-файлов в порядке `includeAll` (файл — один `raw_sql`) под advisory lock, база на тест через `CREATE DATABASE … TEMPLATE`; проверка: тест сравнивает `pg_dump --schema-only` шаблона и базы после Liquibase — совпадают; параллельный `cargo nextest run` создаёт шаблон один раз
-- [ ] 3.6 `AppState`, пул sqlx, конфигурация из тех же переменных окружения, что `application.conf` (без Sentry), tracing; проверка: `athletica serve` стартует на стенде, не трогая историю миграций
-- [ ] 3.7 Проверка JWT сотрудника и кабинета (сотрудник — `Authorization`, затем cookie; кабинет — cookie, затем `Authorization`), загрузка сотрудника, отзыв и блокировка по таблице сессий, контексты `EmployeeCtx`/`ClientProfileCtx`/`ClientAccountCtx`, argon2 PHC; проверка: тест принимает токен и хеш, выданные Kotlin-кодом (фикстура), в заголовке и в cookie, и отклоняет отозванную сессию с 401
-- [ ] 3.8 Тестовый хук `/api/test/clock` (тот же контракт и заголовок); проверка: DB-тест/HTTP-тест установки и отказа без токена (404)
+- [x] 3.5 Фикстура тестовой базы (D9): шаблон `athletica_tpl_<хеш>` из Liquibase-файлов в порядке `includeAll` (файл — один `raw_sql`) под advisory lock, база на тест через `CREATE DATABASE … TEMPLATE`; проверка: тест сравнивает `pg_dump --schema-only` шаблона и базы после Liquibase — совпадают; параллельный `cargo nextest run` создаёт шаблон один раз
+- [x] 3.6 `AppState`, пул sqlx, конфигурация из тех же переменных окружения, что `application.conf` (без Sentry), tracing; проверка: `athletica serve` стартует на стенде, не трогая историю миграций
+- [x] 3.7 Проверка JWT сотрудника и кабинета (сотрудник — `Authorization`, затем cookie; кабинет — cookie, затем `Authorization`), загрузка сотрудника, отзыв и блокировка по таблице сессий, контексты `EmployeeCtx`/`ClientProfileCtx`/`ClientAccountCtx`, argon2 PHC; проверка: тест принимает токен и хеш, выданные Kotlin-кодом (фикстура), в заголовке и в cookie, и отклоняет отозванную сессию с 401
+- [x] 3.8 Тестовый хук `/api/test/clock` (тот же контракт и заголовок); проверка: DB-тест/HTTP-тест установки и отказа без токена (404)
 
 ## 4. Деплой и стенд сосуществования
 

@@ -20,8 +20,10 @@ Cargo workspace из шести крейтов по слоям (design.md, D2). 
 
 Пакет ядра называется `athletica-core` (в коде — `athletica_core`): имя `core` занято встроенной библиотекой Rust.
 
-`core` (ID, `Money`, умные конструкторы, `AppError`, `Clock`, `Lang`, права), каркас `i18n` и общий HTTP-слой
-ошибок и разбор `Accept-Language` в `server` (`http.rs`, `lang.rs`) — группа 3; `api`, `domain`, `read` пока заглушки. Проверить граф:
+`core` (ID, `Money`, умные конструкторы, `AppError`, `Clock`, `Lang`, права, контексты запроса `auth.rs`,
+фикстура тестов `testing.rs`), каркас `i18n` и в `server` — HTTP-слой ошибок, `Accept-Language`, конфигурация,
+`AppState`, аутентификация (`auth/`), тестовый хук часов и `athletica serve` — группа 3; `api`, `domain`, `read`
+пока заглушки. Проверить граф:
 
 ```bash
 cargo tree --depth 1 -p read    # нет domain
@@ -62,8 +64,55 @@ cargo fmt --all                       # форматирование
 и `assistant/provider/`, а также `now()`/`CURRENT_DATE`/`CURRENT_TIMESTAMP` (ключевые слова SQL — заглавными) в `domain` и `read`, кроме
 очередей `domain/src/events/` и `domain/src/mail/`.
 
-DB-тесты (с группы 3) берут Postgres по `TEST_DATABASE_URL`: локально — из `dev/` compose, в CI —
-service-контейнер job'а `.github/workflows/server-rs.yml`.
+## Запуск
+
+```bash
+cargo run --bin athletica -- serve   # из server-rs/; переменные окружения — как у Kotlin (application.conf)
+```
+
+Сервер читает те же переменные, что `application.conf`: `PORT`, `POSTGRES_URL` (JDBC-адрес
+`jdbc:postgresql://…`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `E2E_TEST_HOOKS_TOKEN` — пока только
+их; переменные остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
+Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12). Отладочная сборка — режим разработки
+(`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` не стартует, как Kotlin без
+`-Dio.ktor.development=true`. С `E2E_TEST_HOOKS_TOKEN` часы тестовые и есть `POST /api/test/clock`.
+
+## DB-тесты
+
+DB-тесты берут Postgres по `TEST_DATABASE_URL` (пользователь с правом `CREATEDB`): локально — из `dev/` compose,
+в CI — service-контейнер job'а `.github/workflows/server-rs.yml`:
+
+```bash
+export TEST_DATABASE_URL=postgres://athletica:secret@localhost:5433/postgres   # dev/ compose
+```
+
+Фикстура — `athletica_core::testing` (фича `test-support`, подключается в `[dev-dependencies]`):
+`TestDb::new().await?` даёт свою базу на тест (`db.pool`), созданную `CREATE DATABASE … TEMPLATE` из шаблона
+`athletica_tpl_<хеш файлов схемы>`, и удаляет её при drop. Шаблон наполняется файлами Liquibase
+`server/src/main/resources/db/changelog/changes/*.sql` по имени, файл — одним `raw_sql`, и создаётся один раз
+на набор файлов под advisory lock; изменение файла схемы даёт новый шаблон, старые можно удалить руками.
+`employee_ctx(org_id)` — контекст сотрудника для тестов, аналог Kotlin `employeeContext()`.
+
+Даты и время jiff в sqlx — обёртки крейта `jiff-sqlx` (`timestamptz`, `timestamp`, `date`, `time`, `interval`):
+привязка `.bind(now.to_sqlx())` (трейт `jiff_sqlx::ToSqlx`), чтение — поле или `query_scalar` типа
+`jiff_sqlx::Timestamp` и `.to_jiff()`. Строки с `::timestamptz` не нужны.
+
+Сверка схемы шаблона со схемой Liquibase (тест `template_schema_matches_liquibase`, в обычный прогон не входит):
+базу мигрирует Kotlin, дампы снимает `pg_dump` версии не ниже сервера (в `dev/` — PostgreSQL 18):
+
+```bash
+docker exec dev-postgres-1 psql -U athletica -d postgres -c 'CREATE DATABASE athletica_liquibase'
+POSTGRES_URL=jdbc:postgresql://127.0.0.1:5433/athletica_liquibase PORT=18080 JAVA_OPTS=-Dio.ktor.development=true \
+  server/bin/athletica serve   # из корня; остановить после «Responding at»
+LIQUIBASE_DATABASE_URL=postgres://athletica:secret@localhost:5433/athletica_liquibase \
+  PG_DUMP=/path/to/pg_dump cargo nextest run -p server --run-ignored only template_schema
+```
+
+`PG_DUMP` — команда целиком, например обёртка над `docker run --rm postgres:18-alpine3.23 pg_dump`, если
+локальный `pg_dump` старше сервера (адреса баз в ней переписываются на `host.docker.internal`).
+
+Токены и хеш пароля, выданные Kotlin, — `crates/server/tests/fixtures/kotlin_auth.json`; генератор рядом
+(`GenerateRustAuthFixture.kt`, запуск описан в его KDoc).
 
 ## Скорость сборки
 

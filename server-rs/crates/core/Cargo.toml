@@ -15,7 +15,12 @@ serde_json.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+tokio = { workspace = true, optional = true }
 uuid.workspace = true
+
+[features]
+# Фикстура тестовой базы и конструкторы контекстов для тестов других крейтов (design.md, D9).
+test-support = ["dep:tokio", "sqlx/runtime-tokio"]
 
 [dev-dependencies]
 tokio.workspace = true

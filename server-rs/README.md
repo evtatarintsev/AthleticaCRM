@@ -321,6 +321,13 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 - Отличий от Kotlin нет: SQL, коды и порядок ошибок, снимки аудита (`ScheduleWidgetAuditData`,
   `{"keyRegenerated": true}`) перенесены 1:1. Сохранено и поведение `create` с идентификатором уже существующего
   виджета своего филиала: upsert перезаписывает настройки (ключ остаётся) и пишет в журнал создание.
+- **nginx.** Раздел 4 (части a–d) переключён на Rust (задача 8.3) одной regex-`location`
+  `^/api/(groups|sessions|schedule|home|attendance|schedule-widgets|public/schedule-widget)(/|$)`: все 34 пути спеки
+  под этими префиксами есть в роутере, путей других разделов под ними нет (`attendance-labels` — раздел 1, отдельный
+  префикс). Публичное расписание переключено точным путём, чтобы будущие `/api/public/*` других разделов не ушли на
+  Rust; раньше оно шло общей `location /api/` без лимитов частоты и своих заголовков, так что переносить нечего,
+  `Cache-Control` ставит Rust. Страница `/widget/` остаётся у фронтенда. Воркеры раздела (`OverdueJournalScheduler`,
+  списания `DebitReconciliation`) работают в процессе Kotlin, а не через HTTP, и переключением не затронуты.
 
 ## Хранилище файлов
 

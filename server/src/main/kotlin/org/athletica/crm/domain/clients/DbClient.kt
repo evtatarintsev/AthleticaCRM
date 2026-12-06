@@ -16,6 +16,8 @@ import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.customfields.CLIENT_CUSTOM_FIELD_ENTITY_TYPE
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
+import org.athletica.crm.domain.leadSource.leadSourceInOrg
+import org.athletica.crm.domain.uploads.uploadInOrg
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Instant
 
@@ -40,6 +42,8 @@ internal data class DbActiveClient(
 ) : ActiveClient {
     context(tr: Transaction)
     override suspend fun save() {
+        avatarId?.let { ensure(uploadInOrg(orgId, it)) { CommonDomainError("UPLOAD_NOT_FOUND", "Файл не найден") } }
+        leadSourceId?.let { ensure(leadSourceInOrg(orgId, it)) { CommonDomainError("LEAD_SOURCE_NOT_FOUND", "Источник не найден") } }
         val updated =
             tr.sql(
                 """
@@ -79,6 +83,7 @@ internal data class DbActiveClient(
         }
 
         docs.filterNot { it.id in loadedDocNames }.forEach { doc ->
+            ensure(uploadInOrg(orgId, doc.uploadId)) { CommonDomainError("UPLOAD_NOT_FOUND", "Файл не найден") }
             tr.sql(
                 """
                 INSERT INTO client_docs (id, client_id, org_id, upload_id, name, created_at)

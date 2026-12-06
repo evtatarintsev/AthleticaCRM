@@ -4,6 +4,7 @@ import io.r2dbc.spi.Row
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.LeadSourceId
+import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.toLeadSourceId
 import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.i18n.Messages
@@ -50,6 +51,20 @@ class DbLeadSources : LeadSources {
         return result
     }
 }
+
+/**
+ * Есть ли источник [id] в организации [orgId]. Внешний ключ на `lead_sources` организацию не видит, поэтому
+ * команды, принимающие идентификатор источника от клиента API, проверяют его этим запросом в своей транзакции.
+ */
+context(tr: Transaction)
+internal suspend fun leadSourceInOrg(
+    orgId: OrgId,
+    id: LeadSourceId,
+): Boolean =
+    tr.sql("SELECT 1 FROM lead_sources WHERE id = :id AND org_id = :orgId")
+        .bind("id", id)
+        .bind("orgId", orgId)
+        .firstOrNull { 1 } != null
 
 /** Источник из строки выборки с колонками `id`, `name`, `description`; пояснение в БД уже нормализовано. */
 private fun Row.toLeadSource(): LeadSource =

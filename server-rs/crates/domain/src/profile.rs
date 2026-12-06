@@ -19,6 +19,7 @@ use sqlx::types::Json;
 use crate::audit::{self, AuditAction};
 use crate::mail::registration_email;
 use crate::passwords::{password_hash, password_matches};
+use crate::uploads;
 
 /// Меняет имя [name] и аватар [avatar_id] сотрудника пользователя [ctx]; чужой аватар — `UPLOAD_NOT_FOUND`,
 /// нет сотрудника — `USER_NOT_FOUND`.
@@ -28,6 +29,13 @@ pub async fn update_me(
     name: NonBlankName,
     avatar_id: Option<UploadId>,
 ) -> Result<(), AppError> {
+    if let Some(avatar_id) = avatar_id {
+        athletica_core::ensure!(
+            uploads::in_org(tx, ctx.org_id, avatar_id).await?,
+            "UPLOAD_NOT_FOUND",
+            UPLOAD_NOT_FOUND.get(ctx.lang)
+        );
+    }
     let updated = sqlx::query(
         "UPDATE employees SET name = $1, avatar_id = $2 WHERE user_id = $3 AND org_id = $4",
     )
@@ -304,6 +312,27 @@ mod tests {
             &mut tx,
             NonBlankName::try_from("Новое".to_owned()).unwrap(),
             Some(UploadId::generate()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code(), "UPLOAD_NOT_FOUND");
+        let foreign = db.ctx().await.unwrap();
+        let foreign_file = UploadId::generate();
+        sqlx::query(
+            "INSERT INTO uploads (id, org_id, uploaded_by, object_key, original_name, content_type, size_bytes)
+             VALUES ($1, $2, $3, 'k', 'a.jpg', 'image/jpeg', 1)",
+        )
+        .bind(foreign_file)
+        .bind(foreign.org_id)
+        .bind(foreign.user_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        let error = update_me(
+            &ctx,
+            &mut tx,
+            NonBlankName::try_from("Новое".to_owned()).unwrap(),
+            Some(foreign_file),
         )
         .await
         .unwrap_err();

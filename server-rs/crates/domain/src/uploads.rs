@@ -81,6 +81,18 @@ impl StoredUpload {
     }
 }
 
+/// Загружен ли файл [id] в организации [org_id]. Внешний ключ на `uploads` организацию не видит, поэтому
+/// команды, принимающие идентификатор файла от клиента API, проверяют его этим запросом в своей транзакции.
+pub async fn in_org(tx: &mut PgConnection, org_id: OrgId, id: UploadId) -> Result<bool, AppError> {
+    let found: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM uploads WHERE id = $1 AND org_id = $2")
+            .bind(id)
+            .bind(org_id)
+            .fetch_optional(tx)
+            .await?;
+    Ok(found.is_some())
+}
+
 /// Сохраняет [bytes] файла организации [org_id] в хранилище [storage] под ключом
 /// `<организация>/<загрузка>/<имя>`. Пустой файл — `EMPTY_FILE` на языке [lang]. Файл, тип [content_type]
 /// которого браузер мог бы исполнить, хранилище отдаёт на скачивание: как `application/octet-stream` с

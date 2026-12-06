@@ -82,7 +82,7 @@ class DbTasksTest {
         }
     }
 
-    private suspend fun insertUpload(): UploadId =
+    private suspend fun insertUpload(org: OrgId = orgId): UploadId =
         run {
             val id = Uuid.generateV7()
             TestPostgres.db.sql(
@@ -91,7 +91,7 @@ class DbTasksTest {
                 VALUES (:id, :orgId, :userId, :key, :name, 'application/pdf', 1024)
                 """.trimIndent(),
             )
-                .bind("id", id).bind("orgId", orgId).bind("userId", userId)
+                .bind("id", id).bind("orgId", org).bind("userId", userId)
                 .bind("key", "uploads/$id").bind("name", "file.pdf")
                 .execute()
             return id.toUploadId()
@@ -258,6 +258,23 @@ class DbTasksTest {
             }
 
             assertEquals(1L, countAttachments(task.id))
+        }
+
+    @Test
+    fun `attach файла другой организации отклоняется`() =
+        runTest {
+            val foreignOrg = OrgId.new()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Чужая')").bind("id", foreignOrg).execute()
+            val upload = insertUpload(foreignOrg)
+            val task = TestPostgres.db.transaction { context(ctx) { tasks.new(TaskId.new(), testName("Задача"), "", null, null, null) } }
+
+            val error =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.transaction { context(ctx) { tasks.byId(task.id).attach(upload).save() } }
+                }
+
+            assertEquals("UPLOAD_NOT_FOUND", error.code)
+            assertEquals(0L, countAttachments(task.id))
         }
 
     @Test

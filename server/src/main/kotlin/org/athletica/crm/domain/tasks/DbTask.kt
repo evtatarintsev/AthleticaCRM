@@ -7,9 +7,11 @@ import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.domain.employees.Employee
+import org.athletica.crm.domain.uploads.uploadInOrg
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -75,6 +77,7 @@ internal data class DbTask(
         }
 
         (attachments - persistedAttachments.toSet()).forEach { uploadId ->
+            ensure(uploadInOrg(orgId, uploadId)) { CommonDomainError("UPLOAD_NOT_FOUND", "Файл не найден") }
             tr.sql(
                 """
                 INSERT INTO task_attachments (task_id, upload_id)

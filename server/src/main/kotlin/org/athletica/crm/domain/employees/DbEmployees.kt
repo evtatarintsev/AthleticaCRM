@@ -13,12 +13,14 @@ import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toUploadId
 import org.athletica.crm.core.entityids.toUserId
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.permissions.requireManageEmployees
 import org.athletica.crm.core.toEmailAddress
 import org.athletica.crm.domain.auth.AuthSessions
 import org.athletica.crm.domain.auth.DbAuthSessions
 import org.athletica.crm.domain.auth.Users
+import org.athletica.crm.domain.uploads.uploadInOrg
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asBoolean
@@ -71,6 +73,7 @@ class DbEmployees(
                 is EmployeeBranchAccess.Selected -> false to resolveEmployeeBranchIds(availableBranches.ids)
             }
 
+        avatarId?.let { ensure(uploadInOrg(ctx.orgId, it)) { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) } }
         val joinedAt = clock.now()
         tr.sql(
             """

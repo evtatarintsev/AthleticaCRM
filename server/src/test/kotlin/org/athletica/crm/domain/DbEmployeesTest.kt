@@ -10,6 +10,7 @@ import org.athletica.crm.core.entityids.AuthSessionId
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
+import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
 import org.athletica.crm.core.errors.AppError
 import org.athletica.crm.core.money.Currency
@@ -130,6 +131,35 @@ class DbEmployeesTest {
                     }
                 }
             assertEquals("EMPLOYEE_ALREADY_EXISTS", result.code)
+        }
+
+    @Test
+    fun `new и save отклоняют аватар другой организации`() =
+        runTest {
+            val userId = UserId.new()
+            val foreignFile = UploadId.new()
+            TestPostgres.db.sql("INSERT INTO users (id, login, password_hash) VALUES (:id, 'foreign', '')").bind("id", userId).execute()
+            TestPostgres.db.sql(
+                """
+                INSERT INTO uploads (id, org_id, uploaded_by, object_key, original_name, content_type, size_bytes)
+                VALUES (:id, :orgId, :userId, 'k', 'a.jpg', 'image/jpeg', 1)
+                """.trimIndent(),
+            ).bind("id", foreignFile).bind("orgId", otherOrgId).bind("userId", userId).execute()
+            val id = EmployeeId.new()
+
+            val created =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.transaction { context(ctx) { employees.new(id, testName("Иван"), null, null, foreignFile, emptyPermission) } }
+                }
+            assertEquals("UPLOAD_NOT_FOUND", created.code)
+
+            val employee = TestPostgres.db.transaction { context(ctx) { employees.new(id, testName("Иван"), null, null, null, emptyPermission) } }
+            val saved =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.transaction { context(this, ctx) { (employee as DbEmployee).copy(avatarId = foreignFile).save() } }
+                }
+            assertEquals("UPLOAD_NOT_FOUND", saved.code)
+            assertNull(TestPostgres.db.transaction { context(ctx) { employees.byId(id) } }.avatarId)
         }
 
     // ─── byId ─────────────────────────────────────────────────────────────────

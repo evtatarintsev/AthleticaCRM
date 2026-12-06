@@ -15,7 +15,8 @@ import org.athletica.crm.storage.Transaction
 interface Enrollments {
     /**
      * Добавляет [clientIds] в группу [groupId].
-     * Проверяет принадлежность группы организации из контекста.
+     * Проверяет принадлежность группы и клиентов организации из контекста: чужие — `GROUP_NOT_FOUND`
+     * и `CLIENT_NOT_FOUND`.
      * Идемпотентен: если клиент уже активен в группе — повторная запись игнорируется.
      */
     context(ctx: EmployeeRequestContext, tr: Transaction)

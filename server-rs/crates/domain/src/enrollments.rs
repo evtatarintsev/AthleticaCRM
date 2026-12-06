@@ -2,7 +2,7 @@
 //! добавление и выход из группы с записью в журнал аудита по каждому клиенту.
 
 use athletica_core::auth::EmployeeCtx;
-use athletica_core::errors::{AppError, OnViolation};
+use athletica_core::errors::AppError;
 use athletica_core::ids::{ClientId, GroupId};
 use i18n::clients::{CLIENT_NOT_FOUND, GROUP_NOT_FOUND};
 use jiff::Timestamp;
@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 use crate::audit::{self, AuditAction};
 
 /// Записывает клиентов [client_ids] в группу [group_id] организации [ctx] в момент [now]; уже активный в группе
-/// клиент пропускается. Группы нет в организации — `GROUP_NOT_FOUND`, клиента нет — `CLIENT_NOT_FOUND`.
+/// клиент пропускается. Группы нет в организации — `GROUP_NOT_FOUND`, клиента нет в ней — `CLIENT_NOT_FOUND`.
 /// Пишет создание `enrollment` в журнал по каждому клиенту.
 pub async fn add(
     ctx: &EmployeeCtx,
@@ -24,6 +24,7 @@ pub async fn add(
 ) -> Result<(), AppError> {
     require_group(ctx, tx, group_id).await?;
     for client_id in client_ids {
+        require_client(ctx, tx, *client_id).await?;
         sqlx::query(
             "INSERT INTO enrollments (group_id, client_id, enrolled_at)
              VALUES ($1, $2, $3)
@@ -33,10 +34,7 @@ pub async fn add(
         .bind(client_id)
         .bind(now.to_sqlx())
         .execute(&mut *tx)
-        .await
-        .on_violation("enrollments_client_id_fkey", || {
-            AppError::domain("CLIENT_NOT_FOUND", CLIENT_NOT_FOUND.get(ctx.lang))
-        })?;
+        .await?;
     }
     log(ctx, tx, AuditAction::Create, group_id, client_ids).await
 }
@@ -79,6 +77,26 @@ pub async fn remove(
         .await?;
     }
     log(ctx, tx, AuditAction::Delete, group_id, client_ids).await
+}
+
+/// `CLIENT_NOT_FOUND`, если клиента [client_id] нет в организации [ctx]: FK на `clients` организацию не видит.
+async fn require_client(
+    ctx: &EmployeeCtx,
+    tx: &mut PgConnection,
+    client_id: ClientId,
+) -> Result<(), AppError> {
+    let found: Option<ClientId> =
+        sqlx::query_scalar("SELECT id FROM clients WHERE id = $1 AND org_id = $2")
+            .bind(client_id)
+            .bind(ctx.org_id)
+            .fetch_optional(tx)
+            .await?;
+    athletica_core::ensure!(
+        found.is_some(),
+        "CLIENT_NOT_FOUND",
+        CLIENT_NOT_FOUND.get(ctx.lang)
+    );
+    Ok(())
 }
 
 /// `GROUP_NOT_FOUND`, если группы [group_id] нет в организации [ctx].

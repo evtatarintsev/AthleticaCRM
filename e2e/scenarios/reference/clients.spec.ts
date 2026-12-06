@@ -88,6 +88,17 @@ scenario("R07 клиент в группах: добавить и убрать",
       groupId: foreignGroup,
     }),
   );
+  snap(
+    "клиент другой организации в группу",
+    await callError(stranger.api, "clients/add-to-group", {
+      clientIds: [clientId],
+      groupId: foreignGroup,
+    }),
+  );
+  snap(
+    "клиент другой организации в группы",
+    await callError(stranger.api, "clients/add-to-groups", { clientId, groupIds: [foreignGroup] }),
+  );
   expect((await call(request, "clients/detail", { id: clientId })).groups).toHaveLength(1);
 });
 
@@ -174,6 +185,12 @@ scenario("R10 заметки клиента", async ({ owner, request }) => {
     await callError(coach.api, "clients/notes/edit", { noteId, text: "Исправил" }),
   );
   snap("удаление чужой заметки", await callError(coach.api, "clients/notes/delete", { noteId }));
+  const stranger = await otherOrganization();
+  snap(
+    "заметка клиенту другой организации",
+    await callError(stranger.api, "clients/notes/add", { clientId, text: "Чужая" }),
+  );
+  expect((await call(stranger.api, "clients/notes/list", { clientId })).notes).toHaveLength(0);
 
   snap("после удаления", await call(request, "clients/notes/delete", { noteId }));
 });

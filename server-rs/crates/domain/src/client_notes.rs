@@ -4,7 +4,7 @@
 //! Аудита у заметок нет, как в Kotlin. Список заметок с именами авторов — проекция `read::clients`.
 
 use athletica_core::auth::EmployeeCtx;
-use athletica_core::errors::{AppError, OnViolation};
+use athletica_core::errors::AppError;
 use athletica_core::ids::{ClientId, ClientNoteId, EmployeeId};
 use athletica_core::values::ClientNoteText;
 use i18n::clients::CLIENT_NOT_FOUND;
@@ -123,7 +123,7 @@ pub async fn by_id(
     })
 }
 
-/// Добавляет заметку [text] сотрудника [ctx] клиенту [client_id] в момент [now]; клиента нет —
+/// Добавляет заметку [text] сотрудника [ctx] клиенту [client_id] в момент [now]; клиента нет в организации —
 /// `CLIENT_NOT_FOUND`.
 pub async fn add(
     ctx: &EmployeeCtx,
@@ -132,9 +132,11 @@ pub async fn add(
     text: &ClientNoteText,
     now: Timestamp,
 ) -> Result<(), AppError> {
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO client_notes (id, org_id, client_id, author_id, text, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+         SELECT $1, c.org_id, c.id, $4, $5, $6
+         FROM clients c
+         WHERE c.id = $3 AND c.org_id = $2",
     )
     .bind(ClientNoteId::generate())
     .bind(ctx.org_id)
@@ -143,10 +145,12 @@ pub async fn add(
     .bind(text.as_str())
     .bind(now.to_sqlx())
     .execute(tx)
-    .await
-    .on_violation("client_notes_client_id_fkey", || {
-        AppError::domain("CLIENT_NOT_FOUND", CLIENT_NOT_FOUND.get(ctx.lang))
-    })?;
+    .await?;
+    athletica_core::ensure!(
+        inserted.rows_affected() > 0,
+        "CLIENT_NOT_FOUND",
+        CLIENT_NOT_FOUND.get(ctx.lang)
+    );
     Ok(())
 }
 

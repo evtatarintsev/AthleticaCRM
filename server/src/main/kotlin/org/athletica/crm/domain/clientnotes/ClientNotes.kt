@@ -24,7 +24,7 @@ interface ClientNotes {
 
     /**
      * Создаёт новую заметку у клиента [clientId] от лица текущего сотрудника и сохраняет её в БД.
-     * Возвращает созданную заметку с проставленным [ClientNote.createdAt].
+     * Возвращает созданную заметку с проставленным [ClientNote.createdAt]; клиента нет в организации — `CLIENT_NOT_FOUND`.
      */
     context(ctx: EmployeeRequestContext, tr: Transaction)
     suspend fun add(clientId: ClientId, text: ClientNoteText): ClientNote

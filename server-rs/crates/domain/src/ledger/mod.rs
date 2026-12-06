@@ -753,6 +753,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reversal_checks_advance_by_whole_set() {
+        let db = TestDb::new().await.unwrap();
+        let (ctx, client) = fixture(&db).await;
+        let ledger = Ledger::new(moment());
+        let mut tx = db.pool.begin().await.unwrap();
+        let cash_account = CashAccountId::generate();
+        sqlx::query(
+            "INSERT INTO cash_accounts (id, org_id, name, kind) VALUES ($1, $2, 'Касса', 'cash')",
+        )
+        .bind(cash_account)
+        .bind(ctx.org_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let article: CashArticleId = sqlx::query_scalar(
+            "INSERT INTO cash_articles (org_id, name, direction, system_code)
+             VALUES ($1, 'Возвраты клиентам', 'expense', 'client_refunds') RETURNING id",
+        )
+        .bind(ctx.org_id)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let today = date(2026, 11, 20);
+        let top_up = adjust(&ledger, &ctx, &mut tx, client, 100, today)
+            .await
+            .unwrap();
+        let advance = ledger
+            .account(&ctx, &mut tx, LedgerOwner::Advance(client))
+            .await
+            .unwrap();
+        let cash = ledger
+            .account(&ctx, &mut tx, LedgerOwner::Cash(cash_account))
+            .await
+            .unwrap();
+        let payout = entries::payout(&ctx, advance, cash, rub(100), article).unwrap();
+        let payout = ledger
+            .record(&ctx, &mut tx, &payout, today, RecordDetails::default())
+            .await
+            .unwrap();
+        let error = ledger
+            .reverse(&ctx, &mut tx, top_up, "Ошибка")
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), "FINANCE_INSUFFICIENT_ADVANCE");
+        let reversals = ledger
+            .reverse_all(&ctx, &mut tx, &[top_up, payout, top_up], "Ошибка")
+            .await
+            .unwrap();
+        assert_eq!(reversals.len(), 2);
+        assert_eq!(
+            ledger.balance(&ctx, &mut tx, advance).await.unwrap(),
+            rub(0)
+        );
+        tx.commit().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn counterparty_and_advance_used_are_checked() {
         let db = TestDb::new().await.unwrap();
         let (ctx, client) = fixture(&db).await;

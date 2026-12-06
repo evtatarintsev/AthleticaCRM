@@ -11,6 +11,7 @@ pub mod http;
 pub mod lang;
 pub mod org;
 pub mod refdata;
+pub mod sessions;
 pub mod state;
 pub mod storage;
 pub mod test_hooks;
@@ -39,6 +40,7 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(uploads::routes(&state))
         .merge(clients::routes(&state))
         .merge(groups::routes(&state))
+        .merge(sessions::routes(&state))
         .merge(client_import::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))

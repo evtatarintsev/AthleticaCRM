@@ -269,7 +269,7 @@ async fn insert_disciplines(
 
 /// Тренеры [employee_ids] без повторов в порядке запроса: каждый — сотрудник организации [ctx] с доступом
 /// к филиалу [branch_id], иначе `EMPLOYEE_NOT_FOUND` (`Employee.hasAccessTo`).
-async fn coaches(
+pub(crate) async fn coaches(
     ctx: &EmployeeCtx,
     tx: &mut PgConnection,
     employee_ids: &[EmployeeId],
@@ -511,7 +511,7 @@ fn validate(ctx: &EmployeeCtx, slots: &[NewSlot]) -> Result<(), AppError> {
 }
 
 /// `GROUP_NOT_FOUND`, если группы [group_id] нет в текущем филиале организации [ctx].
-async fn require_group(
+pub(crate) async fn require_group(
     ctx: &EmployeeCtx,
     tx: &mut PgConnection,
     group_id: GroupId,
@@ -533,7 +533,7 @@ async fn require_group(
 }
 
 /// `HALL_NOT_FOUND`, если зал [hall_id] не принадлежит филиалу группы [group_id] организации [ctx].
-async fn require_hall(
+pub(crate) async fn require_hall(
     ctx: &EmployeeCtx,
     tx: &mut PgConnection,
     group_id: GroupId,

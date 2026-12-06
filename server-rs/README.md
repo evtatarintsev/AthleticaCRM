@@ -207,7 +207,7 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 - **Сверка занятий.** Смена расписания и тренеров группы сверяет занятия — `domain::schedule_sync` (аналог
   `DbScheduleSync`, предикат `UntouchedSessions` — `untouched`). Это всё, что часть a взяла из домена занятий;
   `Sessions`, `Schedule`, `Home` (8.1b) переиспользуют `schedule_sync` и проверку периода
-  `server::groups::check_schedule_period`, общий SQL строки занятия (`SessionSql`) пока живёт в `read::groups`.
+  `server::groups::check_schedule_period`, общий SQL строки занятия (`SessionSql`) — `read::session_sql`.
 - **Событий нет.** Kotlin не ставит доменных событий для групп. Смена расписания пишет уведомление сотрудникам
   (`domain::notifications`): `notifications.content` в форме kotlinx `NotificationContent` с `kind`, читает его пока
   Kotlin (`NotificationsApi`); формат проверяют тесты `notifications` и `set_schedule_notifies_…`.
@@ -222,6 +222,45 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
     `set-schedule` там тоже пишут, но откатываются на `GROUP_NOT_FOUND` карточки, так что их ответ не меняется.
   - Тренер не из организации — `EMPLOYEE_NOT_FOUND`, как и тренер без доступа к филиалу группы. Kotlin загружает
     тренеров `employees.byIds` (по организации) и молча отбрасывает чужих, отвечая успехом.
+
+Раздел 4, часть b «Занятия, расписание, главная» (задача 8.1) — HTTP-слой
+[`crates/server/src/sessions.rs`](crates/server/src/sessions.rs) (все маршруты `SessionsApi`, `ScheduleApi`,
+`HomeApi`), домен `domain::sessions` (разовое занятие `create`, отмена, перенос, тренеры занятия; аналог
+`DbSessions`, `DbScheduledSession`, декораторов аудита и usecases `createSession`/`rescheduleSession`), outbox
+`domain::events`, чтение `read::sessions` (карточка), `read::schedule` (сетка и ключ палитры `color_key_for`),
+`read::home` (занятия сегодня, незакрытые журналы); SQL строки занятия — `read::session_sql` (`SessionSql`).
+Особенности:
+
+- **Граница с частью c.** Проведение занятия (`complete`, `POST /api/sessions/complete`), журнал, отметки и
+  предпросмотр списаний (`DbSessionDebitPreviewView`) — `AttendanceApi`, часть c: агрегат `Session` её ждёт
+  (`status`, условие `status = 'scheduled'` в переходах). Планировщик «Закрыть журнал» (`OverdueJournalScheduler`,
+  `DueSession`) — воркер, остаётся в Kotlin (D12). Под `/api/sessions/` живут маршруты обеих частей: nginx
+  переключает раздел целиком (8.3).
+- **События.** Отмена ставит `SessionCancelled` в `domain_events` (`domain::events::publish`, аналог
+  `DomainEventBus.publish`): `event_type` — имя класса, `payload` — запись kotlinx с `type`; читает его
+  обработчик Kotlin. Формат проверяют `events::tests` и `sessions::tests::cancel_…` (D12). `SessionCompleted`
+  ставит проведение — часть c.
+- **«Сегодня» и «сейчас».** Занятия сегодня — дата `domain::org::today` по `Clock`; незакрытые журналы и момент
+  отмены (`cancelled_at`) — `self.clock.now()`; окончание занятия переводится в момент в поясе организации в SQL.
+- **Филиал.** Занятие видно через группу: все запросы раздела — по организации и филиалу группы занятия.
+- Отличия от Kotlin — исправления его ошибок (как в части a). Расписание, карточка группы и виджеты главной
+  открывают занятия текущего филиала, но история посещений клиента (`DbClientAttendanceView`, все филиалы) и
+  журнал действий ведут и на занятия других филиалов: их карточка в Rust — `SESSION_NOT_FOUND` (вопрос к 8.1c:
+  скоуп карточки — текущий или доступные сотруднику филиалы).
+  - Занятие ищется в организации **и текущем филиале** (`domain::sessions::by_id`, `read::sessions`), разовое
+    занятие создаётся только в группе текущего филиала: занятие группы другого филиала — `SESSION_NOT_FOUND`,
+    группа другого филиала при создании — `GROUP_NOT_FOUND`. В Kotlin `DbSessions.byId`, карточка и
+    `sessions.new` видят все филиалы организации: отмена, перенос и замена тренеров меняли занятие филиала, к
+    которому у сотрудника может не быть доступа.
+  - Занятия сегодня на главной — только текущего филиала, как незакрытые журналы рядом; `DbTodayScheduleView`
+    показывал занятия всех филиалов (недосмотр выделения слоя `read`, 28fc41b2: спека `schedule` и
+    `attendance-control` — текущий филиал, `crm/web` ключует запрос виджета филиалом и ведёт строку на карточку,
+    которая в Rust для другого филиала не откроется).
+  - Занятие без группы (`group_id` обнуляется удалением группы, которого в продукте нет) — `SESSION_NOT_FOUND`, а
+    не `GROUP_NOT_FOUND` карточки.
+  - При нескольких ошибках сразу код может отличаться: Kotlin загружает тренеров (`employees.byIds`, сотрудник не
+    из организации — `EMPLOYEE_NOT_FOUND`) до проверок времени, группы и состояния занятия, Rust проверяет
+    организацию вместе с доступом к филиалу — после них, в порядке `DbSessions.new`/`setEmployees`.
 
 ## Хранилище файлов
 

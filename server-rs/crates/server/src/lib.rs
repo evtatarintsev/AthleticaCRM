@@ -5,6 +5,7 @@ pub mod auth;
 pub mod config;
 pub mod http;
 pub mod lang;
+pub mod refdata;
 pub mod state;
 pub mod test_hooks;
 
@@ -24,6 +25,9 @@ pub fn app(state: Arc<AppState>) -> Router {
     if let Some(token) = &state.test_hooks_token {
         router = router.merge(test_hooks_routes(token.clone()));
     }
-    http::with_error_handling(router.with_state(state))
+    let router = router
+        .with_state(state.clone())
+        .merge(refdata::routes(&state));
+    http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

@@ -24,6 +24,9 @@ pub trait FileStorage: Send + Sync {
         content_disposition: Option<&'a str>,
     ) -> StorageFuture<'a, ()>;
 
+    /// Содержимое объекта [key] (`downloadObject`); объекта нет — сбой сервера, как у Kotlin.
+    fn get_object<'a>(&'a self, key: &'a str) -> StorageFuture<'a, Vec<u8>>;
+
     /// Подписанная GET-ссылка на объект [key] на публичном адресе хранилища; действует час
     /// (openspec file-storage). Подписывается локально, без обращения к хранилищу.
     fn presigned_get_url<'a>(&'a self, key: &'a str) -> StorageFuture<'a, String>;

@@ -14,7 +14,7 @@ use domain::storage::{FileStorage, StorageFuture};
 use object_store::aws::{AmazonS3, AmazonS3Builder};
 use object_store::path::Path;
 use object_store::signer::{Method, Signer};
-use object_store::{Attribute, Attributes, ObjectStore, PutOptions, PutPayload};
+use object_store::{Attribute, Attributes, ObjectStore, ObjectStoreExt, PutOptions, PutPayload};
 use reqwest::StatusCode;
 
 use crate::config::StorageConfig;
@@ -116,6 +116,17 @@ impl FileStorage for S3Storage {
                 .await
                 .map_err(internal)?;
             Ok(())
+        })
+    }
+
+    fn get_object<'a>(&'a self, key: &'a str) -> StorageFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            let object = self
+                .internal
+                .get(&object_path(key)?)
+                .await
+                .map_err(internal)?;
+            Ok(object.bytes().await.map_err(internal)?.to_vec())
         })
     }
 

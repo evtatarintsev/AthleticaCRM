@@ -367,6 +367,7 @@ mod tests {
             "attachment; filename=\"____page.html\""
         );
         assert_eq!(served.bytes().await.unwrap().as_ref(), html);
+        assert_eq!(state.storage.get_object(&object_key).await.unwrap(), html);
 
         let (status, headers, info) = send(&app, info_request(&uploaded["id"])).await;
         assert_eq!(status, StatusCode::OK, "{info}");

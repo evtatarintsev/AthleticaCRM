@@ -160,7 +160,7 @@ LocalTime, Instant}` и ID-типы `core` (`ids::parse_uuid`). Паритет �
 - **nginx.** Кроме regex-`location` раздела (с `upload` — раздел 6.1), пути `ProfileApi` под общим `/api/auth` —
   точные `location =`; остальной `/api/auth` с лимитами частоты остаётся на Kotlin.
 
-Раздел 3 «Клиенты» (Clients, ClientNotes, медсправки; импорт — задача 7.2) — HTTP-слой
+Раздел 3 «Клиенты» (Clients, ClientNotes, медсправки, ClientImport) — HTTP-слой
 [`crates/server/src/clients.rs`](crates/server/src/clients.rs), домен `domain::{clients, client_contacts,
 client_notes, enrollments, medical_certificates}`, чтение `read::clients`. Особенности:
 
@@ -177,6 +177,25 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   форматы и ширины колонок).
 - **Ссылки на файлы справки** в карточке подписывает `FileStorage`; загрузку справки из кабинета
   (`MedicalCertificateUploads.kt`) переводит раздел кабинета.
+- **Импорт** — [`crates/server/src/client_import.rs`](crates/server/src/client_import.rs) (маппинг, коммит),
+  разбор CSV и превью — `read::client_import`, разбор ячеек — `domain::client_import` (аналог `ValueParsers`),
+  корректировка баланса строки — `domain::ledger::adjust` (из главной книги пока только она). Файл читается из
+  хранилища (`FileStorage::get_object`). Тексты ошибок маппинга и строк — русские при любом языке, как в Kotlin.
+  Отличия от Kotlin:
+  - CSV разбирает свой лексер по правилам commons-csv 1.14, а не крейт `csv`: тот молча принимает незакрытую
+    кавычку и символы после закрывающей, Kotlin отвечает на них `CSV_PARSE_FAILED`. `calamine` не нужен: импорт
+    клиентов в Kotlin принимает только CSV (XLSX читает импорт ассистента, задача 12.2).
+  - Источник `use_existing` сверяется со списком источников организации: чужой или несуществующий — ошибка
+    строки «Источник не найден». В Kotlin внешний ключ пропускает источник другой организации.
+  - Строка пишется в своей точке сохранения: доменная ошибка после записи клиента (`FINANCE_AMOUNT_TOO_LARGE`
+    корректировки) откатывает и клиента. В Kotlin клиент остаётся при статусе строки `ERROR`, а ошибка SQL в строке
+    прерывает транзакцию, и следующая строка падает с 500.
+  - Шаблон даты (`dateFormat`) — подмножество `DateTimeFormatter`: поля `d`, `dd`, `M`, `MM`, `y…`/`u…`, литералы
+    и текст в кавычках, строгий разбор с резервированием ширины соседних полей, как у Java. Названия месяцев
+    (`MMM`), необязательные секции `[…]` и прочие буквы дают «не удалось распознать дату», Kotlin их разбирает.
+  - Число кастомного поля — конечное десятичное: `NaN`, `Infinity`, суффиксы `d`/`f` и шестнадцатеричная запись,
+    которые принимает `toDoubleOrNull`, — ошибка строки (в Kotlin `NaN` ломал запись JSON).
+  - Дата в комментарии корректировки («Импорт CSV … от …», UTC) — по `Clock`, а не по системным часам.
 
 ## Хранилище файлов
 
@@ -207,7 +226,7 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 
 Отличия от Kotlin: лимит тела загрузки 50 МиБ (`formFieldLimit` Ktor по умолчанию) Rust применяет ко всему телу,
 Kotlin — к каждой части формы; превышение в обоих — 400 `INVALID_REQUEST`, а nginx всё равно режет тело на 11 МБ.
-`downloadObject`/`deleteObject` (ассистент, импорт) переносятся с разделами, которым нужны.
+`downloadObject` — `FileStorage::get_object` (импорт клиентов); `deleteObject` (ассистент) переносится с разделом, которому нужен.
 
 ## Запуск
 

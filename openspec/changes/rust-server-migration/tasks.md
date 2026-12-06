@@ -76,7 +76,7 @@
   - Прогресс: часть b — CashAccounts и CashArticles (все маршруты; справочники `domain::cash_accounts` — сохранение с начальным остатком через книгу и архив касс, дерево статей в два уровня; проекции `read::cash_accounts`), OrgBalance (`read::org_balance`, без кэша) и Reports (таблица `read::reports` с периодом и прошлым периодом, выгрузка CSV/XLSX с ячейками долей и чисел, книга сверена со снимком e2e M22 разбором XLSX) переведены с DB-тестами на примерах `FinanceTest`, `ReportPeriodsTest`, `ReportChangeTest`, `ReportsRoutesTest`; часть a — `FinanceApi`.
 - [x] 9.3 Перевести Payments, checkout и вебхук ЮKassa (`PaymentAlreadyProcessed` → 200); проверка: тесты вебхука на повтор и неверную подпись
   - Сделано: `PaymentsApi` (`payments/initiate`), вебхук `POST /api/checkout/yookassa`, `domain::payments`, пополнение `domain::org_balance::replenish`, адаптер ЮKassa на `reqwest` за трейтом `PaymentGateway`. Подписи у уведомлений ЮKassa нет и Kotlin её не проверяет: «неверная подпись» — поддельное уведомление, которое шлюз оплаченным не подтверждает (200 без зачисления). Тесты на шлюзе-заглушке: повтор, поддельное и неизвестное уведомление, другая сумма, сбой шлюза и зачисления (500), два параллельных вебхука — одно зачисление.
-- [ ] 9.4 Переключить раздел; проверка: `mise run e2e` на смешанном стенде, в том числе `e2e/scenarios/money`
+- [x] 9.4 Переключить раздел; проверка: `mise run e2e` на смешанном стенде, в том числе `e2e/scenarios/money`
 
 ## 10. Раздел 6 — задачи и коммуникации
 

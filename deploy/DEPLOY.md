@@ -16,6 +16,7 @@
 6. [Обслуживание](#6-обслуживание)
 7. [Диагностика](#7-диагностика)
 8. [Ручная установка без скрипта](#8-ручная-установка-без-скрипта)
+9. [Два сервера: Kotlin и Rust](#9-два-сервера-kotlin-и-rust)
 
 ---
 
@@ -162,7 +163,8 @@ cd deploy
 | `athletica-crm_letsencrypt` | сертификаты, `options-ssl-nginx.conf`, `ssl-dhparams.pem` |
 | `athletica-crm_certbot_www` | ACME-challenge для продления |
 
-Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server`, `frontend` (React-клиент, `/`), `nginx`.
+Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server`, `server-rs` (Rust-реализация API,
+[раздел 9](#9-два-сервера-kotlin-и-rust)), `frontend` (React-клиент, `/`), `cabinet`, `nginx`.
 
 Хранилище: root-ключи RustFS (`RUSTFS_ROOT_ACCESS_KEY/SECRET_KEY`) знает только одноразовый сервис
 `storage-init`. При каждом `up` он идемпотентно создаёт бакет `STORAGE_BUCKET` и пользователя
@@ -189,7 +191,8 @@ cd deploy
 
 Workflow [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) на каждый push в `master`:
 
-1. `server` — собирает `server/Dockerfile`, пушит в `ghcr.io/<repo>/server:latest`
+1. `server` — собирает `server/Dockerfile`, пушит в `ghcr.io/<repo>/server:latest`;
+   `server-rs` — то же для `server-rs/Dockerfile` (`ghcr.io/<repo>/server-rs:latest`)
 2. `frontend` — собирает `crm/web/Dockerfile` (проверки + сборка Vite), пушит в `ghcr.io/<repo>/frontend:latest`
 3. `deploy` — после обоих: копирует compose, nginx-шаблон и скрипт автопродления на сервер,
    делает `pull`, `up -d`, перезапускает nginx, устанавливает cron и проверяет сертификат
@@ -262,6 +265,7 @@ cd /opt/athletica-crm
 
 docker compose -f docker-compose.prod.yaml ps                    # состояние
 docker compose -f docker-compose.prod.yaml logs -f server        # логи сервера
+docker compose -f docker-compose.prod.yaml logs -f server-rs     # логи Rust-сервера (раздел 9)
 docker compose -f docker-compose.prod.yaml logs --tail=50 nginx  # логи nginx
 docker compose -f docker-compose.prod.yaml restart server        # перезапуск сервиса
 
@@ -405,3 +409,85 @@ bash scripts/renew-certificates.sh --install-cron
 
 Содержимое `ssl/options-ssl-nginx.conf` берётся из `scripts/setup-server.sh`
 (секция `SSL_OPTIONS`), полный список переменных `.env` — из [`.env.prod.example`](.env.prod.example).
+
+---
+
+## 9. Два сервера: Kotlin и Rust
+
+Пока сервер переводится с Kotlin на Rust (`openspec/changes/rust-server-migration/`), API обслуживают два
+контейнера: `server` (Kotlin) и `server-rs` (`server-rs/`). Раздел исчезнет вместе с Kotlin-сервисом
+(задача 14.4 изменения).
+
+### Схема
+
+- **Одна база и одни секреты.** У `server-rs` те же переменные окружения, что у `server` (якорь
+  `&server-env` в `docker-compose.prod.yaml`): новая переменная добавляется один раз и попадает в оба.
+- **Схемой владеет Kotlin.** Liquibase-миграции применяет `server` на старте; `server-rs` миграций не
+  запускает и стартует после того, как `server` стал здоровым (порт открывается после миграций).
+  Новые миграции пишутся в `server/src/main/resources/db/changelog/`.
+- **Фоновые задачи — у Kotlin**: доменные события, письма, сообщения в каналы и периодические задачи
+  обрабатывает только `server`, Rust лишь ставит их в очередь. CLI `athletica admin` — тоже Kotlin.
+- **Маршруты делит nginx.** В `nginx/prod.conf.template` `location`-ы переведённого раздела указывают на
+  `server-rs:8080`, всё остальное `/api/` — на `server:8080`. Раздел переводится целиком; разделы с общим
+  префиксом (`/api/auth`, `/api/client-app`) разводятся точными путями, а лимиты частоты и
+  `proxy_read_timeout` переезжают вместе с путями раздела.
+- **Сессии общие**: оба сервера проверяют одни токены (`JWT_SECRET`) и одну таблицу сессий; данные базы ни один
+  не держит в памяти, так что изменение через один сервер видно другому со следующего запроса.
+
+`location` раздела на Rust (по образцу соседних; `$upstream_rs` — своя переменная, чтобы не путать с `$upstream`):
+
+```nginx
+location /api/<раздел>/ {
+    resolver           127.0.0.11 valid=10s;
+    set $upstream_rs   http://server-rs:8080;
+    proxy_pass         $upstream_rs;
+    proxy_set_header   Host $host;
+    proxy_set_header   X-Real-IP $remote_addr;
+    proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header   X-Forwarded-Proto $scheme;
+}
+```
+
+### Порядок перевода раздела
+
+1. Раздел реализован в `server-rs/` с DB-тестами; из корня репозитория зелёные:
+   ```bash
+   mise run check-rs
+   ```
+2. `location`-ы раздела переключены на Rust в двух местах: `deploy/nginx/prod.conf.template` (его же берёт стенд
+   e2e) и `dev/nginx/dev.conf` (там Rust — `host.docker.internal:8081`).
+3. Смешанный стенд проходит без обновления снимков:
+   ```bash
+   mise run e2e
+   ```
+4. Merge в `master`: автодеплой собирает оба образа, копирует шаблон nginx и перезапускает nginx.
+
+После деплоя проверить, что раздел отвечает и `server-rs` пишет запросы раздела в журнал:
+
+```bash
+docker compose -f docker-compose.prod.yaml logs --tail=50 server-rs
+```
+
+### Откат раздела
+
+Вернуть `location`-ы раздела на `http://server:8080` (revert коммита переключения) и выкатить push в `master`.
+Kotlin-код раздела не удаляется до конца перехода, схема и данные общие, поэтому откат не требует миграций:
+данные, записанные Rust, Kotlin читает как свои. Править шаблон nginx на сервере нельзя (раздел 3) — только
+через репозиторий; при срочном откате без автодеплоя скопировать исправленный шаблон с локальной машины и
+перезапустить nginx:
+
+```bash
+scp nginx/prod.conf.template athletica-crm:/opt/athletica-crm/nginx/
+ssh athletica-crm 'cd /opt/athletica-crm && docker compose -f docker-compose.prod.yaml restart nginx'
+```
+
+### Локально и на стенде e2e
+
+- Dev: `mise run all` поднимает Kotlin (:8080), Rust (:8081, `mise run server-rs`), фронтенд и кабинет;
+  dev-nginx делит `/api/` между ними по `dev/nginx/dev.conf`, прокси Vite ходит через dev-nginx.
+- Стенд e2e (`e2e/stand/`): оверлей собирает `server-rs` из рабочей копии; маршруты разделов — из прод-шаблона,
+  дополнительно только тестовый хук часов Rust `/api/test/rs/clock` (`e2e/stand/nginx/`), которым `setClock`
+  ставит время обоим серверам.
+- `server-rs` в состоянии `Created` и не стартует — `server` не стал здоровым: смотреть `logs server`
+  (миграции, база).
+

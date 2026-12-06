@@ -51,7 +51,7 @@
 
 - [x] 6.1 Хранилище файлов (трейт + `object_store`/`rust-s3` по пробе с S3-хранилищем: загрузка, presigned URL, публичный endpoint) и Uploads; проверка: DB/интеграционный тест на rustfs из dev compose
 - [x] 6.2 Перевести Org, Employees, Roles, Profile, UserDisplaySettings, Audit с DB-тестами и тестом формата payload поставленных доменных событий; проверка: `mise run check-rs`, хеш пароля, записанный Rust (смена пароля, создание сотрудника), принимает Kotlin `PasswordHasher` (фикстура)
-- [ ] 6.3 Переключить раздел — пути `ProfileApi` под `/api/auth` точными `location`-ами, остальной `/api/auth` остаётся на Kotlin; проверка: вход через Kotlin с паролем, изменённым через Rust, и `mise run e2e` (включая загрузку файлов) на смешанном стенде
+- [x] 6.3 Переключить раздел — пути `ProfileApi` под `/api/auth` точными `location`-ами, остальной `/api/auth` остаётся на Kotlin; проверка: вход через Kotlin с паролем, изменённым через Rust, и `mise run e2e` (включая загрузку файлов) на смешанном стенде
 
 ## 7. Раздел 3 — клиенты
 

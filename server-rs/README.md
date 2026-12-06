@@ -1,0 +1,337 @@
+# server-rs — Rust-сервер
+
+Rust-реализация сервера, на которую раздел за разделом переводится `server/` (Kotlin/Ktor).
+Решения и порядок работ — `openspec/changes/rust-server-migration/` (`design.md`, `tasks.md`).
+До переключения оба сервера работают с одной базой, nginx отправляет на Rust переведённые разделы.
+
+## Крейты
+
+Cargo workspace из шести крейтов по слоям (design.md, D2). Граф зависимостей держит правила слоёв:
+`read` не видит `domain`, `domain` не видит `api`.
+
+| Крейт (пакет) | Содержит | Зависит от |
+|---|---|---|
+| `crates/core` (`athletica-core`) | ID-типы, `Money`, умные конструкторы, `AppError`, `Clock`, `Lang`, контексты запроса, права | — |
+| `crates/i18n` (`i18n`) | тексты ru/en, шаблоны, множественное число, форматирование дат | `core` |
+| `crates/api` (`api`) | сгенерированные из спеки модели, трейты `XxxApi`, роутеры (руками не правится) | `core` |
+| `crates/domain` (`domain`) | агрегаты, репозитории, `usecases` | `core`, `i18n` |
+| `crates/read` (`read`) | проекции; возвращают модели `api` | `core`, `i18n`, `api` |
+| `crates/server` (`server`) | реализации `XxxApi`, ручные маршруты, `infra`, `AppState`, воркеры, CLI, демо, `main` | все |
+
+Пакет ядра называется `athletica-core` (в коде — `athletica_core`): имя `core` занято встроенной библиотекой Rust.
+
+`core` (ID, `Money`, умные конструкторы, `AppError`, `Clock`, `Lang`, права, контексты запроса `auth.rs`,
+фикстура тестов `testing.rs`), каркас `i18n` и в `server` — HTTP-слой ошибок, `Accept-Language`, конфигурация,
+`AppState`, аутентификация (`auth/`), тестовый хук часов и `athletica serve` — группа 3; код `api` — эмиттер
+`axum` (группа 2, см. «Сгенерированный код»); `domain`, `read` и реализации `XxxApi` наполняются по разделам
+(«Перевод раздела»). Проверить граф:
+
+```bash
+cargo tree --depth 1 -p read    # нет domain
+cargo tree --depth 1 -p domain  # нет api
+```
+
+## Инструменты
+
+Rust и `cargo-nextest` ставит mise из `mise.toml` (версия Rust совпадает с `rust-toolchain.toml`):
+
+```bash
+mise install
+```
+
+## Команды
+
+Из корня репозитория:
+
+```bash
+mise run check-rs        # cargo fmt --check, clippy -D warnings, cargo nextest run, check-clock-rs
+mise run check-clock-rs  # бизнес-время только через Clock
+```
+
+Из `server-rs/`:
+
+```bash
+cargo build
+cargo nextest run                     # все тесты
+cargo nextest run -p domain           # тесты одного крейта
+cargo fmt --all                       # форматирование
+```
+
+Правила кода (design.md, D16): clippy с `-D warnings` и `unwrap_used`/`expect_used` (в тестах разрешены,
+`clippy.toml`), `missing_docs` — документация на русском у публичных элементов (`[workspace.lints]` в `Cargo.toml`).
+
+`check-clock-rs` (design.md, D8) запрещает `Timestamp::now()`, `Zoned::now()`, `SystemTime::now()` вне
+`server/src/main.rs`, реализаций часов `core/src/clock*`, каталогов `security/`, `auth/`, `clientapp/codes/`
+и `assistant/provider/`, а также `now()`/`CURRENT_DATE`/`CURRENT_TIMESTAMP` (ключевые слова SQL — заглавными) в `domain` и `read`, кроме
+очередей `domain/src/events/` и `domain/src/mail/`.
+
+## Сгенерированный код
+
+`crates/api/src/generated/` пишет эмиттер `typespec/emitters/axum` по спеке `typespec/main.tsp` и привязкам
+`typespec/bindings/rust.tsp` (`mise run generate`, см. `typespec/README.md`); каталог коммитится, CI-job
+`contracts` сверяет его с перегенерацией. Руками не правится. Рядом — рукописный `crates/api/src/support.rs`:
+`Call` (запрос и заголовки ответа — аналог `RoutingCall`), разбор тела, query, path и заголовков, ответы.
+
+- `models.rs` — модели serde: необязательное поле — `Option` с `#[serde(default)]`, поле с дефолтом — значение
+  по умолчанию, обязательное `T | null` — `Option` без дефолта (пропуск — 400, как в kotlinx); в ответ пишутся
+  все поля, `None` — явным `null`, как `serverJson` (`encodeDefaults`); неизвестные поля запроса игнорируются;
+  `@discriminated` union — `enum` с `#[serde(tag = …)]`, `Record<T>` — `IndexMap` (порядок ключей Kotlin).
+- `<группа>.rs` на каждый `interface` спеки — `pub trait XxxApi` (метод получает `&mut Call`, контекст схемы
+  аутентификации — `EmployeeCtx` или `ClientAccountCtx` — и параметры операции) и
+  `xxx_routes(api: Arc<S>, auth: Arc<R: AuthResolver>) -> Router`: контекст строится до разбора запроса
+  (401 раньше 400), отказ разбора — 400 `INVALID_REQUEST`, `void` — 200 и `{}`, multipart — `Multipart`
+  реализации, файл — `Vec<u8>` (`Content-Type` из спеки или, если типов несколько, от реализации).
+
+Модуль `generated` подключён с `#[rustfmt::skip]` и `#[allow(missing_docs, …)]` (`crates/api/src/lib.rs`):
+документация — doc-комментарии спеки, а у большинства схем их нет; имена (`…Schema` у вариантов, число
+параметров операции) задаёт спека, а не код. Формат вывода — эмиттера, не rustfmt.
+
+Даты, время и ID в JSON и параметрах разбираются строго, как Kotlin: `athletica_core::time::{LocalDate,
+LocalTime, Instant}` и ID-типы `core` (`ids::parse_uuid`). Паритет проверяет `crates/api/tests/kotlin_json.rs`
+на ответах Kotlin `serverJson` (`tests/fixtures/kotlin_json.json`, генератор — `GenerateRustJsonFixture.kt`).
+Тело читается через `serde_json::Value` (`support::json`): у повторённого ключа — последнее значение, порядок
+ключей `unknown`-полей сохраняется (`preserve_order`), как у kotlinx. Сознательные отличия на негодном вводе
+(Rust — 400, Kotlin принимает): kotlinx читает числа и булевы шире JSON — в кавычках (`"minorUnits":"100"`,
+`"true"`), булевы без учёта регистра (`TRUE`), целые с экспонентой (`1e2`), дробные через `String.toDouble()`;
+часть этого serde_json не пропускает уже как синтаксис, паритет потребовал бы своего лексера. Год из пяти цифр
+(`+10000-01-01`) вне диапазона jiff. Клиенты из спеки так не пишут.
+
+## Перевод раздела
+
+Раздел 1 «Справочники» (Branches, Halls, Disciplines, SportCatalog, LeadSources, AttendanceLabels, CustomFields) —
+образец для следующих разделов. Kotlin-поведение переносится 1:1: тот же SQL, скоуп по организации (и филиалу,
+где он есть в Kotlin), коды ошибок, тексты, записи аудита; права проверяются там же, где в Kotlin (у раздела 1
+их нет). Шаблоны:
+
+- **Агрегат** — [`crates/domain/src/branches.rs`](crates/domain/src/branches.rs): структура с приватными полями
+  и `FromRow`; конструктор `new` и копии-изменения (`renamed`) без записи; команды `save`/`delete` —
+  `async fn(&self, ctx: &EmployeeCtx, tx: &mut PgConnection)`; репозиторий — свободные функции модуля
+  (`by_id`, `by_ids`), без трейта. Ожидаемое нарушение ограничения — `.on_violation("имя", || AppError::domain(…))`,
+  тексты — из `i18n` на `ctx.lang`. Аудит пишет сам агрегат в той же транзакции —
+  [`crates/domain/src/audit.rs`](crates/domain/src/audit.rs) (в Kotlin — декораторы `AuditXxx`), снимок — `json!`
+  с теми же ключами, что `@Serializable`-класс Kotlin. Бизнес-время агрегат получает аргументом
+  (`save(…, now: Timestamp)` в [`attendance_labels.rs`](crates/domain/src/attendance_labels.rs)), а не часами.
+  Умный конструктор домена с локализованной ошибкой — `LeadSourceDescription::parse(raw, lang)` в
+  [`lead_sources.rs`](crates/domain/src/lead_sources.rs); формат JSON-колонок — в `core`
+  (`CustomFieldDefinition::config`, `compact_json` — запись Kotlin `appJson` без значений по умолчанию), набор
+  целиком с аудитом разницы — [`custom_fields.rs`](crates/domain/src/custom_fields.rs).
+- **Проекция** — [`crates/read/src/refdata.rs`](crates/read/src/refdata.rs): функция
+  `async fn(ctx, conn: &mut PgConnection, …) -> Result<Модель api, AppError>`, один SQL со скоупом по
+  `ctx.org_id`, строки — кортежи `query_as`, собранные в модель `api`; правило видимости — в том же SQL
+  (`branches`: доступные сотруднику филиалы). Данные без БД — тоже проекция
+  ([`sport_catalog.rs`](crates/read/src/sport_catalog.rs)).
+- **Реализация `XxxApi`** — [`crates/server/src/refdata.rs`](crates/server/src/refdata.rs): трейты раздела
+  реализованы на [`AppState`](crates/server/src/state.rs) (как `xxxApi(di.…)` в Kotlin). Команда:
+  разбор ввода (`LeadSourceDescription::parse`) → `self.db.begin()` → агрегат → `tx.commit()`; ошибка `?`
+  откатывает транзакцию на drop. Чтение: `self.db.acquire()` → проекция. Время — `self.clock.now()`.
+  `routes(&state)` раздела подключается в `app()` ([`lib.rs`](crates/server/src/lib.rs)); тест модуля
+  перечисляет все операции раздела по спеке и проверяет, что каждая смонтирована (401 без токена, а не 404).
+- **DB-тест** — `#[cfg(test)] mod tests` рядом с кодом (один тестовый бинарник на крейт),
+  `#[tokio::test]`, `TestDb::new()` и `db.ctx()` (организация и пользователь в базе, контекст сотрудника —
+  [`core/src/testing.rs`](crates/core/src/testing.rs)); пример — тесты в `branches.rs` и `read/src/refdata.rs`.
+  После ожидаемой ошибки SQL транзакция прервана — дальше новая `db.pool.begin()`; аудит проверяется
+  запросом к `audit_logs`. Порт Kotlin-тестов — по смыслу, не построчно.
+- **Тексты** — модуль раздела в `i18n` ([`crates/i18n/src/refdata.rs`](crates/i18n/src/refdata.rs)), константа
+  `Text` на ключ `Messages`, шаблон — функция с `match lang`.
+- **nginx** — одна regex-`location` раздела со списком префиксов в `deploy/nginx/prod.conf.template` и
+  `dev/nginx/dev.conf` (порядок — `deploy/DEPLOY.md`, раздел 9).
+
+Доменных событий раздел 1 не ставит; тест формата `payload`/`event_type` (design.md, D12) появляется с первым
+разделом, который их ставит.
+
+Раздел 2 «Организация и сотрудники» (Org, Employees, Roles, Profile, UserDisplaySettings, Audit) — по тем же
+шаблонам; HTTP-слой — [`crates/server/src/org.rs`](crates/server/src/org.rs). Особенности:
+
+- **Права.** Владелец организации имеет все права (`EmployeeActor::has_permission`, как `DbEmployee.hasPermission`);
+  команды над сотрудниками и ролями — только владельцу (`domain::employees::require_manage_employees`).
+- **Время.** Найм, блокировка, присутствие в списке сотрудников — бизнес-часы (`self.clock.now()`); окно списка
+  сеансов (refresh TTL 30 дней) и сроки письма подтверждения email — системное время, как у Kotlin
+  (`JwtConfig.now()`, `Clock.System` в `EmailVerifications`): `system_now()` в `crates/server/src/auth/`.
+- **Пароли.** Хеши — `domain::passwords` (их пишут смена пароля и выдача доступа); `server::auth::password` —
+  реэкспорт.
+- **Outbox.** Доменных событий раздел не ставит; пишет очередь писем `org_emails` (доступ сотрудника,
+  повторное подтверждение email; адрес ссылки — `CRM_PUBLIC_URL`). Формат писем, ссылка подтверждения, снимок
+  аудита изменения сотрудника и проверка хешей Rust в `PasswordHasher` сверяются с фикстурой, выданной Kotlin, —
+  `crates/server/tests/fixtures/kotlin_section2.json` (тест `crates/server/tests/org.rs`, генератор
+  `GenerateRustSection2Fixture.kt` рядом; хеши Rust для него — `rust_password_hashes.json`, запуск — в KDoc).
+- **Настройки отображения** Rust хранит полным JSON модели, Kotlin — без значений по умолчанию; оба читают оба
+  варианта (поля модели с умолчаниями).
+- **Аватары и логотип.** Ответы раздела несут только `avatarId`: подписывать ссылки через `FileStorage` не нужно.
+- **nginx.** Кроме regex-`location` раздела (с `upload` — раздел 6.1), пути `ProfileApi` под общим `/api/auth` —
+  точные `location =`; остальной `/api/auth` с лимитами частоты остаётся на Kotlin.
+
+Раздел 3 «Клиенты» (Clients, ClientNotes, медсправки, ClientImport) — HTTP-слой
+[`crates/server/src/clients.rs`](crates/server/src/clients.rs), домен `domain::{clients, client_contacts,
+client_notes, enrollments, medical_certificates}`, чтение `read::clients`. Особенности:
+
+- **Событий нет.** Раздел пишет только журнал действий (`audit_logs`); задача на подтверждение справки
+  завершается прямым `UPDATE tasks`, как `Tasks.completeBySystem`. Тест формата событий (D12) не нужен.
+- **«Сегодня» организации** для признаков абонементов и справок — `domain::org::today`: момент `Clock` в поясе
+  организации (`AT TIME ZONE` в SQL), как `OrgCalendar.today()`.
+- **Список клиентов** — один SQL с фиксированным набором параметров (`PgArguments`): незаданный фильтр
+  передаётся `NULL`, условие на него выключается в самом SQL. Признаки абонементов (`ActiveStatus`) считаются
+  в Rust (`athletica_core::subscription`), как в Kotlin.
+- **Выгрузка** — [`crates/server/src/export.rs`](crates/server/src/export.rs) (аналог `TableExport.kt`): CSV
+  пишется вручную по правилам `CSVFormat.DEFAULT` commons-csv (BOM, CRLF, кавычки `QuoteMode.MINIMAL`, защита
+  от формул); Excel — `rust_xlsxwriter` (не побайтно как fastexcel: другие метаданные книги, тот же лист,
+  форматы и ширины колонок).
+- **Ссылки на файлы справки** в карточке подписывает `FileStorage`; загрузку справки из кабинета
+  (`MedicalCertificateUploads.kt`) переводит раздел кабинета.
+- **Импорт** — [`crates/server/src/client_import.rs`](crates/server/src/client_import.rs) (маппинг, коммит),
+  разбор CSV и превью — `read::client_import`, разбор ячеек — `domain::client_import` (аналог `ValueParsers`),
+  корректировка баланса строки — `domain::ledger::adjust` (из главной книги пока только она). Файл читается из
+  хранилища (`FileStorage::get_object`). Тексты ошибок маппинга и строк — русские при любом языке, как в Kotlin.
+  Отличия от Kotlin:
+  - CSV разбирает свой лексер по правилам commons-csv 1.14, а не крейт `csv`: тот молча принимает незакрытую
+    кавычку и символы после закрывающей, Kotlin отвечает на них `CSV_PARSE_FAILED`. `calamine` не нужен: импорт
+    клиентов в Kotlin принимает только CSV (XLSX читает импорт ассистента, задача 12.2).
+  - Источник `use_existing` сверяется со списком источников организации: чужой или несуществующий — ошибка
+    строки «Источник не найден». В Kotlin внешний ключ пропускает источник другой организации.
+  - Строка пишется в своей точке сохранения: доменная ошибка после записи клиента (`FINANCE_AMOUNT_TOO_LARGE`
+    корректировки) откатывает и клиента. В Kotlin клиент остаётся при статусе строки `ERROR`, а ошибка SQL в строке
+    прерывает транзакцию, и следующая строка падает с 500.
+  - Шаблон даты (`dateFormat`) — подмножество `DateTimeFormatter`: поля `d`, `dd`, `M`, `MM`, `y…`/`u…`, литералы
+    и текст в кавычках, строгий разбор с резервированием ширины соседних полей, как у Java. Названия месяцев
+    (`MMM`), необязательные секции `[…]` и прочие буквы дают «не удалось распознать дату», Kotlin их разбирает.
+  - Число кастомного поля — конечное десятичное: `NaN`, `Infinity`, суффиксы `d`/`f` и шестнадцатеричная запись,
+    которые принимает `toDoubleOrNull`, — ошибка строки (в Kotlin `NaN` ломал запись JSON).
+  - Дата в комментарии корректировки («Импорт CSV … от …», UTC) — по `Clock`, а не по системным часам.
+- **nginx.** Раздел переключён на Rust (задача 7.3) одной regex-`location` `^/api/clients/`: под префиксом нет
+  путей других разделов, импорт (`import/{parse,commit}`) переведён вместе с разделом.
+
+## Хранилище файлов
+
+Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),
+реализация — [`crates/server/src/storage.rs`](crates/server/src/storage.rs) (`S3Storage`), в `AppState` — как
+`Arc<dyn FileStorage>`. Два клиента, как у Kotlin: внутренний (`STORAGE_ENDPOINT`) загружает, публичный
+(`STORAGE_PUBLIC_ENDPOINT`) только подписывает ссылки — локально, без сети и без доверия к сертификату публичного
+адреса. Ссылка — path-style, `X-Amz-Expires=3600`, порядок параметров как у MinIO Java. `serve` при старте
+создаёт бакет, если его нет (`ensureBucketExists`). Метаданные — `domain::uploads` (`stored_upload` кладёт файл,
+`StoredUpload::record` пишет строку `uploads`), чтение — `read::uploads::upload_by_id`; подпись ссылки — дело
+реализации `XxxApi` (Uploads — [`crates/server/src/uploads.rs`](crates/server/src/uploads.rs)), ей же
+подписываются аватары и логотипы раздела 2.
+
+**Выбор `object_store` (0.14, фича `aws`), а не `rust-s3`** (design.md, Open Questions) — по пробе на RustFS
+из `dev/` compose: обе библиотеки загружают объект с `Content-Type` и `Content-Disposition` (RustFS отдаёт их по
+ссылке), подписывают ссылку на недоступный публичный адрес без сети и дают URL того же вида, что MinIO Java;
+по числу зависимостей (~170) и чистой сборке (~11 с) они равны. Решили:
+
+- `object_store` — проект Apache Arrow с активной поддержкой; `rust-s3` 0.39 держится за reqwest 0.12, тогда
+  как разделам с HTTP-клиентами (D4) нужен актуальный reqwest 0.13 — с `rust-s3` их было бы два, плюс
+  `attohttpc` и `sysinfo` в дереве;
+- `object_store` берёт ключ как есть (`Path::parse`), без перекодирования сегментов, — ключ в хранилище совпадает
+  с `uploads.object_key`, по которому ссылку подписывает и Kotlin; негодный ключ (`.`/`..`) — 500, а не другой объект;
+- создания бакета в `object_store` нет — `ensure_bucket` шлёт подписанные им же `HEAD`/`PUT` на корень бакета
+  (`HeadBucket`/`CreateBucket`), проверено на RustFS;
+- TLS reqwest — rustls с aws-lc-rs (провайдер ring в rustls 0.23.48 устарел: без постквантовых алгоритмов);
+  aws-lc-sys собирается одним C-компилятором, cmake не нужен (собрано на машине без cmake).
+
+Отличия от Kotlin: лимит тела загрузки 50 МиБ (`formFieldLimit` Ktor по умолчанию) Rust применяет ко всему телу,
+Kotlin — к каждой части формы; превышение в обоих — 400 `INVALID_REQUEST`, а nginx всё равно режет тело на 11 МБ.
+`downloadObject` — `FileStorage::get_object` (импорт клиентов); `deleteObject` (ассистент) переносится с разделом, которому нужен.
+
+## Запуск
+
+```bash
+cargo run --bin athletica -- serve   # из server-rs/; переменные окружения — как у Kotlin (application.conf)
+```
+
+Сервер читает те же переменные, что `application.conf`: `PORT`, `POSTGRES_URL` (JDBC-адрес
+`jdbc:postgresql://…`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `E2E_TEST_HOOKS_TOKEN`, хранилище файлов `STORAGE_ENDPOINT`,
+`STORAGE_PUBLIC_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET` — пока только их; переменные
+остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
+Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12). Отладочная сборка — режим разработки
+(`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без
+`-Dio.ktor.development=true`. С `E2E_TEST_HOOKS_TOKEN` часы тестовые и есть `POST /api/test/clock`.
+
+Рядом с Kotlin в dev — `mise run server-rs` из корня (порт 8081; dev-nginx отправляет на него переведённые разделы,
+`dev/nginx/dev.conf`), образ — `Dockerfile` (distroless, пользователь `nonroot`). Схема сосуществования, перевод и
+откат раздела — `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты в dev ходят на Kotlin `:8080` напрямую, минуя
+dev-nginx: при переводе раздела 7 их адрес API надо перевести на dev-nginx.
+
+## DB-тесты
+
+DB-тесты берут Postgres по `TEST_DATABASE_URL` (пользователь с правом `CREATEDB`): локально — из `dev/` compose,
+в CI — service-контейнер job'а `.github/workflows/server-rs.yml`:
+
+```bash
+export TEST_DATABASE_URL=postgres://athletica:secret@localhost:5433/postgres   # dev/ compose
+```
+
+Тесты хранилища (`server::uploads`) берут RustFS по `TEST_STORAGE_URL` — адрес S3 API с ключами, бакет
+`athletica-rs-test` создаётся сам, файлы разработчика в `athletica-crm` не трогаются. Локально — RustFS из `dev/`
+compose (его root-ключи — `STORAGE_ACCESS_KEY`/`STORAGE_SECRET_KEY` из `mise.local.toml`), в CI — service-контейнер
+`rustfs` того же job'а. Без переменной эти тесты пропускаются с сообщением в выводе (локальный `mise run check-rs`
+без RustFS остаётся зелёным); подпись ссылки и разбор формы проверяются и без неё:
+
+```bash
+export TEST_STORAGE_URL="http://$STORAGE_ACCESS_KEY:$STORAGE_SECRET_KEY@127.0.0.1:9000"   # dev/ compose
+```
+
+Фикстура — `athletica_core::testing` (фича `test-support`, подключается в `[dev-dependencies]`):
+`TestDb::new().await?` даёт свою базу на тест (`db.pool`), созданную `CREATE DATABASE … TEMPLATE` из шаблона
+`athletica_tpl_<хеш файлов схемы>`, и удаляет её при drop. Шаблон наполняется файлами Liquibase
+`server/src/main/resources/db/changelog/changes/*.sql` по имени, файл — одним `raw_sql`, и создаётся один раз
+на набор файлов под advisory lock; изменение файла схемы даёт новый шаблон, старые можно удалить руками.
+`employee_ctx(org_id)` — контекст сотрудника для тестов, аналог Kotlin `employeeContext()`.
+
+Даты и время jiff в sqlx — обёртки крейта `jiff-sqlx` (`timestamptz`, `timestamp`, `date`, `time`, `interval`):
+привязка `.bind(now.to_sqlx())` (трейт `jiff_sqlx::ToSqlx`), чтение — поле или `query_scalar` типа
+`jiff_sqlx::Timestamp` и `.to_jiff()`. Строки с `::timestamptz` не нужны.
+
+Сверка схемы шаблона со схемой Liquibase (тест `template_schema_matches_liquibase`, в обычный прогон не входит):
+базу мигрирует Kotlin, дампы снимает `pg_dump` версии не ниже сервера (в `dev/` — PostgreSQL 18):
+
+```bash
+docker exec dev-postgres-1 psql -U athletica -d postgres -c 'CREATE DATABASE athletica_liquibase'
+POSTGRES_URL=jdbc:postgresql://127.0.0.1:5433/athletica_liquibase PORT=18080 JAVA_OPTS=-Dio.ktor.development=true \
+  server/bin/athletica serve   # из корня; остановить после «Responding at»
+LIQUIBASE_DATABASE_URL=postgres://athletica:secret@localhost:5433/athletica_liquibase \
+  PG_DUMP=/path/to/pg_dump cargo nextest run -p server --run-ignored only template_schema
+```
+
+`PG_DUMP` — команда целиком, например обёртка над `docker run --rm postgres:18-alpine3.23 pg_dump`, если
+локальный `pg_dump` старше сервера (адреса баз в ней переписываются на `host.docker.internal`).
+
+Токены и хеш пароля, выданные Kotlin, — `crates/server/tests/fixtures/kotlin_auth.json`; генератор рядом
+(`GenerateRustAuthFixture.kt`, запуск описан в его KDoc).
+
+## Скорость сборки
+
+Настройки (design.md, D3) — `.cargo/config.toml`: `debug = "line-tables-only"`, зависимости в dev с
+`opt-level = 1`. Линкер не переопределён: на macOS системный ld (ld-prime) не уступает lld, на x86_64 Linux
+rustc с 1.90 сам линкует через rust-lld; mold подключается локально `RUSTFLAGS="-C link-arg=-fuse-ld=mold"`.
+
+Замеры: Apple M4 (10 ядер), Rust 1.100.0, `cargo nextest` 0.9.152, тёплый кэш реестра.
+
+| Сборка | Скелет | Заглушка раздела | Заглушка раздела без `.cargo/config.toml` |
+|---|---|---|---|
+| чистая (`cargo build`) | 0,6 с | 46 с | 14 с |
+| первая сборка тестов + прогон | — | 2,8 с | 2,6 с |
+| правка в `domain` → `cargo nextest run` | — | 1,2–1,3 с | 1,1–1,2 с |
+| правка в `core` → `cargo nextest run` | — | 2,6 с | 2,4 с |
+
+«Заглушка раздела» — скелет с зависимостями из D4, которые понадобятся первым (tokio, axum, tower-http, sqlx
+с postgres/rustls/uuid/rust_decimal, serde, jiff, uuid, tracing, thiserror), функцией и `FromRow`-структурой
+в `domain`, unit-тестом и роутером axum в `main`; в репозиторий не входит. Цель D3 — инкрементальная
+пересборка с тестом ≤ 10 с — выполнена с запасом.
+
+`opt-level = 1` для зависимостей утраивает чистую сборку и не ускоряет инкрементальную: он нужен ради
+скорости самих тестов (argon2, разбор JSON, sqlx), а чистая сборка в CI закрыта кэшем `Swatinem/rust-cache`.
+Пересмотреть, если после группы 3 тесты без него не медленнее.
+
+После каждого переведённого раздела сюда добавляется строка: время инкрементальной пересборки с тестами
+после правки в домене раздела.
+
+| Раздел | правка в `domain` → `cargo nextest run` (все крейты) | → `cargo nextest run -p domain` |
+|---|---|---|
+| 1. Справочники (139 тестов, из них 14 в `domain`) | 4,8–5,9 с | 2,2–3,7 с |
+| 2. Организация и сотрудники (180 тестов, из них 34 в `domain`) | 7,8–9,3 с | 2,2–2,5 с |
+| 3. Клиенты (257 тестов, из них 61 в `domain`) | 8,4–10,1 с | 3,1–3,8 с |
+
+Замер раздела 1 — правка `crates/domain/src/halls.rs`, три прогона, машина под нагрузкой соседних сборок
+(load average ~15); время включает прогон тестов (≈1–2 с всех, 0,9 с `domain`).
+Замер раздела 2 — правка `crates/domain/src/employees.rs`, три прогона, load average ~5; прогон тестов —
+≈2,2–4,5 с всех и 1,1 с `domain`.
+Замер раздела 3 — правка `crates/domain/src/clients.rs`, три прогона, load average ~35 (соседние сборки); прогон
+тестов — ≈3,9–5,7 с всех и 1,5–2,2 с `domain`.

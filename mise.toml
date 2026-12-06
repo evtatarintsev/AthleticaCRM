@@ -3,6 +3,9 @@
 [tools]
 java = "temurin-25"
 node = "24"
+# Rust-сервер (server-rs/): версия совпадает с server-rs/rust-toolchain.toml
+rust = { version = "1.100.0", components = "rustfmt,clippy" }
+"github:nextest-rs/nextest" = { version = "0.9.152", version_prefix = "cargo-nextest-" }
 
 [env]
 _.path = ["{{config_root}}/server/bin"]
@@ -31,6 +34,11 @@ description = "Сгенерировать Kotlin из спеки typespec/: мо
 dir = "typespec"
 run = ["npm ci", "npm run generate:server"]
 
+[tasks."generate:server-rs"]
+description = "Сгенерировать Rust из спеки typespec/: модели, трейты XxxApi и роутеры axum (server-rs/crates/api/src/generated)"
+dir = "typespec"
+run = ["npm ci", "npm run generate:server-rs"]
+
 [tasks."generate:clients"]
 description = "Сгенерировать zod-контракты из спеки typespec/: crm/web/ и cabinet/web/src/api/generated/contracts.ts"
 dir = "typespec"
@@ -54,7 +62,7 @@ run = ["npm ci", "npm run generate:ios"]
 [tasks.generate]
 description = "Сгенерировать код из спеки typespec/ для всех целей"
 # по очереди: все задачи делают npm ci в typespec/
-run = [{ task = "generate:server" }, { task = "generate:clients" }, { task = "generate:fuzz" }, { task = "generate:android" }, { task = "generate:ios" }]
+run = [{ task = "generate:server" }, { task = "generate:server-rs" }, { task = "generate:clients" }, { task = "generate:fuzz" }, { task = "generate:android" }, { task = "generate:ios" }]
 
 [tasks.typespec-test]
 description = "Golden-тесты эмиттеров спеки (typespec/emitters)"
@@ -66,6 +74,12 @@ description = "Запустить веб-сервер в режиме разра
 run = "athletica serve"
 env = { JAVA_OPTS = "-Dio.ktor.development=true" }
 quiet = true
+
+[tasks.server-rs]
+description = "Запустить Rust-сервер (server-rs/) на порту 8081 рядом с Kotlin: dev-nginx отправляет на него переведённые разделы"
+dir = "server-rs"
+run = "cargo run --bin athletica -- serve"
+env = { PORT = "8081" }
 
 [tasks.admin]
 description = "Административные команды: mise run admin org find ЦР (для --help: mise run admin -- --help)"
@@ -107,8 +121,8 @@ dir = "dev"
 run = "docker compose up -d"
 
 [tasks.all]
-description = "Сервер, фронтенд и кабинет клиента разом (параллельно, Ctrl+C останавливает всё)"
-depends = ["server", "web", "cabinet"]
+description = "Серверы Kotlin и Rust, фронтенд и кабинет клиента разом (параллельно, Ctrl+C останавливает всё)"
+depends = ["server", "server-rs", "web", "cabinet"]
 
 [tasks.loc]
 description = "Подсчёт строк кода (cloc): сервер, веб-клиент, кабинет клиента"
@@ -131,6 +145,35 @@ fi
 # SQL-время — привязанные :now / :today от Di.clock; исключение — очереди outbox (повторы и аренда по системному времени)
 if grep -rniE --include='*.kt' '(^|[^.[:alnum:]_])now\(\)|current_date|current_timestamp' domain read usecases | grep -vE '^domain/(events|mail)/'; then
   echo "now()/CURRENT_DATE/CURRENT_TIMESTAMP в SQL: привяжите :now / :today от Di.clock"
+  fail=1
+fi
+exit $fail
+'''
+
+[tasks.check-rs]
+description = "Проверки Rust-сервера (server-rs/): форматирование, clippy без предупреждений, тесты nextest и check-clock-rs"
+dir = "server-rs"
+depends = ["check-clock-rs"]
+run = [
+  "cargo fmt --all --check",
+  "cargo clippy --workspace --all-targets -- -D warnings",
+  "cargo nextest run --workspace",
+]
+
+[tasks.check-clock-rs]
+description = "Бизнес-время Rust-сервера только через Clock: нет Timestamp/Zoned/SystemTime::now() вне разрешённых мест и now()/CURRENT_DATE в SQL domain и read"
+dir = "server-rs/crates"
+run = '''
+fail=0
+# системное время — корень сборки (main.rs), реализации Clock, безопасность (токены, сессии, коды входа кабинета) и метаданные сообщений LLM
+if grep -rnE --include='*.rs' '(Timestamp|Zoned|SystemTime)::now\(' */src | grep -vE '^server/src/main\.rs:|^core/src/clock(\.rs|/)|/(security|auth)/|/clientapp/codes/|/assistant/provider/'; then
+  echo "Системное время вне разрешённых мест: передайте Clock из AppState"
+  fail=1
+fi
+# SQL-время — привязанные $now / $today от Clock; исключение — очереди outbox событий и почты (повторы и аренда по системному времени).
+# CURRENT_DATE/CURRENT_TIMESTAMP ищутся заглавными, как пишется SQL: строчные current_date — обычное имя переменной в Rust
+if grep -rnE --include='*.rs' '(^|[^.:[:alnum:]_])(now|NOW)\(\)|CURRENT_(DATE|TIMESTAMP)' domain/src read/src | grep -vE '^domain/src/(events|mail)/'; then
+  echo "now()/CURRENT_DATE/CURRENT_TIMESTAMP в SQL: привяжите время от Clock параметром запроса"
   fail=1
 fi
 exit $fail

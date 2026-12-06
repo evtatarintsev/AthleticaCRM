@@ -51,7 +51,7 @@ fun Route.sessionsRoutes(api: SessionsApi, employeeJwt: suspend (RoutingCall) ->
     authenticate("EmployeeJwt") {
         post("/api/sessions/{id}/cancel") {
             val authContext = employeeJwt(call)
-            val id = param("id", call.parameters["id"], { decodeJson<SessionId>(it) })
+            val id = param("id", call.pathParameters["id"], { decodeJson<SessionId>(it) })
             context(authContext) { api.cancel(call, id) }
             call.respond(HttpStatusCode.OK, Unit)
         }
@@ -59,7 +59,7 @@ fun Route.sessionsRoutes(api: SessionsApi, employeeJwt: suspend (RoutingCall) ->
     authenticate("EmployeeJwt") {
         post("/api/sessions/{id}/reschedule") {
             val authContext = employeeJwt(call)
-            val id = param("id", call.parameters["id"], { decodeJson<SessionId>(it) })
+            val id = param("id", call.pathParameters["id"], { decodeJson<SessionId>(it) })
             val body = call.receive<RescheduleSessionRequest>()
             val result = context(authContext) { api.reschedule(call, id, body) }
             call.respond(result)

@@ -267,6 +267,48 @@ class AddClientsToGroupTest {
         }
 
     @Test
+    fun `add не записывает клиента чужой организации`() =
+        runTest {
+            val orgId1 = insertOrg("Org 1")
+            val orgId2 = insertOrg("Org 2")
+            val ownClientId = insertClient(orgId1)
+            val foreignClientId = insertClient(orgId2)
+            val groupId = insertGroup(orgId1)
+
+            val error =
+                assertFailsWith<CommonDomainError> {
+                    TestPostgres.db.transaction {
+                        context(ctx(orgId1)) {
+                            enrollments.add(groupId, listOf(ownClientId, foreignClientId))
+                        }
+                    }
+                }
+            assertEquals("CLIENT_NOT_FOUND", error.code)
+            assertEquals(0L, activeEnrollmentCount(ownClientId, groupId))
+            assertEquals(0L, activeEnrollmentCount(foreignClientId, groupId))
+        }
+
+    @Test
+    fun `addToGroups не записывает клиента чужой организации`() =
+        runTest {
+            val orgId1 = insertOrg("Org 1")
+            val orgId2 = insertOrg("Org 2")
+            val foreignClientId = insertClient(orgId2)
+            val groupId = insertGroup(orgId1)
+
+            val error =
+                assertFailsWith<CommonDomainError> {
+                    TestPostgres.db.transaction {
+                        context(ctx(orgId1)) {
+                            enrollments.addToGroups(foreignClientId, listOf(groupId))
+                        }
+                    }
+                }
+            assertEquals("CLIENT_NOT_FOUND", error.code)
+            assertEquals(0L, activeEnrollmentCount(foreignClientId, groupId))
+        }
+
+    @Test
     fun `addToGroups записывает клиента в несколько групп`() =
         runTest {
             val orgId = insertOrg()

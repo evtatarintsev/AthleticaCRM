@@ -139,11 +139,9 @@ import org.athletica.crm.domain.notifications.DbNotifications
 import org.athletica.crm.domain.notifications.Notifications
 import org.athletica.crm.domain.org.DbOrgCalendar
 import org.athletica.crm.domain.org.DbOrganizations
-import org.athletica.crm.domain.org.LocMemCachedOrganizations
 import org.athletica.crm.domain.org.OrgCalendar
 import org.athletica.crm.domain.org.Organizations
 import org.athletica.crm.domain.orgbalance.DbOrgBalances
-import org.athletica.crm.domain.orgbalance.LocMemCachedOrgBalances
 import org.athletica.crm.domain.orgbalance.OrgBalances
 import org.athletica.crm.domain.payment.DbPayments
 import org.athletica.crm.domain.payment.PaymentGateway
@@ -430,8 +428,8 @@ fun Application.di(): Di {
         orgEmails,
         clock = clock,
         emailDispatcher = DbEmailDispatcher(db, orgEmails, mb, checkEvery = 10.seconds),
-        orgBalances = LocMemCachedOrgBalances(DbOrgBalances()),
-        organizations = LocMemCachedOrganizations(DbOrganizations()),
+        orgBalances = DbOrgBalances(),
+        organizations = DbOrganizations(),
         clients = AuditClients(DbClients(), audit),
         branches = AuditBranches(DbBranches(), audit),
         customFieldDefinitions = AuditCustomFieldDefinitions(DbCustomFieldDefinitions(), audit),

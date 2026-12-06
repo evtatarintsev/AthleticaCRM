@@ -4,60 +4,60 @@
 фикстуре базы из шаблона (D9), локализуемые тексты раздела — в `i18n`, реализации `XxxApi` — в `server`;
 раздел считается переведённым, когда `mise run check-rs` зелёный, `mise run e2e` проходит на смешанном
 стенде с разделом на Rust без обновления снимков, а `location`-ы раздела в
-`deploy/nginx/prod.conf.template`, оверлее стенда и `dev/nginx/dev.conf` указывают на Rust. Время инкрементальной пересборки
+`deploy/nginx/prod.conf.template` (его же берёт стенд e2e) и `dev/nginx/dev.conf` указывают на Rust. Время инкрементальной пересборки
 после правки в домене раздела записывается в `server-rs/README.md`.
 
 ## 1. Скелет: workspace, инструменты, сборка
 
-- [ ] 1.1 Создать `server-rs/` (cargo workspace: `core`, `i18n`, `api`, `domain`, `read`, `server`) с `rust-toolchain.toml` и `.cargo/config.toml` (линкер, `debug = "line-tables-only"`, `opt-level = 1` для зависимостей); проверка: `cargo build` проходит, граф зависимостей крейтов совпадает с таблицей D2 (`cargo tree --depth 1 -p read` не содержит `domain`)
-- [ ] 1.2 Добавить Rust в `mise.toml` и задачи `check-rs` (fmt, clippy `-D warnings` + `unwrap_used`/`expect_used`, `missing_docs`, nextest) и `check-clock-rs` по правилам D8; проверка: `mise run check-rs` и `mise run check-clock-rs` зелёные, намеренный `Timestamp::now()` в `domain` роняет `check-clock-rs`
+- [x] 1.1 Создать `server-rs/` (cargo workspace: `core`, `i18n`, `api`, `domain`, `read`, `server`) с `rust-toolchain.toml` и `.cargo/config.toml` (линкер, `debug = "line-tables-only"`, `opt-level = 1` для зависимостей); проверка: `cargo build` проходит, граф зависимостей крейтов совпадает с таблицей D2 (`cargo tree --depth 1 -p read` не содержит `domain`)
+- [x] 1.2 Добавить Rust в `mise.toml` и задачи `check-rs` (fmt, clippy `-D warnings` + `unwrap_used`/`expect_used`, `missing_docs`, nextest) и `check-clock-rs` по правилам D8; проверка: `mise run check-rs` и `mise run check-clock-rs` зелёные, намеренный `Timestamp::now()` в `domain` роняет `check-clock-rs`
 - [ ] 1.3 CI-job для `server-rs` (кэш cargo, service-контейнер Postgres с `TEST_DATABASE_URL`, `mise run check-rs`, `check-clock-rs`); проверка: job зелёный в PR
-- [ ] 1.4 Замерить чистую и инкрементальную сборку на заглушке раздела и записать в `server-rs/README.md` вместе с описанием крейтов и команд; проверка: инкрементальная пересборка с тестом ≤ 10 с
+- [x] 1.4 Замерить чистую и инкрементальную сборку на заглушке раздела и записать в `server-rs/README.md` вместе с описанием крейтов и команд; проверка: инкрементальная пересборка с тестом ≤ 10 с
 
 ## 2. Эмиттер `axum`
 
-- [ ] 2.1 Создать `typespec/bindings/rust.tsp` с привязками всех скаляров `kotlin.tsp` к типам `core`; проверка: каждый скаляр из `kotlin.tsp` имеет привязку (golden-тест на полный список)
-- [ ] 2.2 Реализовать `typespec/emitters/axum`: модели serde, объединения, `Option` для необязательных полей; проверка: golden-тесты в `mise run typespec-test`, сгенерированные модели компилируются
-- [ ] 2.3 Генерировать трейты `XxxApi` и `xxx_routes()` с разбором тела/query, контекстом по схеме аутентификации, multipart и файловыми ответами как в ktor-эмиттере; проверка: golden-тесты, `cargo build -p api`
-- [ ] 2.4 Подключить эмиттер к `mise run generate` (вывод в `server-rs/crates/api/src/generated/`) и к CI-job `contracts`; проверка: `mise run generate` без изменений в дереве после коммита, job `contracts` падает на рассинхроне
-- [ ] 2.5 Обновить `typespec/README.md` (эмиттер axum и привязки); проверка: описанные команды выполняются как написано
+- [x] 2.1 Создать `typespec/bindings/rust.tsp` с привязками всех скаляров `kotlin.tsp` к типам `core`; проверка: каждый скаляр из `kotlin.tsp` имеет привязку (golden-тест на полный список)
+- [x] 2.2 Реализовать `typespec/emitters/axum`: модели serde, объединения, `Option` для необязательных полей; проверка: golden-тесты в `mise run typespec-test`, сгенерированные модели компилируются
+- [x] 2.3 Генерировать трейты `XxxApi` и `xxx_routes()` с разбором тела/query, контекстом по схеме аутентификации, multipart и файловыми ответами как в ktor-эмиттере; проверка: golden-тесты, `cargo build -p api`
+- [x] 2.4 Подключить эмиттер к `mise run generate` (вывод в `server-rs/crates/api/src/generated/`) и к CI-job `contracts`; проверка: `mise run generate` без изменений в дереве после коммита, job `contracts` падает на рассинхроне
+- [x] 2.5 Обновить `typespec/README.md` (эмиттер axum и привязки); проверка: описанные команды выполняются как написано
 
 ## 3. Ядро: `core`, `i18n`, ошибки, хранилище, аутентификация
 
-- [ ] 3.1 `core`: ID-типы, умные конструкторы (`TryFrom` + serde `try_from`), `Money` с `from_db`/`to_db`/`formatted`, `Lang`, права; проверка: unit-тесты на инварианты, арифметику и форматирование `Money` с теми же примерами, что Kotlin-тесты
-- [ ] 3.2 `AppError` с `IntoResponse`, макросы `ensure!`/`ensure_some!`, перевод ошибок sqlx (`on_violation`, SQLSTATE 22 → `InvalidValue`), отказы экстракторов axum → 400 `INVALID_REQUEST`, fallback → 404 `NOT_FOUND`, 401 с текстовым телом как в Kotlin, `CatchPanic` → 500; проверка: тесты статусов и тел для каждого варианта, включая битый JSON, неверный тип поля и неизвестный путь
-- [ ] 3.3 `Clock`, `SystemClock`, `TestClock` (только вперёд, `TEST_CLOCK_BACKWARDS`); проверка: unit-тесты установки и попытки вернуть время назад
-- [ ] 3.4 `i18n`: каркас `Text`, шаблоны, `plural` ru/en, форматирование дат; разбор `Accept-Language` в `server`; проверка: тесты форм множественного числа и разбора заголовка на тех же примерах, что в Kotlin
-- [ ] 3.5 Фикстура тестовой базы (D9): шаблон `athletica_tpl_<хеш>` из Liquibase-файлов в порядке `includeAll` (файл — один `raw_sql`) под advisory lock, база на тест через `CREATE DATABASE … TEMPLATE`; проверка: тест сравнивает `pg_dump --schema-only` шаблона и базы после Liquibase — совпадают; параллельный `cargo nextest run` создаёт шаблон один раз
-- [ ] 3.6 `AppState`, пул sqlx, конфигурация из тех же переменных окружения, что `application.conf` (без Sentry), tracing; проверка: `athletica serve` стартует на стенде, не трогая историю миграций
-- [ ] 3.7 Проверка JWT сотрудника и кабинета (сотрудник — `Authorization`, затем cookie; кабинет — cookie, затем `Authorization`), загрузка сотрудника, отзыв и блокировка по таблице сессий, контексты `EmployeeCtx`/`ClientProfileCtx`/`ClientAccountCtx`, argon2 PHC; проверка: тест принимает токен и хеш, выданные Kotlin-кодом (фикстура), в заголовке и в cookie, и отклоняет отозванную сессию с 401
-- [ ] 3.8 Тестовый хук `/api/test/clock` (тот же контракт и заголовок); проверка: DB-тест/HTTP-тест установки и отказа без токена (404)
+- [x] 3.1 `core`: ID-типы, умные конструкторы (`TryFrom` + serde `try_from`), `Money` с `from_db`/`to_db`/`formatted`, `Lang`, права; проверка: unit-тесты на инварианты, арифметику и форматирование `Money` с теми же примерами, что Kotlin-тесты
+- [x] 3.2 `AppError` с `IntoResponse`, макросы `ensure!`/`ensure_some!`, перевод ошибок sqlx (`on_violation`, SQLSTATE 22 → `InvalidValue`), отказы экстракторов axum → 400 `INVALID_REQUEST`, fallback → 404 `NOT_FOUND`, 401 с текстовым телом как в Kotlin, `CatchPanic` → 500; проверка: тесты статусов и тел для каждого варианта, включая битый JSON, неверный тип поля и неизвестный путь
+- [x] 3.3 `Clock`, `SystemClock`, `TestClock` (только вперёд, `TEST_CLOCK_BACKWARDS`); проверка: unit-тесты установки и попытки вернуть время назад
+- [x] 3.4 `i18n`: каркас `Text`, шаблоны, `plural` ru/en, форматирование дат; разбор `Accept-Language` в `server`; проверка: тесты форм множественного числа и разбора заголовка на тех же примерах, что в Kotlin
+- [x] 3.5 Фикстура тестовой базы (D9): шаблон `athletica_tpl_<хеш>` из Liquibase-файлов в порядке `includeAll` (файл — один `raw_sql`) под advisory lock, база на тест через `CREATE DATABASE … TEMPLATE`; проверка: тест сравнивает `pg_dump --schema-only` шаблона и базы после Liquibase — совпадают; параллельный `cargo nextest run` создаёт шаблон один раз
+- [x] 3.6 `AppState`, пул sqlx, конфигурация из тех же переменных окружения, что `application.conf` (без Sentry), tracing; проверка: `athletica serve` стартует на стенде, не трогая историю миграций
+- [x] 3.7 Проверка JWT сотрудника и кабинета (сотрудник — `Authorization`, затем cookie; кабинет — cookie, затем `Authorization`), загрузка сотрудника, отзыв и блокировка по таблице сессий, контексты `EmployeeCtx`/`ClientProfileCtx`/`ClientAccountCtx`, argon2 PHC; проверка: тест принимает токен и хеш, выданные Kotlin-кодом (фикстура), в заголовке и в cookie, и отклоняет отозванную сессию с 401
+- [x] 3.8 Тестовый хук `/api/test/clock` (тот же контракт и заголовок); проверка: DB-тест/HTTP-тест установки и отказа без токена (404)
 
 ## 4. Деплой и стенд сосуществования
 
-- [ ] 4.1 Dockerfile `server-rs` (multi-stage, минимальный runtime-образ с корневыми сертификатами и базой часовых поясов), сервис в `deploy/docker-compose.prod.yaml` с теми же переменными окружения и `depends_on` на здоровый Kotlin-сервис (владелец схемы), сборка и публикация образа в `.github/workflows/docker.yml`; проверка: образ собирается, контейнер стартует в compose после миграций Kotlin, исходящий HTTPS-запрос и «сегодня» в поясе организации работают в контейнере
-- [ ] 4.2 Оверлей стенда e2e: Rust-сервис, `/api/test/rs/clock`; `setDate` в `e2e/support` ставит время обеим реализациям и падает, если любая установка отклонена; `npm run check` в `e2e/`; проверка: `mise run e2e` зелёный, nginx на Rust пока ничего не отправляет
-- [ ] 4.3 Снять в Kotlin `Di.kt` обёртки `LocMemCachedOrganizations` и `LocMemCachedOrgBalances` (D18); проверка: `./gradlew build`, DB-тест — пояс организации, изменённый прямым SQL, виден следующему запросу
-- [ ] 4.4 Локальная разработка на двух серверах: порт Rust, `mise run server-rs`, маршрутизация переведённых разделов в `dev/nginx/dev.conf` (прокси Vite идёт через dev-nginx или повторяет те же пути); проверка: `mise run all` с двумя серверами открывает CRM и кабинет, запрос к заглушке раздела доходит до Rust
-- [ ] 4.5 Описать схему сосуществования, откат раздела и порядок в `deploy/DEPLOY.md` и раздел про `server-rs` в `CLAUDE.md` (Mandatory Checks: `mise run check-rs`, `check-clock-rs`); проверка: описанные команды выполняются как написано
+- [x] 4.1 Dockerfile `server-rs` (multi-stage, минимальный runtime-образ с корневыми сертификатами и базой часовых поясов), сервис в `deploy/docker-compose.prod.yaml` с теми же переменными окружения и `depends_on` на здоровый Kotlin-сервис (владелец схемы), сборка и публикация образа в `.github/workflows/docker.yml`; проверка: образ собирается, контейнер стартует в compose после миграций Kotlin, исходящий HTTPS-запрос и «сегодня» в поясе организации работают в контейнере
+- [x] 4.2 Оверлей стенда e2e: Rust-сервис, `/api/test/rs/clock`; `setDate` в `e2e/support` ставит время обеим реализациям и падает, если любая установка отклонена; `npm run check` в `e2e/`; проверка: `mise run e2e` зелёный, nginx на Rust пока ничего не отправляет
+- [x] 4.3 Снять в Kotlin `Di.kt` обёртки `LocMemCachedOrganizations` и `LocMemCachedOrgBalances` (D18); проверка: `./gradlew build`, DB-тест — пояс организации, изменённый прямым SQL, виден следующему запросу
+- [x] 4.4 Локальная разработка на двух серверах: порт Rust, `mise run server-rs`, маршрутизация переведённых разделов в `dev/nginx/dev.conf` (прокси Vite идёт через dev-nginx или повторяет те же пути); проверка: `mise run all` с двумя серверами открывает CRM и кабинет, запрос к заглушке раздела доходит до Rust
+- [x] 4.5 Описать схему сосуществования, откат раздела и порядок в `deploy/DEPLOY.md` и раздел про `server-rs` в `CLAUDE.md` (Mandatory Checks: `mise run check-rs`, `check-clock-rs`); проверка: описанные команды выполняются как написано
 
 ## 5. Раздел 1 — справочники
 
-- [ ] 5.1 Перевести Branches, Halls, Disciplines, SportCatalog, LeadSources, AttendanceLabels, CustomFields (домен, проекции, тексты, реализации `XxxApi`) с DB-тестами; проверка: `mise run check-rs`
-- [ ] 5.2 Переключить раздел в nginx и оверлее; проверка: `mise run e2e` на смешанном стенде без обновления снимков; замер пересборки в README
-- [ ] 5.3 Зафиксировать в `server-rs/README.md` шаблоны раздела (проекция, агрегат, реализация `XxxApi`, DB-тест), по которым переводятся следующие; проверка: шаблоны ссылаются на реальные файлы раздела 1
+- [x] 5.1 Перевести Branches, Halls, Disciplines, SportCatalog, LeadSources, AttendanceLabels, CustomFields (домен, проекции, тексты, реализации `XxxApi`) с DB-тестами; проверка: `mise run check-rs`
+- [x] 5.2 Переключить раздел в прод-шаблоне nginx и `dev/nginx/dev.conf`; проверка: `mise run e2e` на смешанном стенде без обновления снимков; замер пересборки в README
+- [x] 5.3 Зафиксировать в `server-rs/README.md` шаблоны раздела (проекция, агрегат, реализация `XxxApi`, DB-тест), по которым переводятся следующие; проверка: шаблоны ссылаются на реальные файлы раздела 1
 
 ## 6. Раздел 2 — организация и сотрудники
 
-- [ ] 6.1 Хранилище файлов (трейт + `object_store`/`rust-s3` по пробе с S3-хранилищем: загрузка, presigned URL, публичный endpoint) и Uploads; проверка: DB/интеграционный тест на rustfs из dev compose
-- [ ] 6.2 Перевести Org, Employees, Roles, Profile, UserDisplaySettings, Audit с DB-тестами и тестом формата payload поставленных доменных событий; проверка: `mise run check-rs`, хеш пароля, записанный Rust (смена пароля, создание сотрудника), принимает Kotlin `PasswordHasher` (фикстура)
-- [ ] 6.3 Переключить раздел — пути `ProfileApi` под `/api/auth` точными `location`-ами, остальной `/api/auth` остаётся на Kotlin; проверка: вход через Kotlin с паролем, изменённым через Rust, и `mise run e2e` (включая загрузку файлов) на смешанном стенде
+- [x] 6.1 Хранилище файлов (трейт + `object_store`/`rust-s3` по пробе с S3-хранилищем: загрузка, presigned URL, публичный endpoint) и Uploads; проверка: DB/интеграционный тест на rustfs из dev compose
+- [x] 6.2 Перевести Org, Employees, Roles, Profile, UserDisplaySettings, Audit с DB-тестами и тестом формата payload поставленных доменных событий; проверка: `mise run check-rs`, хеш пароля, записанный Rust (смена пароля, создание сотрудника), принимает Kotlin `PasswordHasher` (фикстура)
+- [x] 6.3 Переключить раздел — пути `ProfileApi` под `/api/auth` точными `location`-ами, остальной `/api/auth` остаётся на Kotlin; проверка: вход через Kotlin с паролем, изменённым через Rust, и `mise run e2e` (включая загрузку файлов) на смешанном стенде
 
 ## 7. Раздел 3 — клиенты
 
-- [ ] 7.1 Перевести Clients, ClientNotes, медсправки с DB-тестами проекций списка (фильтры, сортировка, пагинация, кастомные поля) и тестами формата событий; проверка: `mise run check-rs`
-- [ ] 7.2 Перевести ClientImport (csv, calamine) с тестами разбора строк и ошибок строки; проверка: тесты на файлах-примерах из Kotlin-тестов
-- [ ] 7.3 Переключить раздел; проверка: `mise run e2e` на смешанном стенде
+- [x] 7.1 Перевести Clients, ClientNotes, медсправки с DB-тестами проекций списка (фильтры, сортировка, пагинация, кастомные поля) и тестами формата событий; проверка: `mise run check-rs`
+- [x] 7.2 Перевести ClientImport (csv, calamine) с тестами разбора строк и ошибок строки; проверка: тесты на файлах-примерах из Kotlin-тестов
+- [x] 7.3 Переключить раздел; проверка: `mise run e2e` на смешанном стенде
 
 ## 8. Раздел 4 — группы и расписание
 

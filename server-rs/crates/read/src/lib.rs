@@ -1,0 +1,14 @@
+//! Проекции для экранов — чтение; возвращают модели `api`.
+//!
+//! Не зависит от `domain`: проекция — SQL по таблицам, а не агрегаты (design.md, D2). Проекция — функция
+//! `(ctx, conn, …) -> Result<Модель, AppError>` с одним SQL (и `COUNT` для пагинации) и скоупом по
+//! организации, без трейта (D7); модули — по разделам фронтенда.
+
+pub mod audit;
+pub mod client_import;
+pub mod clients;
+pub mod employees;
+pub mod profile;
+pub mod refdata;
+pub mod sport_catalog;
+pub mod uploads;

@@ -23,6 +23,18 @@ mise run check-clock   # бизнес-время только через Di.cloc
 (кроме очередей outbox `domain/events/`, `domain/mail/`). Технические `created_at` / `updated_at`
 остаются на `DEFAULT now()` колонки.
 
+When touching `server-rs/` (Rust-сервер, на который раздел за разделом переводится `server/`, см. `server-rs/README.md`
+и `openspec/changes/rust-server-migration/`), additionally run from the root:
+```bash
+mise run check-rs        # cargo fmt --check, clippy -D warnings, nextest; включает check-clock-rs
+mise run check-clock-rs  # бизнес-время Rust только через Clock (отдельно — быстрая проверка)
+```
+DB-тестам нужен `TEST_DATABASE_URL` (см. `server-rs/README.md`, «DB-тесты»). Пока работают оба сервера, схемой
+владеет Kotlin/Liquibase (новые миграции — в `server/`), воркеры и CLI — у Kotlin; nginx отправляет на Rust
+`location`-ы переведённых разделов. Переключение или откат раздела меняет `deploy/nginx/prod.conf.template` и
+`dev/nginx/dev.conf` и требует `mise run e2e` — порядок в `deploy/DEPLOY.md`, раздел 9. Переменные окружения
+у `server` и `server-rs` в `deploy/docker-compose.prod.yaml` общие (якорь `&server-env`).
+
 When touching `crm/web/` (React-фронтенд), additionally run inside `crm/web/`:
 ```bash
 npm run format
@@ -58,10 +70,10 @@ mise run generate        # спека компилируется, код ген�
 Схемы запросов и ответов описываются в спеке `typespec/main.tsp`, а не в Kotlin: модели сервера
 (`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и контракты клиентов генерируются из неё.
 После изменения схем или маршрутов поправить спеку, перегенерировать и закоммитить `server/.../api/generated/`,
-`crm/web/src/api/generated/`, `cabinet/web/src/api/generated/`, `cabinet/android/.../api/generated/`
+`server-rs/crates/api/src/generated/`, `crm/web/src/api/generated/`, `cabinet/web/src/api/generated/`, `cabinet/android/.../api/generated/`
 и `cabinet/ios/Cabinet/API/Generated/` (CI job `contracts` fails otherwise; мобильные контракты CI пока не сверяет):
 ```bash
-mise run generate   # модели сервера + zod-контракты web и cabinet + клиенты Android и iOS
+mise run generate   # модели сервера (Kotlin и Rust) + zod-контракты web и cabinet + клиенты Android и iOS
 ```
 
 ### Environment Variables
@@ -134,6 +146,8 @@ mise run admin org find ЦР   # = server/bin/athletica admin org find ЦР
 
 ### Modules
 - **server**: Ktor backend (REST API, database access, business logic) — общий для CRM и кабинета; самостоятельный Gradle-проект
+- **server-rs**: Rust-сервер (cargo workspace), на который переводится `server/`; рядом с Kotlin на :8081
+  (`mise run server-rs`, оба сервера с фронтендами — `mise run all`), см. `server-rs/README.md`
 - **crm/web**: веб-фронтенд CRM (с лендингом) — TypeScript + React + Vite, отдаётся с `/`, см. `crm/web/README.md`
 - **cabinet/web**: веб-кабинет клиента, см. `cabinet/web/README.md`
 - **cabinet/android**: Android-кабинет клиента (прототип) — Kotlin + Jetpack Compose, самостоятельный Gradle-проект;

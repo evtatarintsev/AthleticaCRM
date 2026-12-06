@@ -1,0 +1,43 @@
+//! Библиотека сервера: общий HTTP-слой, реализации `XxxApi`, ручные маршруты, адаптеры провайдеров,
+//! `AppState`, воркеры; `main.rs` — только корень сборки.
+
+pub mod auth;
+pub mod client_import;
+pub mod clients;
+pub mod config;
+pub mod export;
+pub mod http;
+pub mod lang;
+pub mod org;
+pub mod refdata;
+pub mod state;
+pub mod storage;
+pub mod test_hooks;
+pub mod uploads;
+
+use std::sync::Arc;
+
+use axum::Router;
+use tower_http::trace::{DefaultOnResponse, TraceLayer};
+use tracing::Level;
+
+use crate::state::AppState;
+use crate::test_hooks::test_hooks_routes;
+
+/// Приложение: маршруты над состоянием [state] с ответами на ошибки и журналом запросов (ответы — на уровне
+/// INFO, как `CallLogging` Kotlin).
+pub fn app(state: Arc<AppState>) -> Router {
+    let mut router = Router::new();
+    if let Some(token) = &state.test_hooks_token {
+        router = router.merge(test_hooks_routes(token.clone()));
+    }
+    let router = router
+        .with_state(state.clone())
+        .merge(refdata::routes(&state))
+        .merge(org::routes(&state))
+        .merge(uploads::routes(&state))
+        .merge(clients::routes(&state))
+        .merge(client_import::routes(&state));
+    http::with_error_handling(router)
+        .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
+}

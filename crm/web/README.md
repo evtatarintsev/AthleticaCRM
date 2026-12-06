@@ -8,7 +8,7 @@ KMP-клиент, который он заменил, удалён (см. `opens
 
 ```bash
 npm ci            # зависимости
-npm run dev       # dev-сервер на :5173, /api → Ktor :8080 (или API_PROXY=http://…)
+npm run dev       # dev-сервер на :5173, /api → dev-nginx https://app.athletica.crm (или API_PROXY=http://localhost:8080)
 npm run check     # typecheck + eslint + prettier --check + тесты
 npm run format    # prettier --write
 npm run build     # сборка в dist/

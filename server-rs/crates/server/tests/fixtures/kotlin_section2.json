@@ -1,0 +1,250 @@
+{
+    "hashes": [
+        {
+            "password": "s3cret-pass",
+            "hash": "$argon2id$v=19$m=19456,t=2,p=1$5CM2Zk+eZnjlt2vGDozwrQ$mX7ToBsntXT/mEtWacM3L5no9OYKPaITpmzy9HzGvVo"
+        },
+        {
+            "password": "Пароль-123 secret",
+            "hash": "$argon2id$v=19$m=19456,t=2,p=1$ZKABy8kwKMRjGVDxpq/RaQ$3oWKKzgUp2KgjR7mjDnXgDSGbUFIarM3rvH2VsTSpLI"
+        },
+        {
+            "password": "p@ss \"quoted\" <tag> & ✓",
+            "hash": "$argon2id$v=19$m=19456,t=2,p=1$NxTgnHvbXNdKJN2ZLwsVqA$H88Yn7fztfNVTrQURWXHV58x29n3e3T3sLGitn9dyWQ"
+        }
+    ],
+    "verdicts": [
+        {
+            "password": "s3cret-pass",
+            "right": true,
+            "wrong": false
+        },
+        {
+            "password": "Пароль-123 secret",
+            "right": true,
+            "wrong": false
+        },
+        {
+            "password": "p@ss \"quoted\" <tag> & ✓",
+            "right": true,
+            "wrong": false
+        }
+    ],
+    "accessEmail": {
+        "input": {
+            "name": "Анна <O'Neil> & \"Ко\"",
+            "email": "anna+crm@example.com",
+            "password": "p@ss <b>&"
+        },
+        "email": {
+            "subject": "Доступ в AthleticaCRM",
+            "text": "Здравствуйте, Анна <O'Neil> & \"Ко\"!\n\nАдминистратор предоставил вам доступ в AthleticaCRM.\n\nЛогин: anna+crm@example.com\nПароль: p@ss <b>&\n\nПосле входа вы можете сменить пароль в настройках профиля.",
+            "html": "<p>Здравствуйте, <b>Анна <O'Neil> & \"Ко\"</b>!</p>\n<p>Администратор предоставил вам доступ в AthleticaCRM.</p>\n<p><b>Логин:</b> anna+crm@example.com<br>\n<b>Пароль:</b> p@ss <b>&</p>\n<p>После входа вы можете сменить пароль в настройках профиля.</p>",
+            "to": [
+                "anna+crm@example.com"
+            ]
+        }
+    },
+    "registrationEmail": {
+        "input": {
+            "publicUrl": "https://app.e2e.test/",
+            "token": "Ab-_09xyz",
+            "name": "Анна <O'Neil> & \"Ко\"",
+            "email": "anna+crm@example.com"
+        },
+        "link": "https://app.e2e.test/confirm-email#token=Ab-_09xyz",
+        "ru": {
+            "subject": "Добро пожаловать в AthleticaCRM",
+            "text": "Добро пожаловать в AthleticaCRM\n\nЗдравствуйте, Анна <O'Neil> & \"Ко\"!\n\nСпасибо за регистрацию! Подтвердите ваш email. Вы уже можете работать в CRM без ограничений.\n\nСсылка действует 24 часа. Если кнопка не работает, откройте ссылку ниже.\n\nПодтвердить email: https://app.e2e.test/confirm-email#token=Ab-_09xyz\n\nВы получили письмо, потому что этот адрес указан при регистрации в AthleticaCRM. Если это были не вы, просто проигнорируйте письмо.",
+            "html": "<!doctype html><html lang=\"ru\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>\n<body style=\"margin:0;background:#f4f6f8;color:#182230;font-family:Arial,sans-serif;line-height:1.6\">\n<div style=\"max-width:560px;margin:24px auto;padding:24px;background:#ffffff;overflow-wrap:anywhere;word-break:break-word\">\n<p style=\"font-size:20px;font-weight:bold;color:#176b55\">AthleticaCRM</p><h1 style=\"font-size:24px\">Добро пожаловать в AthleticaCRM</h1>\n<p>Здравствуйте, Анна &lt;O&#39;Neil&gt; &amp; &quot;Ко&quot;!</p>\n<p>Спасибо за регистрацию! Подтвердите ваш email. Вы уже можете работать в CRM без ограничений.</p><p>Ссылка действует 24 часа. Если кнопка не работает, откройте ссылку ниже.</p>\n<p><a href=\"https://app.e2e.test/confirm-email#token=Ab-_09xyz\" style=\"display:inline-block;max-width:100%;box-sizing:border-box;padding:12px 20px;background:#176b55;color:#ffffff;border-radius:6px;text-decoration:none\">Подтвердить email</a></p><p><a href=\"https://app.e2e.test/confirm-email#token=Ab-_09xyz\" style=\"color:#176b55;word-break:break-all\">https://app.e2e.test/confirm-email#token=Ab-_09xyz</a></p>\n<hr style=\"border:0;border-top:1px solid #e1e5ea\"><p style=\"font-size:13px;color:#52606d\">Вы получили письмо, потому что этот адрес указан при регистрации в AthleticaCRM. Если это были не вы, просто проигнорируйте письмо.</p>\n</div></body></html>",
+            "to": [
+                "anna+crm@example.com"
+            ]
+        },
+        "en": {
+            "subject": "Welcome to AthleticaCRM",
+            "text": "Welcome to AthleticaCRM\n\nHello, Анна <O'Neil> & \"Ко\"!\n\nThank you for signing up! Please confirm your email. You can already use the CRM without restrictions.\n\nThe link expires in 24 hours. If the button does not work, open the link below.\n\nConfirm email: https://app.e2e.test/confirm-email#token=Ab-_09xyz\n\nYou received this email because this address was used to sign up for AthleticaCRM. If this was not you, simply ignore this email.",
+            "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>\n<body style=\"margin:0;background:#f4f6f8;color:#182230;font-family:Arial,sans-serif;line-height:1.6\">\n<div style=\"max-width:560px;margin:24px auto;padding:24px;background:#ffffff;overflow-wrap:anywhere;word-break:break-word\">\n<p style=\"font-size:20px;font-weight:bold;color:#176b55\">AthleticaCRM</p><h1 style=\"font-size:24px\">Welcome to AthleticaCRM</h1>\n<p>Hello, Анна &lt;O&#39;Neil&gt; &amp; &quot;Ко&quot;!</p>\n<p>Thank you for signing up! Please confirm your email. You can already use the CRM without restrictions.</p><p>The link expires in 24 hours. If the button does not work, open the link below.</p>\n<p><a href=\"https://app.e2e.test/confirm-email#token=Ab-_09xyz\" style=\"display:inline-block;max-width:100%;box-sizing:border-box;padding:12px 20px;background:#176b55;color:#ffffff;border-radius:6px;text-decoration:none\">Confirm email</a></p><p><a href=\"https://app.e2e.test/confirm-email#token=Ab-_09xyz\" style=\"color:#176b55;word-break:break-all\">https://app.e2e.test/confirm-email#token=Ab-_09xyz</a></p>\n<hr style=\"border:0;border-top:1px solid #e1e5ea\"><p style=\"font-size:13px;color:#52606d\">You received this email because this address was used to sign up for AthleticaCRM. If this was not you, simply ignore this email.</p>\n</div></body></html>",
+            "to": [
+                "anna+crm@example.com"
+            ]
+        }
+    },
+    "updateAuditData": "{}",
+    "displaySettings": [
+        {
+            "input": {},
+            "stored": {}
+        },
+        {
+            "input": {
+                "clients": {
+                    "columns": [
+                        "groups",
+                        "memberships",
+                        "balance"
+                    ],
+                    "sort": null,
+                    "savedViews": []
+                },
+                "groups": {
+                    "columns": []
+                },
+                "dashboard": {
+                    "widgets": [],
+                    "layout": []
+                }
+            },
+            "stored": {}
+        },
+        {
+            "input": {
+                "clients": {
+                    "columns": [
+                        "balance"
+                    ],
+                    "sort": {
+                        "columnId": "name",
+                        "direction": "Asc"
+                    },
+                    "savedViews": [
+                        {
+                            "id": "v1",
+                            "name": "Должники",
+                            "filterJson": {
+                                "debt": true,
+                                "tag": null
+                            },
+                            "sort": null
+                        }
+                    ]
+                },
+                "tasks": {
+                    "savedViews": [
+                        {
+                            "id": "v2",
+                            "name": "Мои",
+                            "filterJson": [],
+                            "sort": {
+                                "columnId": "due",
+                                "direction": "Desc"
+                            }
+                        }
+                    ]
+                },
+                "employees": {
+                    "columns": [
+                        "roles"
+                    ]
+                },
+                "dashboard": {
+                    "widgets": [
+                        {
+                            "type": "birthdays",
+                            "id": "0190a0b0-0000-7000-8000-000000000001",
+                            "title": null,
+                            "window": "TODAY",
+                            "limit": 10
+                        },
+                        {
+                            "type": "debtors",
+                            "id": "0190a0b0-0000-7000-8000-000000000002",
+                            "title": "Долги",
+                            "limit": 5
+                        },
+                        {
+                            "type": "sessions",
+                            "id": "0190a0b0-0000-7000-8000-000000000003"
+                        },
+                        {
+                            "type": "unclosedSessions",
+                            "id": "0190a0b0-0000-7000-8000-000000000004",
+                            "limit": 10
+                        },
+                        {
+                            "type": "birthdays",
+                            "id": "0190a0b0-0000-7000-8000-000000000005",
+                            "window": "WEEK",
+                            "limit": 3
+                        }
+                    ],
+                    "layout": [
+                        "0190a0b0-0000-7000-8000-000000000002",
+                        "0190a0b0-0000-7000-8000-000000000001"
+                    ]
+                }
+            },
+            "stored": {
+                "clients": {
+                    "columns": [
+                        "balance"
+                    ],
+                    "sort": {
+                        "columnId": "name",
+                        "direction": "Asc"
+                    },
+                    "savedViews": [
+                        {
+                            "id": "v1",
+                            "name": "Должники",
+                            "filterJson": {
+                                "debt": true,
+                                "tag": null
+                            }
+                        }
+                    ]
+                },
+                "employees": {
+                    "columns": [
+                        "roles"
+                    ]
+                },
+                "tasks": {
+                    "savedViews": [
+                        {
+                            "id": "v2",
+                            "name": "Мои",
+                            "filterJson": [],
+                            "sort": {
+                                "columnId": "due",
+                                "direction": "Desc"
+                            }
+                        }
+                    ]
+                },
+                "dashboard": {
+                    "widgets": [
+                        {
+                            "type": "birthdays",
+                            "id": "0190a0b0-0000-7000-8000-000000000001"
+                        },
+                        {
+                            "type": "debtors",
+                            "id": "0190a0b0-0000-7000-8000-000000000002",
+                            "title": "Долги",
+                            "limit": 5
+                        },
+                        {
+                            "type": "sessions",
+                            "id": "0190a0b0-0000-7000-8000-000000000003"
+                        },
+                        {
+                            "type": "unclosedSessions",
+                            "id": "0190a0b0-0000-7000-8000-000000000004"
+                        },
+                        {
+                            "type": "birthdays",
+                            "id": "0190a0b0-0000-7000-8000-000000000005",
+                            "window": "WEEK",
+                            "limit": 3
+                        }
+                    ],
+                    "layout": [
+                        "0190a0b0-0000-7000-8000-000000000002",
+                        "0190a0b0-0000-7000-8000-000000000001"
+                    ]
+                }
+            }
+        }
+    ]
+}

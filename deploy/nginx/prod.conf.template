@@ -107,6 +107,10 @@ server {
     # Страницы CRM нельзя встраивать в чужие сайты; исключение — виджет расписания ниже
     add_header Content-Security-Policy "frame-ancestors 'none'" always;
 
+    # Маршруты окружения поверх прод-набора: стенд e2e кладёт сюда тестовый хук Rust-сервера
+    # (e2e/stand/nginx/); в проде каталога нет, include по маске без совпадений ничего не добавляет.
+    include /etc/nginx/snippets/app.d/*.conf;
+
     # Ход помощника с вложениями длится до 180 с (распознавание фото и подготовка импорта)
     location /api/assistant/ {
         resolver           127.0.0.11 valid=10s;
@@ -137,6 +141,78 @@ server {
         resolver           127.0.0.11 valid=10s;
         set $upstream      http://server:8080;
         proxy_pass         $upstream;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    # Разделы на Rust (deploy/DEPLOY.md, раздел 9); тот же список путей — в dev/nginx/dev.conf.
+    # Раздел 1 «Справочники».
+    location ~ ^/api/(branches|halls|disciplines|sport-catalog|lead-sources|attendance-labels|custom-fields)/ {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    # Раздел 2 «Организация и сотрудники» с загрузкой файлов.
+    location ~ ^/api/(org|employees|audit|display-settings|upload)(/|$) {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    # ProfileApi раздела 2 под общим /api/auth — точными путями; остальной /api/auth с лимитами — на Kotlin.
+    location = /api/auth/me {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+    location = /api/auth/me/update {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+    location = /api/auth/me/change-password {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+    location = /api/auth/me/resend-email-confirmation {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    # Раздел 3 «Клиенты» целиком, с импортом CSV.
+    location ~ ^/api/clients/ {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;

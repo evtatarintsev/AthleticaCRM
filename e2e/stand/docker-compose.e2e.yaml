@@ -12,6 +12,13 @@ services:
       wiremock:
         condition: service_healthy
 
+  # Rust-реализация API (openspec rust-server-migration). nginx стенда отправляет на неё только переведённые
+  # разделы (их location-ы — в прод-шаблоне) и тестовый хук /api/test/rs/clock (stand/nginx/).
+  server-rs:
+    image: athletica-server-rs:e2e-${E2E_STAND:-local}
+    build:
+      context: ../server-rs
+
   frontend:
     image: athletica-frontend:e2e-${E2E_STAND:-local}
     build:
@@ -26,6 +33,7 @@ services:
     ports: !reset []
     volumes:
       - ../e2e/stand/.letsencrypt:/etc/letsencrypt:ro
+      - ../e2e/stand/nginx:/etc/nginx/snippets/app.d:ro
     networks:
       default:
         aliases:

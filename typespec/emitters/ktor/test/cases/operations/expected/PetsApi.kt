@@ -19,7 +19,7 @@ fun Route.petsRoutes(api: PetsApi) {
         call.respond(result)
     }
     get("/pets/{id}") {
-        val id = param("id", call.parameters["id"], String::toLongOrNull)
+        val id = param("id", call.pathParameters["id"], String::toLongOrNull)
         val traceId = param("x-trace-id", call.request.headers["x-trace-id"], { it })
         val result = api.read(call, id, traceId)
         call.respond(result)
@@ -30,7 +30,7 @@ fun Route.petsRoutes(api: PetsApi) {
         call.respond(result)
     }
     delete("/pets/{id}") {
-        val id = param("id", call.parameters["id"], String::toLongOrNull)
+        val id = param("id", call.pathParameters["id"], String::toLongOrNull)
         api.delete(call, id)
         call.respond(HttpStatusCode.NoContent)
     }

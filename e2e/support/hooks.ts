@@ -19,10 +19,15 @@ export async function drain(request: APIRequestContext): Promise<void> {
  * Переводит бизнес-часы стенда на момент [iso] (ISO-8601, например `2027-02-01T09:00:00Z`); дальше время
  * идёт от него. Назад нельзя: момент раньше текущего отклоняется. Сроки токенов и сессий остаются на
  * системном времени, поэтому вход не слетает.
+ *
+ * Пока API обслуживают Kotlin и Rust (openspec `rust-server-migration`, design D13), время ставится обоим:
+ * Rust-хук стенд публикует как `/api/test/rs/clock`. Отказ любого — падение, чтобы часы не разошлись молча.
  */
 export async function setClock(request: APIRequestContext, iso: string): Promise<void> {
-  const response = await request.post("/api/test/clock", { headers: HEADERS, data: { now: iso } });
-  expect(response.status(), `setClock(${iso}): ${await response.text()}`).toBe(200);
+  for (const path of ["/api/test/clock", "/api/test/rs/clock"]) {
+    const response = await request.post(path, { headers: HEADERS, data: { now: iso } });
+    expect(response.status(), `setClock(${iso}) ${path}: ${await response.text()}`).toBe(200);
+  }
 }
 
 /** Фоновые задачи, которые запускает {@link runJob}. */
@@ -43,7 +48,7 @@ export async function runJob(request: APIRequestContext, job: Job): Promise<void
  */
 export async function hookStatus(
   request: APIRequestContext,
-  path: "clock" | "jobs/run",
+  path: "clock" | "rs/clock" | "jobs/run",
   data: unknown,
 ): Promise<number> {
   return (await request.post(`/api/test/${path}`, { headers: HEADERS, data })).status();

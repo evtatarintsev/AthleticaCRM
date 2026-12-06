@@ -387,12 +387,10 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 команды `SaleActions` — `return_sale`, `cancel`), `domain::client_payments` целиком (`pay`, `payout`, `adjust`,
 `reverse`), `domain::cash_operations` (`CashOperations`: приход, расход, перевод, сторно), из касс и статей —
 `domain::cash_accounts::{by_id, ensure_active, ensure_transactions_access, article_by_id, system_article}`; карточка
-продажи — `read::sales::detail` (`DbSaleDetailView`, фрагменты `FinanceSql`). Особенности:
+продажи — `read::sales::detail` (`DbSaleDetailView`; фрагменты `FinanceSql` — `read::finance`). Особенности:
 
-- **Граница с 9.2.** `FinanceApi` (пополнение, выплата, корректировка, сторно оплат, приход, расход, перевод, сторно
-  операций), `CashAccountsApi`, `CashArticlesApi`, `OrgBalanceApi`, `ReportsApi` и их проекции не реализованы; доменные
-  операции, которые вызывает `FinanceApi`, готовы и покрыты DB-тестами. Фрагменты SQL доступа к кассам
-  (`CASH_ACCESS_SQL` и др.) пока живут в `read::sales`: журналу 9.2 они понадобятся там же.
+- **Граница с 9.2.** Маршруты над этими операциями (`FinanceApi`) и проекции журнала и ДДС — задача 9.2, часть a
+  (ниже); `CashAccountsApi`, `CashArticlesApi`, `OrgBalanceApi`, `ReportsApi` — часть b.
 - **Время.** Книга — на момент `Clock` (`Ledger::new(self.clock.now())`); дата возврата и выплаты по нему, «сегодня»
   карточки (кассир отменяет свою оплату, записанную сегодня) — `domain::org::today`.
 - **События.** Продажи, оплаты и кассовые операции доменных событий не ставят (как в Kotlin) — тест формата (D12) не

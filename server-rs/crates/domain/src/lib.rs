@@ -33,3 +33,4 @@ pub mod schedule_sync;
 pub mod sessions;
 pub mod storage;
 pub mod uploads;
+pub mod widgets;

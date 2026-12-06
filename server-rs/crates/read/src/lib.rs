@@ -18,6 +18,7 @@ mod session_sql;
 pub mod sessions;
 pub mod sport_catalog;
 pub mod uploads;
+pub mod widgets;
 
 #[cfg(test)]
 mod testing;

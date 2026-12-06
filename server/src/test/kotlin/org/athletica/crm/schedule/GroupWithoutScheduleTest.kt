@@ -2,7 +2,8 @@ package org.athletica.crm.schedule
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.entityids.GroupId
@@ -17,6 +18,7 @@ import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /**
  * Тесты независимости расписания от группы: изменение сведений о группе не трогает
@@ -26,7 +28,7 @@ class GroupWithoutScheduleTest {
     private val groups = DbGroups(DbScheduleSync(systemCalendar()))
     private val schedule = DbGroupSchedule(systemCalendar())
     private val fixture = ScheduleFixture()
-    private val today = java.time.LocalDate.now().toKotlinLocalDate()
+    private val today = Clock.System.todayIn(TimeZone.UTC)
 
     @Before
     fun setUp() {

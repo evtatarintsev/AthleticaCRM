@@ -3,7 +3,6 @@ package org.athletica.crm.read.groups
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.todayIn
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.generated.models.GroupDetailResponse
@@ -132,10 +131,10 @@ class DbGroupDetailViewTest {
                 """
                 INSERT INTO schedule_slots (org_id, group_id, day_of_week, start_time, end_time, hall_id, validity)
                 VALUES (:orgId, :groupId, 'WEDNESDAY'::day_of_week, '18:00'::time, '19:00'::time, :hallId,
-                        daterange(CURRENT_DATE, NULL))
+                        daterange(:today, NULL))
                 """.trimIndent(),
             )
-            .bind("orgId", orgId).bind("groupId", groupId).bind("hallId", hallId)
+            .bind("orgId", orgId).bind("groupId", groupId).bind("hallId", hallId).bind("today", Clock.System.todayIn(TimeZone.UTC))
             .execute()
     }
 
@@ -230,7 +229,7 @@ class DbGroupDetailViewTest {
             val groupId = insertGroup(orgId, "Йога")
             val oldHall = insertHall(orgId, "Старый зал")
             val newHall = insertHall(orgId, "Новый зал")
-            val today = java.time.LocalDate.now().toKotlinLocalDate()
+            val today = Clock.System.todayIn(TimeZone.UTC)
             val changeAt = today.plusDays(30)
             insertSlotWithValidity(orgId, groupId, oldHall, today, changeAt)
             insertSlotWithValidity(orgId, groupId, newHall, changeAt, null)

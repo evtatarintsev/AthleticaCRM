@@ -4,7 +4,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { useI18n } from "@/i18n/context";
 import { hasPermission, useSession } from "@/query/session";
 import { PageHeader } from "@/ui/PageHeader";
-import { reportFilter, type ReportSearch } from "./reportSearch";
+import { reportFilter, useOrgToday, type ReportSearch } from "./reportSearch";
 import { visibleReports } from "./registry";
 
 /**
@@ -24,6 +24,7 @@ export function ReportPage({
 }) {
   const { t } = useI18n();
   const session = useSession(api);
+  const today = useOrgToday(api);
   if (!hasPermission(session, "CAN_VIEW_REPORTS")) {
     return (
       <section>
@@ -47,7 +48,7 @@ export function ReportPage({
   return (
     <Screen
       api={api}
-      filter={reportFilter(search)}
+      filter={reportFilter(search, today)}
       search={search}
       onSearchChange={onSearchChange}
     />

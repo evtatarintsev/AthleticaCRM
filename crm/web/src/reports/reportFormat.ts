@@ -78,10 +78,21 @@ export function reportChangeView(
   };
 }
 
-/** Даты периода [range] строкой: «1 ноября – 27 ноября». */
-export function formatRange(i18n: I18n, range: DateRange): string {
-  return i18n.t("reports.range", {
-    from: i18n.format.dayMonth(range.from),
-    to: i18n.format.dayMonth(range.to),
-  });
+/** Даты периода [range] строкой: «1–27 ноября 2026 г.». */
+export function formatRange(i18n: Pick<I18n, "format">, range: DateRange): string {
+  return i18n.format.dateRange(range.from, range.to);
+}
+
+/** Подпись значения [value] за прошлый период [basePeriod]: «за 1–27 сентября 2026 г. было 161 шт.». */
+export function baseNote(
+  i18n: Pick<I18n, "t" | "format">,
+  basePeriod: DateRange,
+  value: string,
+): string {
+  return i18n.t("reports.base.was", { range: formatRange(i18n, basePeriod), value });
+}
+
+/** Подпись плитки с изменением [change]: «▲ 9,2% к прошлому периоду». */
+export function changeNote(i18n: Pick<I18n, "t">, change: ReportChangeView): string {
+  return i18n.t("reports.change.toBase", { change: change.text });
 }

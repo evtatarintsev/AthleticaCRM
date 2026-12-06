@@ -7,7 +7,7 @@ import { PageHeader } from "@/ui/PageHeader";
 import { groupColor } from "./charts/colors";
 import { ReportFilters } from "./ReportFilters";
 import { formatRange } from "./reportFormat";
-import { reportFilter, type ReportSearch } from "./reportSearch";
+import { reportFilter, useOrgToday, type ReportSearch } from "./reportSearch";
 import { ReportsTable } from "./ReportsTable";
 import { reportsTableQuery } from "./reportsTableQuery";
 import { ReportStubCard } from "./ReportStubCard";
@@ -63,7 +63,7 @@ function ReportsContent({
 }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const filter = reportFilter(search);
+  const filter = reportFilter(search, useOrgToday(api));
   const periods = useQuery(reportsTableQuery(api, branchId, filter)).data;
   return (
     <section className="max-w-7xl min-w-0 space-y-6">

@@ -13,6 +13,8 @@ export interface Formatters {
   numericDate: (date: LocalDate) => string;
   /** День и месяц календарной даты без года и сдвига по часовому поясу. */
   dayMonth: (date: LocalDate) => string;
+  /** Даты [from] … [to] одной строкой с годом: «1–27 октября 2026 г.», «28 сентября – 5 октября 2026 г.». */
+  dateRange: (from: LocalDate, to: LocalDate) => string;
   /** День и месяц календарной даты цифрами («03.12») без года и сдвига по часовому поясу. */
   dayMonthShort: (date: LocalDate) => string;
   /** Время суток [time]. */
@@ -41,6 +43,12 @@ export function createFormatters(locale: string): Formatters {
     month: "long",
     timeZone: "UTC",
   });
+  const dateRanges = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const dayMonthsShort = new Intl.DateTimeFormat(locale, {
     day: "2-digit",
     month: "2-digit",
@@ -64,6 +72,8 @@ export function createFormatters(locale: string): Formatters {
     date: (date) => dates.format(Date.UTC(...dateParts(date))),
     numericDate: (date) => numericDates.format(Date.UTC(...dateParts(date))),
     dayMonth: (date) => dayMonths.format(Date.UTC(...dateParts(date))),
+    dateRange: (from, to) =>
+      dateRanges.formatRange(Date.UTC(...dateParts(from)), Date.UTC(...dateParts(to))),
     dayMonthShort: (date) => dayMonthsShort.format(Date.UTC(...dateParts(date))),
     time: (time) => times.format(Date.UTC(1970, 0, 1, ...timeParts(time))),
     dateTime: (instant) => dateTimes.format(new Date(instant)),

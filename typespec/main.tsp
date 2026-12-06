@@ -2512,24 +2512,9 @@ enum ReportBetter {
   DOWN: "down",
 }
 
-enum ReportCompareMode {
-  DAYS_BEFORE: "days-before",
-  MONTH_BEFORE: "month-before",
-}
-
-enum ReportPeriodKind {
-  MONTH: "month",
-  LAST_MONTH: "last-month",
-  LAST_30_DAYS: "30d",
-  QUARTER: "quarter",
-  CUSTOM: "custom",
-}
-
 model ReportFilter {
-  period?: ReportPeriodKind = ReportPeriodKind.MONTH;
   from?: LocalDate | null = null;
   to?: LocalDate | null = null;
-  compare?: ReportCompareMode = ReportCompareMode.DAYS_BEFORE;
   branchId?: BranchId | null = null;
 }
 

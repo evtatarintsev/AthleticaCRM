@@ -160,6 +160,24 @@ LocalTime, Instant}` и ID-типы `core` (`ids::parse_uuid`). Паритет �
 - **nginx.** Кроме regex-`location` раздела (с `upload` — раздел 6.1), пути `ProfileApi` под общим `/api/auth` —
   точные `location =`; остальной `/api/auth` с лимитами частоты остаётся на Kotlin.
 
+Раздел 3 «Клиенты» (Clients, ClientNotes, медсправки; импорт — задача 7.2) — HTTP-слой
+[`crates/server/src/clients.rs`](crates/server/src/clients.rs), домен `domain::{clients, client_contacts,
+client_notes, enrollments, medical_certificates}`, чтение `read::clients`. Особенности:
+
+- **Событий нет.** Раздел пишет только журнал действий (`audit_logs`); задача на подтверждение справки
+  завершается прямым `UPDATE tasks`, как `Tasks.completeBySystem`. Тест формата событий (D12) не нужен.
+- **«Сегодня» организации** для признаков абонементов и справок — `domain::org::today`: момент `Clock` в поясе
+  организации (`AT TIME ZONE` в SQL), как `OrgCalendar.today()`.
+- **Список клиентов** — один SQL с фиксированным набором параметров (`PgArguments`): незаданный фильтр
+  передаётся `NULL`, условие на него выключается в самом SQL. Признаки абонементов (`ActiveStatus`) считаются
+  в Rust (`athletica_core::subscription`), как в Kotlin.
+- **Выгрузка** — [`crates/server/src/export.rs`](crates/server/src/export.rs) (аналог `TableExport.kt`): CSV
+  пишется вручную по правилам `CSVFormat.DEFAULT` commons-csv (BOM, CRLF, кавычки `QuoteMode.MINIMAL`, защита
+  от формул); Excel — `rust_xlsxwriter` (не побайтно как fastexcel: другие метаданные книги, тот же лист,
+  форматы и ширины колонок).
+- **Ссылки на файлы справки** в карточке подписывает `FileStorage`; загрузку справки из кабинета
+  (`MedicalCertificateUploads.kt`) переводит раздел кабинета.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),

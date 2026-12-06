@@ -76,6 +76,24 @@ pub async fn current(ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<Organiz
     })
 }
 
+/// «Сегодня» организации [ctx] — дата момента [now] в её часовом поясе (`OrgCalendar.today`);
+/// `ORG_NOT_FOUND`, если её нет.
+pub async fn today(
+    ctx: &EmployeeCtx,
+    tx: &mut PgConnection,
+    now: jiff::Timestamp,
+) -> Result<jiff::civil::Date, AppError> {
+    let today: Option<jiff_sqlx::Date> = sqlx::query_scalar(
+        "SELECT ($1 AT TIME ZONE timezone)::date FROM organizations WHERE id = $2",
+    )
+    .bind(jiff_sqlx::ToSqlx::to_sqlx(now))
+    .bind(ctx.org_id)
+    .fetch_optional(tx)
+    .await?;
+    let today = athletica_core::ensure_some!(today, "ORG_NOT_FOUND", ORG_NOT_FOUND.get(ctx.lang));
+    Ok(today.to_jiff())
+}
+
 /// Окно закрытия журнала: минуты после окончания занятия до задачи «Закрыть журнал», от
 /// [`JournalCloseDelay::MIN_MINUTES`] до [`JournalCloseDelay::MAX_MINUTES`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

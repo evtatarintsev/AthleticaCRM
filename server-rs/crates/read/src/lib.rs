@@ -5,6 +5,7 @@
 //! организации, без трейта (D7); модули — по разделам фронтенда.
 
 pub mod audit;
+pub mod clients;
 pub mod employees;
 pub mod profile;
 pub mod refdata;

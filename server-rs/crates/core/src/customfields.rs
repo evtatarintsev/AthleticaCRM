@@ -4,6 +4,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::errors::AppError;
 use crate::values::CustomFieldKey;
 
 /// Типизированное значение кастомного поля; в JSON — объект с дискриминатором `type`.
@@ -257,6 +258,173 @@ impl CustomFieldDefinition {
     }
 }
 
+/// Значения [values] новой записи по определениям [definitions] — `CustomFieldValues.forCreation`: каждое
+/// проверяется ([`validate`]), повтор ключа заменяет прежнее значение на его месте, незаполненное обязательное
+/// поле — `CUSTOM_FIELD_REQUIRED`.
+pub fn values_for_creation(
+    definitions: &[CustomFieldDefinition],
+    values: Vec<CustomFieldValue>,
+) -> Result<Vec<CustomFieldValue>, AppError> {
+    let mut created: Vec<CustomFieldValue> = Vec::with_capacity(values.len());
+    for value in values {
+        validate(definitions, &value)?;
+        match created
+            .iter_mut()
+            .find(|it| it.field_key() == value.field_key())
+        {
+            Some(existing) => *existing = value,
+            None => created.push(value),
+        }
+    }
+    for definition in definitions.iter().filter(|it| it.common().is_required) {
+        let key = &definition.common().field_key;
+        let filled = is_filled(created.iter().find(|it| it.field_key() == key));
+        crate::ensure!(filled, required_field(key));
+    }
+    Ok(created)
+}
+
+/// Полная замена значений [previous] на [values] по определениям [definitions] —
+/// `CustomFieldValues.forReplacement`: проверяются только новые и изменённые значения (неизменённые могут
+/// относиться к прежним определениям); заполненное раньше обязательное поле нельзя очистить —
+/// `CUSTOM_FIELD_REQUIRED`. У повторённого ключа остаётся последнее значение на месте первого.
+pub fn values_for_replacement(
+    definitions: &[CustomFieldDefinition],
+    previous: &[CustomFieldValue],
+    values: Vec<CustomFieldValue>,
+) -> Result<Vec<CustomFieldValue>, AppError> {
+    let stored = |key: &CustomFieldKey| previous.iter().rev().find(|it| it.field_key() == key);
+    for value in &values {
+        if stored(value.field_key()) != Some(value) {
+            validate(definitions, value)?;
+        }
+    }
+    let mut requested: Vec<CustomFieldValue> = Vec::with_capacity(values.len());
+    for value in values {
+        match requested
+            .iter_mut()
+            .find(|it| it.field_key() == value.field_key())
+        {
+            Some(existing) => *existing = value,
+            None => requested.push(value),
+        }
+    }
+    for definition in definitions.iter().filter(|it| it.common().is_required) {
+        let key = &definition.common().field_key;
+        let cleared =
+            is_filled(stored(key)) && !is_filled(requested.iter().find(|it| it.field_key() == key));
+        crate::ensure!(!cleared, required_field(key));
+    }
+    Ok(requested)
+}
+
+/// Проверяет значение [value] по его определению из [definitions]: поле есть, тип совпадает, вариант из списка,
+/// длина текста и диапазон числа в границах.
+fn validate(
+    definitions: &[CustomFieldDefinition],
+    value: &CustomFieldValue,
+) -> Result<(), AppError> {
+    let key = value.field_key().as_str();
+    let definition = crate::ensure_some!(
+        definitions
+            .iter()
+            .find(|it| it.common().field_key == *value.field_key()),
+        "UNKNOWN_CUSTOM_FIELD",
+        format!("Неизвестное поле: {key}")
+    );
+    let matches_type = matches!(
+        (value, definition),
+        (
+            CustomFieldValue::Text { .. },
+            CustomFieldDefinition::Text { .. }
+                | CustomFieldDefinition::Phone { .. }
+                | CustomFieldDefinition::Email { .. }
+                | CustomFieldDefinition::Url { .. }
+        ) | (
+            CustomFieldValue::Number { .. },
+            CustomFieldDefinition::Number { .. }
+        ) | (
+            CustomFieldValue::Bool { .. },
+            CustomFieldDefinition::Bool { .. }
+        ) | (
+            CustomFieldValue::Date { .. },
+            CustomFieldDefinition::Date { .. }
+        ) | (
+            CustomFieldValue::Select { .. },
+            CustomFieldDefinition::Select { .. }
+        )
+    );
+    crate::ensure!(
+        matches_type,
+        "CUSTOM_FIELD_TYPE_MISMATCH",
+        format!("Неверный тип для поля {key}")
+    );
+    match (definition, value) {
+        (CustomFieldDefinition::Select { options, .. }, CustomFieldValue::Select { value, .. }) => {
+            crate::ensure!(
+                options.contains(value),
+                "CUSTOM_FIELD_INVALID_OPTION",
+                format!("Значение «{value}» не входит в варианты поля {key}")
+            );
+        }
+        (
+            CustomFieldDefinition::Text {
+                min_length,
+                max_length,
+                ..
+            },
+            CustomFieldValue::Text { value, .. },
+        ) => {
+            let length = i64::try_from(value.encode_utf16().count()).unwrap_or(i64::MAX);
+            let out = min_length.is_some_and(|min| length < i64::from(min))
+                || max_length.is_some_and(|max| length > i64::from(max));
+            crate::ensure!(
+                !out,
+                "CUSTOM_FIELD_OUT_OF_RANGE",
+                format!("Недопустимая длина поля {key}")
+            );
+        }
+        (
+            CustomFieldDefinition::Number {
+                min_value,
+                max_value,
+                ..
+            },
+            CustomFieldValue::Number { value, .. },
+        ) => {
+            let out = !value.is_finite()
+                || min_value.is_some_and(|min| *value < min as f64)
+                || max_value.is_some_and(|max| *value > max as f64);
+            crate::ensure!(
+                !out,
+                "CUSTOM_FIELD_OUT_OF_RANGE",
+                format!("Значение поля {key} вне допустимого диапазона")
+            );
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Заполнено ли значение: есть, а текст и вариант — не из одних пробелов (`isNotBlank`).
+fn is_filled(value: Option<&CustomFieldValue>) -> bool {
+    match value {
+        None => false,
+        Some(CustomFieldValue::Text { value, .. } | CustomFieldValue::Select { value, .. }) => {
+            !value.chars().all(crate::values::is_kotlin_whitespace)
+        }
+        Some(_) => true,
+    }
+}
+
+/// Ошибка `CUSTOM_FIELD_REQUIRED` для поля [key].
+fn required_field(key: &CustomFieldKey) -> AppError {
+    AppError::domain(
+        "CUSTOM_FIELD_REQUIRED",
+        format!("Заполните обязательное поле {}", key.as_str()),
+    )
+}
+
 /// Общие поля определения в JSON: в БД у них свои колонки, в `config` они не пишутся.
 const COMMON_KEYS: [&str; 6] = [
     "fieldType",
@@ -377,6 +545,108 @@ mod tests {
             CustomFieldDefinition::from_db("select", select.config(), select.common().clone())
                 .unwrap();
         assert_eq!(restored, select);
+    }
+
+    fn definitions() -> Vec<CustomFieldDefinition> {
+        serde_json::from_value(json!([
+            {"fieldType": "text", "fieldKey": "nick", "label": "Ник", "isRequired": true, "maxLength": 3},
+            {"fieldType": "number", "fieldKey": "weight", "label": "Вес", "minValue": 10, "maxValue": 100},
+            {"fieldType": "select", "fieldKey": "size", "label": "Размер", "options": ["S", "M"]},
+            {"fieldType": "phone", "fieldKey": "phone", "label": "Телефон"}
+        ]))
+        .unwrap()
+    }
+
+    fn text(key_value: &str, value: &str) -> CustomFieldValue {
+        CustomFieldValue::Text {
+            field_key: key(key_value),
+            value: value.into(),
+        }
+    }
+
+    fn code(result: Result<Vec<CustomFieldValue>, AppError>) -> String {
+        result.unwrap_err().code().to_owned()
+    }
+
+    #[test]
+    fn creation_validates_values_and_required_fields_like_kotlin() {
+        let defs = definitions();
+        let created = values_for_creation(
+            &defs,
+            vec![text("nick", "ab"), text("phone", "1"), text("nick", "abc")],
+        )
+        .unwrap();
+        assert_eq!(created, vec![text("nick", "abc"), text("phone", "1")]);
+        assert_eq!(
+            code(values_for_creation(&defs, vec![text("phone", "1")])),
+            "CUSTOM_FIELD_REQUIRED"
+        );
+        assert_eq!(
+            code(values_for_creation(&defs, vec![text("nick", "  ")])),
+            "CUSTOM_FIELD_REQUIRED"
+        );
+        assert_eq!(
+            code(values_for_creation(&defs, vec![text("nick", "abcd")])),
+            "CUSTOM_FIELD_OUT_OF_RANGE"
+        );
+        assert_eq!(
+            code(values_for_creation(&defs, vec![text("other", "a")])),
+            "UNKNOWN_CUSTOM_FIELD"
+        );
+        assert_eq!(
+            code(values_for_creation(&defs, vec![text("weight", "a")])),
+            "CUSTOM_FIELD_TYPE_MISMATCH"
+        );
+        let number = |value| CustomFieldValue::Number {
+            field_key: key("weight"),
+            value,
+        };
+        assert_eq!(
+            code(values_for_creation(
+                &defs,
+                vec![text("nick", "a"), number(100.5)]
+            )),
+            "CUSTOM_FIELD_OUT_OF_RANGE"
+        );
+        assert!(values_for_creation(&defs, vec![text("nick", "a"), number(100.0)]).is_ok());
+        let size = CustomFieldValue::Select {
+            field_key: key("size"),
+            value: "XL".into(),
+        };
+        let error = values_for_creation(&defs, vec![text("nick", "a"), size]).unwrap_err();
+        assert_eq!(error.code(), "CUSTOM_FIELD_INVALID_OPTION");
+        assert_eq!(
+            error.to_string(),
+            "CUSTOM_FIELD_INVALID_OPTION: Значение «XL» не входит в варианты поля size"
+        );
+    }
+
+    #[test]
+    fn replacement_keeps_unchanged_values_of_old_definitions() {
+        let defs = definitions();
+        let legacy = text("legacy", "old");
+        let previous = vec![text("nick", "abc"), legacy.clone()];
+        let replaced =
+            values_for_replacement(&defs, &previous, vec![legacy.clone(), text("nick", "x")])
+                .unwrap();
+        assert_eq!(replaced, vec![legacy.clone(), text("nick", "x")]);
+        assert_eq!(
+            code(values_for_replacement(
+                &defs,
+                &previous,
+                vec![legacy.clone()]
+            )),
+            "CUSTOM_FIELD_REQUIRED"
+        );
+        assert_eq!(
+            code(values_for_replacement(
+                &defs,
+                &[],
+                vec![text("legacy", "new")]
+            )),
+            "UNKNOWN_CUSTOM_FIELD"
+        );
+        assert!(values_for_replacement(&defs, &[], vec![]).is_ok());
     }
 
     #[test]

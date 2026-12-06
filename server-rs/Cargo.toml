@@ -15,18 +15,22 @@ domain = { path = "crates/domain" }
 read = { path = "crates/read" }
 
 anyhow = "1"
+argon2 = { version = "0.5", features = ["std", "rand"] }
 axum = { version = "0.8", default-features = false }
 jiff = { version = "0.2", features = ["serde"] }
+jsonwebtoken = { version = "10", default-features = false, features = ["rust_crypto"] }
 rust_decimal = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# runtime и TLS включает server (группа 3.6); core нужны только типы ошибок и привязки
-sqlx = { version = "0.8", default-features = false, features = ["postgres", "uuid", "rust_decimal", "derive"] }
+# runtime включают server и фикстура тестов (`athletica-core/test-support`); core нужны только типы и привязки.
+# TLS не нужен: Postgres в той же сети, что сервер (как у Kotlin, без sslmode).
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "uuid", "rust_decimal", "json", "derive"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt"] }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["catch-panic"] }
+tower-http = { version = "0.6", features = ["catch-panic", "trace"] }
 tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 
 [workspace.lints.rust]

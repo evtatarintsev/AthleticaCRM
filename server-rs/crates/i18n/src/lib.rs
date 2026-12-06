@@ -11,6 +11,8 @@
 //!
 //! Тексты раздела переносятся вместе с разделом, который их использует.
 
+pub mod clientapp;
+
 pub use athletica_core::lang::Lang;
 
 use jiff::civil::Date;

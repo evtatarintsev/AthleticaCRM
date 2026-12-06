@@ -381,6 +381,32 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   `MembershipFreezeTest`; фикстура `domain::testing::MembershipFixture` под фичей `test-support`),
   `memberships::rules::tests` (`MembershipRulesTest`) и обработчики в `server::memberships::tests`.
 
+Раздел 5 «Финансы», часть c «Продажи и деньги клиента» (задача 9.1) — HTTP-слой
+[`crates/server/src/sales.rs`](crates/server/src/sales.rs) (все маршруты `SalesApi`: создание с оплатой, карточка,
+оплата, возврат, отмена), домен: `domain::sales` (остаток `Sales` — `lock_active`, переход отмены `Sale::cancel`;
+команды `SaleActions` — `return_sale`, `cancel`), `domain::client_payments` целиком (`pay`, `payout`, `adjust`,
+`reverse`), `domain::cash_operations` (`CashOperations`: приход, расход, перевод, сторно), из касс и статей —
+`domain::cash_accounts::{by_id, ensure_active, ensure_transactions_access, article_by_id, system_article}`; карточка
+продажи — `read::sales::detail` (`DbSaleDetailView`, фрагменты `FinanceSql`). Особенности:
+
+- **Граница с 9.2.** `FinanceApi` (пополнение, выплата, корректировка, сторно оплат, приход, расход, перевод, сторно
+  операций), `CashAccountsApi`, `CashArticlesApi`, `OrgBalanceApi`, `ReportsApi` и их проекции не реализованы; доменные
+  операции, которые вызывает `FinanceApi`, готовы и покрыты DB-тестами. Фрагменты SQL доступа к кассам
+  (`CASH_ACCESS_SQL` и др.) пока живут в `read::sales`: журналу 9.2 они понадобятся там же.
+- **Время.** Книга — на момент `Clock` (`Ledger::new(self.clock.now())`); дата возврата и выплаты по нему, «сегодня»
+  карточки (кассир отменяет свою оплату, записанную сегодня) — `domain::org::today`.
+- **События.** Продажи, оплаты и кассовые операции доменных событий не ставят (как в Kotlin) — тест формата (D12) не
+  нужен.
+- **Безопасность.** Каждый вход скоупится организацией: продажа, клиент, касса (и доступ к её филиалу), статья,
+  сотрудник-контрагент, транзакция сторно; утечек в Kotlin не найдено. Тесты — чужая организация в каждом входе,
+  касса недоступного филиала при оплате, сторно и в карточке.
+- Отличие от Kotlin: момент отмены продажи (`sales.cancelled_at`) — момент `Clock`, а не `clock_timestamp()` базы
+  (бизнес-время только через часы, как `created_at` транзакций книги). Остальное — 1:1: SQL, порядок проверок, коды
+  ошибок, тексты (`PAYMENT_HAS_RETURN`, `SALE_NOT_FOUND` карточки — свои тексты, прочее — `ledgerError`).
+- Тесты — `sales::tests`, `client_payments::tests`, `cash_operations::tests` на примерах `FinanceTest` (возвраты,
+  отмены, конкурентные возврат/оплата и возврат/сторно, кассир и его сегодняшняя оплата, сторно в другом месяце) на
+  фикстуре `domain::testing::FinanceFixture`; обработчики и карточка — `server::sales::tests`.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),

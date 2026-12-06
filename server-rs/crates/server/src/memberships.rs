@@ -24,7 +24,7 @@ use athletica_core::errors::AppError;
 use athletica_core::ids::SaleId;
 use athletica_core::time::LocalDate;
 use axum::Router;
-use domain::client_payments::{self, Payment};
+use domain::client_payments;
 use domain::ledger::Ledger;
 use domain::memberships::{self, Activation, IssueParams, Membership, MembershipDuration};
 use i18n::memberships::MEMBERSHIP_ACTIVATION_DATE_REQUIRED;
@@ -133,14 +133,7 @@ impl MembershipsApi for AppState {
         };
         memberships::issue(&ctx, &mut tx, &ledger, params, sale_id).await?;
         if let Some(payment) = body.payment {
-            let payment = Payment {
-                cash: payment
-                    .cash
-                    .into_iter()
-                    .map(|it| (it.cash_account_id, it.amount))
-                    .collect(),
-                from_advance: payment.from_advance,
-            };
+            let payment = crate::sales::payment(payment);
             client_payments::pay(
                 &ctx,
                 &mut tx,

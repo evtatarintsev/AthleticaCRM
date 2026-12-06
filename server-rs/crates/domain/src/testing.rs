@@ -3,10 +3,11 @@
 //! списаний от имени системы.
 
 use athletica_core::auth::{Actor, EmployeeCtx, SystemCtx};
-use athletica_core::enums::{CloseMode, DurationUnit};
+use athletica_core::enums::{CloseMode, DurationUnit, SaleItemKind};
 use athletica_core::errors::AppError;
 use athletica_core::ids::{
-    BranchId, ClientId, GroupId, HallId, MembershipId, SaleId, SessionId, TariffPlanId,
+    BranchId, CashAccountId, CashArticleId, ClientId, GroupId, HallId, LedgerTransactionId,
+    MembershipId, OrgId, SaleId, SessionId, TariffPlanId,
 };
 use athletica_core::money::Money;
 use athletica_core::testing::TestDb;
@@ -15,10 +16,15 @@ use jiff::Timestamp;
 use jiff::civil::{Date, date};
 use jiff_sqlx::ToSqlx;
 
-use crate::ledger::Ledger;
+use rust_decimal::Decimal;
+use sqlx::PgConnection;
+
+use crate::client_payments::{self, Payment};
+use crate::ledger::{Ledger, LedgerOwner};
 use crate::memberships::{
     self, Activation, AppliedDebit, IssueParams, Membership, MembershipDuration,
 };
+use crate::sales::{self, SaleLine};
 
 /// Условия выдачи абонемента в тесте; по умолчанию — как `MembershipFixture.issue`: «сразу», вручную, 8 занятий,
 /// 1 месяц, выдан 16.10.2026, «8 занятий», группа фикстуры.
@@ -373,5 +379,238 @@ impl MembershipFixture {
         .bind(client)
         .fetch_one(&self.db.pool)
         .await?)
+    }
+}
+
+/// Окружение денежных тестов — аналог настройки `FinanceTest`: организация [`MembershipFixture`], общие кассы
+/// «Cash» и «Bank», системные статьи `client_receipts` и `client_refunds`, статьи «Аренда» (расход) и «Прочие
+/// доходы» (приход), активный клиент. «Сегодня» — 16.10.2026.
+pub struct FinanceFixture {
+    /// Окружение организации.
+    pub f: MembershipFixture,
+    /// Касса «Cash».
+    pub cash: CashAccountId,
+    /// Касса «Bank».
+    pub bank: CashAccountId,
+    /// Клиент.
+    pub client: ClientId,
+    /// Статья расхода «Аренда».
+    pub rent: CashArticleId,
+    /// Статья прихода «Прочие доходы».
+    pub other_income: CashArticleId,
+}
+
+impl FinanceFixture {
+    /// День операций.
+    pub fn today() -> Date {
+        date(2026, 10, 16)
+    }
+
+    /// Книга на полдень [`Self::today`].
+    pub fn ledger() -> anyhow::Result<Ledger> {
+        Ok(Ledger::new(MembershipFixture::noon(Self::today())?))
+    }
+
+    /// Создаёт организацию, кассы, статьи и клиента.
+    pub async fn new() -> anyhow::Result<Self> {
+        let f = MembershipFixture::new().await?;
+        let org = f.ctx.org_id;
+        let cash = Self::cash_account_of(&f, org, None).await?;
+        let bank = Self::cash_account_of(&f, org, None).await?;
+        sqlx::query(
+            "INSERT INTO cash_articles (org_id, name, direction, system_code) VALUES
+             ($1, 'Поступления от клиентов', 'income', 'client_receipts'),
+             ($1, 'Возвраты клиентам', 'expense', 'client_refunds')",
+        )
+        .bind(org)
+        .execute(&f.db.pool)
+        .await?;
+        let rent = Self::article_of(&f, org, "Аренда", "expense").await?;
+        let other_income = Self::article_of(&f, org, "Прочие доходы", "income").await?;
+        let client = f.client().await?;
+        Ok(Self {
+            f,
+            cash,
+            bank,
+            client,
+            rent,
+            other_income,
+        })
+    }
+
+    /// Касса организации [org] в филиале [branch] (`None` — общая).
+    pub async fn cash_account(
+        &self,
+        org: OrgId,
+        branch: Option<BranchId>,
+    ) -> anyhow::Result<CashAccountId> {
+        Self::cash_account_of(&self.f, org, branch).await
+    }
+
+    async fn cash_account_of(
+        f: &MembershipFixture,
+        org: OrgId,
+        branch: Option<BranchId>,
+    ) -> anyhow::Result<CashAccountId> {
+        let id = CashAccountId::generate();
+        sqlx::query(
+            "INSERT INTO cash_accounts (id, org_id, name, kind, branch_id) VALUES ($1, $2, $3, 'cash', $4)",
+        )
+        .bind(id)
+        .bind(org)
+        .bind(id.to_string())
+        .bind(branch)
+        .execute(&f.db.pool)
+        .await?;
+        Ok(id)
+    }
+
+    /// Статья [name] направления [direction] (`income`/`expense`) организации [org].
+    pub async fn article(
+        &self,
+        org: OrgId,
+        name: &str,
+        direction: &str,
+    ) -> anyhow::Result<CashArticleId> {
+        Self::article_of(&self.f, org, name, direction).await
+    }
+
+    async fn article_of(
+        f: &MembershipFixture,
+        org: OrgId,
+        name: &str,
+        direction: &str,
+    ) -> anyhow::Result<CashArticleId> {
+        Ok(sqlx::query_scalar(
+            "INSERT INTO cash_articles (org_id, name, direction) VALUES ($1, $2, $3) RETURNING id",
+        )
+        .bind(org)
+        .bind(name)
+        .bind(direction)
+        .fetch_one(&f.db.pool)
+        .await?)
+    }
+
+    /// Выполняет [op] в транзакции, которая фиксируется только при успехе (`attempt` в `FinanceTest`).
+    pub async fn attempt<T>(
+        &self,
+        op: impl AsyncFnOnce(&mut PgConnection) -> Result<T, AppError>,
+    ) -> anyhow::Result<Result<T, AppError>> {
+        let mut tx = self.f.db.pool.begin().await?;
+        let result = op(&mut tx).await;
+        if result.is_ok() {
+            tx.commit().await?;
+        }
+        Ok(result)
+    }
+
+    /// Продажа услуги клиенту фикстуры на [amount] сотрудником фикстуры.
+    pub async fn sale(&self, amount: Money) -> anyhow::Result<SaleId> {
+        let id = SaleId::generate();
+        let line = SaleLine {
+            name: "Service".into(),
+            quantity: 1,
+            unit_price: amount,
+        };
+        let ledger = Self::ledger()?;
+        self.attempt(async |tx| {
+            sales::create(
+                &self.f.ctx,
+                tx,
+                &ledger,
+                id,
+                self.client,
+                Self::today(),
+                &[line],
+                SaleItemKind::Service,
+            )
+            .await
+        })
+        .await??;
+        Ok(id)
+    }
+
+    /// Оплата [payment] клиента [client] по продаже [sale] сотрудником [ctx] на [`Self::today`].
+    pub async fn pay_as(
+        &self,
+        ctx: &EmployeeCtx,
+        sale: Option<SaleId>,
+        client: ClientId,
+        payment: Payment,
+    ) -> anyhow::Result<Result<LedgerTransactionId, AppError>> {
+        let ledger = Self::ledger()?;
+        self.attempt(async |tx| {
+            client_payments::pay(
+                ctx,
+                tx,
+                &ledger,
+                sale,
+                client,
+                &payment,
+                Self::today(),
+                None,
+            )
+            .await
+        })
+        .await
+    }
+
+    /// Оплата [payment] клиента фикстуры по продаже [sale] сотрудником фикстуры.
+    pub async fn pay(
+        &self,
+        sale: Option<SaleId>,
+        payment: Payment,
+    ) -> anyhow::Result<Result<LedgerTransactionId, AppError>> {
+        self.pay_as(&self.f.ctx, sale, self.client, payment).await
+    }
+
+    /// Видимый аванс клиента фикстуры («клиенту должны»).
+    pub async fn advance(&self) -> anyhow::Result<Money> {
+        let mut tx = self.f.db.pool.begin().await?;
+        let ledger = Self::ledger()?;
+        let account = ledger
+            .account(&self.f.ctx, &mut tx, LedgerOwner::Advance(self.client))
+            .await?;
+        Ok(-ledger.balance(&self.f.ctx, &mut tx, account).await?)
+    }
+
+    /// Долг клиента фикстуры по продаже [sale].
+    pub async fn debt(&self, sale: SaleId) -> anyhow::Result<Money> {
+        let mut tx = self.f.db.pool.begin().await?;
+        let ledger = Self::ledger()?;
+        let owner = LedgerOwner::Receivable {
+            sale_id: sale,
+            client_id: self.client,
+        };
+        let account = ledger.account(&self.f.ctx, &mut tx, owner).await?;
+        Ok(ledger.balance(&self.f.ctx, &mut tx, account).await?)
+    }
+
+    /// Остаток всех касс организации фикстуры (`DbCashAccountBalancesView.total` владельца).
+    pub async fn cash_total(&self) -> anyhow::Result<Money> {
+        let total: Decimal = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(p.amount), 0) FROM ledger_postings p
+             JOIN ledger_accounts a ON a.id = p.account_id AND a.kind = 'cash' WHERE a.org_id = $1",
+        )
+        .bind(self.f.ctx.org_id)
+        .fetch_one(&self.f.db.pool)
+        .await?;
+        Ok(Money::from_db(total, self.f.ctx.currency)?)
+    }
+}
+
+/// Оплата наличными [amount] в кассу [account].
+pub fn cash_payment(account: CashAccountId, amount: Money) -> Payment {
+    Payment {
+        cash: vec![(account, amount)],
+        from_advance: None,
+    }
+}
+
+/// Оплата с аванса [amount].
+pub fn advance_payment(amount: Money) -> Payment {
+    Payment {
+        cash: Vec::new(),
+        from_advance: Some(amount),
     }
 }

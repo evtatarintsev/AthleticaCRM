@@ -10,6 +10,7 @@ pub mod attendance_labels;
 pub mod audit;
 pub mod branches;
 pub mod cash_accounts;
+pub mod cash_operations;
 pub mod client_contacts;
 pub mod client_import;
 pub mod client_notes;

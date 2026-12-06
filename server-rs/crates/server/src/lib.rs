@@ -7,7 +7,9 @@ pub mod http;
 pub mod lang;
 pub mod refdata;
 pub mod state;
+pub mod storage;
 pub mod test_hooks;
+pub mod uploads;
 
 use std::sync::Arc;
 
@@ -27,7 +29,8 @@ pub fn app(state: Arc<AppState>) -> Router {
     }
     let router = router
         .with_state(state.clone())
-        .merge(refdata::routes(&state));
+        .merge(refdata::routes(&state))
+        .merge(uploads::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

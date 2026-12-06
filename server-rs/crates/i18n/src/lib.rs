@@ -13,6 +13,7 @@
 
 pub mod clientapp;
 pub mod refdata;
+pub mod uploads;
 
 pub use athletica_core::lang::Lang;
 

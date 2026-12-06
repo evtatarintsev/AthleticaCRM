@@ -37,7 +37,19 @@ async fn serve() -> anyhow::Result<()> {
         .connect_with(config.database_options()?)
         .await
         .context("нет соединения с базой POSTGRES_URL")?;
-    let app = server::app(Arc::new(AppState::new(&config, db)));
+    let state = AppState::new(&config, db)?;
+    tracing::info!(
+        "Подключение к хранилищу {}, бакет {}...",
+        config.storage.endpoint,
+        config.storage.bucket
+    );
+    state
+        .storage
+        .ensure_bucket()
+        .await
+        .context("хранилище STORAGE_ENDPOINT недоступно")?;
+    tracing::info!("Хранилище доступно");
+    let app = server::app(Arc::new(state));
     let listener =
         tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], config.port))).await?;
     tracing::info!("Слушаю порт {}", config.port);

@@ -9,6 +9,7 @@ pub mod client_import;
 pub mod clients;
 pub mod config;
 pub mod export;
+pub mod finance;
 pub mod groups;
 pub mod http;
 pub mod lang;
@@ -53,7 +54,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(widgets::routes(&state))
         .merge(tariffs::routes(&state))
         .merge(memberships::routes(&state))
-        .merge(sales::routes(&state));
+        .merge(sales::routes(&state))
+        .merge(finance::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

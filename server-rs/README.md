@@ -387,12 +387,10 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 команды `SaleActions` — `return_sale`, `cancel`), `domain::client_payments` целиком (`pay`, `payout`, `adjust`,
 `reverse`), `domain::cash_operations` (`CashOperations`: приход, расход, перевод, сторно), из касс и статей —
 `domain::cash_accounts::{by_id, ensure_active, ensure_transactions_access, article_by_id, system_article}`; карточка
-продажи — `read::sales::detail` (`DbSaleDetailView`, фрагменты `FinanceSql`). Особенности:
+продажи — `read::sales::detail` (`DbSaleDetailView`; фрагменты `FinanceSql` — `read::finance`). Особенности:
 
-- **Граница с 9.2.** `FinanceApi` (пополнение, выплата, корректировка, сторно оплат, приход, расход, перевод, сторно
-  операций), `CashAccountsApi`, `CashArticlesApi`, `OrgBalanceApi`, `ReportsApi` и их проекции не реализованы; доменные
-  операции, которые вызывает `FinanceApi`, готовы и покрыты DB-тестами. Фрагменты SQL доступа к кассам
-  (`CASH_ACCESS_SQL` и др.) пока живут в `read::sales`: журналу 9.2 они понадобятся там же.
+- **Граница с 9.2.** Маршруты над этими операциями (`FinanceApi`) и проекции журнала и ДДС — задача 9.2, часть a
+  (ниже); `CashAccountsApi`, `CashArticlesApi`, `OrgBalanceApi`, `ReportsApi` — часть b.
 - **Время.** Книга — на момент `Clock` (`Ledger::new(self.clock.now())`); дата возврата и выплаты по нему, «сегодня»
   карточки (кассир отменяет свою оплату, записанную сегодня) — `domain::org::today`.
 - **События.** Продажи, оплаты и кассовые операции доменных событий не ставят (как в Kotlin) — тест формата (D12) не
@@ -406,6 +404,35 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 - Тесты — `sales::tests`, `client_payments::tests`, `cash_operations::tests` на примерах `FinanceTest` (возвраты,
   отмены, конкурентные возврат/оплата и возврат/сторно, кассир и его сегодняшняя оплата, сторно в другом месяце) на
   фикстуре `domain::testing::FinanceFixture`; обработчики и карточка — `server::sales::tests`.
+
+Раздел 5 «Финансы», задача 9.2, часть a «Деньги клиента, кассовые операции, журнал и ДДС» — HTTP-слой
+[`crates/server/src/finance/mod.rs`](crates/server/src/finance/mod.rs) (все 14 маршрутов `FinanceApi`: пополнение,
+выплата и корректировка аванса, сторно оплат, приход, расход, перевод, сторно операций, лицевой счёт, блок оплаты,
+журнал, ДДС и их выгрузки), чтение `read::finance`: `ledger` (`DbClientLedgerView`, `DbClientPaymentOptionsView`),
+`journal` (`DbCashJournalView`), `cash_flow` (`DbCashFlowReportView`); фрагменты `FinanceSql` (`money_json`,
+`created_today`, `CASH_ACCESS_SQL`, `transaction_cash_access`, `SALE_HAS_RETURN_SQL`) перенесены из `read::sales` в
+`read::finance` и ссылаются на параметры по соглашению: `$2` — организация, `$3` — валюта, `$4` — сотрудник.
+Особенности:
+
+- **Команды** — доменные операции 9.1 без изменений (`client_payments::{pay, payout, adjust, reverse}`,
+  `cash_operations::{record, transfer, reverse}`); корректировка сначала загружает активного клиента
+  (`clients.activeById`), как Kotlin. Книга — на момент `Clock`.
+- **Нормализация** — в `server`, как в Kotlin: перевёрнутый период — `FINANCE_PERIOD_INVALID` раньше проверки прав,
+  страница журнала `limit` 1..100, `offset` ≥ 0, выгрузка — все строки. «Сегодня» журнала (кассир отменяет свою
+  сегодняшнюю оплату, `canReverse`) — `domain::org::today` момента `Clock`.
+- **Видимость.** Журнал и ДДС — по организации и доступу к кассам (касса без филиала или филиала, доступного
+  сотруднику), а не по текущему филиалу, как в Kotlin; лицевой счёт — по всей организации. Каждое соединение SQL
+  скоупится организацией; утечек в Kotlin не найдено. Тесты — чужая организация в отборах по кассе, статье, клиенту и
+  автору, касса недоступного филиала (в том числе встречная касса перевода).
+- **Выгрузки** — `server::export`: колонки, имена файлов (`cash-journal`, `cash-flow`), вид операции — имя
+  `LedgerKind` (`PAYMENT`), `Reversed` — `true`/`false`, строки `Opening`/`Closing` ДДС. Тест
+  `exports_match_e2e_snapshots` строит данные сценария M20/M21 и сравнивает CSV и лист `Data` книги XLSX (разбор —
+  `calamine`, dev-зависимость) со снимками `e2e/scenarios/money/__snapshots__/exports.spec.ts/…` (`include_str!`:
+  обновлённый снимок проверяется следующим прогоном); в XLSX текст без апострофа защиты от формул, как в Kotlin.
+- Отличий в поведении от Kotlin нет. Проекции читают в соединении без транзакции, как остальные чтения Rust (Kotlin —
+  `db.transaction`); журнал делает два запроса («сегодня» и страница). Тесты проекций — в `server::finance::tests`
+  (на примерах `FinanceTest`, `FinanceRoutesTest`): данные готовит фикстура `domain::testing::FinanceFixture`, а
+  `read` не зависит от `domain`.
 
 ## Хранилище файлов
 

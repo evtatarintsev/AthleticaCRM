@@ -58,7 +58,7 @@ cargo fmt --all                       # форматирование
 
 `check-clock-rs` (design.md, D8) запрещает `Timestamp::now()`, `Zoned::now()`, `SystemTime::now()` вне
 `server/src/main.rs`, реализаций часов `core/src/clock*`, каталогов `security/`, `auth/`, `clientapp/codes/`
-и `assistant/provider/`, а также `now()`/`CURRENT_DATE`/`CURRENT_TIMESTAMP` в `domain` и `read`, кроме
+и `assistant/provider/`, а также `now()`/`CURRENT_DATE`/`CURRENT_TIMESTAMP` (ключевые слова SQL — заглавными) в `domain` и `read`, кроме
 очередей `domain/src/events/` и `domain/src/mail/`.
 
 DB-тесты (с группы 3) берут Postgres по `TEST_DATABASE_URL`: локально — из `dev/` compose, в CI —

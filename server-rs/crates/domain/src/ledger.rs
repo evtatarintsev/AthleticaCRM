@@ -8,7 +8,7 @@ use athletica_core::ids::{ClientId, LedgerAccountId, LedgerTransactionId};
 use athletica_core::money::Money;
 use athletica_core::permissions::UserPermission;
 use athletica_core::values::kotlin_trim;
-use i18n::clients::FINANCE_ACCESS_DENIED;
+use i18n::clients::{FINANCE_ACCESS_DENIED, LEDGER_VALIDATION};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff_sqlx::ToSqlx;
@@ -18,9 +18,13 @@ use sqlx::PgConnection;
 use crate::audit::{self, AuditAction};
 use crate::clients::ActiveClient;
 
+/// Наибольшая сумма проводки в минорных единицах — 18 цифр `ledger_postings.amount` (`LedgerEntry.of`).
+const MAX_POSTING_MINOR_UNITS: u64 = 999_999_999_999_999_999;
+
 /// Корректирует аванс клиента [client] на [amount] против счёта корректировок датой операции [occurred_on]
 /// (сегодня организации) с комментарием [note]; кассы не затрагивает. Нужно право `CAN_MANAGE_FINANCE`, клиент
-/// в архиве — `CLIENT_ARCHIVED`. Момент записи — [now]. Пишет корректировку в журнал аудита.
+/// в архиве — `CLIENT_ARCHIVED`, сумма шире `NUMERIC(18, 2)` — `FINANCE_AMOUNT_TOO_LARGE`. Момент записи — [now].
+/// Пишет корректировку в журнал аудита.
 // shortcut: проверки суммы и причины (`FINANCE_AMOUNT_INVALID`, `FINANCE_REASON_REQUIRED`) делает вызывающий
 // (импорт передаёт ненулевую сумму в валюте организации и непустую причину); перенести сюда с разделом «Финансы».
 pub async fn adjust(
@@ -36,6 +40,11 @@ pub async fn adjust(
         ctx.has_permission(UserPermission::CanManageFinance),
         "PERMISSION_DENIED",
         FINANCE_ACCESS_DENIED.get(ctx.lang)
+    );
+    athletica_core::ensure!(
+        amount.minor_units.unsigned_abs() <= MAX_POSTING_MINOR_UNITS,
+        "FINANCE_AMOUNT_TOO_LARGE",
+        LEDGER_VALIDATION.get(ctx.lang)
     );
     let client_id = client.data().id;
     client.lock_for_write(ctx, tx).await?;

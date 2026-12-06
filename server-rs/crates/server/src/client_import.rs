@@ -5,7 +5,7 @@
 //! маппинга колонок. Строка с ошибкой не мешает остальным: каждая пишется в своей точке сохранения. Тексты ошибок
 //! маппинга и строк — русские при любом языке, как в Kotlin.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use api::generated::client_import::{ClientImportApi, client_import_routes};
@@ -30,7 +30,9 @@ use domain::clients::{ActiveClient, CLIENT_CUSTOM_FIELD_ENTITY_TYPE, ClientField
 use domain::lead_sources::{self, LeadSource, LeadSourceDescription};
 use domain::{custom_fields, ledger};
 use i18n::clients::FINANCE_ACCESS_DENIED;
+use i18n::refdata::LEAD_SOURCE_NOT_FOUND;
 use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use read::client_import::{CsvTable, parse_csv, preview};
 use read::uploads::{UploadRow, upload_by_id};
@@ -219,7 +221,7 @@ fn plan(mapping: &[ColumnMapping], headers: &[String]) -> Result<Plan, AppError>
 
 /// Импортирует строки таблицы [table] из файла [original_name] по запросу [request] в транзакции [tx]:
 /// источники `create_new` создаются (кроме `dryRun`), каждая строка — клиент с корректировкой баланса или ошибки
-/// строки. Момент операции — [now].
+/// строки. Источник `use_existing` не из организации [ctx] — ошибка строки. Момент операции — [now].
 async fn commit(
     ctx: &EmployeeCtx,
     tx: &mut PgConnection,
@@ -247,6 +249,7 @@ async fn commit(
         create_lead_sources(ctx, tx, request, &lead_source_by_name).await?
     };
     lead_source_by_name.extend(created.iter().map(|it| (it.name().to_owned(), it.id())));
+    let known_lead_sources = lead_source_by_name.values().copied().collect();
     let lead_sources = request
         .lead_source_mapping
         .iter()
@@ -267,10 +270,12 @@ async fn commit(
         plan,
         definitions,
         lead_sources,
+        known_lead_sources,
         note: format!(
             "Импорт CSV {original_name} от {}",
             now.to_zoned(TimeZone::UTC).date()
         ),
+        today: domain::org::today(ctx, tx, now).await?,
         now,
     };
     let mut rows = Vec::with_capacity(table.rows.len());
@@ -330,8 +335,12 @@ struct Import<'a> {
     definitions: Vec<CustomFieldDefinition>,
     /// Источник по значению ячейки.
     lead_sources: HashMap<String, LeadSourceId>,
+    /// Источники организации: `use_existing` с другим идентификатором — ошибка строки.
+    known_lead_sources: HashSet<LeadSourceId>,
     /// Комментарий корректировки баланса.
     note: String,
+    /// Дата корректировки — сегодня организации.
+    today: Date,
     /// Момент операции.
     now: Timestamp,
 }
@@ -367,6 +376,9 @@ impl Import<'_> {
                 .then(|| self.lead_sources.get(raw).copied())
                 .flatten()
         });
+        if lead_source_id.is_some_and(|it| !self.known_lead_sources.contains(&it)) {
+            errors.push(LEAD_SOURCE_NOT_FOUND.get(ctx.lang).to_owned());
+        }
         let balance = plan.balance.and_then(|it| {
             let parsed = parse_money(cell(it), ctx.currency);
             noted(
@@ -404,14 +416,13 @@ impl Import<'_> {
             let client =
                 ActiveClient::create(ctx, &mut savepoint, ClientId::generate(), fields).await?;
             if let Some(balance) = balance.filter(|it| !it.is_zero()) {
-                let today = domain::org::today(ctx, &mut savepoint, self.now).await?;
                 ledger::adjust(
                     ctx,
                     &mut savepoint,
                     &client,
                     balance,
                     &self.note,
-                    today,
+                    self.today,
                     self.now,
                 )
                 .await?;
@@ -832,6 +843,15 @@ mod tests {
     async fn invalid_rows_get_errors_and_others_are_imported() {
         let db = TestDb::new().await.unwrap();
         let ctx = finance_ctx(&db).await;
+        let other = db.ctx().await.unwrap();
+        let foreign = LeadSource::new(
+            LeadSourceId::generate(),
+            "Соседи".to_owned().try_into().unwrap(),
+            LeadSourceDescription::parse("", other.lang).unwrap(),
+        );
+        let mut tx = db.pool.begin().await.unwrap();
+        foreign.save(&other, &mut tx).await.unwrap();
+        tx.commit().await.unwrap();
         let request = request(json!({
             "columnMapping": [
                 { "sourceColumn": "ФИО", "target": { "type": "name" } },
@@ -842,10 +862,13 @@ mod tests {
             ],
             "defaultGender": "MALE",
             "genderMapping": { "Ж": "FEMALE" },
-            "leadSourceMapping": { "Чужой": { "type": "use_existing", "id": LeadSourceId::generate() } },
+            "leadSourceMapping": {
+                "Нет такого": { "type": "use_existing", "id": LeadSourceId::generate() },
+                "Соседи": { "type": "use_existing", "id": foreign.id() },
+            },
             "dryRun": false,
         }));
-        let csv = "ФИО;Дата;Пол;Баланс;Источник\n\n \n Без ошибок ;;Ж;;\nОшибки;31.02.2020;?;1,005;\nНет источника;;;;Чужой\nПоследний;;;;\n";
+        let csv = "ФИО;Дата;Пол;Баланс;Источник\n\n \n Без ошибок ;;Ж;;\nОшибки;31.02.2020;?;1,005;\nНет источника;;;;Нет такого\nЧужой источник;;;;Соседи\nМиллиардер;;;10000000000000000;\nПоследний;;;;\n";
         let result = import(&db, &ctx, &request, csv).await.unwrap();
         let rows: Vec<_> = result
             .rows
@@ -875,12 +898,22 @@ mod tests {
                     ClientImportCommitResponseStatus::Error,
                     vec!["Источник не найден".to_owned()]
                 ),
-                (5, ClientImportCommitResponseStatus::Ok, vec![]),
+                (
+                    5,
+                    ClientImportCommitResponseStatus::Error,
+                    vec!["Источник не найден".to_owned()]
+                ),
+                (
+                    6,
+                    ClientImportCommitResponseStatus::Error,
+                    vec!["Операция нарушает правила главной книги".to_owned()]
+                ),
+                (7, ClientImportCommitResponseStatus::Ok, vec![]),
             ]
         );
         assert_eq!(
             (result.total_rows, result.imported, result.skipped),
-            (5, 2, 3)
+            (7, 2, 5)
         );
         let names: Vec<(String, String)> =
             sqlx::query_as("SELECT name, gender::text FROM clients ORDER BY name")

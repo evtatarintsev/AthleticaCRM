@@ -8,11 +8,5 @@ pub mod support;
 // Сгенерированный код: документация — doc-комментарии спеки (у большинства схем их нет), имена — из спеки,
 // формат — эмиттера, не rustfmt; см. «Сгенерированный код» в server-rs/README.md.
 #[rustfmt::skip]
-#[allow(
-    missing_docs,
-    clippy::too_many_arguments,
-    clippy::large_enum_variant,
-    clippy::enum_variant_names,
-    clippy::upper_case_acronyms
-)]
+#[allow(missing_docs, clippy::too_many_arguments)]
 pub mod generated;

@@ -2,7 +2,8 @@
 //!
 //! Поведение — как у роутов ktor-эмиттера и `StatusPages` Kotlin: неразбираемое тело, multipart, query,
 //! path или заголовок — 400 `INVALID_REQUEST` ([`AppError::InvalidRequest`]); у повторённого параметра
-//! берётся первое значение (`queryParameters["x"]`); `void` — 200 и `{}`.
+//! берётся первое значение (`queryParameters["x"]`), у повторённого ключа JSON — последнее (kotlinx);
+//! `void` — 200 и `{}`.
 
 use std::collections::HashSet;
 
@@ -53,8 +54,14 @@ impl Call {
 
 /// JSON-тело запроса типа `T` — аналог `call.receive<T>()`; неизвестные поля игнорируются.
 pub async fn json<T: DeserializeOwned>(call: &Call, body: Body) -> Result<T, AppError> {
-    let Json(value) = Json::<T>::from_request(call.with_body(body), &()).await?;
-    Ok(value)
+    let Json(value) = Json::<serde_json::Value>::from_request(call.with_body(body), &()).await?;
+    from_json(value)
+}
+
+/// `T` из разобранного JSON [value]. Через [`serde_json::Value`]: у повторённого ключа объекта остаётся
+/// последнее значение, как у kotlinx, — serde по тексту отвечает на повтор ошибкой.
+pub fn from_json<T: DeserializeOwned>(value: serde_json::Value) -> Result<T, AppError> {
+    serde_json::from_value(value).map_err(|err| AppError::InvalidRequest(err.to_string()))
 }
 
 /// Тело `multipart/form-data`: поля читает реализация, ошибка чтения поля — тоже 400 (`From<MultipartError>`).

@@ -183,6 +183,21 @@ async fn body_is_parsed_with_unknown_fields_ignored() {
         format!(r#"{{"code":"SEEN","message":"{ID} 2026-03-01 10:00"}}"#)
     );
 
+    // повторённый ключ — последнее значение, как kotlinx; `id` в query не подменяет путь (`call.pathParameters`)
+    let repeated = valid.replace(
+        r#""newDate":"2026-03-01""#,
+        r#""newDate":"garbage","newDate":"2026-03-01""#,
+    );
+    let other = "0190a1b2-c3d4-7e5f-8a9b-000000000000";
+    let (status, _, body) = send(post_json(&format!("{uri}?id={other}"), &repeated)).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::BAD_REQUEST,
+            format!(r#"{{"code":"SEEN","message":"{ID} 2026-03-01 10:00"}}"#)
+        )
+    );
+
     let bad_date = valid.replace("2026-03-01", "2026-03-01T10:00");
     for body in ["{broken", "[]", bad_date.as_str()] {
         assert_eq!(

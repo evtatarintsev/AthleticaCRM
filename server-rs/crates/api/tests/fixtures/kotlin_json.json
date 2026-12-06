@@ -328,6 +328,10 @@
                 "output": "{\"type\":\"PHONE\",\"value\":\"1\",\"label\":null,\"isPrimary\":true}"
             },
             {
+                "input": "{\"type\":\"PHONE\",\"value\":\"1\",\"isPrimary\":TRUE}",
+                "output": "{\"type\":\"PHONE\",\"value\":\"1\",\"label\":null,\"isPrimary\":true}"
+            },
+            {
                 "input": "{\"type\":\"PHONE\"}",
                 "output": null
             },
@@ -356,6 +360,10 @@
             {
                 "input": "{\"clientId\":\"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b\",\"amount\":{\"minorUnits\":1.0,\"currency\":\"RUB\"},\"comment\":\"c\"}",
                 "output": null
+            },
+            {
+                "input": "{\"clientId\":\"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b\",\"amount\":{\"minorUnits\":1e2,\"currency\":\"RUB\"},\"comment\":\"c\"}",
+                "output": "{\"clientId\":\"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b\",\"amount\":{\"minorUnits\":100,\"currency\":\"RUB\"},\"comment\":\"c\"}"
             },
             {
                 "input": "{\"clientId\":\"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b\",\"amount\":{\"minorUnits\":1,\"currency\":\"XXX\"},\"comment\":\"c\"}",
@@ -472,6 +480,10 @@
             {
                 "input": "{\"tasks\":{\"columns\":[\"a\",\"b\"]},\"dashboard\":{}}",
                 "output": "{\"clients\":{\"columns\":[\"groups\",\"memberships\",\"balance\"],\"sort\":null,\"savedViews\":[]},\"groups\":{\"columns\":[],\"sort\":null,\"savedViews\":[]},\"employees\":{\"columns\":[],\"sort\":null,\"savedViews\":[]},\"tasks\":{\"columns\":[\"a\",\"b\"],\"sort\":null,\"savedViews\":[]},\"dashboard\":{\"widgets\":[],\"layout\":[]}}"
+            },
+            {
+                "input": "{\"clients\":{\"savedViews\":[{\"id\":\"v\",\"name\":\"V\",\"filterJson\":{\"z\":1,\"a\":{\"y\":[2.50],\"b\":null},\"z\":3}}]}}",
+                "output": "{\"clients\":{\"columns\":[\"groups\",\"memberships\",\"balance\"],\"sort\":null,\"savedViews\":[{\"id\":\"v\",\"name\":\"V\",\"filterJson\":{\"z\":3,\"a\":{\"y\":[2.5],\"b\":null}},\"sort\":null}]},\"groups\":{\"columns\":[],\"sort\":null,\"savedViews\":[]},\"employees\":{\"columns\":[],\"sort\":null,\"savedViews\":[]},\"tasks\":{\"columns\":[],\"sort\":null,\"savedViews\":[]},\"dashboard\":{\"widgets\":[],\"layout\":[]}}"
             }
         ]
     }

@@ -27,7 +27,8 @@ jiff-sqlx = { version = "0.1", features = ["postgres"] }
 jsonwebtoken = { version = "10", default-features = false }
 rust_decimal = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: объект JSON хранит порядок ключей, как JsonObject Kotlin (unknown-поля, повторённые ключи тела)
+serde_json = { version = "1", features = ["preserve_order"] }
 serde_urlencoded = "0.7"
 sha2 = "0.10"
 # runtime включают server и фикстура тестов (`athletica-core/test-support`); core нужны только типы и привязки.

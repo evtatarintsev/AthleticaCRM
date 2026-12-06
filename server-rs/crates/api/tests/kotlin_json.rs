@@ -37,8 +37,10 @@ fn mismatches<T: Serialize + DeserializeOwned>(section: &str, name: &str) -> Vec
     cases(section, name)
         .into_iter()
         .filter_map(|(input, kotlin)| {
-            let rust = serde_json::from_str::<T>(&input)
+            // как support::json роутера: текст — в Value, из него — T
+            let rust = serde_json::from_str(&input)
                 .ok()
+                .and_then(|value| api::support::from_json::<T>(value).ok())
                 .map(|value| serde_json::to_string(&value).unwrap());
             (rust != kotlin).then(|| format!("{name} {input}: Kotlin {kotlin:?}, Rust {rust:?}"))
         })
@@ -46,11 +48,12 @@ fn mismatches<T: Serialize + DeserializeOwned>(section: &str, name: &str) -> Vec
 }
 
 /// Отличия, которые Rust сознательно не повторяет (server-rs/README.md, «Сгенерированный код»):
-/// kotlinx принимает число и `true`/`false` в кавычках и берёт последнее из повторённых полей, serde — 400;
+/// kotlinx читает примитивы шире JSON — число и `true`/`false` в кавычках, `TRUE`, целое `1e2`, serde — 400;
 /// год из пяти цифр вне диапазона jiff.
-const KNOWN_DIFFERENCES: [&str; 4] = [
+const KNOWN_DIFFERENCES: [&str; 5] = [
     r#"{"type":"PHONE","value":"1","isPrimary":"true"}"#,
-    r#"{"type":"PHONE","value":"1","value":"2"}"#,
+    r#""isPrimary":TRUE"#,
+    r#""minorUnits":1e2"#,
     r#""minorUnits":"100""#,
     "+10000-01-01",
 ];

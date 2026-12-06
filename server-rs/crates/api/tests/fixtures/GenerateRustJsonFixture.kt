@@ -72,6 +72,7 @@ class GenerateRustJsonFixture {
                         """{"type":"PHONE","value":"1","label":null}""",
                         """{"type":"PHONE","value":"1","isPrimary":null}""",
                         """{"type":"PHONE","value":"1","isPrimary":"true"}""",
+                        """{"type":"PHONE","value":"1","isPrimary":TRUE}""",
                         """{"type":"PHONE"}""",
                         """{"type":"phone","value":"1"}""",
                         """{"type":"PHONE","value":1}""",
@@ -84,6 +85,7 @@ class GenerateRustJsonFixture {
                         """{"clientId":"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","amount":{"minorUnits":120050,"currency":"RUB"},"comment":"c"}""",
                         """{"clientId":"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","amount":{"minorUnits":"100","currency":"RUB"},"comment":"c"}""",
                         """{"clientId":"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","amount":{"minorUnits":1.0,"currency":"RUB"},"comment":"c"}""",
+                        """{"clientId":"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","amount":{"minorUnits":1e2,"currency":"RUB"},"comment":"c"}""",
                         """{"clientId":"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","amount":{"minorUnits":1,"currency":"XXX"},"comment":"c"}""",
                         """{"clientId":"0190a1b2c3d47e5f8a9b0c1d2e3f4a5b","amount":{"minorUnits":1,"currency":"USD"},"comment":"c"}""",
                     )
@@ -149,6 +151,7 @@ class GenerateRustJsonFixture {
                     listOf(
                         """{}""",
                         """{"tasks":{"columns":["a","b"]},"dashboard":{}}""",
+                        """{"clients":{"savedViews":[{"id":"v","name":"V","filterJson":{"z":1,"a":{"y":[2.50],"b":null},"z":3}}]}}""",
                     )
             ),
         )

@@ -1,18 +1,22 @@
 //! Общий HTTP-слой ответов на ошибки — вторая половина `StatusPages` (design.md, D5): неизвестный путь —
 //! 404 `NOT_FOUND`, паника обработчика — 500 `INTERNAL_ERROR`. Остальные ответы даёт `IntoResponse` у
 //! [`AppError`]; отказы экстракторов маршруты переводят в него через `?` (`From<JsonRejection>` и др.).
+//! Предела axum на размер тела (2 МБ) нет: как у Kotlin, размер ограничивает nginx (`client_max_body_size`).
 
 use std::any::Any;
 
 use athletica_core::errors::AppError;
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::response::{IntoResponse, Response};
 use tower_http::catch_panic::CatchPanicLayer;
 
-/// Роутер [router] с ответом 404 `NOT_FOUND` на неизвестный путь и 500 `INTERNAL_ERROR` на панику.
+/// Роутер [router] с ответом 404 `NOT_FOUND` на неизвестный путь и 500 `INTERNAL_ERROR` на панику,
+/// без предела axum на размер тела.
 pub fn with_error_handling(router: Router) -> Router {
     router
         .fallback(not_found)
+        .layer(DefaultBodyLimit::disable())
         .layer(CatchPanicLayer::custom(panic_response))
 }
 
@@ -138,6 +142,16 @@ mod tests {
             post_json(r#"{"name":"Группа","count":1}"#).await,
             (StatusCode::OK, "ok".into())
         );
+    }
+
+    #[tokio::test]
+    async fn body_over_axum_default_limit_passes() {
+        let name = "я".repeat(2 * 1024 * 1024);
+        let request = Request::post("/create")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(format!(r#"{{"name":"{name}","count":1}}"#)))
+            .unwrap();
+        assert_eq!(call(request).await, (StatusCode::OK, "ok".into()));
     }
 
     #[tokio::test]

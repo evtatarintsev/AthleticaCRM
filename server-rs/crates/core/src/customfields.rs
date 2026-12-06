@@ -73,12 +73,28 @@ impl CustomFieldValue {
     }
 }
 
-/// Целое число — без дробной части (`5`), иначе как `Double.toString()` в Kotlin (`2.5`).
+/// Число, совпадающее со своим `Long`, — как `Long` (`5`, `-0.0` → `0`); иначе как `Double.toString()` в
+/// Kotlin: `2.5`, а вне `[0.001, 10^7)` — `1.23456785E7`, `1.0E-4`. Приведение `as i64` насыщает, как `toLong()`.
 fn display_number(value: f64) -> String {
-    if value.fract() == 0.0 && value.abs() < 9.2e18 {
-        format!("{value:.0}")
+    let long = value as i64;
+    if value == long as f64 {
+        return long.to_string();
+    }
+    if value.is_nan() {
+        return "NaN".to_owned();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_owned();
+    }
+    if (1e-3..1e7).contains(&value.abs()) {
+        return value.to_string();
+    }
+    let scientific = format!("{value:e}");
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    if mantissa.contains('.') {
+        format!("{mantissa}E{exponent}")
     } else {
-        value.to_string()
+        format!("{mantissa}.0E{exponent}")
     }
 }
 
@@ -231,6 +247,13 @@ mod tests {
         };
         assert_eq!(number(5.0).display_value(), "5");
         assert_eq!(number(2.5).display_value(), "2.5");
+        assert_eq!(number(-0.0).display_value(), "0");
+        assert_eq!(number(0.001).display_value(), "0.001");
+        assert_eq!(number(0.0001).display_value(), "1.0E-4");
+        assert_eq!(number(12_345_678.5).display_value(), "1.23456785E7");
+        assert_eq!(number(-1.5e-5).display_value(), "-1.5E-5");
+        assert_eq!(number(1e20).display_value(), "1.0E20");
+        assert_eq!(number(f64::INFINITY).display_value(), "Infinity");
         assert_eq!(
             CustomFieldValue::Bool {
                 field_key: key("b"),

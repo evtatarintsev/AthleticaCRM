@@ -163,10 +163,10 @@ impl Money {
     }
 
     /// Человекочитаемая сумма: тысячи через неразрывный пробел, дробь через запятую, минус «−» (U+2212),
-    /// символ валюты через пробел: `1 200,50 ₽`, `−1 200,50 ₽`, `0,00 ₽`.
+    /// символ валюты через пробел: `1 200,50 ₽`, `−1 200,50 ₽`, `0,00 ₽`. Модуль `i64::MIN` — `i64::MAX`, как в Kotlin.
     pub fn formatted(self) -> String {
-        let scale = 10_u64.pow(self.currency.fraction_digits());
-        let abs = self.minor_units.unsigned_abs();
+        let scale = 10_i64.pow(self.currency.fraction_digits());
+        let abs = self.minor_units.saturating_abs();
         let major = (abs / scale).to_string();
         let mut out = String::new();
         if self.minor_units < 0 {
@@ -355,11 +355,10 @@ mod tests {
     }
 
     #[test]
-    fn formatted_handles_i64_min() {
-        assert!(
-            Money::new(i64::MIN, Currency::Rub)
-                .formatted()
-                .starts_with("−92")
+    fn formatted_handles_i64_min_like_kotlin() {
+        assert_eq!(
+            Money::new(i64::MIN, Currency::Rub).formatted(),
+            format!("−92{NBSP}233{NBSP}720{NBSP}368{NBSP}547{NBSP}758,07 ₽")
         );
     }
 

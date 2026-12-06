@@ -16,6 +16,7 @@ pub mod clientapp;
 pub mod clients;
 pub mod finance;
 pub mod groups;
+pub mod memberships;
 pub mod org;
 pub mod refdata;
 pub mod uploads;

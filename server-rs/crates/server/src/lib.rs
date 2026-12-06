@@ -3,6 +3,8 @@
 
 pub mod attendance;
 pub mod auth;
+#[cfg(test)]
+mod candidate_scenarios;
 pub mod client_import;
 pub mod clients;
 pub mod config;
@@ -10,6 +12,7 @@ pub mod export;
 pub mod groups;
 pub mod http;
 pub mod lang;
+pub mod memberships;
 pub mod org;
 pub mod refdata;
 pub mod sessions;
@@ -47,7 +50,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(attendance::routes(&state))
         .merge(client_import::routes(&state))
         .merge(widgets::routes(&state))
-        .merge(tariffs::routes(&state));
+        .merge(tariffs::routes(&state))
+        .merge(memberships::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

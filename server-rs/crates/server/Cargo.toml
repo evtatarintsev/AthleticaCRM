@@ -39,6 +39,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 athletica-core = { workspace = true, features = ["test-support"] }
+domain = { workspace = true, features = ["test-support"] }
 tower.workspace = true
 
 [lints]

@@ -2,8 +2,9 @@
 //! `domain/clientcard`, `domain/medicalcertificates` (`MedicalCertificateSettings`) и
 //! `MedicalCertificateActions.updateSettings`. Права не проверяются: настройки меняет любой сотрудник, как в Kotlin.
 
-use athletica_core::auth::EmployeeCtx;
+use athletica_core::auth::{Actor, EmployeeCtx, SystemCtx};
 use athletica_core::errors::{AppError, OnViolation};
+use athletica_core::ids::OrgId;
 use athletica_core::money::Currency;
 use athletica_core::values::{NonBlankName, TimeZoneId, kotlin_trim};
 use i18n::org::{ORG_NOT_FOUND, medical_certificates_has_open_tasks};
@@ -83,15 +84,43 @@ pub async fn today(
     tx: &mut PgConnection,
     now: jiff::Timestamp,
 ) -> Result<jiff::civil::Date, AppError> {
+    today_of(Actor::Employee(ctx), tx, now).await
+}
+
+/// «Сегодня» организации [actor] — сотрудника или фоновой операции — на момент [now]; см. [`today`].
+pub async fn today_of(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    now: jiff::Timestamp,
+) -> Result<jiff::civil::Date, AppError> {
     let today: Option<jiff_sqlx::Date> = sqlx::query_scalar(
         "SELECT ($1 AT TIME ZONE timezone)::date FROM organizations WHERE id = $2",
     )
     .bind(jiff_sqlx::ToSqlx::to_sqlx(now))
-    .bind(ctx.org_id)
+    .bind(actor.org_id())
     .fetch_optional(tx)
     .await?;
-    let today = athletica_core::ensure_some!(today, "ORG_NOT_FOUND", ORG_NOT_FOUND.get(ctx.lang));
+    let today =
+        athletica_core::ensure_some!(today, "ORG_NOT_FOUND", ORG_NOT_FOUND.get(actor.lang()));
     Ok(today.to_jiff())
+}
+
+/// Служебный контекст организации [org_id] с её валютой (`SystemContexts.forOrg`); `ORG_NOT_FOUND`, если её нет.
+pub async fn system_ctx(tx: &mut PgConnection, org_id: OrgId) -> Result<SystemCtx, AppError> {
+    let currency: Option<String> =
+        sqlx::query_scalar("SELECT currency FROM organizations WHERE id = $1")
+            .bind(org_id)
+            .fetch_optional(tx)
+            .await?;
+    let currency = athletica_core::ensure_some!(
+        currency,
+        "ORG_NOT_FOUND",
+        format!("Organization {org_id} not found")
+    );
+    Ok(SystemCtx {
+        org_id,
+        currency: Currency::from_code(kotlin_trim(&currency))?,
+    })
 }
 
 /// Окно закрытия журнала: минуты после окончания занятия до задачи «Закрыть журнал», от

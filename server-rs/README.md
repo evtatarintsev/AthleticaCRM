@@ -276,8 +276,8 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   Rust ставит в `domain_events` в транзакции команды, как `DomainEventBus.publish`. Воркер блокирует отметку
   (`Participations.lock`) и читает журнал по текущему состоянию таблиц, поэтому ему всё равно, какой сервер её
   записал. Предпросмотр списаний только читает `memberships`/`membership_debits`; правило подбора абонемента —
-  копия `MembershipCandidateSql` в `read::attendance::debit_preview`: пока раздел 5 не переведён, правило меняется в
-  обоих местах. Планировщик «Закрыть журнал» (`OverdueJournalScheduler`) остаётся в Kotlin (D12).
+  `athletica_core::subscription::candidate_condition`/`candidate_order`, общее с доменным `debit_candidate`
+  (часть b раздела 5); в Kotlin оно остаётся в `MembershipCandidateSql` до переключения. Планировщик «Закрыть журнал» (`OverdueJournalScheduler`) остаётся в Kotlin (D12).
 - **События.** Payload — запись kotlinx с `type` (`domain::events`). Формат проверяют эталоны
   [`crates/domain/testdata/events`](crates/domain/testdata/events): Rust — `events::tests` (запись совпадает с
   эталоном), Kotlin — `RustEventPayloadsTest` (`DomainEventBus` доставляет эталон обработчику, и запись Kotlin того же
@@ -351,6 +351,35 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   организации ничего не меняет (upsert с `WHERE org_id`), но отвечает успехом и пишет аудит; цена тарифа не
   проверяется на валюту и знак. Импорт клиентов больше не читает «сегодня» организации заранее: дату корректировки
   берёт книга.
+
+Раздел 5 «Финансы», часть b «Абонементы» (задача 9.1) — HTTP-слой
+[`crates/server/src/memberships.rs`](crates/server/src/memberships.rs) (все маршруты `MembershipsApi`), агрегат
+`domain::memberships` (состояния, выдача, активация, закрытие, отзыв, заморозка, продление, списания, сторно,
+погашение долга, сверка списания `reconcile_debit`; правила срока и заморозки — `memberships::rules`), проекции
+`read::memberships` (история, неоплаченные занятия, оплата продаж абонементов). Особенности:
+
+- **Выдача и продажа.** Выдача оформляет продажу `domain::sales::create` (аналог `Sales.create`: проверки, позиции,
+  проводка «продажа») и, если передана оплата, принимает её `domain::client_payments::pay` (аналог
+  `ClientPayments.pay`) в той же транзакции. Из кассовых счетов и статей — только проверка активного счёта и
+  системная статья (`domain::cash_accounts`, полностью — 9.2). Отмена, возврат, выплаты, `SalesApi` — часть c.
+- **Правило подбора** — одно, в `athletica_core::subscription` (`candidate_condition`, `candidate_order`):
+  его используют доменный `debit_candidate` и предпросмотр `read::attendance::debit_preview`; сценарии
+  `DebitCandidateScenariosTest` гоняются на обоих (`server::candidate_scenarios`).
+- **Списания по журналу** делает по-прежнему воркер Kotlin `DebitReconciliation` (раздел 14): Rust-отметки ставят
+  события, воркер сверяет. Доменная сверка `reconcile_debit` переведена и покрыта тестами на примерах
+  `DebitReconciliationTest`; уведомление «к закрытию», задача «Проверить клиента» и `MembershipScheduler`
+  (активация с даты, закрытие по сроку, снятие закончившейся заморозки) остаются с воркерами.
+- **Служебный контекст.** Сверка идёт от имени системы: `athletica_core::auth::Actor` (сотрудник или `SystemCtx`,
+  аналог `RequestContext`/`SystemRequestContext`; `domain::org::system_ctx` — `SystemContexts.forOrg`). Аудит
+  системы — `audit::log_by` с автором «Система». Книга по-прежнему принимает только `EmployeeCtx`.
+- **Время.** «Сегодня» — `domain::org::today` момента `Clock`; переходы получают его параметром, момент сторно —
+  тоже (в Kotlin — `clock` агрегата).
+- Отличия от Kotlin: перехваченный параллельно остаток (`MembershipDebitConflict`) — внутренняя ошибка
+  `AppError::Internal` (HTTP 500, воркер повторит); остальное — 1:1, включая неоплаченные занятия без ограничения по
+  филиалу (группы задаёт выдача) и аудит `membership`/`update`. Тесты — `memberships::tests` (на примерах
+  `DbMembershipsTest`, `DebitReconciliationTest`, `DebtRepaymentTest`, `MembershipExtensionTest`,
+  `MembershipFreezeTest`; фикстура `domain::testing::MembershipFixture` под фичей `test-support`),
+  `memberships::rules::tests` (`MembershipRulesTest`) и обработчики в `server::memberships::tests`.
 
 ## Хранилище файлов
 

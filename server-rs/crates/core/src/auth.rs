@@ -139,6 +139,72 @@ impl BranchAccess {
     }
 }
 
+/// Служебный контекст организации для фоновых операций (обработчики событий, планировщики) — аналог
+/// `SystemRequestContext`: сотрудника нет, язык русский, валюта — организации (`SystemContexts.forOrg`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SystemCtx {
+    /// Организация операции.
+    pub org_id: OrgId,
+    /// Валюта организации.
+    pub currency: Currency,
+}
+
+/// Кто выполняет операцию — сотрудник запроса или система; аналог `RequestContext` для агрегатов, которые
+/// меняют и команды сотрудника, и фоновые операции (абонементы).
+#[derive(Debug, Clone, Copy)]
+pub enum Actor<'a> {
+    /// Сотрудник запроса.
+    Employee(&'a EmployeeCtx),
+    /// Фоновая операция организации.
+    System(&'a SystemCtx),
+}
+
+impl Actor<'_> {
+    /// Организация операции.
+    pub fn org_id(&self) -> OrgId {
+        match self {
+            Self::Employee(ctx) => ctx.org_id,
+            Self::System(ctx) => ctx.org_id,
+        }
+    }
+
+    /// Валюта организации.
+    pub fn currency(&self) -> Currency {
+        match self {
+            Self::Employee(ctx) => ctx.currency,
+            Self::System(ctx) => ctx.currency,
+        }
+    }
+
+    /// Язык текстов ошибок: у системы — русский (`SystemContexts.forOrg`).
+    pub fn lang(&self) -> Lang {
+        match self {
+            Self::Employee(ctx) => ctx.lang,
+            Self::System(_) => Lang::Ru,
+        }
+    }
+
+    /// Сотрудник-автор (`actingEmployeeId`); у системы — `None`.
+    pub fn employee_id(&self) -> Option<EmployeeId> {
+        match self {
+            Self::Employee(ctx) => Some(ctx.employee.id),
+            Self::System(_) => None,
+        }
+    }
+}
+
+impl<'a> From<&'a EmployeeCtx> for Actor<'a> {
+    fn from(ctx: &'a EmployeeCtx) -> Self {
+        Self::Employee(ctx)
+    }
+}
+
+impl<'a> From<&'a SystemCtx> for Actor<'a> {
+    fn from(ctx: &'a SystemCtx) -> Self {
+        Self::System(ctx)
+    }
+}
+
 /// Контекст запроса кабинета: аккаунт и сеанс из клиентского токена. У аккаунта нет организации.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClientAccountCtx {

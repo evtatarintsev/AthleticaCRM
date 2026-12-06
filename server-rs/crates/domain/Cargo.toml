@@ -20,6 +20,10 @@ serde_json.workspace = true
 sqlx.workspace = true
 uuid.workspace = true
 
+[features]
+# Фикстура абонементов для DB-тестов других крейтов (`domain::testing`).
+test-support = ["athletica-core/test-support"]
+
 [dev-dependencies]
 athletica-core = { workspace = true, features = ["test-support"] }
 tokio.workspace = true

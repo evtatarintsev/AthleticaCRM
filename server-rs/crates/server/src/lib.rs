@@ -15,6 +15,7 @@ pub mod refdata;
 pub mod sessions;
 pub mod state;
 pub mod storage;
+pub mod tariffs;
 pub mod test_hooks;
 pub mod uploads;
 pub mod widgets;
@@ -45,7 +46,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(sessions::routes(&state))
         .merge(attendance::routes(&state))
         .merge(client_import::routes(&state))
-        .merge(widgets::routes(&state));
+        .merge(widgets::routes(&state))
+        .merge(tariffs::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

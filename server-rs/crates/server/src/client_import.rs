@@ -28,11 +28,10 @@ use domain::client_import::{
 };
 use domain::clients::{ActiveClient, CLIENT_CUSTOM_FIELD_ENTITY_TYPE, ClientFields};
 use domain::lead_sources::{self, LeadSource, LeadSourceDescription};
-use domain::{custom_fields, ledger};
-use i18n::clients::FINANCE_ACCESS_DENIED;
+use domain::{client_payments, custom_fields};
+use i18n::finance::FINANCE_ACCESS_DENIED;
 use i18n::refdata::LEAD_SOURCE_NOT_FOUND;
 use jiff::Timestamp;
-use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use read::client_import::{CsvTable, parse_csv, preview};
 use read::uploads::{UploadRow, upload_by_id};
@@ -275,7 +274,6 @@ async fn commit(
             "Импорт CSV {original_name} от {}",
             now.to_zoned(TimeZone::UTC).date()
         ),
-        today: domain::org::today(ctx, tx, now).await?,
         now,
     };
     let mut rows = Vec::with_capacity(table.rows.len());
@@ -339,8 +337,6 @@ struct Import<'a> {
     known_lead_sources: HashSet<LeadSourceId>,
     /// Комментарий корректировки баланса.
     note: String,
-    /// Дата корректировки — сегодня организации.
-    today: Date,
     /// Момент операции.
     now: Timestamp,
 }
@@ -416,13 +412,12 @@ impl Import<'_> {
             let client =
                 ActiveClient::create(ctx, &mut savepoint, ClientId::generate(), fields).await?;
             if let Some(balance) = balance.filter(|it| !it.is_zero()) {
-                ledger::adjust(
+                client_payments::adjust(
                     ctx,
                     &mut savepoint,
                     &client,
                     balance,
                     &self.note,
-                    self.today,
                     self.now,
                 )
                 .await?;

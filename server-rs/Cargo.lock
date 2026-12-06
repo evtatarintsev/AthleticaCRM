@@ -519,6 +519,7 @@ dependencies = [
  "i18n",
  "jiff",
  "jiff-sqlx",
+ "rust_decimal",
  "serde",
  "serde_json",
  "sha2",

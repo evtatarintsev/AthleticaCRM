@@ -179,7 +179,7 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   (`MedicalCertificateUploads.kt`) переводит раздел кабинета.
 - **Импорт** — [`crates/server/src/client_import.rs`](crates/server/src/client_import.rs) (маппинг, коммит),
   разбор CSV и превью — `read::client_import`, разбор ячеек — `domain::client_import` (аналог `ValueParsers`),
-  корректировка баланса строки — `domain::ledger::adjust` (из главной книги пока только она). Файл читается из
+  корректировка баланса строки — `domain::client_payments::adjust` (главная книга, раздел 5). Файл читается из
   хранилища (`FileStorage::get_object`). Тексты ошибок маппинга и строк — русские при любом языке, как в Kotlin.
   Отличия от Kotlin:
   - CSV разбирает свой лексер по правилам commons-csv 1.14, а не крейт `csv`: тот молча принимает незакрытую
@@ -328,6 +328,29 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   Rust; раньше оно шло общей `location /api/` без лимитов частоты и своих заголовков, так что переносить нечего,
   `Cache-Control` ставит Rust. Страница `/widget/` остаётся у фронтенда. Воркеры раздела (`OverdueJournalScheduler`,
   списания `DebitReconciliation`) работают в процессе Kotlin, а не через HTTP, и переключением не затронуты.
+
+Раздел 5 «Финансы», часть a «Главная книга и тарифы» (задача 9.1) — домен `domain::ledger` (аналог `Ledger`,
+`LedgerEntry`, `LedgerEntries`: ленивые счета, блокировка аванса и долга, остаток на дату, запись, сторно; шаблоны
+проводок `docs/ledger.md` — `ledger::entries`), корректировка аванса `domain::client_payments::adjust` (из
+`ClientPayments` пока только она — её делает импорт клиентов), тарифы — HTTP-слой
+[`crates/server/src/tariffs.rs`](crates/server/src/tariffs.rs) (все маршруты `TariffsApi`), агрегат `domain::tariffs`,
+список `read::tariffs`. Особенности:
+
+- **Время.** Книга создаётся на момент `Ledger::new(self.clock.now())`, как `Ledger(calendar, clock)`: «сегодня»
+  организации (дата сторно, запрет будущей даты, текущий остаток) — `domain::org::today` этого момента, он же —
+  `created_at` транзакции. Книга принимает только `EmployeeCtx`: служебный контекст Kotlin (`SystemRequestContext`)
+  нужен воркерам, они переезжают в разделе 10.
+- **Проверки.** Запись проверяет `LedgerEntry::of` (не меньше двух ненулевых проводок в валюте организации с нулевой
+  суммой — сумма считается в `i128`, как `BigInteger`; кассовая — со статьёй, кроме перевода и ввода остатков), аванс
+  под блокировкой, дату, контрагента и `advance_used`; коды и текст `ledgerError` — те же. Корректировка сама
+  проверяет право, сумму и причину (`FINANCE_AMOUNT_INVALID`, `FINANCE_REASON_REQUIRED`), как `ClientPayments.adjust`.
+- **Тарифы** — без проверки прав, как в Kotlin; аудит (`subscription_tariff`, действие `update`, снимок
+  `TariffPlanAuditData` или `{"archived": …}`) пишет агрегат. `TARIFF_NOT_FOUND` — по-русски при любом языке, как в
+  Kotlin. Список — проекция `read::tariffs` (в Kotlin — `TariffPlans.list` агрегата), тот же SQL.
+- Отличий в поведении от Kotlin нет, перенесены 1:1 и его странности: `create` с идентификатором тарифа другой
+  организации ничего не меняет (upsert с `WHERE org_id`), но отвечает успехом и пишет аудит; цена тарифа не
+  проверяется на валюту и знак. Импорт клиентов больше не читает «сегодня» организации заранее: дату корректировки
+  берёт книга.
 
 ## Хранилище файлов
 

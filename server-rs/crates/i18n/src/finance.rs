@@ -19,3 +19,15 @@ pub const TARIFF_NOT_FOUND: Text = Text {
     ru: "Тарифный план не найден",
     en: "Тарифный план не найден",
 };
+
+/// `PaymentHasReturn` — оплату продажи с возвратом отдельно не отменить (`ClientPayments.reverse`).
+pub const PAYMENT_HAS_RETURN: Text = Text {
+    ru: "По продаже уже оформлен возврат. Отменить её оплату нельзя.",
+    en: "This sale already has a return. Its payment cannot be reversed.",
+};
+
+/// `SaleNotFound` карточки продажи (`DbSaleDetailView`).
+pub const SALE_NOT_FOUND: Text = Text {
+    ru: "Продажа не найдена",
+    en: "Sale not found",
+};

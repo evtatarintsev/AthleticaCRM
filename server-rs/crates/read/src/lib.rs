@@ -14,6 +14,7 @@ pub mod home;
 pub mod memberships;
 pub mod profile;
 pub mod refdata;
+pub mod sales;
 pub mod schedule;
 mod session_sql;
 pub mod sessions;

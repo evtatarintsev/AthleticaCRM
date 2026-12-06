@@ -15,6 +15,7 @@ pub mod lang;
 pub mod memberships;
 pub mod org;
 pub mod refdata;
+pub mod sales;
 pub mod sessions;
 pub mod state;
 pub mod storage;
@@ -51,7 +52,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(client_import::routes(&state))
         .merge(widgets::routes(&state))
         .merge(tariffs::routes(&state))
-        .merge(memberships::routes(&state));
+        .merge(memberships::routes(&state))
+        .merge(sales::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

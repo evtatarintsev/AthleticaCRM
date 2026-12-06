@@ -159,6 +159,55 @@ server {
         proxy_set_header   X-Forwarded-Proto $scheme;
     }
 
+    # Раздел 2 «Организация и сотрудники» с загрузкой файлов.
+    location ~ ^/api/(org|employees|audit|display-settings|upload)(/|$) {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    # ProfileApi раздела 2 под общим /api/auth — точными путями; остальной /api/auth с лимитами — на Kotlin.
+    location = /api/auth/me {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+    location = /api/auth/me/update {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+    location = /api/auth/me/change-password {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+    location = /api/auth/me/resend-email-confirmation {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
     location /api/ {
         resolver           127.0.0.11 valid=10s;
         set $upstream      http://server:8080;

@@ -72,9 +72,10 @@ pub struct EmployeeActor {
 }
 
 impl EmployeeActor {
-    /// Есть ли у сотрудника право [permission].
+    /// Есть ли у сотрудника право [permission]: у владельца организации есть все права независимо от ролей,
+    /// выдач и отзывов (`DbEmployee.hasPermission`), остальным права даёт [`EmployeePermissions`].
     pub fn has_permission(&self, permission: UserPermission) -> bool {
-        self.permissions.has_permission(permission)
+        self.is_owner || self.permissions.has_permission(permission)
     }
 
     /// Есть ли у сотрудника доступ к филиалу [branch_id].
@@ -229,6 +230,25 @@ mod tests {
         assert!(!permissions.has_permission(UserPermission::CanViewReports));
         assert!(!permissions.has_permission(UserPermission::CanManageTasks));
         assert!(!permissions.has_permission(UserPermission::CanManageWidgets));
+    }
+
+    #[test]
+    fn owner_has_every_permission_despite_revokes() {
+        let mut actor = EmployeeActor {
+            id: EmployeeId::generate(),
+            name: "Ада".into(),
+            is_owner: true,
+            is_active: true,
+            permissions: EmployeePermissions {
+                roles: Vec::new(),
+                granted: HashSet::new(),
+                revoked: HashSet::from(UserPermission::ALL),
+            },
+            available_branches: BranchAccess::All,
+        };
+        assert!(UserPermission::ALL.iter().all(|p| actor.has_permission(*p)));
+        actor.is_owner = false;
+        assert!(!UserPermission::ALL.iter().any(|p| actor.has_permission(*p)));
     }
 
     #[test]

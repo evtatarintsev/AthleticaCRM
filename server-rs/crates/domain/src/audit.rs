@@ -9,27 +9,8 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-/// Действие над сущностью — значения `AuditActionType`, которые пишут агрегаты.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AuditAction {
-    /// Создание.
-    Create,
-    /// Изменение (Kotlin пишет его и при первом сохранении справочников).
-    Update,
-    /// Удаление.
-    Delete,
-}
-
-impl AuditAction {
-    /// Значение колонки `action_type`.
-    fn code(self) -> &'static str {
-        match self {
-            Self::Create => "create",
-            Self::Update => "update",
-            Self::Delete => "delete",
-        }
-    }
-}
+/// Действие над сущностью — тип записи журнала (`AuditActionType`).
+pub use athletica_core::audit::AuditActionType as AuditAction;
 
 /// Записывает действие [action] сотрудника [ctx] над сущностью типа [entity_type] с идентификатором
 /// [entity_id]; [data] — JSON-снимок сущности, `None` — без снимка.
@@ -52,6 +33,26 @@ pub async fn log(
     .bind(entity_type)
     .bind(entity_id.into())
     .bind(data.map(Json))
+    .bind(&ctx.client_ip)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Записывает действие [action] сотрудника [ctx] без сущности и снимка — `AuditEvent(ctx, actionType)`.
+pub async fn log_action(
+    ctx: &EmployeeCtx,
+    tx: &mut PgConnection,
+    action: AuditAction,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO audit_logs (org_id, user_id, username, action_type, ip_address)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(ctx.org_id)
+    .bind(ctx.user_id)
+    .bind(&ctx.username)
+    .bind(action.code())
     .bind(&ctx.client_ip)
     .execute(tx)
     .await?;

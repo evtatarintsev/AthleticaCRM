@@ -30,6 +30,23 @@ pub enum UserPermission {
     CanManageClientApp,
 }
 
+impl UserPermission {
+    /// Все права в порядке объявления `UserPermission.entries` Kotlin.
+    pub const ALL: [UserPermission; 11] = [
+        Self::CanManageOrgBalance,
+        Self::CanViewClientBalance,
+        Self::CanAcceptPayments,
+        Self::CanManageFinance,
+        Self::CanViewFinance,
+        Self::CanViewReports,
+        Self::CanViewAllTasks,
+        Self::CanManageTasks,
+        Self::CanUseAssistant,
+        Self::CanManageWidgets,
+        Self::CanManageClientApp,
+    ];
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

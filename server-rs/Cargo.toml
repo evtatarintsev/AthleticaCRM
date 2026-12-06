@@ -17,6 +17,8 @@ read = { path = "crates/read" }
 anyhow = "1"
 argon2 = { version = "0.5", features = ["std", "rand"] }
 axum = { version = "0.8", default-features = false }
+# base64url без выравнивания для одноразовых токенов писем (уже в дереве через argon2/password-hash)
+base64ct = { version = "1", features = ["alloc"] }
 jiff = { version = "0.2", features = ["serde"] }
 form_urlencoded = "1"
 hmac = "0.12"
@@ -43,6 +45,8 @@ tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["catch-panic", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# проверка CRM_PUBLIC_URL (уже в дереве через reqwest)
+url = "2"
 uuid = { version = "1", features = ["v7", "serde"] }
 
 [workspace.lints.rust]

@@ -139,6 +139,27 @@ LocalTime, Instant}` и ID-типы `core` (`ids::parse_uuid`). Паритет �
 Доменных событий раздел 1 не ставит; тест формата `payload`/`event_type` (design.md, D12) появляется с первым
 разделом, который их ставит.
 
+Раздел 2 «Организация и сотрудники» (Org, Employees, Roles, Profile, UserDisplaySettings, Audit) — по тем же
+шаблонам; HTTP-слой — [`crates/server/src/org.rs`](crates/server/src/org.rs). Особенности:
+
+- **Права.** Владелец организации имеет все права (`EmployeeActor::has_permission`, как `DbEmployee.hasPermission`);
+  команды над сотрудниками и ролями — только владельцу (`domain::employees::require_manage_employees`).
+- **Время.** Найм, блокировка, присутствие в списке сотрудников — бизнес-часы (`self.clock.now()`); окно списка
+  сеансов (refresh TTL 30 дней) и сроки письма подтверждения email — системное время, как у Kotlin
+  (`JwtConfig.now()`, `Clock.System` в `EmailVerifications`): `system_now()` в `crates/server/src/auth/`.
+- **Пароли.** Хеши — `domain::passwords` (их пишут смена пароля и выдача доступа); `server::auth::password` —
+  реэкспорт.
+- **Outbox.** Доменных событий раздел не ставит; пишет очередь писем `org_emails` (доступ сотрудника,
+  повторное подтверждение email; адрес ссылки — `CRM_PUBLIC_URL`). Формат писем, ссылка подтверждения, снимок
+  аудита изменения сотрудника и проверка хешей Rust в `PasswordHasher` сверяются с фикстурой, выданной Kotlin, —
+  `crates/server/tests/fixtures/kotlin_section2.json` (тест `crates/server/tests/org.rs`, генератор
+  `GenerateRustSection2Fixture.kt` рядом; хеши Rust для него — `rust_password_hashes.json`, запуск — в KDoc).
+- **Настройки отображения** Rust хранит полным JSON модели, Kotlin — без значений по умолчанию; оба читают оба
+  варианта (поля модели с умолчаниями).
+- **Аватары и логотип.** Ответы раздела несут только `avatarId`: подписывать ссылки через `FileStorage` не нужно.
+- **nginx.** Кроме regex-`location` раздела (с `upload` — раздел 6.1), пути `ProfileApi` под общим `/api/auth` —
+  точные `location =`; остальной `/api/auth` с лимитами частоты остаётся на Kotlin.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),
@@ -266,6 +287,9 @@ rustc с 1.90 сам линкует через rust-lld; mold подключае
 | Раздел | правка в `domain` → `cargo nextest run` (все крейты) | → `cargo nextest run -p domain` |
 |---|---|---|
 | 1. Справочники (139 тестов, из них 14 в `domain`) | 4,8–5,9 с | 2,2–3,7 с |
+| 2. Организация и сотрудники (180 тестов, из них 34 в `domain`) | 7,8–9,3 с | 2,2–2,5 с |
 
 Замер раздела 1 — правка `crates/domain/src/halls.rs`, три прогона, машина под нагрузкой соседних сборок
 (load average ~15); время включает прогон тестов (≈1–2 с всех, 0,9 с `domain`).
+Замер раздела 2 — правка `crates/domain/src/employees.rs`, три прогона, load average ~5; прогон тестов —
+≈2,2–4,5 с всех и 1,1 с `domain`.

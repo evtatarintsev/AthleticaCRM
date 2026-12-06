@@ -503,11 +503,16 @@ dependencies = [
 name = "domain"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
+ "argon2",
  "athletica-core",
+ "base64ct",
  "i18n",
  "jiff",
  "jiff-sqlx",
+ "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "tokio",
  "uuid",
@@ -1857,9 +1862,15 @@ dependencies = [
 name = "read"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
  "api",
  "athletica-core",
  "i18n",
+ "jiff",
+ "jiff-sqlx",
+ "rust_decimal",
+ "serde",
+ "serde_json",
  "sqlx",
  "tokio",
  "uuid",
@@ -2240,6 +2251,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
 ]
 

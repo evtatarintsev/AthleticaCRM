@@ -3,7 +3,9 @@
 //! (`install(Authentication)`), `routes/EmployeeContexts.kt` и `routes/ClientAppAuthRoutes.kt`.
 
 pub mod jwt;
-pub mod password;
+
+/// Хеши паролей — `domain::passwords` (их пишут команды домена: смена пароля, выдача доступа).
+pub use domain::passwords as password;
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
@@ -34,6 +36,16 @@ use uuid::Uuid;
 use crate::lang::lang_from_headers;
 use crate::state::AppState;
 use jwt::{CLAIM_SESSION_ID, CLAIM_TYPE, Claims, TYPE_ACCESS};
+
+/// Срок жизни refresh-токена сотрудника — `jwt.refreshTokenTtlDays` (30 дней): сессии старше по активности в
+/// список сеансов не попадают.
+pub const REFRESH_TOKEN_TTL: SignedDuration = SignedDuration::from_hours(30 * 24);
+
+/// Системное «сейчас» для сроков сессий и писем подтверждения — `JwtConfig.now()` и `Clock.System` в
+/// `EmailVerifications`: бизнес-часы сюда не подставляются, как у Kotlin.
+pub fn system_now() -> Timestamp {
+    Timestamp::now()
+}
 
 impl AuthResolver for AppState {
     async fn employee(&self, parts: &Parts) -> Result<EmployeeCtx, AppError> {

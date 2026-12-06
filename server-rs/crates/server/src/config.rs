@@ -32,6 +32,11 @@ pub struct Config {
     pub test_hooks_token: String,
     /// Объектное хранилище файлов (`storage` в `application.conf`).
     pub storage: StorageConfig,
+    /// Адрес веб-клиента CRM для ссылок из писем — `CRM_PUBLIC_URL` (`emailVerification.publicUrl`) без `/`
+    /// в конце; проверяется, как `EmailVerificationConfig`.
+    pub crm_public_url: String,
+    /// Демо-режим экземпляра — `DEMO_MODE` (`demo.enabled`), `true` без учёта регистра, как `toBoolean()`.
+    pub demo: bool,
 }
 
 /// Настройки S3-хранилища файлов; регион, как у Kotlin, всегда `us-east-1`.
@@ -78,6 +83,8 @@ impl Config {
                     bucket: var("STORAGE_BUCKET", "athletica-crm"),
                 }
             },
+            crm_public_url: crm_public_url(&var("CRM_PUBLIC_URL", "https://app.athletica.crm"))?,
+            demo: var("DEMO_MODE", "false").eq_ignore_ascii_case("true"),
         })
     }
 
@@ -118,6 +125,27 @@ impl Config {
     }
 }
 
+/// Адрес веб-клиента [value] без `/` в конце: абсолютный, без учётных данных, запроса и фрагмента; HTTPS,
+/// HTTP — только на localhost, как `EmailVerificationConfig` Kotlin.
+fn crm_public_url(value: &str) -> anyhow::Result<String> {
+    let url = url::Url::parse(value).context("CRM_PUBLIC_URL — не абсолютный адрес")?;
+    let host = url.host_str().unwrap_or_default();
+    anyhow::ensure!(
+        !host.is_empty()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none(),
+        "CRM_PUBLIC_URL must be an absolute URL without credentials, query or fragment"
+    );
+    anyhow::ensure!(
+        url.scheme() == "https"
+            || (url.scheme() == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(&host)),
+        "CRM_PUBLIC_URL must use HTTPS (HTTP is allowed only on localhost)"
+    );
+    Ok(url.as_str().trim_end_matches('/').to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +175,34 @@ mod tests {
         assert_eq!(config.storage.access_key, "storage_access_key");
         assert_eq!(config.storage.secret_key, "storage_secret_key");
         assert_eq!(config.storage.bucket, "athletica-crm");
+        assert_eq!(config.crm_public_url, "https://app.athletica.crm");
+        assert!(!config.demo);
+    }
+
+    #[test]
+    fn crm_public_url_is_checked_like_kotlin() {
+        assert_eq!(
+            crm_public_url("https://app.e2e.test/").unwrap(),
+            "https://app.e2e.test"
+        );
+        assert_eq!(
+            crm_public_url("http://localhost:5173").unwrap(),
+            "http://localhost:5173"
+        );
+        assert_eq!(
+            crm_public_url("http://[::1]:8080/crm/").unwrap(),
+            "http://[::1]:8080/crm"
+        );
+        for bad in [
+            "http://app.test",
+            "https://user@app.test",
+            "https://app.test/?a=1",
+            "https://app.test/#x",
+            "app.test",
+        ] {
+            assert!(crm_public_url(bad).is_err(), "{bad}");
+        }
+        assert!(config(&[("DEMO_MODE", "TRUE")]).demo);
     }
 
     #[test]

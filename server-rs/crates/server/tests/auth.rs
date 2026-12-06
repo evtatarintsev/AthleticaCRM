@@ -111,7 +111,7 @@ fn app(state: Arc<AppState>) -> Router {
             UserPermission::CanViewReports,
         ]
         .into_iter()
-        .filter(|p| ctx.has_permission(*p))
+        .filter(|p| ctx.employee.permissions.has_permission(*p))
         .map(|p| serde_json::to_value(p).unwrap())
         .collect();
         permissions.sort_by_key(Value::to_string);

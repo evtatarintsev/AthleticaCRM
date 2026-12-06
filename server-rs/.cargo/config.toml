@@ -1,0 +1,9 @@
+# Настройки скорости сборки (design.md, D3).
+# Линкер: на macOS системный ld (ld-prime) не медленнее lld; на x86_64 Linux rustc с 1.90 сам линкует rust-lld.
+# mold, если установлен, подключается переменной RUSTFLAGS="-C link-arg=-fuse-ld=mold": здесь нет условий по наличию.
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1

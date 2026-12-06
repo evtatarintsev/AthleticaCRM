@@ -1,0 +1,47 @@
+name: Rust Server Checks
+
+# Проверки Rust-сервера (server-rs/) на каждом PR: форматирование, clippy, тесты nextest и check-clock-rs —
+# та же задача `mise run check-rs`, что локально. DB-тесты берут Postgres из service-контейнера по TEST_DATABASE_URL.
+on:
+  pull_request:
+    paths:
+      - "server-rs/**"
+      - "server/src/main/resources/db/changelog/**"
+      - "mise.toml"
+      - ".github/workflows/server-rs.yml"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine3.23
+        env:
+          POSTGRES_USER: athletica
+          POSTGRES_PASSWORD: athletica
+          POSTGRES_DB: athletica
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U athletica"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://athletica:athletica@localhost:5432/athletica
+      CARGO_TERM_COLOR: always
+      # mise run иначе доставит Java и Node из mise.toml
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      # только инструменты Rust-задач: Java и Node из mise.toml здесь не нужны
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: rust github:nextest-rs/nextest
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server-rs
+
+      - run: mise run check-rs

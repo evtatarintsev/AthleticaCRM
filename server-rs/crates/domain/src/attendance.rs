@@ -7,7 +7,10 @@
 //!
 //! Скоуп — организация и текущий филиал через группу занятия, как у карточки занятия (`domain::sessions`):
 //! занятие другого филиала — `SESSION_NOT_FOUND` (в Kotlin — любое занятие организации). Журнал загружается с
-//! блокировкой строки занятия, поэтому команды над одним журналом и проведение занятия идут по очереди.
+//! блокировкой строки занятия, поэтому команды над одним журналом и проведение занятия идут по очереди. Блокировка —
+//! `FOR NO KEY UPDATE`, как у `UPDATE` проведения: она не мешает ссылкам на занятие (`FOR KEY SHARE` проверки FK),
+//! иначе воркер Kotlin, который держит строку отметки (`Participations.lock`) и вставляет `membership_debits`,
+//! встал бы в дедлок с отметкой того же участника.
 
 use std::collections::BTreeSet;
 
@@ -189,7 +192,7 @@ struct HeaderRow {
 }
 
 /// Журнал занятия [session_id] текущего филиала организации [ctx] (`DbSessionJournals.byId`) с блокировкой
-/// строки занятия до конца транзакции; `SESSION_NOT_FOUND`, если занятия нет.
+/// строки занятия (`FOR NO KEY UPDATE`) до конца транзакции; `SESSION_NOT_FOUND`, если занятия нет.
 pub async fn by_id(
     ctx: &EmployeeCtx,
     tx: &mut PgConnection,
@@ -200,7 +203,7 @@ pub async fn by_id(
            FROM sessions s
            JOIN groups g ON g.id = s.group_id AND g.org_id = s.org_id
           WHERE s.id = $1 AND s.org_id = $2 AND g.branch_id = $3
-            FOR UPDATE OF s",
+            FOR NO KEY UPDATE OF s",
     )
     .bind(session_id)
     .bind(ctx.org_id)
@@ -1063,6 +1066,28 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.code(), "SESSION_NOT_FOUND");
+    }
+
+    #[tokio::test]
+    async fn journal_lock_does_not_block_references_to_session() {
+        let fixture = Fixture::new().await;
+        let mut tx = fixture.db.pool.begin().await.unwrap();
+        by_id(&fixture.ctx, &mut tx, fixture.session).await.unwrap();
+
+        // ссылка на занятие, как `membership_debits` воркера списаний: проверка FK берёт `FOR KEY SHARE`
+        let mut other = fixture.db.pool.begin().await.unwrap();
+        sqlx::query("SET LOCAL lock_timeout = '2s'")
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO session_overdue_tasks (session_id, org_id) VALUES ($1, $2)")
+            .bind(fixture.session)
+            .bind(fixture.ctx.org_id)
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        other.rollback().await.unwrap();
+        tx.rollback().await.unwrap();
     }
 
     #[tokio::test]

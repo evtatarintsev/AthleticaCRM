@@ -69,6 +69,7 @@
 ## 9. Раздел 5 — финансы
 
 - [ ] 9.1 Перевести главную книгу и шаблоны проводок, Sales, Memberships, Tariffs с DB-тестами по `docs/ledger.md`; проверка: `mise run check-rs`, тесты проводок на тех же примерах, что Kotlin
+  - Правило подбора абонемента (`MembershipCandidateSql`) свести в одно место с его временной копией в предпросмотре списаний `read::attendance::debit_preview` (8.1, часть c).
 - [ ] 9.2 Перевести Finance, CashAccounts, CashArticles, OrgBalance, Reports и выгрузки (rust_xlsxwriter, csv); проверка: DB-тесты проекций и сравнение выгрузок с e2e-снимками
 - [ ] 9.3 Перевести Payments, checkout и вебхук ЮKassa (`PaymentAlreadyProcessed` → 200); проверка: тесты вебхука на повтор и неверную подпись
 - [ ] 9.4 Переключить раздел; проверка: `mise run e2e` на смешанном стенде, в том числе `e2e/scenarios/money`

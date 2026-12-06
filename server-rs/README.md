@@ -465,6 +465,42 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   филиала скрыта …»), `ReportPeriodsTest`, `ReportChangeTest`, `ReportsRoutesTest`: `domain::cash_accounts::tests`,
   `read::reports::tests`, `server::{cash_accounts, org_balance, reports}::tests`.
 
+Раздел 5 «Финансы», задача 9.3 «Платежи и вебхук ЮKassa» — HTTP-слой
+[`crates/server/src/payments.rs`](crates/server/src/payments.rs) (`PaymentsApi`: `payments/initiate`; вебхук
+`POST /api/checkout/yookassa` вне спеки, без аутентификации), домен `domain::payments` (трейт шлюза `PaymentGateway`,
+запись платежа `create`, подтверждение `confirm` — аналог `DbPayments`, `ConfirmPayment`), пополнение баланса
+`domain::org_balance::replenish` (из `DbOrgBalance` только оно: `adjust` и `charge` — с разделами, которые их
+вызывают), адаптер ЮKassa [`crates/server/src/yookassa.rs`](crates/server/src/yookassa.rs) (`reqwest`, таймауты
+10 с / 5 с, как `createYookassaHttpClient`). Особенности:
+
+- **Подлинность уведомления.** ЮKassa уведомления не подписывает, Kotlin не проверяет ни подпись, ни IP: телу не
+  доверяем, платёж запрашивается у шлюза (`GET /payments/{id}`, идентификатор — один сегмент пути), зачисляется
+  только оплата со статусом `succeeded` и той же суммой и валютой. Неразборчивое тело — 400 без обращения к шлюзу,
+  событие кроме `payment.succeeded` — 200; повтор, неизвестный и не подтверждённый шлюзом платёж — 200
+  (`PAYMENT_ALREADY_PROCESSED`, `PAYMENT_NOT_CONFIRMED` — в лог); сбой шлюза или зачисления — 500, чтобы ЮKassa
+  повторила доставку. Тело ответов 200 и 400 пустое, 500 — `ErrorResponse` `INTERNAL_ERROR`, как `StatusPages`.
+- **Ровно одно зачисление.** Отметка оплаты (`UPDATE … WHERE status = 'pending'`) и запись в журнал баланса — одна
+  транзакция; параллельное уведомление ждёт блокировку строки платежа и после фиксации первого получает
+  `PAYMENT_ALREADY_PROCESSED`. Журнал баланса пишется под тем же `pg_advisory_xact_lock`, что у Kotlin, — записи
+  двух серверов идут по очереди. Платёж ищется по паре шлюз + идентификатор без организации, зачисление — на баланс
+  организации платежа (служебный контекст `domain::org::system_ctx`, тексты — русские).
+- **Инициация.** Право `CAN_MANAGE_ORG_BALANCE` и положительная сумма проверяются до шлюза; платёж у шлюза
+  создаётся вне транзакции базы (ключ идемпотентности — UUID v7), затем ожидающая транзакция и аудит
+  `payment_transaction`/`create` (`{"amount","currency","externalId"}`). Событий раздел не ставит.
+- **Время.** Момент подтверждения (`confirmed_at`) — `self.clock.now()`.
+- **Конфигурация** — те же `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, `YOOKASSA_RETURN_URL`, `YOOKASSA_API_URL` (на
+  стенде e2e — WireMock `http://wiremock:8080/yookassa`, те же заглушки); release-сборка без `YOOKASSA_SECRET_KEY`
+  не стартует, как Kotlin. `YOOKASSA_TEST_MODE` не читается: Kotlin его хранит, но не использует.
+- Тесты — шлюз-заглушка трейта (`server::payments::tests`: повтор, поддельное и неизвестное уведомление, другая
+  сумма, сбой шлюза и зачисления, два параллельных вебхука), `domain::payments::tests` (на примерах
+  `DbPaymentsTest`, `ConfirmPaymentTest`, `InitiatePaymentTest`; параллельное подтверждение — с блокировкой),
+  `domain::org_balance::tests` (`OrgBalanceReplenishTest`), адаптер — на локальном HTTP-сервере
+  (`server::yookassa::tests`, `YookassaPaymentGatewayTest`); к ЮKassa тесты не обращаются.
+- Отличия от Kotlin — только на негодных ответах шлюза: сумма ЮKassa в экспоненциальной записи (`1e3`) — сбой
+  шлюза (500), `BigDecimal` её разбирает; кодирование экзотических символов идентификатора платежа в пути — по
+  правилам крейта `url`, а не Ktor (`/`, пробел, кириллица кодируются одинаково); идентификатор `.` или `..` —
+  платёж неизвестен шлюзу (200) без запроса: `url` отбросил бы такой сегмент и запросил список платежей.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),
@@ -504,7 +540,8 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 
 Сервер читает те же переменные, что `application.conf`: `PORT`, `POSTGRES_URL` (JDBC-адрес
 `jdbc:postgresql://…`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `E2E_TEST_HOOKS_TOKEN`, хранилище файлов `STORAGE_ENDPOINT`,
-`STORAGE_PUBLIC_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET` — пока только их; переменные
+`STORAGE_PUBLIC_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET`, ЮKassa `YOOKASSA_SHOP_ID`,
+`YOOKASSA_SECRET_KEY`, `YOOKASSA_RETURN_URL`, `YOOKASSA_API_URL` — пока только их; переменные
 остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
 Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12). Отладочная сборка — режим разработки
 (`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без

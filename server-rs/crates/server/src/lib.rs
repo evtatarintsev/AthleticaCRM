@@ -17,6 +17,7 @@ pub mod lang;
 pub mod memberships;
 pub mod org;
 pub mod org_balance;
+pub mod payments;
 pub mod refdata;
 pub mod reports;
 pub mod sales;
@@ -27,6 +28,7 @@ pub mod tariffs;
 pub mod test_hooks;
 pub mod uploads;
 pub mod widgets;
+pub mod yookassa;
 
 use std::sync::Arc;
 
@@ -61,7 +63,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(finance::routes(&state))
         .merge(cash_accounts::routes(&state))
         .merge(org_balance::routes(&state))
-        .merge(reports::routes(&state));
+        .merge(reports::routes(&state))
+        .merge(payments::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

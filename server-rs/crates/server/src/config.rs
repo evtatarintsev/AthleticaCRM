@@ -14,6 +14,8 @@ const DEV_JWT_SECRET: &str = "dev-jwt-secret";
 const DEV_STORAGE_ACCESS_KEY: &str = "storage_access_key";
 /// Секрет хранилища по умолчанию — только для разработки.
 const DEV_STORAGE_SECRET_KEY: &str = "storage_secret_key";
+/// Секретный ключ ЮKassa по умолчанию — только для разработки.
+const DEV_YOOKASSA_SECRET_KEY: &str = "test_secret_key";
 
 /// Настройки сервера.
 #[derive(Debug, Clone)]
@@ -37,6 +39,21 @@ pub struct Config {
     pub crm_public_url: String,
     /// Демо-режим экземпляра — `DEMO_MODE` (`demo.enabled`), `true` без учёта регистра, как `toBoolean()`.
     pub demo: bool,
+    /// Платёжный шлюз ЮKassa (`yookassa` в `application.conf`).
+    pub yookassa: YookassaConfig,
+}
+
+/// Настройки ЮKassa. `YOOKASSA_TEST_MODE` не читается: Kotlin хранит его в конфигурации, но нигде не использует.
+#[derive(Debug, Clone)]
+pub struct YookassaConfig {
+    /// Идентификатор магазина — `YOOKASSA_SHOP_ID`, по умолчанию `test_shop_id`.
+    pub shop_id: String,
+    /// Секретный ключ API — `YOOKASSA_SECRET_KEY`.
+    pub secret_key: String,
+    /// Адрес возврата пользователя после оплаты — `YOOKASSA_RETURN_URL`.
+    pub return_url: String,
+    /// Базовый адрес API — `YOOKASSA_API_URL`, по умолчанию `https://api.yookassa.ru/v3`; на стенде e2e — заглушка.
+    pub api_url: String,
 }
 
 /// Настройки S3-хранилища файлов; регион, как у Kotlin, всегда `us-east-1`.
@@ -85,11 +102,21 @@ impl Config {
             },
             crm_public_url: crm_public_url(&var("CRM_PUBLIC_URL", "https://app.athletica.crm"))?,
             demo: var("DEMO_MODE", "false").eq_ignore_ascii_case("true"),
+            yookassa: YookassaConfig {
+                shop_id: var("YOOKASSA_SHOP_ID", "test_shop_id"),
+                secret_key: var("YOOKASSA_SECRET_KEY", DEV_YOOKASSA_SECRET_KEY),
+                return_url: var(
+                    "YOOKASSA_RETURN_URL",
+                    "https://app.athleticacrm.ru/settings/org-balance/complete",
+                ),
+                api_url: var("YOOKASSA_API_URL", "https://api.yookassa.ru/v3"),
+            },
         })
     }
 
     /// Останавливает запуск вне режима разработки [development], если секрет JWT пуст, короче 32 байт или
-    /// остался значением по умолчанию, а ключи хранилища — значениями по умолчанию, как `checkSecrets` в Kotlin.
+    /// остался значением по умолчанию, ключи хранилища — значениями по умолчанию, а ключ ЮKassa пуст или по
+    /// умолчанию, как `checkSecrets` в Kotlin.
     /// Сообщение называет переменную, но не значение.
     pub fn check_secrets(&self, development: bool) -> anyhow::Result<()> {
         anyhow::ensure!(
@@ -103,6 +130,13 @@ impl Config {
         anyhow::ensure!(
             development || self.storage.secret_key != DEV_STORAGE_SECRET_KEY,
             "STORAGE_SECRET_KEY не задан: ключ хранилища по умолчанию"
+        );
+        let yookassa_key = &self.yookassa.secret_key;
+        anyhow::ensure!(
+            development
+                || (!kotlin_trim(yookassa_key).is_empty()
+                    && yookassa_key != DEV_YOOKASSA_SECRET_KEY),
+            "YOOKASSA_SECRET_KEY не задан"
         );
         Ok(())
     }
@@ -177,6 +211,13 @@ mod tests {
         assert_eq!(config.storage.bucket, "athletica-crm");
         assert_eq!(config.crm_public_url, "https://app.athletica.crm");
         assert!(!config.demo);
+        assert_eq!(config.yookassa.shop_id, "test_shop_id");
+        assert_eq!(config.yookassa.secret_key, "test_secret_key");
+        assert_eq!(
+            config.yookassa.return_url,
+            "https://app.athleticacrm.ru/settings/org-balance/complete"
+        );
+        assert_eq!(config.yookassa.api_url, "https://api.yookassa.ru/v3");
     }
 
     #[test]
@@ -255,14 +296,22 @@ mod tests {
             ("JWT_SECRET", secret.as_str()),
             ("STORAGE_ACCESS_KEY", "server"),
             ("STORAGE_SECRET_KEY", "secret"),
+            ("YOOKASSA_SECRET_KEY", "live_key"),
         ];
         assert!(config(&strong).check_secrets(false).is_ok());
-        assert!(config(&strong[..2]).check_secrets(false).is_err());
+        assert!(config(&strong[..3]).check_secrets(false).is_err());
         assert!(
-            config(&[strong[0], strong[2]])
+            config(&[strong[0], strong[2], strong[3]])
                 .check_secrets(false)
                 .is_err()
         );
+        let blank_yookassa = [
+            strong[0],
+            strong[1],
+            strong[2],
+            ("YOOKASSA_SECRET_KEY", " "),
+        ];
+        assert!(config(&blank_yookassa).check_secrets(false).is_err());
     }
 
     #[test]

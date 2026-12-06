@@ -18,6 +18,7 @@ pub mod finance;
 pub mod groups;
 pub mod memberships;
 pub mod org;
+pub mod payments;
 pub mod refdata;
 pub mod reports;
 pub mod uploads;

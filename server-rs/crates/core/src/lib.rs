@@ -1,3 +1,14 @@
 //! Ядро: ID-типы, `Money`, умные конструкторы, `AppError`, `Clock`, `Lang`, контексты запроса и права.
 //!
 //! Ни от одного крейта workspace не зависит (design.md, D2).
+
+pub mod clock;
+pub mod customfields;
+pub mod enums;
+pub mod errors;
+pub mod ids;
+pub mod lang;
+pub mod money;
+pub mod period;
+pub mod permissions;
+pub mod values;

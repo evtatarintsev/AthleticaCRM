@@ -20,7 +20,8 @@ Cargo workspace из шести крейтов по слоям (design.md, D2). 
 
 Пакет ядра называется `athletica-core` (в коде — `athletica_core`): имя `core` занято встроенной библиотекой Rust.
 
-Пока крейты — заглушки; наполняются группами 2–3 задач. Проверить граф:
+`core` (ID, `Money`, умные конструкторы, `AppError`, `Clock`, `Lang`, права), каркас `i18n` и общий HTTP-слой
+ошибок и разбор `Accept-Language` в `server` (`http.rs`, `lang.rs`) — группа 3; `api`, `domain`, `read` пока заглушки. Проверить граф:
 
 ```bash
 cargo tree --depth 1 -p read    # нет domain

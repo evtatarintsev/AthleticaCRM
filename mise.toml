@@ -146,8 +146,7 @@ depends = ["check-clock-rs"]
 run = [
   "cargo fmt --all --check",
   "cargo clippy --workspace --all-targets -- -D warnings",
-  # до группы 3 тестов нет, а nextest без тестов по умолчанию падает
-  "cargo nextest run --workspace --no-tests=pass",
+  "cargo nextest run --workspace",
 ]
 
 [tasks.check-clock-rs]

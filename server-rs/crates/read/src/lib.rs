@@ -9,7 +9,14 @@ pub mod client_import;
 pub mod clients;
 pub mod employees;
 pub mod groups;
+pub mod home;
 pub mod profile;
 pub mod refdata;
+pub mod schedule;
+mod session_sql;
+pub mod sessions;
 pub mod sport_catalog;
 pub mod uploads;
+
+#[cfg(test)]
+mod testing;

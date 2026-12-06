@@ -25,6 +25,8 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
+use crate::session_sql::{COACHES_JSON, COACHES_OVERRIDDEN, IS_MANUAL, RESCHEDULED_FROM};
+
 /// Расписание группы `g`, действующее на дату `$today`, с названиями залов и периодами, по дню и времени
 /// начала (`DbGroupListView.SCHEDULE_JSON`); без фильтра по дате проекция показала бы все версии слота.
 fn schedule_json(today: &str) -> String {
@@ -416,24 +418,24 @@ fn roster_client(
 }
 
 /// Занятие `s` с залом `h` в форме [`GroupSessionSchema`] (`DbGroupSessionsView.SESSION_JSON`, `SessionSql`).
-const SESSION_JSON: &str = "
-    jsonb_build_object(
-        'id', s.id, 'date', s.date, 'startTime', s.start_time, 'endTime', s.end_time,
-        'hall', jsonb_build_object('id', h.id, 'name', h.name),
-        'coaches', (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name) ORDER BY e.name, e.id), '[]'::jsonb)
-                      FROM session_employees se
-                      JOIN employees e ON e.id = se.employee_id
-                     WHERE se.session_id = s.id),
-        'coachesOverridden', s.is_employee_assignment_overridden,
-        'status', upper(s.status::text),
-        'rescheduledFrom', CASE WHEN s.is_rescheduled AND s.origin_date <> s.date THEN s.origin_date END,
-        'isManual', s.origin_slot_id IS NULL,
-        'attendance', CASE WHEN s.status = 'completed' THEN
-            (SELECT jsonb_build_object('present', COUNT(*) FILTER (WHERE a.presence = 'present'), 'total', COUNT(*))
-               FROM session_attendance a
-              WHERE a.session_id = s.id)
-        END
-    )";
+fn session_json() -> String {
+    format!(
+        "jsonb_build_object(
+            'id', s.id, 'date', s.date, 'startTime', s.start_time, 'endTime', s.end_time,
+            'hall', jsonb_build_object('id', h.id, 'name', h.name),
+            'coaches', {COACHES_JSON},
+            'coachesOverridden', {COACHES_OVERRIDDEN},
+            'status', upper(s.status::text),
+            'rescheduledFrom', {RESCHEDULED_FROM},
+            'isManual', {IS_MANUAL},
+            'attendance', CASE WHEN s.status = 'completed' THEN
+                (SELECT jsonb_build_object('present', COUNT(*) FILTER (WHERE a.presence = 'present'), 'total', COUNT(*))
+                   FROM session_attendance a
+                  WHERE a.session_id = s.id)
+            END
+        )"
+    )
+}
 
 /// Строка занятий группы.
 #[derive(sqlx::FromRow)]
@@ -458,20 +460,21 @@ pub async fn group_sessions(
     now: Timestamp,
 ) -> Result<GroupSessionsResponse, AppError> {
     let starts_at = "(s.date + s.start_time) AT TIME ZONE o.timezone";
+    let session = session_json();
     let sql = format!(
         "SELECT
-             (SELECT COALESCE(jsonb_agg({SESSION_JSON} ORDER BY s.date, s.start_time, s.id), '[]'::jsonb)
+             (SELECT COALESCE(jsonb_agg({session} ORDER BY s.date, s.start_time, s.id), '[]'::jsonb)
                 FROM sessions s
                 JOIN halls h ON h.id = s.hall_id
                WHERE s.group_id = g.id AND s.org_id = g.org_id AND s.date BETWEEN $4 AND $5) AS sessions,
-             (SELECT {SESSION_JSON}
+             (SELECT {session}
                 FROM sessions s
                 JOIN halls h ON h.id = s.hall_id
                WHERE s.group_id = g.id AND s.org_id = g.org_id AND s.status <> 'cancelled'
                  AND {starts_at} <= $6
                ORDER BY s.date DESC, s.start_time DESC, s.id DESC
                LIMIT 1) AS last,
-             (SELECT {SESSION_JSON}
+             (SELECT {session}
                 FROM sessions s
                 JOIN halls h ON h.id = s.hall_id
                WHERE s.group_id = g.id AND s.org_id = g.org_id AND s.status = 'scheduled'

@@ -256,7 +256,9 @@ api_enum! {
         Facebook,
     }
 
-    /// Статус занятия.
+    /// Статус занятия; в БД — enum `session_status`.
+    #[derive(sqlx::Type)]
+    #[sqlx(type_name = "session_status", rename_all = "lowercase")]
     SessionStatus {
         /// Занятие запланировано и ещё не проведено.
         Scheduled,

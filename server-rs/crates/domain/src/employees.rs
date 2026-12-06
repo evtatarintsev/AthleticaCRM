@@ -567,6 +567,27 @@ impl Employee {
     }
 }
 
+/// Активные сотрудники организации [ctx] с доступом к филиалу [branch_id] — `Employees.activeIdsWithAccessTo`.
+pub async fn active_ids_with_access_to(
+    ctx: &EmployeeCtx,
+    tx: &mut PgConnection,
+    branch_id: BranchId,
+) -> Result<Vec<EmployeeId>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT e.id
+           FROM employees e
+          WHERE e.org_id = $1
+            AND e.user_id IS NOT NULL AND e.blocked_at IS NULL
+            AND (e.all_branches_access
+                 OR EXISTS (SELECT 1 FROM employee_branches eb
+                             WHERE eb.employee_id = e.id AND eb.branch_id = $2))",
+    )
+    .bind(ctx.org_id)
+    .bind(branch_id)
+    .fetch_all(tx)
+    .await?)
+}
+
 /// Филиалы выборочного доступа [access] из организации [ctx] (`BRANCH_NOT_FOUND`, если какого-то нет);
 /// `None` — доступ ко всем филиалам.
 async fn resolve_branches(

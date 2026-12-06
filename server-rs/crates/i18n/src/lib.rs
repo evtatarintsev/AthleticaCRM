@@ -13,6 +13,7 @@
 
 pub mod clientapp;
 pub mod clients;
+pub mod groups;
 pub mod org;
 pub mod refdata;
 pub mod uploads;

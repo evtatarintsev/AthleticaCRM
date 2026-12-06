@@ -199,6 +199,29 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 - **nginx.** Раздел переключён на Rust (задача 7.3) одной regex-`location` `^/api/clients/`: под префиксом нет
   путей других разделов, импорт (`import/{parse,commit}`) переведён вместе с разделом.
 
+Раздел 4 «Группы и расписание», часть a «Группы» (задача 8.1) — HTTP-слой
+[`crates/server/src/groups.rs`](crates/server/src/groups.rs) (все маршруты `GroupsApi`), домен `domain::groups`
+(агрегат, установка расписания `set_schedule_from`, usecase `set_schedule`), чтение `read::groups` (список, выбор,
+карточка, состав, занятия группы). Особенности:
+
+- **Сверка занятий.** Смена расписания и тренеров группы сверяет занятия — `domain::schedule_sync` (аналог
+  `DbScheduleSync`, предикат `UntouchedSessions` — `untouched`). Это всё, что часть a взяла из домена занятий;
+  `Sessions`, `Schedule`, `Home` (8.1b) переиспользуют `schedule_sync` и проверку периода
+  `server::groups::check_schedule_period`, общий SQL строки занятия (`SessionSql`) пока живёт в `read::groups`.
+- **Событий нет.** Kotlin не ставит доменных событий для групп. Смена расписания пишет уведомление сотрудникам
+  (`domain::notifications`): `notifications.content` в форме kotlinx `NotificationContent` с `kind`, читает его пока
+  Kotlin (`NotificationsApi`); формат проверяют тесты `notifications` и `set_schedule_notifies_…`.
+- **«Сегодня» и «сейчас».** Список, карточка, расписание и сверка — `domain::org::today` по `Clock`; состав
+  группы — дата момента `Clock` в поясе организации, занятия группы («последнее/ближайшее») — момент `Clock`.
+  Признаки абонементов состава (`ActiveStatus`) и причина внимания с порядком по ней — в Rust, как в Kotlin.
+- Отличия от Kotlin:
+  - Группа ищется в организации **и текущем филиале** (`domain::groups::by_id`, проверка группы в
+    `set_schedule_from`). В Kotlin `DbGroups.byId` видит группы всех филиалов организации: `set-disciplines` и
+    `set-employees` меняют группу другого филиала; `edit` и `set-schedule` там тоже пишут, но откатываются на
+    `GROUP_NOT_FOUND` карточки, так что их ответ не меняется.
+  - Тренер не из организации — `EMPLOYEE_NOT_FOUND`. Kotlin загружает тренеров `employees.byIds` (по организации)
+    и молча отбрасывает чужих; без доступа к филиалу группы — `EMPLOYEE_NOT_FOUND` в обоих.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),

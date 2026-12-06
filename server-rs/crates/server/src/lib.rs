@@ -6,6 +6,7 @@ pub mod client_import;
 pub mod clients;
 pub mod config;
 pub mod export;
+pub mod groups;
 pub mod http;
 pub mod lang;
 pub mod org;
@@ -37,6 +38,7 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(org::routes(&state))
         .merge(uploads::routes(&state))
         .merge(clients::routes(&state))
+        .merge(groups::routes(&state))
         .merge(client_import::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))

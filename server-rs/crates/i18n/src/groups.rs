@@ -1,4 +1,4 @@
-//! Тексты раздела «Группы и расписание»: группы, расписание группы, период занятий.
+//! Тексты раздела «Группы и расписание»: группы, расписание группы, период занятий, виджеты расписания.
 //!
 //! `Messages.GroupNotFound` — [`crate::clients::GROUP_NOT_FOUND`] (им же отвечают записи в группы).
 
@@ -52,3 +52,21 @@ pub fn schedule_period_too_long(lang: Lang, days: i32) -> String {
         Lang::En => format!("Schedule period cannot exceed {days} days"),
     }
 }
+
+/// `Messages.WidgetNotFound`.
+pub const WIDGET_NOT_FOUND: Text = Text {
+    ru: "Виджет не найден",
+    en: "Widget not found",
+};
+
+/// `Messages.WidgetUnavailable` — неизвестный, выключенный или удалённый ключ публичного виджета.
+pub const WIDGET_UNAVAILABLE: Text = Text {
+    ru: "Расписание недоступно",
+    en: "Schedule is unavailable",
+};
+
+/// `WidgetsAccessDenied` — нет права `CAN_MANAGE_WIDGETS` (`requireManageWidgets`).
+pub const WIDGETS_ACCESS_DENIED: Text = Text {
+    ru: "Недостаточно прав для управления виджетами",
+    en: "You do not have permission to manage widgets",
+};

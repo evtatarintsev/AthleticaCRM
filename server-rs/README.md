@@ -300,6 +300,28 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   - Занятие без группы (`group_id` обнуляется удалением группы, которого в продукте нет) — `SESSION_NOT_FOUND`; в
     Kotlin команды журнала падали с 500 на `asUuid("group_id")`.
 
+Раздел 4, часть d «Виджеты расписания» (задача 8.2) — HTTP-слой
+[`crates/server/src/widgets.rs`](crates/server/src/widgets.rs) (все маршруты `ScheduleWidgetsApi` и
+`PublicScheduleApi`), домен `domain::widgets` (агрегат `ScheduleWidget` со своими настройками `WidgetSettings`,
+ключ `new_key`; аналог `DbScheduleWidget(s)`, `AuditScheduleWidgets`, `WidgetKeys`), чтение `read::widgets` (аналог
+`DbWidgetListView`, `DbPublicScheduleView`). Особенности:
+
+- **Права.** Команды и раздел настроек — право `CAN_MANAGE_WIDGETS` (`requireManageWidgets`), проверка в агрегате
+  и в проекции, как в Kotlin: правка, перевыпуск ключа и удаление чужого или несуществующего виджета —
+  `WIDGET_NOT_FOUND` раньше `PERMISSION_DENIED`, создание — сразу `PERMISSION_DENIED`.
+- **Публичное расписание** — без токена сотрудника: организация и филиал — по ключу, язык ошибки — по
+  `Accept-Language`. Неизвестный, выключенный, удалённый и перевыпущенный ключ — одна ошибка 400
+  `WIDGET_UNAVAILABLE`. Успешный ответ несёт `Cache-Control: public, max-age=60`, ошибка — без него; CORS-заголовков
+  нет, как в Kotlin (страница `/widget/<ключ>` и API — один хост). Выключенные в виджете поля отсекает `CASE` в
+  SQL; в ответе нет идентификаторов и данных клиентов.
+- **«Сегодня».** Период показа — с понедельника недели «сегодня» до «сегодня» + горизонт; «сегодня» — момент
+  `self.clock.now()` в поясе организации (`AT TIME ZONE` в SQL).
+- **Ключ** — 32 байта генератора ОС (`OsRng`) в base64url без выравнивания, 43 символа, как `newWidgetKey`
+  (`SecureRandom`); в журнал аудита не пишется.
+- Отличий от Kotlin нет: SQL, коды и порядок ошибок, снимки аудита (`ScheduleWidgetAuditData`,
+  `{"keyRegenerated": true}`) перенесены 1:1. Сохранено и поведение `create` с идентификатором уже существующего
+  виджета своего филиала: upsert перезаписывает настройки (ключ остаётся) и пишет в журнал создание.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),

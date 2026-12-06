@@ -848,6 +848,66 @@ mod tests {
         assert_eq!(error.code(), "EMPLOYEE_NOT_FOUND");
     }
 
+    fn denied<T>(result: Result<T, AppError>) {
+        assert_eq!(result.err().unwrap().code(), "PERMISSION_DENIED");
+    }
+
+    #[tokio::test]
+    async fn employee_commands_need_owner() {
+        let db = TestDb::new().await.unwrap();
+        let owner = owner(&db).await;
+        let mut tx = db.pool.begin().await.unwrap();
+        let id = EmployeeId::generate();
+        let employee = Employee::create(
+            &owner,
+            &mut tx,
+            id,
+            changes("Иван"),
+            at("2026-03-01T09:00:00Z"),
+        )
+        .await
+        .unwrap();
+        let mut ctx = owner.clone();
+        ctx.employee.is_owner = false;
+        denied(
+            employee
+                .clone()
+                .with_new(&ctx, &mut tx, changes("Пётр"))
+                .await,
+        );
+        denied(
+            employee
+                .clone()
+                .invite(&ctx, &mut tx, "ivan@example.com".into(), "p")
+                .await,
+        );
+        denied(
+            employee
+                .block(&ctx, &mut tx, at("2026-03-02T09:00:00Z"))
+                .await,
+        );
+        denied(employee.unblock(&ctx, &mut tx).await);
+        denied(
+            employee
+                .terminate_session(&ctx, &mut tx, AuthSessionId::generate())
+                .await,
+        );
+        assert_eq!(by_id(&ctx, &mut tx, id).await.unwrap(), employee);
+        assert_eq!(audit_data(&mut tx, id).await.len(), 1);
+
+        employee
+            .block(&owner, &mut tx, at("2026-03-02T09:00:00Z"))
+            .await
+            .unwrap();
+        let error = by_id(&owner, &mut tx, id)
+            .await
+            .unwrap()
+            .invite(&owner, &mut tx, "ivan@example.com".into(), "p")
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), "EMPLOYEE_BLOCKED");
+    }
+
     #[tokio::test]
     async fn invite_creates_login_and_queues_email() {
         let db = TestDb::new().await.unwrap();

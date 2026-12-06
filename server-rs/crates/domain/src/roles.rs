@@ -229,6 +229,18 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.code(), "PERMISSION_DENIED");
+        let id = Uuid::now_v7();
+        Role::new(id, name("Роль"), &[])
+            .create(&owner, &mut tx)
+            .await
+            .unwrap();
+        let mut stranger = owner.clone();
+        stranger.employee.is_owner = false;
+        let error = Role::new(id, name("Чужая"), &[])
+            .update(&stranger, &mut tx)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), "PERMISSION_DENIED");
         let error = Role::new(Uuid::now_v7(), name("Роль"), &[])
             .update(&owner, &mut tx)
             .await

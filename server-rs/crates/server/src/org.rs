@@ -13,11 +13,11 @@ use api::generated::employees::{EmployeesApi, employees_routes};
 use api::generated::models::{
     AttendanceControlSettingsResponse, AuditLogListResponse, AuditLogUsersResponse, AuthMeResponse,
     BlockEmployeeRequest, ChangePasswordRequest, ClientCardSectionsResponse, CreateEmployeeRequest,
-    CreateRoleRequest, DisplaySettings, EmployeeAccessStatus, EmployeeDetailResponse,
-    EmployeeListItem, EmployeeListResponse, EmployeeRole, MedicalCertificateSettingsResponse,
-    OrgSettingsResponse, ResendEmailConfirmationResponse, ResendEmailStatus, RoleItem,
-    RoleListResponse, SendEmployeeAccessRequest, SessionListResponse,
-    TerminateEmployeeSessionRequest, UnblockEmployeeRequest,
+    CreateRoleRequest, DashboardWidget, DisplaySettings, EmployeeAccessStatus,
+    EmployeeDetailResponse, EmployeeListItem, EmployeeListResponse, EmployeeRole,
+    MedicalCertificateSettingsResponse, OrgSettingsResponse, ResendEmailConfirmationResponse,
+    ResendEmailStatus, RoleItem, RoleListResponse, SavedViewSchema, SendEmployeeAccessRequest,
+    SessionListResponse, TerminateEmployeeSessionRequest, UnblockEmployeeRequest,
     UpdateAttendanceControlSettingsRequest, UpdateClientCardSectionsRequest, UpdateEmployeeRequest,
     UpdateMeRequest, UpdateMedicalCertificateSettingsRequest, UpdateOrgSettingsRequest,
     UpdateRoleRequest,
@@ -39,6 +39,9 @@ use domain::org::{self, AttendanceControl, ClientCardSections, JournalCloseDelay
 use domain::profile::{self, ResendResult};
 use domain::roles::{self, Role};
 use read::audit::AuditLogQuery;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
 
 use crate::auth::{REFRESH_TOKEN_TTL, system_now};
 use crate::state::AppState;
@@ -474,7 +477,7 @@ impl UserDisplaySettingsApi for AppState {
         ctx: EmployeeCtx,
         body: DisplaySettings,
     ) -> Result<DisplaySettings, AppError> {
-        let document = serde_json::to_value(&body).map_err(|err| AppError::Internal(err.into()))?;
+        let document = stored_display_settings(&body)?;
         let mut tx = self.db.begin().await?;
         profile::save_display_settings(&ctx, &mut tx, &document).await?;
         let stored = profile::display_settings(&ctx, &mut tx).await?;
@@ -484,9 +487,69 @@ impl UserDisplaySettingsApi for AppState {
 }
 
 /// Схема настроек из сохранённого документа [stored]; без документа — настройки по умолчанию.
-fn display_settings(stored: Option<serde_json::Value>) -> Result<DisplaySettings, AppError> {
+fn display_settings(stored: Option<Value>) -> Result<DisplaySettings, AppError> {
     serde_json::from_value(stored.unwrap_or_else(|| serde_json::json!({})))
         .map_err(|err| AppError::Internal(err.into()))
+}
+
+/// Документ настроек [settings] для хранения — как `Json.encodeToString` Kotlin (`encodeDefaults = false`): поля со
+/// значением по умолчанию не пишутся, поэтому смена умолчания модели доходит до всех, кто его не менял.
+fn stored_display_settings(settings: &DisplaySettings) -> Result<Value, AppError> {
+    let mut document = json_value(settings)?;
+    without_defaults(&mut document, &json_value(&display_settings(None)?)?);
+    for section in ["clients", "groups", "employees", "tasks"] {
+        let views = document.pointer_mut(&format!("/{section}/savedViews"));
+        for view in views.and_then(Value::as_array_mut).into_iter().flatten() {
+            let defaults =
+                element_defaults::<SavedViewSchema>(view, &["id", "name", "filterJson"])?;
+            without_defaults(view, &defaults);
+        }
+    }
+    let widgets = document.pointer_mut("/dashboard/widgets");
+    for widget in widgets.and_then(Value::as_array_mut).into_iter().flatten() {
+        let defaults = element_defaults::<DashboardWidget>(widget, &["type", "id"])?;
+        without_defaults(widget, &defaults);
+    }
+    Ok(document)
+}
+
+/// Значения по умолчанию необязательных полей элемента списка [element] типа `T`: элемент из одних обязательных
+/// полей [required] после разбора и записи, без самих обязательных полей.
+fn element_defaults<T: Serialize + DeserializeOwned>(
+    element: &Value,
+    required: &[&str],
+) -> Result<Value, AppError> {
+    let minimal: Map<String, Value> = required
+        .iter()
+        .filter_map(|key| Some(((*key).to_owned(), element.get(*key)?.clone())))
+        .collect();
+    let parsed: T = serde_json::from_value(Value::Object(minimal))
+        .map_err(|err| AppError::Internal(err.into()))?;
+    let mut defaults = json_value(&parsed)?;
+    if let Some(fields) = defaults.as_object_mut() {
+        fields.retain(|key, _| !required.contains(&key.as_str()));
+    }
+    Ok(defaults)
+}
+
+/// Убирает из объекта [value] поля, равные полям [defaults]; во вложенных объектах — так же.
+fn without_defaults(value: &mut Value, defaults: &Value) {
+    let (Some(fields), Some(defaults)) = (value.as_object_mut(), defaults.as_object()) else {
+        return;
+    };
+    fields.retain(|key, field| match defaults.get(key) {
+        Some(default) if default == field => false,
+        Some(default) => {
+            without_defaults(field, default);
+            true
+        }
+        None => true,
+    });
+}
+
+/// JSON-представление [value].
+fn json_value(value: &impl Serialize) -> Result<Value, AppError> {
+    serde_json::to_value(value).map_err(|err| AppError::Internal(err.into()))
 }
 
 impl AuditApi for AppState {
@@ -597,6 +660,23 @@ mod tests {
             status(Method::POST, "/api/auth/login").await,
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[test]
+    fn display_settings_are_stored_like_kotlin() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/kotlin_section2.json"
+        );
+        let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let cases = fixture["displaySettings"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            let settings: DisplaySettings = serde_json::from_value(case["input"].clone()).unwrap();
+            let stored = stored_display_settings(&settings).unwrap();
+            assert_eq!(stored, case["stored"], "{}", case["input"]);
+            assert_eq!(display_settings(Some(stored)).unwrap(), settings);
+        }
     }
 
     #[test]

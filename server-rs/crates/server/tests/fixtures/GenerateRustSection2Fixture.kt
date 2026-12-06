@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import org.athletica.crm.api.generated.models.DisplaySettings
 import org.athletica.crm.core.EmailAddress
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.PasswordHash
@@ -29,7 +30,8 @@ import kotlin.test.Test
 /**
  * Генератор `kotlin_section2.json` — совместимость раздела 2 с Kotlin: вердикты `PasswordHasher` по хешам Rust из
  * `rust_password_hashes.json`, письма доступа сотрудника и подтверждения email, ссылка подтверждения и снимок аудита
- * изменения сотрудника (`Json.encodeToString(Unit)`), выданные Kotlin-кодом.
+ * изменения сотрудника (`Json.encodeToString(Unit)`) и сохраняемые документы настроек отображения
+ * (`DisplaySettingsRoutes`: `Json.encodeToString(body)` без значений по умолчанию), выданные Kotlin-кодом.
  * Не входит в сборку: для перегенерации сначала обновить хеши Rust
  * (`cargo nextest run -p server --run-ignored only generate_rust_password_hashes` в `server-rs/`), затем скопировать
  * файл в `server/src/test/kotlin/org/athletica/crm/`, выполнить
@@ -125,10 +127,40 @@ class GenerateRustSection2Fixture {
                         },
                     )
                     put("updateAuditData", Json.encodeToString(Unit))
+                    putJsonArray("displaySettings") {
+                        DISPLAY_SETTINGS.forEach { input ->
+                            add(
+                                buildJsonObject {
+                                    put("input", Json.parseToJsonElement(input))
+                                    put("stored", Json.parseToJsonElement(Json.encodeToString(Json.decodeFromString<DisplaySettings>(input))))
+                                },
+                            )
+                        }
+                    }
                 }
             val pretty = Json { prettyPrint = true }
             dir.resolve("kotlin_section2.json").writeText(pretty.encodeToString(JsonObject.serializer(), json) + "\n")
         }
+
+    private companion object {
+        /**
+         * Настройки отображения из запроса: пустые, явные умолчания и изменённые — с умолчаниями и без них
+         * в сохранённых видах и виджетах.
+         */
+        val DISPLAY_SETTINGS =
+            listOf(
+                """{}""",
+                """{"clients":{"columns":["groups","memberships","balance"],"sort":null,"savedViews":[]},"groups":{"columns":[]},"dashboard":{"widgets":[],"layout":[]}}""",
+                """{"clients":{"columns":["balance"],"sort":{"columnId":"name","direction":"Asc"},"savedViews":[{"id":"v1","name":"Должники","filterJson":{"debt":true,"tag":null},"sort":null}]},""" +
+                    """"tasks":{"savedViews":[{"id":"v2","name":"Мои","filterJson":[],"sort":{"columnId":"due","direction":"Desc"}}]},"employees":{"columns":["roles"]},""" +
+                    """"dashboard":{"widgets":[{"type":"birthdays","id":"0190a0b0-0000-7000-8000-000000000001","title":null,"window":"TODAY","limit":10},""" +
+                    """{"type":"debtors","id":"0190a0b0-0000-7000-8000-000000000002","title":"Долги","limit":5},""" +
+                    """{"type":"sessions","id":"0190a0b0-0000-7000-8000-000000000003"},""" +
+                    """{"type":"unclosedSessions","id":"0190a0b0-0000-7000-8000-000000000004","limit":10},""" +
+                    """{"type":"birthdays","id":"0190a0b0-0000-7000-8000-000000000005","window":"WEEK","limit":3}],""" +
+                    """"layout":["0190a0b0-0000-7000-8000-000000000002","0190a0b0-0000-7000-8000-000000000001"]}}""",
+            )
+    }
 
     /** Письмо в виде фикстуры: тема, текст, HTML и адреса. */
     private fun Email.toJson() =

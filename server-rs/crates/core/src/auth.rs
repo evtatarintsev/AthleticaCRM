@@ -233,6 +233,25 @@ mod tests {
     }
 
     #[test]
+    fn owner_has_every_permission_despite_revokes() {
+        let mut actor = EmployeeActor {
+            id: EmployeeId::generate(),
+            name: "Ада".into(),
+            is_owner: true,
+            is_active: true,
+            permissions: EmployeePermissions {
+                roles: Vec::new(),
+                granted: HashSet::new(),
+                revoked: HashSet::from(UserPermission::ALL),
+            },
+            available_branches: BranchAccess::All,
+        };
+        assert!(UserPermission::ALL.iter().all(|p| actor.has_permission(*p)));
+        actor.is_owner = false;
+        assert!(!UserPermission::ALL.iter().any(|p| actor.has_permission(*p)));
+    }
+
+    #[test]
     fn branch_access() {
         let branch = BranchId::generate();
         assert!(BranchAccess::All.contains(branch));

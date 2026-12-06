@@ -62,6 +62,7 @@
 ## 8. Раздел 4 — группы и расписание
 
 - [ ] 8.1 Перевести Groups, Schedule, Sessions, Attendance, Home с DB-тестами, включая «сегодня» в поясе организации через `Clock`; проверка: `mise run check-rs`
+  - Прогресс: часть a — Groups (все маршруты `GroupsApi`, агрегат и расписание группы, сверка занятий `domain::schedule_sync`, уведомление о смене расписания, проекции `read::groups`) переведена с DB-тестами; части b (Sessions, Schedule, Home) и c (Attendance) — впереди.
 - [ ] 8.2 Перевести ScheduleWidgets и PublicSchedule; проверка: DB-тесты и сценарии публичного виджета в e2e
 - [ ] 8.3 Переключить раздел; проверка: `mise run e2e` на смешанном стенде, в том числе сценарии `e2e/scenarios/time`
 

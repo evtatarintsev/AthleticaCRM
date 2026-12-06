@@ -9,10 +9,17 @@
   вебхук ЮKassa (`CheckoutRoutes`, `PaymentRoutes`), выгрузки (`routes/export`), multipart-загрузки.
 - Код API генерирует собственный эмиттер `typespec/emitters/ktor` (~640 строк TS) с привязками типов
   `typespec/bindings/kotlin.tsp` и golden-тестами.
-- Схема — 107 SQL-файлов Liquibase (`includeAll`, алфавитный порядок); номера версий повторяются
-  (`0040-…` дважды и т. п.), в 13 файлах есть директивы Liquibase (`rollback`, `splitStatements`).
+- Схема — 109 SQL-файлов Liquibase (`includeAll`, алфавитный порядок); номера версий повторяются
+  (`0040-…` дважды и т. п.). Директивы Liquibase (`--liquibase formatted`, `--changeset`, `--rollback`,
+  `splitStatements`) — SQL-комментарии; preconditions нет; в 5 файлах заголовка нет, в 10 — несколько changeset.
 - Пароли — argon2id в формате PHC (`security/PasswordHasher.kt`); JWT — HS256 с claims
   `user_id/org_id/branch_id/employee_id/username/session_id/type`, отдельный конфиг для кабинета.
+  Токен сотрудника берётся из `Authorization`, затем из cookie `COOKIE_ACCESS_TOKEN`; токен кабинета —
+  наоборот: cookie кабинета, затем `Authorization` (`Application.kt`, `ClientAppAuthRoutes.kt`).
+- Ответы на ошибки (`StatusPages`): `DomainError` → 400 `ErrorResponse(code, message)`; `InvalidValue` → 400
+  `INVALID_VALUE`; неразбираемое тело, query или multipart → 400 `INVALID_REQUEST`; неизвестный путь → 404
+  `NOT_FOUND`; отказ аутентификации, блокировка и отзыв → 401 с телом-текстом `Token expired or invalid`
+  (не `ErrorResponse`); прочее → 500 `INTERNAL_ERROR`.
 - Локализации — код, а не файлы: `i18n/Messages.kt` (~1200 строк, ключи с `ru`/`en`, шаблоны с
   аргументами, формы множественного числа), `BotMessages.kt`, `Dates.kt`; язык — из `Accept-Language`.
   Справка — markdown в `resources/help/{ru,en}` с `index.json`; политика кабинета — `resources/client-app/`.
@@ -56,7 +63,9 @@ Rust-сервер — второй контейнер в `deploy/docker-compose.
 раздел оказывается в двух реализациях одновременно).
 Разделы с общим префиксом (`/api/auth`: Profile — раздел 2, Auth — раздел 9; `/api/client-app`:
 ClientApp — раздел 7, ClientAppAuth — раздел 9) маршрутизируются `location`-ами по точным путям, а не
-по префиксу; ограничения частоты на путях входа сохраняются. Список путей раздела повторяется в
+по префиксу; ограничения частоты на путях входа сохраняются. Вместе с путями раздела на Rust
+переезжают настройки их `location`: лимиты частоты (`/api/auth/…`, `/api/client-app/auth/…`) и
+`proxy_read_timeout 190s` у `/api/assistant/`. Список путей раздела повторяется в
 прод-шаблоне nginx, оверлее стенда и `dev/nginx/dev.conf`.
 
 ### D2. Расположение и workspace
@@ -92,7 +101,7 @@ ClientApp — раздел 7, ClientAppAuth — раздел 9) маршрути
 tokio, axum, tower-http (CORS, trace, compression, catch-panic), sqlx (postgres, uuid, rust_decimal,
 runtime tokio), serde/serde_json, jiff (часовые пояса организаций), tracing + tracing-subscriber,
 jsonwebtoken, argon2 (читает и пишет PHC-строки текущего формата — смена хешей не нужна), object_store
-(S3/MinIO; запасной вариант — rust-s3), lettre, reqwest (rustls; `socks` — для `TELEGRAM_PROXIES`), csv, calamine, rust_xlsxwriter, clap (derive),
+(S3-совместимое хранилище; запасной вариант — rust-s3), lettre, reqwest (rustls; `socks` — для `TELEGRAM_PROXIES`), csv, calamine, rust_xlsxwriter, clap (derive),
 rpassword (интерактивный ввод пароля в `admin user`), include_dir (справка и политика в бинарнике),
 uuid (v7), thiserror, anyhow (только внутри `AppError::Internal`). Sentry не переносится.
 LLM-ассистент — свой тонкий клиент на reqwest: протокол OpenAI-совместимых API (OpenAI, DeepSeek,
@@ -101,8 +110,11 @@ OpenRouter) и Anthropic Messages, вызов инструментов, сцен
 ### D5. Ошибки
 
 Один `AppError` (`thiserror`), повторяющий иерархию: `Domain { code, message }` → 400, `InvalidValue`
-→ 400 `INVALID_VALUE`, `EmployeeBlocked`/`SessionRevoked` → 401, `Internal(anyhow::Error)` → 500
-`INTERNAL_ERROR` с записью в лог. `IntoResponse` реализован только у него — аналог `StatusPages`.
+→ 400 `INVALID_VALUE`, `InvalidRequest` → 400 `INVALID_REQUEST`, `EmployeeBlocked`/`SessionRevoked` → 401,
+`Internal(anyhow::Error)` → 500 `INTERNAL_ERROR` с записью в лог. `IntoResponse` реализован только у него —
+аналог `StatusPages`; ответы те же, что перечислены в Context, включая текстовое тело 401.
+Отказы экстракторов axum (`JsonRejection`, `QueryRejection`, `MultipartRejection` — по умолчанию 422/400
+с телом-текстом) сгенерированные роутеры переводят в `InvalidRequest`; fallback роутера — 404 `NOT_FOUND`.
 Макросы `ensure!(cond, code, msg)` / `ensure_some!(opt, code, msg)` вместо `ensure`/`ensureNotNull`.
 Ошибки sqlx переводит одна функция на границе хранилища: нарушение ограничения →
 `ConstraintViolation(name)` (500), переопределяется `.on_violation("uq_…", || AppError::domain(…))`;
@@ -143,11 +155,15 @@ tx: &mut PgConnection, …) -> Result<Group, AppError>`. Транзакция о
 ### D9. Тесты
 
 Переносятся DB-тесты домена и проекций вместе с разделом, в идиомах Rust, не построчно:
-`#[sqlx::test]` создаёт каждому тесту свою базу из шаблона — тесты параллельны, глобальный truncate не
-нужен. До переключения схема для тестов — фикстура-мигратор в `server-rs`, применяющая файлы
-`server/src/main/resources/db/changelog/changes/*.sql` в алфавитном порядке (как `includeAll`) и
-понимающая директивы Liquibase: `--changeset` и комментарии пропускаются, `--rollback` отбрасывается,
-`splitStatements:false` — файл одним запросом. Контракт страхуют существующие e2e (снимки,
+`#[sqlx::test]` не подходит: он создаёт пустую базу и прогоняет все миграции в каждом тесте (109 файлов —
+секунды на тест) и требует `static Migrator`. Вместо него — своя фикстура в `core` (`test-support`):
+база-шаблон `athletica_tpl_<хеш файлов схемы>` создаётся один раз под advisory lock (`nextest` запускает
+тест в отдельном процессе), каждый тест получает свою базу `CREATE DATABASE … TEMPLATE` и удаляет её
+в конце — тесты параллельны, глобальный truncate не нужен. Postgres — по `TEST_DATABASE_URL`: локально
+Postgres из `dev/` compose, в CI — service-контейнер job'а (testcontainers с процессом на тест не нужен).
+До переключения шаблон наполняется файлами `server/src/main/resources/db/changelog/changes/*.sql` в
+алфавитном порядке (как `includeAll`), каждый файл — одним `sqlx::raw_sql`: директивы Liquibase —
+SQL-комментарии, разбирать их не нужно. Контракт страхуют существующие e2e (снимки,
 сценарии, fuzz по спеке), которые гоняются на смешанном стенде после каждого раздела.
 Вспомогательный конструктор контекста сотрудника (аналог `employeeContext()`) — в `core` под
 `#[cfg(any(test, feature = "test-support"))]`.
@@ -177,7 +193,8 @@ tx: &mut PgConnection, …) -> Result<Group, AppError>`. Транзакция о
 ### D11. Аутентификация при сосуществовании
 
 С первого раздела Rust проверяет токены Kotlin: тот же `JWT_SECRET`, HS256, те же claims и `type`,
-отзыв и блокировка — по той же таблице сессий; кабинет — по своему конфигу. Сотрудник загружается из
+отзыв и блокировка — по той же таблице сессий; кабинет — по своему конфигу. Токен извлекается из тех
+же источников и в том же порядке, что в Kotlin (см. Context): веб-клиенты передают его в cookie. Сотрудник загружается из
 БД один раз на запрос (как сейчас). Выдача токенов (вход, регистрация, сброс пароля, подтверждение
 почты, коды входа кабинета, демо-вход) переезжает отдельным разделом ближе к концу.
 Хеши паролей Rust начинает писать уже в разделе 2 (смена пароля в `ProfileApi`, создание сотрудника),
@@ -188,7 +205,9 @@ tx: &mut PgConnection, …) -> Result<Group, AppError>`. Транзакция о
 До переключения схемой владеет Kotlin/Liquibase: новые миграции пишутся туда, Rust миграции не
 запускает. Все воркеры и периодические задачи остаются в Kotlin до последнего раздела; Rust пишет в
 outbox доменных событий, писем и сообщений тот же JSON, что Kotlin, — это закрепляет тест формата
-payload на каждый тип события. При переключении: `sqlx migrate` с одним `0001_baseline.sql`
+на каждый тип события: `payload` с дискриминатором `type` (`@SerialName`) и колонка `event_type` —
+простое имя класса, по которому `DomainEventBus` находит обработчики (ошибка в ней молча оставляет
+событие без обработчика). При переключении: `sqlx migrate` с одним `0001_baseline.sql`
 (схема, снятая `pg_dump --schema-only` с текущего Liquibase и вычищенная от служебных таблиц Liquibase),
 воркеры и CLI — в Rust, `serve` снова применяет миграции.
 
@@ -196,7 +215,7 @@ payload на каждый тип события. При переключении
 
 Rust реализует `/api/test/clock` (тот же контракт, тот же `X-Test-Hooks-Token`); оверлей стенда в nginx
 публикует его как `/api/test/rs/clock`. Пока реализации сосуществуют, `setDate` в `e2e/support` ставит
-время обеим; `jobs/run` и `drain` остаются у Kotlin, пока у него воркеры. Перехватчики провайдеров
+время обеим и падает, если любая установка отклонена: время двух процессов не расходится молча; `jobs/run` и `drain` остаются у Kotlin, пока у него воркеры. Перехватчики провайдеров
 работают через те же переменные адресов (`TELEGRAM_BOT_API_URL`, `SMSRU_API_URL` и т. д.).
 
 ### D14. Локализации
@@ -297,5 +316,5 @@ Kotlin-код переведённого раздела не удаляется 
 
 - Дробить ли `domain` на несколько крейтов (например, финансы и мессенджинг отдельно) — решается
   замером времени пересборки, на порядок работ не влияет.
-- `object_store` или `rust-s3` — решается в разделе 2 по пробной загрузке в MinIO (presigned URL,
+- `object_store` или `rust-s3` — решается в разделе 2 по пробной загрузке в rustfs из dev compose (presigned URL,
   публичный endpoint); граница — один трейт хранилища.

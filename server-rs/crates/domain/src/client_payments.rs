@@ -614,7 +614,7 @@ mod tests {
     async fn cancelled_sale_other_branch_cash_and_missing_article_are_rejected() {
         let p = PayFixture::new().await;
         let sale = p.sale(rub(80_000)).await;
-        sqlx::query("UPDATE sales SET cancelled_at = now(), cancelled_by = $2, cancel_reason = 'x' WHERE id = $1")
+        sqlx::query("UPDATE sales SET cancelled_at = '2026-10-16T10:00:00Z', cancelled_by = $2, cancel_reason = 'x' WHERE id = $1")
             .bind(sale)
             .bind(p.f.ctx.employee.id)
             .execute(&p.f.db.pool)

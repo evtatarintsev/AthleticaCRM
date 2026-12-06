@@ -5,6 +5,7 @@
 //! реализация `XxxApi` (design.md, D6). Агрегат — структура с методами-командами, репозиторий — свободные
 //! функции модуля, без трейтов с единственной реализацией (D7).
 
+pub mod attendance;
 pub mod attendance_labels;
 pub mod audit;
 pub mod branches;

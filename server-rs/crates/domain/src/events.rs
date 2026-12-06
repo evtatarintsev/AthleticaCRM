@@ -6,8 +6,9 @@
 //! находит обработчики; организация — в колонке `org_id`, а не в `payload`.
 
 use athletica_core::auth::EmployeeCtx;
+use athletica_core::enums::{AttendancePresence, ParticipationKind};
 use athletica_core::errors::AppError;
-use athletica_core::ids::{EmployeeId, GroupId, SessionId};
+use athletica_core::ids::{AttendanceLabelId, ClientId, EmployeeId, GroupId, SessionId};
 use athletica_core::time::LocalDate;
 use serde::Serialize;
 use sqlx::PgConnection;
@@ -30,6 +31,71 @@ pub enum DomainEvent {
         /// Сотрудник, отменивший занятие.
         cancelled_by: EmployeeId,
     },
+    /// Неотмеченному участнику занятия поставлена отметка (`AttendanceMarked`).
+    #[serde(rename_all = "camelCase")]
+    AttendanceMarked {
+        /// Занятие.
+        session_id: SessionId,
+        /// Участник.
+        client_id: ClientId,
+        /// Поставленная отметка.
+        mark: MarkSnapshot,
+        /// Сотрудник, поставивший отметку.
+        marked_by: EmployeeId,
+    },
+    /// Ранее проставленная отметка изменена — в открытом журнале или после проведения (`AttendanceChanged`).
+    #[serde(rename_all = "camelCase")]
+    AttendanceChanged {
+        /// Занятие.
+        session_id: SessionId,
+        /// Участник.
+        client_id: ClientId,
+        /// Отметка до изменения.
+        previous: MarkSnapshot,
+        /// Отметка после изменения.
+        current: MarkSnapshot,
+        /// Сотрудник, изменивший отметку.
+        changed_by: EmployeeId,
+    },
+    /// Занятие проведено, журнал закрыт; несёт итоговый состав (`SessionCompleted`).
+    #[serde(rename_all = "camelCase")]
+    SessionCompleted {
+        /// Занятие.
+        session_id: SessionId,
+        /// Группа занятия.
+        group_id: GroupId,
+        /// Дата занятия.
+        date: LocalDate,
+        /// Итоговый состав с отметками.
+        participants: Vec<CompletedParticipant>,
+        /// Сотрудник, проведший занятие.
+        completed_by: EmployeeId,
+    },
+}
+
+/// Отметка участника в событии (`AttendanceMarkSnapshot`): присутствие (`None` — не отмечен, в JSON — `null`)
+/// и метки по возрастанию идентификатора.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkSnapshot {
+    /// Присутствие.
+    pub presence: Option<AttendancePresence>,
+    /// Метки.
+    pub label_ids: Vec<AttendanceLabelId>,
+}
+
+/// Участник проведённого занятия с итоговой отметкой (`CompletedParticipant`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompletedParticipant {
+    /// Клиент.
+    pub client_id: ClientId,
+    /// Вид участия.
+    pub kind: ParticipationKind,
+    /// Итоговое присутствие.
+    pub presence: AttendancePresence,
+    /// Итоговые метки по возрастанию идентификатора.
+    pub label_ids: Vec<AttendanceLabelId>,
 }
 
 impl DomainEvent {
@@ -37,6 +103,9 @@ impl DomainEvent {
     pub fn event_type(&self) -> &'static str {
         match self {
             Self::SessionCancelled { .. } => "SessionCancelled",
+            Self::AttendanceMarked { .. } => "AttendanceMarked",
+            Self::AttendanceChanged { .. } => "AttendanceChanged",
+            Self::SessionCompleted { .. } => "SessionCompleted",
         }
     }
 }
@@ -66,6 +135,78 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    /// Идентификатор эталона `testdata/events` с последней цифрой [n].
+    fn id(n: u8) -> Uuid {
+        format!("0190a1b2-c3d4-7e5f-8a9b-00000000000{n}")
+            .parse()
+            .unwrap()
+    }
+
+    /// Эталон payload события [name] из `testdata/events` — его же разбирает `RustEventPayloadsTest` Kotlin.
+    fn golden(name: &str) -> Value {
+        let path = format!("{}/testdata/events/{name}.json", env!("CARGO_MANIFEST_DIR"));
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn attendance_events_match_kotlin_golden_payloads() {
+        let present = MarkSnapshot {
+            presence: Some(AttendancePresence::Present),
+            label_ids: vec![AttendanceLabelId(id(5))],
+        };
+        let absent = MarkSnapshot {
+            presence: Some(AttendancePresence::Absent),
+            label_ids: vec![AttendanceLabelId(id(5)), AttendanceLabelId(id(6))],
+        };
+        let unmarked = MarkSnapshot {
+            presence: None,
+            label_ids: vec![],
+        };
+        let events = [
+            DomainEvent::SessionCompleted {
+                session_id: SessionId(id(1)),
+                group_id: GroupId(id(2)),
+                date: LocalDate(date(2026, 12, 7)),
+                participants: vec![
+                    CompletedParticipant {
+                        client_id: ClientId(id(3)),
+                        kind: ParticipationKind::Regular,
+                        presence: AttendancePresence::Present,
+                        label_ids: vec![],
+                    },
+                    CompletedParticipant {
+                        client_id: ClientId(id(4)),
+                        kind: ParticipationKind::OneTime,
+                        presence: AttendancePresence::Absent,
+                        label_ids: absent.label_ids.clone(),
+                    },
+                ],
+                completed_by: EmployeeId(id(7)),
+            },
+            DomainEvent::AttendanceMarked {
+                session_id: SessionId(id(1)),
+                client_id: ClientId(id(3)),
+                mark: present,
+                marked_by: EmployeeId(id(7)),
+            },
+            DomainEvent::AttendanceChanged {
+                session_id: SessionId(id(1)),
+                client_id: ClientId(id(4)),
+                previous: absent,
+                current: unmarked,
+                changed_by: EmployeeId(id(7)),
+            },
+        ];
+        for event in events {
+            let name = event.event_type();
+            assert_eq!(
+                serde_json::to_value(&event).unwrap(),
+                golden(name),
+                "{name}"
+            );
+        }
+    }
 
     #[tokio::test]
     async fn session_cancelled_is_written_as_kotlin_writes_it() {

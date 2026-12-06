@@ -61,14 +61,15 @@
 
 ## 8. Раздел 4 — группы и расписание
 
-- [ ] 8.1 Перевести Groups, Schedule, Sessions, Attendance, Home с DB-тестами, включая «сегодня» в поясе организации через `Clock`; проверка: `mise run check-rs`
-  - Прогресс: часть a — Groups (все маршруты `GroupsApi`, агрегат и расписание группы, сверка занятий `domain::schedule_sync`, уведомление о смене расписания, проекции `read::groups`) переведена с DB-тестами; часть b — Sessions, Schedule, Home (все маршруты `SessionsApi`, `ScheduleApi`, `HomeApi`; агрегат `domain::sessions` — разовое занятие, отмена, перенос, тренеры занятия с аудитом; событие `SessionCancelled` в outbox `domain::events` с тестом формата; проекции `read::sessions`, `read::schedule`, `read::home`, общий SQL `read::session_sql`) переведена с DB-тестами, e2e-сценарий S12 (path против query) прогнан на стенде; часть c (Attendance: журнал, проведение занятия, `SessionCompleted`) — впереди.
+- [x] 8.1 Перевести Groups, Schedule, Sessions, Attendance, Home с DB-тестами, включая «сегодня» в поясе организации через `Clock`; проверка: `mise run check-rs`
+  - Прогресс: часть a — Groups (все маршруты `GroupsApi`, агрегат и расписание группы, сверка занятий `domain::schedule_sync`, уведомление о смене расписания, проекции `read::groups`) переведена с DB-тестами; часть b — Sessions, Schedule, Home (все маршруты `SessionsApi`, `ScheduleApi`, `HomeApi`; агрегат `domain::sessions` — разовое занятие, отмена, перенос, тренеры занятия с аудитом; событие `SessionCancelled` в outbox `domain::events` с тестом формата; проекции `read::sessions`, `read::schedule`, `read::home`, общий SQL `read::session_sql`) переведена с DB-тестами, e2e-сценарий S12 (path против query) прогнан на стенде; часть c — Attendance (все маршруты `AttendanceApi`; журнал `domain::attendance`, проведение `Session::complete`; события `SessionCompleted`, `AttendanceMarked`, `AttendanceChanged` с эталонами payload, которые разбирает `DomainEventBus` Kotlin; списания остаются за обработчиком Kotlin; проекции `read::attendance`, включая предпросмотр списаний) переведена с DB-тестами.
 - [ ] 8.2 Перевести ScheduleWidgets и PublicSchedule; проверка: DB-тесты и сценарии публичного виджета в e2e
 - [ ] 8.3 Переключить раздел; проверка: `mise run e2e` на смешанном стенде, в том числе сценарии `e2e/scenarios/time`
 
 ## 9. Раздел 5 — финансы
 
 - [ ] 9.1 Перевести главную книгу и шаблоны проводок, Sales, Memberships, Tariffs с DB-тестами по `docs/ledger.md`; проверка: `mise run check-rs`, тесты проводок на тех же примерах, что Kotlin
+  - Правило подбора абонемента (`MembershipCandidateSql`) свести в одно место с его временной копией в предпросмотре списаний `read::attendance::debit_preview` (8.1, часть c).
 - [ ] 9.2 Перевести Finance, CashAccounts, CashArticles, OrgBalance, Reports и выгрузки (rust_xlsxwriter, csv); проверка: DB-тесты проекций и сравнение выгрузок с e2e-снимками
 - [ ] 9.3 Перевести Payments, checkout и вебхук ЮKassa (`PaymentAlreadyProcessed` → 200); проверка: тесты вебхука на повтор и неверную подпись
 - [ ] 9.4 Переключить раздел; проверка: `mise run e2e` на смешанном стенде, в том числе `e2e/scenarios/money`

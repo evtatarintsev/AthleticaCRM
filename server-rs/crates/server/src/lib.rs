@@ -1,6 +1,7 @@
 //! Библиотека сервера: общий HTTP-слой, реализации `XxxApi`, ручные маршруты, адаптеры провайдеров,
 //! `AppState`, воркеры; `main.rs` — только корень сборки.
 
+pub mod attendance;
 pub mod auth;
 pub mod client_import;
 pub mod clients;
@@ -41,6 +42,7 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(clients::routes(&state))
         .merge(groups::routes(&state))
         .merge(sessions::routes(&state))
+        .merge(attendance::routes(&state))
         .merge(client_import::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))

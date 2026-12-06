@@ -11,6 +11,7 @@
 //!
 //! Тексты раздела переносятся вместе с разделом, который их использует.
 
+pub mod attendance;
 pub mod clientapp;
 pub mod clients;
 pub mod groups;

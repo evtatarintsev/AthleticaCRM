@@ -150,7 +150,10 @@ api_enum! {
         Any,
     }
 
-    /// Присутствие участника на занятии; отсутствие отметки выражается отсутствием значения.
+    /// Присутствие участника на занятии; отсутствие отметки выражается отсутствием значения. В БД — enum
+    /// `attendance_presence`.
+    #[derive(sqlx::Type)]
+    #[sqlx(type_name = "attendance_presence", rename_all = "lowercase")]
     AttendancePresence {
         /// Участник пришёл.
         Present,
@@ -158,7 +161,9 @@ api_enum! {
         Absent,
     }
 
-    /// Вид участия клиента в занятии.
+    /// Вид участия клиента в занятии; в БД — enum `attendance_kind`.
+    #[derive(sqlx::Type)]
+    #[sqlx(type_name = "attendance_kind", rename_all = "snake_case")]
     ParticipationKind {
         /// Постоянный участник: запись в группу активна на дату занятия.
         Regular,

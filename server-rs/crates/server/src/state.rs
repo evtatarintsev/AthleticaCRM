@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use athletica_core::clock::{Clock, SystemClock, TestClock};
+use domain::payments::PaymentGateway;
 use domain::storage::FileStorage;
 use sqlx::PgPool;
 
@@ -11,6 +12,7 @@ use crate::auth::EmployeePresence;
 use crate::auth::jwt::JwtVerifier;
 use crate::config::Config;
 use crate::storage::S3Storage;
+use crate::yookassa::YookassaGateway;
 
 /// Зависимости обработчиков запросов.
 pub struct AppState {
@@ -32,6 +34,8 @@ pub struct AppState {
     pub crm_public_url: String,
     /// Демо-режим экземпляра.
     pub demo: bool,
+    /// Платёжный шлюз пополнения баланса организации (ЮKassa).
+    pub payment_gateway: Arc<dyn PaymentGateway>,
 }
 
 impl AppState {
@@ -57,6 +61,7 @@ impl AppState {
             storage: Arc::new(S3Storage::new(&config.storage)?),
             crm_public_url: config.crm_public_url.clone(),
             demo: config.demo,
+            payment_gateway: Arc::new(YookassaGateway::new(&config.yookassa)?),
         })
     }
 }

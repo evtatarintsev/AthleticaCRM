@@ -37,3 +37,9 @@ pub const FINANCE_PERIOD_INVALID: Text = Text {
     ru: "Начало периода позже его конца",
     en: "The period start is after its end",
 };
+
+/// `OrgBalanceAccessDenied` — нет права `CAN_MANAGE_ORG_BALANCE` (`requireOrgBalanceAccess`).
+pub const ORG_BALANCE_ACCESS_DENIED: Text = Text {
+    ru: "Недостаточно прав для баланса организации",
+    en: "You do not have permission to manage the organization balance",
+};

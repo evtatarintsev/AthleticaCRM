@@ -5,6 +5,7 @@ pub mod auth;
 pub mod config;
 pub mod http;
 pub mod lang;
+pub mod org;
 pub mod refdata;
 pub mod state;
 pub mod storage;
@@ -30,6 +31,7 @@ pub fn app(state: Arc<AppState>) -> Router {
     let router = router
         .with_state(state.clone())
         .merge(refdata::routes(&state))
+        .merge(org::routes(&state))
         .merge(uploads::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))

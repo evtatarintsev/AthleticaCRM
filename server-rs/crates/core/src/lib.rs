@@ -2,6 +2,7 @@
 //!
 //! Ни от одного крейта workspace не зависит (design.md, D2).
 
+pub mod audit;
 pub mod auth;
 pub mod clock;
 pub mod customfields;

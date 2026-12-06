@@ -4,6 +4,9 @@
 //! `(ctx, conn, …) -> Result<Модель, AppError>` с одним SQL (и `COUNT` для пагинации) и скоупом по
 //! организации, без трейта (D7); модули — по разделам фронтенда.
 
+pub mod audit;
+pub mod employees;
+pub mod profile;
 pub mod refdata;
 pub mod sport_catalog;
 pub mod uploads;

@@ -28,6 +28,10 @@ pub struct AppState {
     pub presence: EmployeePresence,
     /// Объектное хранилище файлов.
     pub storage: Arc<dyn FileStorage>,
+    /// Адрес веб-клиента CRM для ссылок из писем, без `/` в конце.
+    pub crm_public_url: String,
+    /// Демо-режим экземпляра.
+    pub demo: bool,
 }
 
 impl AppState {
@@ -51,6 +55,8 @@ impl AppState {
             jwt: JwtVerifier::new(&config.jwt_secret),
             presence: EmployeePresence::default(),
             storage: Arc::new(S3Storage::new(&config.storage)?),
+            crm_public_url: config.crm_public_url.clone(),
+            demo: config.demo,
         })
     }
 }

@@ -72,9 +72,10 @@ pub struct EmployeeActor {
 }
 
 impl EmployeeActor {
-    /// Есть ли у сотрудника право [permission].
+    /// Есть ли у сотрудника право [permission]: у владельца организации есть все права независимо от ролей,
+    /// выдач и отзывов (`DbEmployee.hasPermission`), остальным права даёт [`EmployeePermissions`].
     pub fn has_permission(&self, permission: UserPermission) -> bool {
-        self.permissions.has_permission(permission)
+        self.is_owner || self.permissions.has_permission(permission)
     }
 
     /// Есть ли у сотрудника доступ к филиалу [branch_id].

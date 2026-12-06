@@ -80,6 +80,22 @@ impl TestDb {
             .await?;
         Ok(ctx)
     }
+
+    /// Записывает в базу сотрудника контекста [ctx] (идентификатор, имя, владелец) с логином `ctx.user_id`
+    /// и доступом ко всем филиалам — для тестов, которым нужна строка `employees` автора запроса.
+    pub async fn insert_employee(&self, ctx: &EmployeeCtx) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO employees (id, org_id, user_id, name, is_owner) VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(ctx.employee.id)
+        .bind(ctx.org_id)
+        .bind(ctx.user_id)
+        .bind(&ctx.employee.name)
+        .bind(ctx.employee.is_owner)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
 }
 
 impl Drop for TestDb {

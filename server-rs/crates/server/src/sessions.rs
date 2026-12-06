@@ -240,8 +240,8 @@ mod tests {
             .unwrap();
         let config = Config::from_lookup(|_| None).unwrap();
         let clock = Arc::new(TestClock::new());
-        // 20:00 UTC 6 декабря — уже 7 декабря во Владивостоке (UTC+10)
-        clock.set("2026-12-06T20:00:00Z".parse().unwrap()).unwrap();
+        // 20:00 UTC 6 декабря — уже 7 декабря во Владивостоке (UTC+10); год в будущем: TestClock не идёт назад
+        clock.set("2036-12-06T20:00:00Z".parse().unwrap()).unwrap();
         let state = AppState {
             clock: clock.clone(),
             ..AppState::new(&config, db.pool.clone()).unwrap()
@@ -250,7 +250,7 @@ mod tests {
             .today_sessions(&mut call(), ctx.clone())
             .await
             .unwrap();
-        assert_eq!(today.date.0, date(2026, 12, 7));
+        assert_eq!(today.date.0, date(2036, 12, 7));
 
         let error = state
             .list(

@@ -9,6 +9,7 @@ import org.athletica.crm.core.customfields.CustomFieldValue
 import org.athletica.crm.core.customfields.CustomFieldValues
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.LeadSourceId
+import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.toClientDocId
 import org.athletica.crm.core.entityids.toClientId
@@ -178,3 +179,17 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
             createdAt = asInstant("created_at"),
         )
 }
+
+/**
+ * Есть ли клиент [id] в организации [orgId]. Внешний ключ на `clients` организацию не видит, поэтому
+ * команды, принимающие идентификатор клиента от клиента API, проверяют его этим запросом в своей транзакции.
+ */
+context(tr: Transaction)
+internal suspend fun clientInOrg(
+    orgId: OrgId,
+    id: ClientId,
+): Boolean =
+    tr.sql("SELECT 1 FROM clients WHERE id = :id AND org_id = :orgId")
+        .bind("id", id)
+        .bind("orgId", orgId)
+        .firstOrNull { 1 } != null

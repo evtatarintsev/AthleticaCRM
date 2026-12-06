@@ -10,6 +10,7 @@ import org.athletica.crm.core.errors.CommonDomainError
 import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.permissions.UserPermission
 import org.athletica.crm.core.tasks.TaskId
+import org.athletica.crm.domain.clients.clientInOrg
 import org.athletica.crm.domain.employees.Employee
 import org.athletica.crm.domain.uploads.uploadInOrg
 import org.athletica.crm.storage.Transaction
@@ -38,6 +39,7 @@ internal data class DbTask(
 ) : Task {
     context(tr: Transaction)
     override suspend fun save() {
+        clientId?.let { ensure(clientInOrg(orgId, it)) { CommonDomainError("CLIENT_NOT_FOUND", "Клиент не найден") } }
         val update =
             tr.sql(
                 """
@@ -60,7 +62,6 @@ internal data class DbTask(
                 .bind("updatedAt", clock.now())
                 .bind("id", id)
                 .bind("orgId", orgId)
-                .onViolation("tasks_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", "Клиент не найден") }
                 .bind("claimingUnassigned", claimingUnassigned)
                 .execute()
 

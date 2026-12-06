@@ -38,11 +38,11 @@ class OrgFreshReadTest {
     fun `пояс, изменённый прямым SQL, виден следующему запросу`() =
         runBlocking {
             val orgId = ClientAppFixture.org("Волна")
-            val before = timezone(orgId)
+            assertEquals("UTC", timezone(orgId))
 
             TestPostgres.db.sql("UPDATE organizations SET timezone = 'Asia/Vladivostok' WHERE id = :orgId").bind("orgId", orgId).execute()
 
-            assertEquals("Asia/Vladivostok", timezone(orgId), "до изменения был $before")
+            assertEquals("Asia/Vladivostok", timezone(orgId))
         }
 
     @Test

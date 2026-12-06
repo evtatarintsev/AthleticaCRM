@@ -31,3 +31,9 @@ pub const SALE_NOT_FOUND: Text = Text {
     ru: "Продажа не найдена",
     en: "Sale not found",
 };
+
+/// `FinancePeriodInvalid` — начало периода журнала или ДДС позже конца (`FinanceRoutes.ensurePeriod`).
+pub const FINANCE_PERIOD_INVALID: Text = Text {
+    ru: "Начало периода позже его конца",
+    en: "The period start is after its end",
+};

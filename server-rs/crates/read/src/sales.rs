@@ -1,4 +1,4 @@
-//! Карточка продажи — аналог `read/finance/DbSaleDetailView` и общих фрагментов SQL `read/finance/FinanceSql`.
+//! Карточка продажи — аналог `read/finance/DbSaleDetailView`; фрагменты SQL `FinanceSql` — [`crate::finance`].
 //! Суммы оплат и возвратов вычисляются по главной книге; ответ собирает один SQL в JSON модели, как в Kotlin.
 
 use api::generated::models::SaleDetailResponse;
@@ -11,37 +11,7 @@ use jiff::civil::Date;
 use jiff_sqlx::ToSqlx;
 use sqlx::PgConnection;
 
-/// Денежное выражение SQL [expression] как JSON-объект `Money` (`moneyJsonSql`); валюта — параметр `$3`. Все
-/// поддерживаемые валюты имеют два разряда; выражения задаются только кодом проекции.
-fn money_json(expression: &str) -> String {
-    format!("jsonb_build_object('minorUnits', (({expression}) * 100)::bigint, 'currency', $3)")
-}
-
-/// Отбор касс доступных сотруднику `$4` организации `$2` филиалов, включая владельца (`CASH_ACCESS_SQL`).
-const CASH_ACCESS_SQL: &str = "(c.branch_id IS NULL OR EXISTS (
-    SELECT 1 FROM employees access_employee WHERE access_employee.id = $4 AND access_employee.org_id = $2 AND
-    (access_employee.is_owner OR access_employee.all_branches_access OR EXISTS (
-        SELECT 1 FROM employee_branches eb WHERE eb.employee_id = access_employee.id AND eb.branch_id = c.branch_id
-    ))
-))";
-
-/// Возврат закрывает возможность исправить одну оплату `t` отдельно от продажи (`SALE_HAS_RETURN_SQL`).
-const SALE_HAS_RETURN_SQL: &str = "EXISTS (
-    SELECT 1 FROM ledger_transactions returned WHERE returned.sale_id = t.sale_id
-    AND returned.org_id = t.org_id AND returned.kind = 'sale_return'
-    AND NOT EXISTS (SELECT 1 FROM ledger_transactions r WHERE r.reverses_id = returned.id)
-)";
-
-/// Все кассы операции `t` доступны сотруднику (`TRANSACTION_CASH_ACCESS_SQL`).
-fn transaction_cash_access() -> String {
-    format!(
-        "NOT EXISTS (
-    SELECT 1 FROM ledger_postings cash_p JOIN ledger_accounts cash_a ON cash_a.id = cash_p.account_id AND cash_a.kind = 'cash' AND cash_a.org_id = $2
-    JOIN cash_accounts c ON c.id = cash_a.cash_account_id AND c.org_id = $2
-    WHERE cash_p.transaction_id = t.id AND NOT {CASH_ACCESS_SQL}
-)"
-    )
-}
+use crate::finance::{SALE_HAS_RETURN_SQL, created_today, money_json, transaction_cash_access};
 
 /// SQL карточки: `$1` — продажа, `$2` — организация, `$3` — валюта, `$4` — сотрудник, `$5`/`$6` — права
 /// `CAN_MANAGE_FINANCE`/`CAN_ACCEPT_PAYMENTS`, `$7` — «сегодня» организации.
@@ -84,7 +54,7 @@ SELECT jsonb_build_object(
         'comment', t.comment, 'reversed', EXISTS (SELECT 1 FROM ledger_transactions r WHERE r.reverses_id = t.id),
         'canReverse', {access} AND (t.kind <> 'payment' OR NOT {SALE_HAS_RETURN_SQL}) AND NOT EXISTS (SELECT 1 FROM ledger_transactions r WHERE r.reverses_id = t.id) AND (
             ($5 AND t.kind IN ('payment', 'payout')) OR
-            ($6 AND t.kind = 'payment' AND t.created_by = $4 AND (t.created_at AT TIME ZONE (SELECT timezone FROM organizations WHERE id = $2))::date = $7)
+            ($6 AND t.kind = 'payment' AND t.created_by = $4 AND {created_today})
         )
     ) ORDER BY t.occurred_on DESC, t.created_at DESC, t.id DESC)
     FROM ledger_transactions t LEFT JOIN employees actor ON actor.id = t.created_by AND actor.org_id = t.org_id
@@ -98,6 +68,7 @@ SELECT jsonb_build_object(
         item_amount = money_json("i.amount"),
         cash_amount = money_json("abs(p.amount)"),
         from_advance = money_json("t.advance_used"),
+        created_today = created_today("t", "$7"),
     )
 }
 

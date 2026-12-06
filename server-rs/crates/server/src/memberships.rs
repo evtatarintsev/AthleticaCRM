@@ -327,6 +327,17 @@ mod tests {
     use sqlx::postgres::PgPoolOptions;
     use tower::ServiceExt;
 
+    use api::generated::models::{
+        CashPaymentInput, MembershipEventSchema, MembershipEventSchemaExtended,
+        MembershipEventSchemaFrozen, MembershipEventSchemaUnfrozen, PaymentInput,
+    };
+    use athletica_core::enums::{CloseMode, DurationUnit, SalePaymentState, UnfreezeReason};
+    use athletica_core::ids::{CashAccountId, ClientId, GroupId, MembershipId, SessionId};
+    use athletica_core::money::{Currency, Money};
+    use athletica_core::values::PositiveInt;
+    use domain::testing::MembershipFixture;
+    use jiff::civil::date;
+
     use super::*;
     use crate::config::Config;
 
@@ -359,5 +370,306 @@ mod tests {
             let response = crate::app(state.clone()).oneshot(request).await.unwrap();
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
         }
+    }
+
+    /// Часы, стоящие на одном моменте.
+    struct FixedClock(jiff::Timestamp);
+
+    impl athletica_core::clock::Clock for FixedClock {
+        fn now(&self) -> jiff::Timestamp {
+            self.0
+        }
+    }
+
+    /// Пустой вызов обработчика.
+    fn call() -> Call {
+        Call::new(Request::new(Body::empty())).0
+    }
+
+    /// Состояние сервера на базе фикстуры [f] с часами на полдень [day].
+    fn state_at(f: &MembershipFixture, day: Date) -> AppState {
+        AppState {
+            clock: Arc::new(FixedClock(MembershipFixture::noon(day).unwrap())),
+            ..AppState::new(&Config::from_lookup(|_| None).unwrap(), f.db.pool.clone()).unwrap()
+        }
+    }
+
+    /// Запрос выдачи «8 занятий» на месяц за 4 000 ₽ клиенту [client] в группу [group] с оплатой [payment].
+    fn issue_request(
+        client: ClientId,
+        group: GroupId,
+        payment: Option<PaymentInput>,
+    ) -> IssueMembershipRequest {
+        IssueMembershipRequest {
+            id: MembershipId::generate(),
+            client_id: client,
+            tariff_plan_id: None,
+            name: "8 занятий".into(),
+            sessions: Some(PositiveInt::try_from(8).unwrap()),
+            group_ids: vec![group],
+            duration_value: PositiveInt::try_from(1).unwrap(),
+            duration_unit: DurationUnit::Months,
+            price: Money::new(400_000, Currency::Rub),
+            activation_mode: ActivationMode::Immediate,
+            activate_on: None,
+            activation_deadline: None,
+            close_mode: CloseMode::Manual,
+            payment,
+        }
+    }
+
+    #[tokio::test]
+    async fn issue_with_payment_then_list_history_and_unpaid_sessions() {
+        let f = MembershipFixture::new().await.unwrap();
+        let cash = CashAccountId::generate();
+        sqlx::query(
+            "INSERT INTO cash_accounts (id, org_id, name, kind) VALUES ($1, $2, 'Касса', 'cash')",
+        )
+        .bind(cash)
+        .bind(f.ctx.org_id)
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO cash_articles (org_id, name, direction, system_code)
+             VALUES ($1, 'Поступления от клиентов', 'income', 'client_receipts')",
+        )
+        .bind(f.ctx.org_id)
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+        let client = f.client().await.unwrap();
+        let state = state_at(&f, date(2026, 11, 1));
+        let payment = PaymentInput {
+            cash: vec![CashPaymentInput {
+                cash_account_id: cash,
+                amount: Money::new(150_000, Currency::Rub),
+            }],
+            from_advance: None,
+        };
+        let request = issue_request(client, f.group_id, Some(payment));
+        let id = request.id;
+
+        state
+            .issue(&mut call(), f.ctx.clone(), request)
+            .await
+            .unwrap();
+        state
+            .freeze(
+                &mut call(),
+                f.ctx.clone(),
+                FreezeMembershipRequest {
+                    membership_id: id,
+                    start_date: LocalDate(date(2026, 11, 10)),
+                    end_date: LocalDate(date(2026, 11, 20)),
+                    reason: "отпуск".into(),
+                },
+            )
+            .await
+            .unwrap();
+        state
+            .unfreeze(
+                &mut call(),
+                f.ctx.clone(),
+                UnfreezeMembershipRequest { membership_id: id },
+            )
+            .await
+            .unwrap();
+        state
+            .extend(
+                &mut call(),
+                f.ctx.clone(),
+                ExtendMembershipRequest {
+                    membership_id: id,
+                    end_date: LocalDate(date(2026, 12, 15)),
+                    reason: "  перенос сборов  ".into(),
+                },
+            )
+            .await
+            .unwrap();
+        let session = f.session(date(2026, 11, 1)).await.unwrap();
+        f.mark(session, client, Some("present")).await.unwrap();
+
+        let list = state
+            .list(
+                &mut call(),
+                f.ctx.clone(),
+                MembershipListRequest { client_id: client },
+            )
+            .await
+            .unwrap();
+        let [membership] = list.memberships.as_slice() else {
+            panic!("ожидался один абонемент: {list:?}");
+        };
+        assert_eq!(membership.id, id);
+        assert_eq!(membership.sale.paid, Money::new(150_000, Currency::Rub));
+        assert_eq!(membership.sale.debt, Money::new(250_000, Currency::Rub));
+        assert_eq!(membership.sale.payment_state, SalePaymentState::Partial);
+        let MembershipStateSchema::Active(active) = &membership.state else {
+            panic!("ожидался активный абонемент: {membership:?}");
+        };
+        assert_eq!(active.start_date, LocalDate(date(2026, 11, 1)));
+        assert_eq!(active.end_date, LocalDate(date(2026, 12, 15)));
+
+        let history = state
+            .history(
+                &mut call(),
+                f.ctx.clone(),
+                MembershipHistoryRequest { membership_id: id },
+            )
+            .await
+            .unwrap();
+        let events: Vec<MembershipEventSchema> =
+            history.entries.iter().map(|it| it.event.clone()).collect();
+        assert_eq!(
+            events[..3],
+            [
+                MembershipEventSchema::Extended(MembershipEventSchemaExtended {
+                    previous_end_date: LocalDate(date(2026, 11, 30)),
+                    end_date: LocalDate(date(2026, 12, 15)),
+                    reason: "перенос сборов".into(),
+                }),
+                MembershipEventSchema::Unfrozen(MembershipEventSchemaUnfrozen {
+                    reason: UnfreezeReason::Cancelled,
+                    start_date: LocalDate(date(2026, 11, 10)),
+                    end_date: LocalDate(date(2026, 11, 20)),
+                    membership_end_date: LocalDate(date(2026, 11, 30)),
+                }),
+                MembershipEventSchema::Frozen(MembershipEventSchemaFrozen {
+                    start_date: LocalDate(date(2026, 11, 10)),
+                    end_date: LocalDate(date(2026, 11, 20)),
+                    reason: "отпуск".into(),
+                    membership_end_date: LocalDate(date(2026, 12, 11)),
+                }),
+            ]
+        );
+        assert_eq!(history.entries[0].actor_id, Some(f.ctx.employee.id));
+        assert_eq!(
+            history.entries[0].actor_name.as_ref(),
+            Some(&f.ctx.employee.name)
+        );
+
+        let unpaid = state
+            .unpaid_sessions(
+                &mut call(),
+                f.ctx.clone(),
+                UnpaidSessionsRequest { membership_id: id },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            unpaid
+                .sessions
+                .iter()
+                .map(|it| it.session_id)
+                .collect::<Vec<_>>(),
+            [session]
+        );
+    }
+
+    #[tokio::test]
+    async fn other_org_membership_is_not_found_and_not_listed() {
+        let f = MembershipFixture::new().await.unwrap();
+        let client = f.client().await.unwrap();
+        let state = state_at(&f, date(2026, 10, 16));
+        let request = issue_request(client, f.group_id, None);
+        let id = request.id;
+        state
+            .issue(&mut call(), f.ctx.clone(), request)
+            .await
+            .unwrap();
+        let (other, _) = f.other_org().await.unwrap();
+
+        let list = state
+            .list(
+                &mut call(),
+                other.clone(),
+                MembershipListRequest { client_id: client },
+            )
+            .await
+            .unwrap();
+        assert!(list.memberships.is_empty());
+        let errors = [
+            state
+                .history(
+                    &mut call(),
+                    other.clone(),
+                    MembershipHistoryRequest { membership_id: id },
+                )
+                .await
+                .map(|_| ()),
+            state
+                .unpaid_sessions(
+                    &mut call(),
+                    other.clone(),
+                    UnpaidSessionsRequest { membership_id: id },
+                )
+                .await
+                .map(|_| ()),
+            state
+                .close(
+                    &mut call(),
+                    other.clone(),
+                    CloseMembershipRequest { membership_id: id },
+                )
+                .await,
+            state
+                .revoke(
+                    &mut call(),
+                    other.clone(),
+                    RevokeMembershipRequest { membership_id: id },
+                )
+                .await,
+            state
+                .repay_debt(
+                    &mut call(),
+                    other.clone(),
+                    RepayDebtRequest {
+                        membership_id: id,
+                        session_ids: vec![SessionId::generate()],
+                    },
+                )
+                .await,
+        ];
+        for error in errors {
+            assert_eq!(error.unwrap_err().code(), "MEMBERSHIP_NOT_FOUND");
+        }
+        assert!(matches!(
+            f.reload(id).await.unwrap(),
+            memberships::Membership::Active(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn issue_into_other_org_group_is_rejected() {
+        let f = MembershipFixture::new().await.unwrap();
+        let (other, foreign_group) = f.other_org().await.unwrap();
+        let state = state_at(&f, date(2026, 10, 16));
+        let client = f.client().await.unwrap();
+        let foreign_client = f.client_of(&other).await.unwrap();
+
+        let error = state
+            .issue(
+                &mut call(),
+                f.ctx.clone(),
+                issue_request(client, foreign_group, None),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), "GROUP_NOT_FOUND");
+        let error = state
+            .issue(
+                &mut call(),
+                f.ctx.clone(),
+                issue_request(foreign_client, f.group_id, None),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), "SALE_CLIENT_NOT_ACTIVE");
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM memberships")
+            .fetch_one(&f.db.pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
     }
 }

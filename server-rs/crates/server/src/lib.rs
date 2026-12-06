@@ -3,6 +3,8 @@
 
 pub mod attendance;
 pub mod auth;
+#[cfg(test)]
+mod candidate_scenarios;
 pub mod client_import;
 pub mod clients;
 pub mod config;

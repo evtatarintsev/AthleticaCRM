@@ -12,6 +12,8 @@
 
 mod debit;
 mod rules;
+#[cfg(test)]
+mod tests;
 
 pub use debit::{
     AppliedDebit, DebitKind, MembershipDebit, active_debit, reconcile_debit, repay_debt,

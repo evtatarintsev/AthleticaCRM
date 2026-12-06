@@ -37,5 +37,7 @@ pub mod schedule_sync;
 pub mod sessions;
 pub mod storage;
 pub mod tariffs;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 pub mod uploads;
 pub mod widgets;

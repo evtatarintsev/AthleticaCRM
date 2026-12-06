@@ -80,7 +80,8 @@
 
 ## 10. Раздел 6 — задачи и коммуникации
 
-- [ ] 10.1 Перевести Tasks и Notifications с DB-тестами правил видимости; проверка: `mise run check-rs`
+- [x] 10.1 Перевести Tasks и Notifications с DB-тестами правил видимости; проверка: `mise run check-rs`
+  - Сделано: все маршруты `TasksApi` и `NotificationsApi`; агрегат `domain::tasks` (создание сотрудником и системой, права `CAN_MANAGE_TASKS`/автор/исполнитель, захват неназначенной задачи, вложения разницей, `complete_by_system` — его же вызывают медсправки), `domain::notifications` (все виды `NotificationContent` с эталонами `testdata/notifications`, которые сверяет и Kotlin `RustNotificationContentTest`), проекции `read::tasks` (видимость `CAN_VIEW_ALL_TASKS`, «только мои», неназначенные). DB-тесты на примерах `DbTasksTest`, `TaskOperationsTest`, `SystemTasksTest`, `DbTaskListViewTest`, `DbTaskDetailViewTest`, `NotificationsTest`, включая чужую организацию (клиент, исполнитель, файл, задача, уведомление). Системные задачи и уведомления воркеров — раздел 14.
 - [ ] 10.2 Перевести Messaging и Channels (постановка в outbox сообщений, тексты ботов в `i18n`) с тестами формата payload; проверка: `mise run check-rs`
 - [ ] 10.3 Переключить раздел; проверка: `mise run e2e` с перехватчиками провайдеров на смешанном стенде
 

@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use athletica_core::auth::EmployeeCtx;
+use athletica_core::auth::{Actor, EmployeeCtx};
 use athletica_core::enums::DayOfWeek;
 use athletica_core::errors::{AppError, OnViolation};
 use athletica_core::ids::{BranchId, DisciplineId, EmployeeId, GroupId, HallId, SlotId};
@@ -27,7 +27,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::audit::{self, AuditAction};
-use crate::notifications::{self, GroupScheduleChanged};
+use crate::notifications::{self, NotificationContent};
 use crate::{employees, schedule_sync};
 
 /// Группа — постоянный состав занимающихся в одном филиале.
@@ -600,13 +600,14 @@ pub async fn set_schedule(
             .into_iter()
             .filter(|it| *it != ctx.employee.id)
             .collect();
-    let content = GroupScheduleChanged {
+    let content = NotificationContent::GroupScheduleChanged {
         group_id,
         group_name: group.name,
         effective_from: LocalDate(from),
         changed_by_name: ctx.employee.name.clone(),
     };
-    notifications::send(ctx, tx, &content, &recipients, now).await
+    notifications::send(Actor::Employee(ctx), tx, &content, &recipients, now).await?;
+    Ok(())
 }
 
 #[cfg(test)]

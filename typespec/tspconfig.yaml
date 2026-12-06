@@ -14,6 +14,20 @@ options:
     # сервер отвечает call.respond(Unit): 200 и {}; клиенты тело не читают
     void-status: 200
     void-body: unit
+  typespec-axum-emitter:
+    # пути — от корня репозитория; модели, трейты XxxApi и роутеры коммитятся в исходники крейта api
+    emitter-output-dir: "{project-root}/.."
+    output-dir: server-rs/crates/api/src/generated
+    # Call, разбор тела, query и path, ответы — рукописный модуль крейта api
+    support: crate::support
+    # операции под схемой аутентификации получают контекст, который роутер строит до разбора запроса
+    auth-resolver: athletica_core::auth::AuthResolver
+    auth-contexts:
+      EmployeeJwt: { context: athletica_core::auth::EmployeeCtx, resolve: employee }
+      ClientJwt: { context: athletica_core::auth::ClientAccountCtx, resolve: client_account }
+    # как у typespec-ktor-emitter: сервер отвечает на void 200 и {}
+    void-status: 200
+    void-body: unit
   typespec-zod-emitter:
     # пути в files — от корня репозитория
     emitter-output-dir: "{project-root}/.."

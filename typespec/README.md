@@ -6,7 +6,9 @@
 Из спеки генерируются zod-контракты `crm/web/` и `cabinet/web/`, клиенты API Android-кабинета
 (`cabinet/android/.../api/generated`) и iOS-кабинета (`cabinet/ios/Cabinet/API/Generated`), Kotlin-модели сервера
 (`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и роуты Ktor: на каждый `interface`
-спеки — `XxxApi.kt` с интерфейсом и функцией `Route.xxxRoutes(api, …)` в `server/.../api/generated`.
+спеки — `XxxApi.kt` с интерфейсом и функцией `Route.xxxRoutes(api, …)` в `server/.../api/generated`; для
+Rust-сервера (миграция, `openspec/changes/rust-server-migration`) — модели serde, трейты `XxxApi` и роутеры axum
+в `server-rs/crates/api/src/generated`.
 Сервер только реализует интерфейсы (`routes/*Routes.kt`) и подключает роуты в `Application.kt`.
 Вне спеки — только вебхук ЮKassa: его подпись проверяется по сырому телу до разбора.
 
@@ -20,8 +22,10 @@
 |---|---|
 | `main.tsp` | Спека: модели, scalar'ы и операции, сгруппированные в `interface` по сущностям |
 | `bindings/kotlin.tsp` | Привязки `@@kotlinType`: типы спеки, которые уже есть в Kotlin (`server/.../core`), не генерируются |
+| `bindings/rust.tsp` | Привязки `@@rustType`: те же типы — к типам крейта `athletica-core` (`server-rs/crates/core`) |
 | `tspconfig.yaml` | Опции эмиттеров; какой эмиттер запускать, выбирает команда (`--emit`) |
 | `emitters/ktor/` | Эмиттер Kotlin/Ktor: модели, интерфейсы `<Сущность>Api` и `Route.<сущность>Routes()` на каждый `interface` |
+| `emitters/axum/` | Эмиттер Rust/axum: `models.rs`, на каждый `interface` — трейт `XxxApi` и `xxx_routes()` |
 | `emitters/zod/` | Эмиттер TypeScript: zod-схемы и манифест `endpoints` — `contracts.ts` веб-клиента и кабинета |
 | `emitters/kotlin-client/` | Эмиттер Kotlin-клиента: модели и `CabinetApi` на Ktor client для `cabinet/android/` |
 | `emitters/swift-client/` | Эмиттер Swift-клиента: модели и `CabinetApi` поверх транспорта приложения для `cabinet/ios/` |
@@ -33,6 +37,7 @@
 
 ```bash
 mise run generate:server   # Kotlin: модели, интерфейсы и роуты (server/.../api/generated)
+mise run generate:server-rs  # Rust: модели, трейты и роутеры axum (server-rs/crates/api/src/generated)
 mise run generate:clients  # zod: crm/web/ и cabinet/web/src/api/generated/contracts.ts (= npm run contracts)
 mise run generate:fuzz     # OpenAPI для фаззера: e2e/openapi/openapi.json
 mise run generate:android  # Kotlin-клиент: cabinet/android/app/src/main/kotlin/org/athletica/cabinet/api/generated
@@ -46,6 +51,37 @@ mise run typespec-test     # golden-тесты эмиттеров
 ```bash
 cd typespec/emitters/<эмиттер> && npm run build && UPDATE=1 node --test dist/test/*.test.js
 ```
+
+## Rust-сервер (axum)
+
+Эмиттер `typespec-axum-emitter` компилирует `bindings/rust.tsp` (спека плюс привязки) и пишет в
+`server-rs/crates/api/src/generated` (опции — `typespec-axum-emitter` в `tspconfig.yaml`):
+
+- `mod.rs` и `models.rs` — модели всех схем спеки: `struct` с `Serialize`/`Deserialize` на model, `enum` с
+  `#[serde(rename)]` на enum, `enum` с `#[serde(tag = …)]` на `@discriminated` union (дискриминатор пишет
+  union; у варианта своего поля-дискриминатора нет), `#[serde(untagged)]` на union scalar'ов. JSON — как
+  `serverJson`: в ответе все поля, пустые — `null`; `x?: T = v` — поле со значением по умолчанию, `x?: T` —
+  `Option` с `None` по умолчанию, обязательное `T | null` — `Option`, которое нельзя пропустить;
+  `Record<T>` — `IndexMap`. Модель с дефолтом `#{}` получает `Default`.
+- `<группа>.rs` на каждый `interface` (или namespace операций вне interface) — `pub trait <Группа>Api` и
+  `pub fn <группа>_routes(api, auth) -> Router`. Метод получает `&mut Call` (запрос и заголовки ответа, как
+  `call` у Ktor), контекст схемы аутентификации и параметры: query, path и заголовки — по отдельности
+  (`@query x?: T = v` уже с дефолтом), тело — моделью, multipart — `axum::extract::Multipart`. Роутер
+  строит контекст резолвером (`auth-resolver`, метод из `auth-contexts`) до разбора запроса и отвечает
+  `void` — `void-status` с `{}` (`void-body: unit`), байтами — `Vec<u8>`, остальным — JSON.
+
+Тип, который уже есть в `core`, привязывается в `bindings/rust.tsp`:
+
+```tsp
+@@rustType(Athletica.ClientId, "athletica_core::ids::ClientId");
+```
+
+Каждый тип, привязанный в `kotlin.tsp`, должен быть привязан и здесь — иначе эмиттер сгенерирует свой тип
+вместо типа `core`; это и полный список привязок проверяет golden-тест `emitters/axum/test/bindings.test.ts`
+(обновить: `UPDATE=1`, как остальные golden-файлы). Сверх `kotlin.tsp` привязаны `LocalDate`, `LocalTime` и
+`Instant`: Kotlin берёт их из kotlinx-datetime по базовому scalar'у, а Rust — строгие типы `athletica_core::time`
+(форматы kotlinx-datetime; serde jiff принимает больше). Сгенерированный код и отличия от Kotlin —
+`server-rs/README.md`, «Сгенерированный код».
 
 ## Контракты фронтендов (zod)
 
@@ -163,3 +199,5 @@ Namespace `Crm` и `Cabinet` закрыты по умолчанию (`EmployeeJw
 - Реализация интерфейса, которую забыли подключить в `Application.kt`, компилятором не ловится:
   маршрут просто отвечает 404.
 - Mobile пока не собирается: ему нужны свои модели из спеки (namespace `Cabinet`).
+- Эмиттер axum не поддерживает cookie-параметры и схему аутентификации без записи в `auth-contexts`
+  (ktor-эмиттер умеет `authenticate` без контекста) — это ошибка эмиттера, а не молчаливый пропуск.

@@ -18,13 +18,18 @@ anyhow = "1"
 argon2 = { version = "0.5", features = ["std", "rand"] }
 axum = { version = "0.8", default-features = false }
 jiff = { version = "0.2", features = ["serde"] }
+form_urlencoded = "1"
 hmac = "0.12"
+# порядок ключей Record<T> спеки — как у Kotlin LinkedHashMap
+indexmap = { version = "2", features = ["serde"] }
 jiff-sqlx = { version = "0.1", features = ["postgres"] }
 # без крипто-фич: HS256 даёт свой провайдер на hmac/sha2 (server/src/auth/jwt.rs), `rust_crypto` тянул бы RSA, ECDSA и Ed25519
 jsonwebtoken = { version = "10", default-features = false }
 rust_decimal = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: объект JSON хранит порядок ключей, как JsonObject Kotlin (unknown-поля, повторённые ключи тела)
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_urlencoded = "0.7"
 sha2 = "0.10"
 # runtime включают server и фикстура тестов (`athletica-core/test-support`); core нужны только типы и привязки.
 # TLS не нужен: Postgres в той же сети, что сервер (как у Kotlin, без sslmode).

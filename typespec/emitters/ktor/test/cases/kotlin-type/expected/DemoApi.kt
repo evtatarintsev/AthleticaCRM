@@ -20,7 +20,7 @@ fun Route.demoRoutes(api: DemoApi) {
         call.respond(HttpStatusCode.NoContent)
     }
     get("/clients/{id}") {
-        val id = param("id", call.parameters["id"], { decodeJson<ClientId>(it) })
+        val id = param("id", call.pathParameters["id"], { decodeJson<ClientId>(it) })
         val level = optParam("level", call.request.queryParameters["level"], { decodeJson<Level>(it) })
         val manager = optParam("x-manager", call.request.headers["x-manager"], { decodeJson<ClientId>(it) })
         val result = api.getClient(call, id, level, manager)

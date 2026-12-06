@@ -1,0 +1,47 @@
+// Сгенерировано эмиттером typespec-axum-emitter из спеки TypeSpec; не редактировать.
+//! Код API из спеки: модели, трейты `XxxApi` и роутеры `xxx_routes()`.
+
+pub mod models;
+pub mod assistant;
+pub mod attendance;
+pub mod attendance_labels;
+pub mod audit;
+pub mod auth;
+pub mod branches;
+pub mod cash_accounts;
+pub mod cash_articles;
+pub mod channels;
+pub mod client_app_admin;
+pub mod client_import;
+pub mod client_notes;
+pub mod clients;
+pub mod custom_fields;
+pub mod disciplines;
+pub mod user_display_settings;
+pub mod employees;
+pub mod finance;
+pub mod groups;
+pub mod halls;
+pub mod help;
+pub mod home;
+pub mod lead_sources;
+pub mod memberships;
+pub mod messaging;
+pub mod notifications;
+pub mod org;
+pub mod org_balance;
+pub mod payments;
+pub mod profile;
+pub mod public_schedule;
+pub mod reports;
+pub mod roles;
+pub mod sales;
+pub mod schedule;
+pub mod schedule_widgets;
+pub mod sessions;
+pub mod sport_catalog;
+pub mod tariffs;
+pub mod tasks;
+pub mod uploads;
+pub mod client_app;
+pub mod client_app_auth;

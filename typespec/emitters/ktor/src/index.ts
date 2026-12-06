@@ -386,7 +386,8 @@ ${others.map((v) => `        p.${v.info.json}?.let { return ${name}.${v.cls}(it)
   // ---- <Service>Api.kt + <Service>Routes.kt per service ----
 
   const sources = {
-    path: (n: string) => `call.parameters["${n}"]`,
+    // pathParameters, not parameters: the latter puts query values first, so ?id= would override the path
+    path: (n: string) => `call.pathParameters["${n}"]`,
     query: (n: string) => `call.request.queryParameters["${n}"]`,
     header: (n: string) => `call.request.headers["${n}"]`,
     cookie: (n: string) => `call.request.cookies["${n}"]`,

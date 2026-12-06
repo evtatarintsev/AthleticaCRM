@@ -2,20 +2,59 @@
 //!
 //! Свой newtype над [`Uuid`] на каждую сущность: `ClientId` не подставить вместо `GroupId`. Инвариантов
 //! нет — любой UUID валиден, поэтому поле открыто. В JSON и в БД — как сам UUID.
+//!
+//! JSON читается строго, как `kotlin.uuid.Uuid.parse`: 36 символов с дефисами или 32 шестнадцатеричные
+//! цифры в любом регистре; `{…}` и `urn:uuid:…`, которые принимает serde крейта `uuid`, — ошибка.
 
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
+
+/// UUID из строки [input] в форматах, которые принимает Kotlin `Uuid.parse`; иначе `None`.
+pub fn parse_uuid(input: &str) -> Option<Uuid> {
+    let bytes = input.as_bytes();
+    let shape = match bytes.len() {
+        32 => bytes.iter().all(u8::is_ascii_hexdigit),
+        36 => bytes.iter().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => *b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        }),
+        _ => false,
+    };
+    shape.then(|| Uuid::try_parse(input).ok()).flatten()
+}
+
+/// Пишет UUID [value] строкой с дефисами в нижнем регистре, как Kotlin.
+fn serialize_uuid<S: Serializer>(value: &Uuid, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_str(&value.hyphenated())
+}
+
+/// Читает UUID строго в форматах [`parse_uuid`].
+fn deserialize_uuid<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Uuid, D::Error> {
+    let raw = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
+    parse_uuid(&raw).ok_or_else(|| serde::de::Error::custom(format!("invalid UUID: {raw:?}")))
+}
 
 /// Объявляет ID-тип сущности: newtype над [`Uuid`] с serde, sqlx, `Display` и генерацией UUIDv7.
 macro_rules! entity_id {
     ($($(#[$doc:meta])* $name:ident;)+) => {$(
         $(#[$doc])*
         #[derive(
-            Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord,
-            serde::Serialize, serde::Deserialize, sqlx::Type,
+            Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, sqlx::Type,
         )]
-        #[serde(transparent)]
         #[sqlx(transparent)]
         pub struct $name(pub Uuid);
+
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serialize_uuid(&self.0, serializer)
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                deserialize_uuid(deserializer).map(Self)
+            }
+        }
 
         impl $name {
             /// Новый идентификатор UUIDv7 (монотонно возрастает, подходит для первичного ключа).
@@ -127,6 +166,8 @@ entity_id! {
     UploadId;
     /// Идентификатор пользователя.
     UserId;
+    /// UUID без типа сущности — `Uuid` спеки (`kotlin.uuid.Uuid`): разбирается так же строго, как ID.
+    RawUuid;
 }
 
 #[cfg(test)]
@@ -153,5 +194,29 @@ mod tests {
     #[test]
     fn rejects_non_uuid() {
         assert!(serde_json::from_str::<OrgId>(r#""not-a-uuid""#).is_err());
+    }
+
+    #[test]
+    fn parses_like_kotlin() {
+        let id = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+        for ok in [
+            id,
+            "0190A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5B",
+            "0190a1b2c3d47e5f8a9b0c1d2e3f4a5b",
+        ] {
+            assert_eq!(parse_uuid(ok).unwrap().to_string(), id, "{ok}");
+        }
+        for bad in [
+            "{0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b}",
+            "urn:uuid:0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "0190a1b2-c3d47e5f-8a9b-0c1d2e3f4a5b-",
+            " 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+        ] {
+            assert!(parse_uuid(bad).is_none(), "{bad}");
+            assert!(
+                serde_json::from_value::<RawUuid>(bad.into()).is_err(),
+                "{bad}"
+            );
+        }
     }
 }

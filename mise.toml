@@ -34,6 +34,11 @@ description = "Сгенерировать Kotlin из спеки typespec/: мо
 dir = "typespec"
 run = ["npm ci", "npm run generate:server"]
 
+[tasks."generate:server-rs"]
+description = "Сгенерировать Rust из спеки typespec/: модели, трейты XxxApi и роутеры axum (server-rs/crates/api/src/generated)"
+dir = "typespec"
+run = ["npm ci", "npm run generate:server-rs"]
+
 [tasks."generate:clients"]
 description = "Сгенерировать zod-контракты из спеки typespec/: crm/web/ и cabinet/web/src/api/generated/contracts.ts"
 dir = "typespec"
@@ -57,7 +62,7 @@ run = ["npm ci", "npm run generate:ios"]
 [tasks.generate]
 description = "Сгенерировать код из спеки typespec/ для всех целей"
 # по очереди: все задачи делают npm ci в typespec/
-run = [{ task = "generate:server" }, { task = "generate:clients" }, { task = "generate:fuzz" }, { task = "generate:android" }, { task = "generate:ios" }]
+run = [{ task = "generate:server" }, { task = "generate:server-rs" }, { task = "generate:clients" }, { task = "generate:fuzz" }, { task = "generate:android" }, { task = "generate:ios" }]
 
 [tasks.typespec-test]
 description = "Golden-тесты эмиттеров спеки (typespec/emitters)"

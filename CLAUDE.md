@@ -58,10 +58,10 @@ mise run generate        # спека компилируется, код ген�
 Схемы запросов и ответов описываются в спеке `typespec/main.tsp`, а не в Kotlin: модели сервера
 (`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и контракты клиентов генерируются из неё.
 После изменения схем или маршрутов поправить спеку, перегенерировать и закоммитить `server/.../api/generated/`,
-`crm/web/src/api/generated/`, `cabinet/web/src/api/generated/`, `cabinet/android/.../api/generated/`
+`server-rs/crates/api/src/generated/`, `crm/web/src/api/generated/`, `cabinet/web/src/api/generated/`, `cabinet/android/.../api/generated/`
 и `cabinet/ios/Cabinet/API/Generated/` (CI job `contracts` fails otherwise; мобильные контракты CI пока не сверяет):
 ```bash
-mise run generate   # модели сервера + zod-контракты web и cabinet + клиенты Android и iOS
+mise run generate   # модели сервера (Kotlin и Rust) + zod-контракты web и cabinet + клиенты Android и iOS
 ```
 
 ### Environment Variables

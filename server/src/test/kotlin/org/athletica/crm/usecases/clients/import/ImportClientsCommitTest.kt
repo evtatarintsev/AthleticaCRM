@@ -12,6 +12,7 @@ import org.athletica.crm.api.generated.models.ImportTargetCustomField
 import org.athletica.crm.api.generated.models.ImportTargetLeadSource
 import org.athletica.crm.api.generated.models.ImportTargetName
 import org.athletica.crm.api.generated.models.LeadSourceActionCreateNew
+import org.athletica.crm.api.generated.models.LeadSourceActionUseExisting
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.customfields.CustomFieldDefinition
@@ -20,6 +21,7 @@ import org.athletica.crm.core.customfields.CustomFieldValue
 import org.athletica.crm.core.entityids.BranchId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
+import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
@@ -413,5 +415,34 @@ class ImportClientsCommitTest {
                         .firstOrNull { it.asString("c") }
                 assertEquals("2", sourceCount)
             }
+        }
+
+    @Test
+    fun `UseExisting с источником другой организации — ошибка строки, клиент не создаётся`() =
+        runTest {
+            val org = setupOrg()
+            val foreign = setupOrg()
+            val foreignSource = LeadSourceId.new()
+            TestPostgres.db.sql("INSERT INTO lead_sources (id, org_id, name) VALUES (:id, :orgId, 'Чужой')")
+                .bind("id", foreignSource).bind("orgId", foreign.orgId).execute()
+            val uploadId = uploadCsv(org, "ФИО;Источник\nИванов;Сарафан")
+
+            val response =
+                runImport(
+                    org = org,
+                    request =
+                        ClientImportCommitRequest(
+                            uploadId = uploadId,
+                            columnMapping = listOf(ColumnMapping("ФИО", ImportTargetName), ColumnMapping("Источник", ImportTargetLeadSource)),
+                            defaultGender = Gender.MALE,
+                            leadSourceMapping = mapOf("Сарафан" to LeadSourceActionUseExisting(foreignSource)),
+                            dryRun = false,
+                        ),
+                )
+
+            assertEquals(0, response.imported)
+            assertEquals(listOf("Lead source not found"), response.rows.single().errors)
+            val clients = TestPostgres.db.sql("SELECT COUNT(*)::text AS c FROM clients").firstOrNull { it.asString("c") }
+            assertEquals("0", clients)
         }
 }

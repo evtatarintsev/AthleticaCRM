@@ -17,13 +17,18 @@ fn money_json(expression: &str) -> String {
     format!("jsonb_build_object('minorUnits', (({expression}) * 100)::bigint, 'currency', $3)")
 }
 
-/// Отбор касс доступных сотруднику `$4` организации `$2` филиалов, включая владельца (`CASH_ACCESS_SQL`).
-pub(crate) const CASH_ACCESS_SQL: &str ="(c.branch_id IS NULL OR EXISTS (
-    SELECT 1 FROM employees access_employee WHERE access_employee.id = $4 AND access_employee.org_id = $2 AND
+/// Касса `c` доступна сотруднику организации (`CASH_ACCESS_SQL`): общая или филиала, к которому есть доступ, включая
+/// владельца; [org] и [employee] — номера параметров запроса (`"$2"`), а не значения.
+pub(crate) fn cash_access(org: &str, employee: &str) -> String {
+    format!(
+        "(c.branch_id IS NULL OR EXISTS (
+    SELECT 1 FROM employees access_employee WHERE access_employee.id = {employee} AND access_employee.org_id = {org} AND
     (access_employee.is_owner OR access_employee.all_branches_access OR EXISTS (
         SELECT 1 FROM employee_branches eb WHERE eb.employee_id = access_employee.id AND eb.branch_id = c.branch_id
     ))
-))";
+))"
+    )
+}
 
 /// Возврат закрывает возможность исправить одну оплату `t` отдельно от продажи (`SALE_HAS_RETURN_SQL`).
 const SALE_HAS_RETURN_SQL: &str = "EXISTS (
@@ -34,11 +39,12 @@ const SALE_HAS_RETURN_SQL: &str = "EXISTS (
 
 /// Все кассы операции `t` доступны сотруднику (`TRANSACTION_CASH_ACCESS_SQL`).
 fn transaction_cash_access() -> String {
+    let access = cash_access("$2", "$4");
     format!(
         "NOT EXISTS (
     SELECT 1 FROM ledger_postings cash_p JOIN ledger_accounts cash_a ON cash_a.id = cash_p.account_id AND cash_a.kind = 'cash' AND cash_a.org_id = $2
     JOIN cash_accounts c ON c.id = cash_a.cash_account_id AND c.org_id = $2
-    WHERE cash_p.transaction_id = t.id AND NOT {CASH_ACCESS_SQL}
+    WHERE cash_p.transaction_id = t.id AND NOT {access}
 )"
     )
 }

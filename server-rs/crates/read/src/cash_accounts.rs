@@ -13,7 +13,7 @@ use i18n::finance::FINANCE_ACCESS_DENIED;
 use rust_decimal::Decimal;
 use sqlx::PgConnection;
 
-use crate::sales::CASH_ACCESS_SQL;
+use crate::sales::cash_access;
 
 /// Проверяет, что у сотрудника есть хотя бы одно право финансов: приём оплат, управление или просмотр
 /// (`requireAnyFinancePermission`).
@@ -49,7 +49,7 @@ pub async fn balances(
     conn: &mut PgConnection,
 ) -> Result<CashAccountBalancesResponse, AppError> {
     require_finance_reader(ctx)?;
-    let access = CASH_ACCESS_SQL.replace("$2", "$1").replace("$4", "$2");
+    let access = cash_access("$1", "$2");
     let rows: Vec<CashAccountRow> = sqlx::query_as(&format!(
         "SELECT c.id, c.name, c.kind, c.branch_id, c.archived, COALESCE(SUM(p.amount), 0) AS balance
          FROM cash_accounts c

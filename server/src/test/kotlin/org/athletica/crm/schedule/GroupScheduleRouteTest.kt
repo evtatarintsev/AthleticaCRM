@@ -12,7 +12,8 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
-import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import kotlinx.serialization.json.Json
 import org.athletica.crm.Di
 import org.athletica.crm.TestPostgres
@@ -42,6 +43,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /**
  * Тесты маршрутов расписания группы: установка расписания с датой вступления в силу,
@@ -52,7 +54,7 @@ class GroupScheduleRouteTest {
     private lateinit var token: String
     private lateinit var user: AuthenticatedUser
     private var hallId: HallId = HallId.new()
-    private val today = java.time.LocalDate.now().toKotlinLocalDate()
+    private val today = Clock.System.todayIn(TimeZone.UTC)
     private val json = Json { ignoreUnknownKeys = true }
 
     @Before

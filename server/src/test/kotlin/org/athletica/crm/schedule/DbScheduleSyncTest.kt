@@ -3,7 +3,8 @@ package org.athletica.crm.schedule
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.DayOfWeek
 import org.athletica.crm.core.entityids.EmployeeId
@@ -44,7 +45,7 @@ class DbScheduleSyncTest {
     private val sync = DbScheduleSync(systemCalendar())
     private val schedule = DbGroupSchedule(systemCalendar())
     private val fixture = ScheduleFixture()
-    private val today = java.time.LocalDate.now().toKotlinLocalDate()
+    private val today = Clock.System.todayIn(TimeZone.UTC)
 
     /** Ближайший понедельник не раньше сегодняшнего дня. */
     private val nextMonday = generateSequence(today) { it.plusDays(1) }.first { it.dayOfWeek.name == "MONDAY" }

@@ -106,6 +106,20 @@ class MedicalCertificateActionsTest {
         }
 
     @Test
+    fun `файл справки другой организации отклоняется`() =
+        runTest {
+            given()
+            val foreignOrg = OrgId.new()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Чужая')").bind("id", foreignOrg).execute()
+            val foreign = MedicalCertificateFixture.upload(foreignOrg, account)
+
+            assertEquals("UPLOAD_NOT_FOUND", code { context(trainer()) { actions.set(clientId, LocalDate(2027, 3, 1), foreign) } })
+
+            assertEquals(null, stored())
+            assertEquals(emptyList(), docs())
+        }
+
+    @Test
     fun `снятие справки удаляет срок и документ`() =
         runTest {
             given()

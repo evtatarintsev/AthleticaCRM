@@ -3,11 +3,13 @@ package org.athletica.crm.domain.clients
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.athletica.crm.TestPostgres
+import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Gender
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.ClientDocId
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
+import org.athletica.crm.core.entityids.LeadSourceId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.UserId
@@ -19,6 +21,7 @@ import org.athletica.crm.core.money.Currency
 import org.athletica.crm.domain.audit.PostgresAuditLog
 import org.athletica.crm.domain.employees.EmployeePermission
 import org.athletica.crm.employeeContext
+import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asLong
 import org.athletica.crm.storage.asString
 import org.athletica.crm.testDocName
@@ -70,7 +73,7 @@ class AuditDbClientsDocsTest {
     }
 
     /** Создаёт запись о загруженном файле и возвращает её идентификатор. */
-    private suspend fun insertUpload(): UploadId =
+    private suspend fun insertUpload(org: OrgId = orgId): UploadId =
         run {
             val id = Uuid.generateV7()
             TestPostgres.db.sql(
@@ -80,7 +83,7 @@ class AuditDbClientsDocsTest {
                 """.trimIndent(),
             )
                 .bind("id", id)
-                .bind("orgId", orgId)
+                .bind("orgId", org)
                 .bind("userId", userId)
                 .bind("key", "uploads/$id")
                 .execute()
@@ -129,6 +132,36 @@ class AuditDbClientsDocsTest {
                         .list { it.asString("action_type") }
                 assertEquals(listOf("create"), auditTypes)
             }
+        }
+
+    @Test
+    fun `файл и источник другой организации отклоняются при создании, правке и прикреплении документа`() =
+        runTest {
+            val clientId = newClient()
+            val foreignOrg = OrgId.new()
+            val foreignSource = LeadSourceId.new()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Чужая')").bind("id", foreignOrg).execute()
+            TestPostgres.db.sql("INSERT INTO lead_sources (id, org_id, name) VALUES (:id, :orgId, 'Чужой')")
+                .bind("id", foreignSource).bind("orgId", foreignOrg).execute()
+            val foreignFile = insertUpload(foreignOrg)
+
+            suspend fun code(block: suspend context(EmployeeRequestContext, Transaction) () -> Unit) = assertFailsWith<CommonDomainError> { TestPostgres.db.transaction { context(ctx, this) { block() } } }.code
+
+            assertEquals("UPLOAD_NOT_FOUND", code { clients.new(ClientId.new(), testName("Новый"), foreignFile, null, Gender.MALE) })
+            assertEquals("LEAD_SOURCE_NOT_FOUND", code { clients.new(ClientId.new(), testName("Новый"), null, null, Gender.MALE, foreignSource) })
+            assertEquals("UPLOAD_NOT_FOUND", code { clients.activeById(clientId).withNew(testName("Клиент"), foreignFile, null, Gender.MALE).save() })
+            assertEquals(
+                "LEAD_SOURCE_NOT_FOUND",
+                code { clients.activeById(clientId).withNew(testName("Клиент"), null, null, Gender.MALE, foreignSource).save() },
+            )
+            val doc = clientDoc(foreignFile, testDocName("scan.jpg"), Clock.System.now())
+            assertEquals("UPLOAD_NOT_FOUND", code { clients.activeById(clientId).attachDoc(doc).save() })
+
+            assertEquals(0L, countDocs(clientId))
+            val clientRows =
+                TestPostgres.db.sql("SELECT COUNT(*) FROM clients WHERE avatar_id IS NULL AND lead_source_id IS NULL")
+                    .firstOrNull { it.asLong(0) }
+            assertEquals(1L, clientRows)
         }
 
     @Test

@@ -4,7 +4,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.todayIn
 import org.athletica.crm.TestPostgres
 import org.athletica.crm.api.generated.models.GroupListResponse
@@ -134,7 +133,7 @@ class DbGroupListViewTest {
         dayOfWeek: DayOfWeek,
         startAt: LocalTime,
         endAt: LocalTime,
-        from: LocalDate = java.time.LocalDate.now().toKotlinLocalDate(),
+        from: LocalDate = Clock.System.todayIn(TimeZone.UTC),
         to: LocalDate? = null,
     ) {
         TestPostgres.db
@@ -358,7 +357,7 @@ class DbGroupListViewTest {
             val groupId = insertGroup(orgId, "Йога")
             val oldHall = insertHall(orgId, "Старый зал")
             val newHall = insertHall(orgId, "Новый зал")
-            val today = java.time.LocalDate.now().toKotlinLocalDate()
+            val today = Clock.System.todayIn(TimeZone.UTC)
             insertSlot(orgId, groupId, oldHall, DayOfWeek.MONDAY, LocalTime(10, 0), LocalTime(11, 0), from = today.minusDays(30), to = today)
             insertSlot(orgId, groupId, newHall, DayOfWeek.MONDAY, LocalTime(10, 0), LocalTime(11, 0), from = today)
 
@@ -376,7 +375,7 @@ class DbGroupListViewTest {
             val planned = insertGroup(orgId, "Бокс")
             val stable = insertGroup(orgId, "Йога")
             val hall = insertHall(orgId, "Зал")
-            val today = java.time.LocalDate.now().toKotlinLocalDate()
+            val today = Clock.System.todayIn(TimeZone.UTC)
             val changeAt = today.plusDays(30)
             insertSlot(orgId, planned, hall, DayOfWeek.MONDAY, LocalTime(10, 0), LocalTime(11, 0), from = today, to = changeAt)
             insertSlot(orgId, planned, hall, DayOfWeek.MONDAY, LocalTime(12, 0), LocalTime(13, 0), from = changeAt)

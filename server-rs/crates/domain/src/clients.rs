@@ -29,7 +29,7 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 use crate::audit::{self, AuditAction};
-use crate::custom_fields;
+use crate::{custom_fields, lead_sources, uploads};
 
 /// Тип сущности кастомных полей клиента — `CLIENT_CUSTOM_FIELD_ENTITY_TYPE`.
 pub const CLIENT_CUSTOM_FIELD_ENTITY_TYPE: &str = "CLIENT";
@@ -204,6 +204,20 @@ impl ActiveClient {
         id: ClientId,
         fields: ClientFields,
     ) -> Result<Self, AppError> {
+        if let Some(avatar_id) = fields.avatar_id {
+            athletica_core::ensure!(
+                uploads::in_org(tx, ctx.org_id, avatar_id).await?,
+                "UPLOAD_NOT_FOUND",
+                UPLOAD_NOT_FOUND.get(ctx.lang)
+            );
+        }
+        if let Some(lead_source_id) = fields.lead_source_id {
+            athletica_core::ensure!(
+                lead_sources::in_org(tx, ctx.org_id, lead_source_id).await?,
+                "LEAD_SOURCE_NOT_FOUND",
+                LEAD_SOURCE_NOT_FOUND.get(ctx.lang)
+            );
+        }
         let definitions = custom_fields::all(ctx, tx, CLIENT_CUSTOM_FIELD_ENTITY_TYPE).await?;
         let custom_fields = values_for_creation(&definitions, fields.custom_fields)?;
         let created_at: Option<jiff_sqlx::Timestamp> = sqlx::query_scalar(
@@ -348,6 +362,20 @@ impl ActiveClient {
     /// `UPLOAD_NOT_FOUND`, `LEAD_SOURCE_NOT_FOUND`.
     pub async fn save(&mut self, ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<(), AppError> {
         let data = &self.data;
+        if let Some(avatar_id) = data.avatar_id {
+            athletica_core::ensure!(
+                uploads::in_org(tx, ctx.org_id, avatar_id).await?,
+                "UPLOAD_NOT_FOUND",
+                "Файл не найден"
+            );
+        }
+        if let Some(lead_source_id) = data.lead_source_id {
+            athletica_core::ensure!(
+                lead_sources::in_org(tx, ctx.org_id, lead_source_id).await?,
+                "LEAD_SOURCE_NOT_FOUND",
+                "Источник не найден"
+            );
+        }
         let updated = sqlx::query(
             "UPDATE clients
              SET name = $1, avatar_id = $2, birthday = $3, gender = $4, lead_source_id = $5, custom_fields = $6
@@ -395,6 +423,11 @@ impl ActiveClient {
                 }
                 Some(_) => {}
                 None => {
+                    athletica_core::ensure!(
+                        uploads::in_org(tx, ctx.org_id, doc.upload_id).await?,
+                        "UPLOAD_NOT_FOUND",
+                        "Файл не найден"
+                    );
                     sqlx::query(
                         "INSERT INTO client_docs (id, client_id, org_id, upload_id, name, created_at)
                          VALUES ($1, $2, $3, $4, $5, $6)",
@@ -1113,6 +1146,87 @@ mod tests {
                 ("delete".into(), snapshot)
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn foreign_org_upload_and_lead_source_are_not_found() {
+        let (db, ctx, id) = given().await;
+        enable_certificates(&db, &ctx, true).await;
+        let foreign_ctx = db.ctx().await.unwrap();
+        let foreign_file = upload(&db, &foreign_ctx).await;
+        let foreign_source = LeadSourceId::generate();
+        sqlx::query("INSERT INTO lead_sources (id, org_id, name) VALUES ($1, $2, 'Чужой')")
+            .bind(foreign_source)
+            .bind(foreign_ctx.org_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let with_avatar = ClientFields {
+            avatar_id: Some(foreign_file),
+            ..fields("Аватар")
+        };
+        let with_source = ClientFields {
+            lead_source_id: Some(foreign_source),
+            ..fields("Источник")
+        };
+        let doc = ClientDoc {
+            id: ClientDocId::generate(),
+            upload_id: foreign_file,
+            name: ClientDocName::parse("Договор", ctx.lang).unwrap(),
+            created_at: moment(),
+        };
+        let mut tx = db.pool.begin().await.unwrap();
+        let new = ClientId::generate();
+        assert_eq!(
+            code(ActiveClient::create(&ctx, &mut tx, new, with_avatar.clone()).await),
+            "UPLOAD_NOT_FOUND"
+        );
+        assert_eq!(
+            code(ActiveClient::create(&ctx, &mut tx, new, with_source.clone()).await),
+            "LEAD_SOURCE_NOT_FOUND"
+        );
+        for (changed, expected) in [
+            (with_avatar, "UPLOAD_NOT_FOUND"),
+            (with_source, "LEAD_SOURCE_NOT_FOUND"),
+        ] {
+            let mut client = active_by_id(&ctx, &mut tx, id)
+                .await
+                .unwrap()
+                .with_new(&ctx, &mut tx, changed)
+                .await
+                .unwrap();
+            assert_eq!(code(client.save(&ctx, &mut tx).await), expected);
+        }
+        let mut client = active_by_id(&ctx, &mut tx, id)
+            .await
+            .unwrap()
+            .attach_doc(doc);
+        assert_eq!(code(client.save(&ctx, &mut tx).await), "UPLOAD_NOT_FOUND");
+        assert_eq!(
+            code(
+                medical_certificates::set(
+                    &ctx,
+                    &mut tx,
+                    id,
+                    date(2027, 3, 1),
+                    Some(foreign_file),
+                    moment()
+                )
+                .await
+            ),
+            "UPLOAD_NOT_FOUND"
+        );
+        tx.commit().await.unwrap();
+        let rows: (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM clients WHERE org_id = $1),
+                    (SELECT COUNT(*) FROM clients WHERE avatar_id IS NOT NULL OR lead_source_id IS NOT NULL),
+                    (SELECT COUNT(*) FROM client_docs)",
+        )
+        .bind(ctx.org_id)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+        assert_eq!(rows, (1, 0, 0));
     }
 
     #[tokio::test]

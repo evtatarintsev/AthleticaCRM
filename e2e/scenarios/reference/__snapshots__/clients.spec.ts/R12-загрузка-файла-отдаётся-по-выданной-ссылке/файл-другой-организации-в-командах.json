@@ -1,0 +1,42 @@
+{
+  "clientCreate": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "UPLOAD_NOT_FOUND"
+  },
+  "clientEdit": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "UPLOAD_NOT_FOUND"
+  },
+  "docAttach": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "UPLOAD_NOT_FOUND"
+  },
+  "medicalCertificate": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "UPLOAD_NOT_FOUND"
+  },
+  "employeeCreate": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "UPLOAD_NOT_FOUND"
+  },
+  "employeeUpdate": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "UPLOAD_NOT_FOUND"
+  },
+  "profile": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "UPLOAD_NOT_FOUND"
+  },
+  "taskAttach": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "UPLOAD_NOT_FOUND"
+  }
+}

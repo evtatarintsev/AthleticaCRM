@@ -27,6 +27,7 @@ use crate::audit::{self, AuditAction};
 use crate::mail::employee_access_email;
 use crate::passwords::password_hash;
 use crate::roles::{self, Role, distinct, permission_key};
+use crate::uploads;
 
 /// Проверяет, что сотрудник запроса [ctx] — владелец организации: только он управляет сотрудниками, их
 /// ролями, доступом и сессиями (`requireManageEmployees`); иначе `PERMISSION_DENIED`.
@@ -224,6 +225,13 @@ impl Employee {
         require_manage_employees(ctx)?;
         let permissions = resolve(ctx, tx, &changes.permissions).await?;
         let branch_ids = resolve_branches(ctx, tx, &changes.branches).await?;
+        if let Some(avatar_id) = changes.avatar_id {
+            athletica_core::ensure!(
+                uploads::in_org(tx, ctx.org_id, avatar_id).await?,
+                "UPLOAD_NOT_FOUND",
+                UPLOAD_NOT_FOUND.get(ctx.lang)
+            );
+        }
         sqlx::query(
             "INSERT INTO employees (id, org_id, name, avatar_id, phone_no, email, all_branches_access, joined_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
@@ -489,6 +497,13 @@ impl Employee {
     /// Записывает поля, роли, выдачи, отзывы и филиалы сотрудника — `DbEmployee.save` без аудита.
     async fn write(&self, ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<(), AppError> {
         let branch_ids = resolve_branches(ctx, tx, &self.branches).await?;
+        if let Some(avatar_id) = self.avatar_id {
+            athletica_core::ensure!(
+                uploads::in_org(tx, ctx.org_id, avatar_id).await?,
+                "UPLOAD_NOT_FOUND",
+                UPLOAD_NOT_FOUND.get(ctx.lang)
+            );
+        }
         let updated = sqlx::query(
             "UPDATE employees
              SET user_id = $1, name = $2, avatar_id = $3, phone_no = $4, email = $5, all_branches_access = $6
@@ -846,6 +861,49 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(error.code(), "EMPLOYEE_ALREADY_EXISTS");
+    }
+
+    #[tokio::test]
+    async fn foreign_org_avatar_is_not_found() {
+        let db = TestDb::new().await.unwrap();
+        let ctx = owner(&db).await;
+        let foreign = db.ctx().await.unwrap();
+        let foreign_file = UploadId::generate();
+        sqlx::query(
+            "INSERT INTO uploads (id, org_id, uploaded_by, object_key, original_name, content_type, size_bytes)
+             VALUES ($1, $2, $3, 'k', 'a.jpg', 'image/jpeg', 1)",
+        )
+        .bind(foreign_file)
+        .bind(foreign.org_id)
+        .bind(foreign.user_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        let with_avatar = || EmployeeChanges {
+            avatar_id: Some(foreign_file),
+            ..changes("Иван")
+        };
+        let mut tx = db.pool.begin().await.unwrap();
+        let id = EmployeeId::generate();
+        let moment = at("2026-03-01T09:00:00Z");
+        let error = Employee::create(&ctx, &mut tx, id, with_avatar(), moment)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), "UPLOAD_NOT_FOUND");
+        Employee::create(&ctx, &mut tx, id, changes("Иван"), moment)
+            .await
+            .unwrap();
+        let error = by_id(&ctx, &mut tx, id)
+            .await
+            .unwrap()
+            .with_new(&ctx, &mut tx, with_avatar())
+            .await
+            .unwrap()
+            .save(&ctx, &mut tx)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), "UPLOAD_NOT_FOUND");
+        assert_eq!(by_id(&ctx, &mut tx, id).await.unwrap().avatar_id(), None);
     }
 
     #[tokio::test]

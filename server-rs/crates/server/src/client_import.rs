@@ -956,4 +956,36 @@ mod tests {
         .unwrap();
         assert_eq!(linked, 2);
     }
+
+    #[tokio::test]
+    async fn foreign_org_lead_source_is_a_row_error() {
+        let db = TestDb::new().await.unwrap();
+        let ctx = finance_ctx(&db).await;
+        let foreign = db.ctx().await.unwrap();
+        let foreign_source = LeadSourceId::generate();
+        sqlx::query("INSERT INTO lead_sources (id, org_id, name) VALUES ($1, $2, 'Чужой')")
+            .bind(foreign_source)
+            .bind(foreign.org_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let request = request(json!({
+            "columnMapping": [
+                { "sourceColumn": "ФИО", "target": { "type": "name" } },
+                { "sourceColumn": "Источник", "target": { "type": "lead_source" } },
+            ],
+            "defaultGender": "MALE",
+            "leadSourceMapping": { "Сарафан": { "type": "use_existing", "id": foreign_source } },
+            "dryRun": false,
+        }));
+        let result = import(&db, &ctx, &request, "ФИО;Источник\nИванов;Сарафан\n")
+            .await
+            .unwrap();
+        assert_eq!(result.imported, 0);
+        assert_eq!(
+            result.rows[0].errors,
+            vec![LEAD_SOURCE_NOT_FOUND.get(ctx.lang).to_owned()]
+        );
+        assert_eq!(client_count(&db, &ctx).await, 0);
+    }
 }

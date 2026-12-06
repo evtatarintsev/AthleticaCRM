@@ -15,6 +15,7 @@ import org.athletica.crm.core.permissions.requireManageEmployees
 import org.athletica.crm.domain.auth.AuthSessions
 import org.athletica.crm.domain.auth.Users
 import org.athletica.crm.domain.branch.DbBranches
+import org.athletica.crm.domain.uploads.uploadInOrg
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import kotlin.time.Clock
@@ -53,6 +54,7 @@ data class DbEmployee(
                 is EmployeeBranchAccess.All -> true to emptyList()
                 is EmployeeBranchAccess.Selected -> false to resolveEmployeeBranchIds(access.ids)
             }
+        avatarId?.let { ensure(uploadInOrg(ctx.orgId, it)) { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) } }
 
         val updated =
             tr.sql(

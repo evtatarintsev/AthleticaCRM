@@ -9,6 +9,7 @@ import org.athletica.crm.core.customfields.CustomFieldValue
 import org.athletica.crm.core.customfields.CustomFieldValues
 import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.LeadSourceId
+import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
 import org.athletica.crm.core.entityids.toClientDocId
 import org.athletica.crm.core.entityids.toClientId
@@ -16,9 +17,12 @@ import org.athletica.crm.core.entityids.toGroupId
 import org.athletica.crm.core.entityids.toLeadSourceId
 import org.athletica.crm.core.entityids.toUploadId
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.domain.customfields.CLIENT_CUSTOM_FIELD_ENTITY_TYPE
 import org.athletica.crm.domain.customfields.CustomFieldDefinitions
 import org.athletica.crm.domain.customfields.DbCustomFieldDefinitions
+import org.athletica.crm.domain.leadSource.leadSourceInOrg
+import org.athletica.crm.domain.uploads.uploadInOrg
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
@@ -89,6 +93,8 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
         leadSourceId: LeadSourceId?,
         customFields: List<CustomFieldValue>,
     ): ActiveClient {
+        avatarId?.let { ensure(uploadInOrg(ctx.orgId, it)) { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) } }
+        leadSourceId?.let { ensure(leadSourceInOrg(ctx.orgId, it)) { CommonDomainError("LEAD_SOURCE_NOT_FOUND", Messages.LeadSourceNotFound.localize()) } }
         val validatedFields = CustomFieldValues(definitions.all(CLIENT_CUSTOM_FIELD_ENTITY_TYPE)).forCreation(customFields)
         val createdAt =
             tr
@@ -173,3 +179,17 @@ class DbClients(private val definitions: CustomFieldDefinitions = DbCustomFieldD
             createdAt = asInstant("created_at"),
         )
 }
+
+/**
+ * Есть ли клиент [id] в организации [orgId]. Внешний ключ на `clients` организацию не видит, поэтому
+ * команды, принимающие идентификатор клиента от клиента API, проверяют его этим запросом в своей транзакции.
+ */
+context(tr: Transaction)
+internal suspend fun clientInOrg(
+    orgId: OrgId,
+    id: ClientId,
+): Boolean =
+    tr.sql("SELECT 1 FROM clients WHERE id = :id AND org_id = :orgId")
+        .bind("id", id)
+        .bind("orgId", orgId)
+        .firstOrNull { 1 } != null

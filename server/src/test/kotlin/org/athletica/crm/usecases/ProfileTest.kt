@@ -131,4 +131,33 @@ class ProfileTest {
                 }
             }
         }
+
+    @Test
+    fun `updateMe отклоняет аватар другой организации`() =
+        runTest {
+            val (userId, orgId, employeeId) = insertUser("foreign-avatar@example.com")
+            val foreignOrg = OrgId.new()
+            val uploadId = UploadId.new()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Чужая')").bind("id", foreignOrg).execute()
+            TestPostgres.db
+                .sql(
+                    """
+                    INSERT INTO uploads (id, org_id, uploaded_by, object_key, original_name, content_type, size_bytes)
+                    VALUES (:id, :orgId, :userId, 'k', 'n', 'image/png', 1)
+                    """.trimIndent(),
+                )
+                .bind("id", uploadId)
+                .bind("orgId", foreignOrg)
+                .bind("userId", userId)
+                .execute()
+
+            context(TestPostgres.db, requestContext(userId, orgId, employeeId)) {
+                val error =
+                    assertFailsWith<AppError> {
+                        TestPostgres.db.transaction { TestPostgres.auth.updateMe(testName("New Name"), uploadId) }
+                    }
+                assertEquals("UPLOAD_NOT_FOUND", error.code)
+                assertEquals(null, profile().avatarId)
+            }
+        }
 }

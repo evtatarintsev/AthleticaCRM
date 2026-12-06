@@ -9,6 +9,7 @@ import org.athletica.crm.TestPostgres
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.Lang
 import org.athletica.crm.core.entityids.BranchId
+import org.athletica.crm.core.entityids.ClientId
 import org.athletica.crm.core.entityids.EmployeeId
 import org.athletica.crm.core.entityids.OrgId
 import org.athletica.crm.core.entityids.UploadId
@@ -82,7 +83,7 @@ class DbTasksTest {
         }
     }
 
-    private suspend fun insertUpload(): UploadId =
+    private suspend fun insertUpload(org: OrgId = orgId): UploadId =
         run {
             val id = Uuid.generateV7()
             TestPostgres.db.sql(
@@ -91,7 +92,7 @@ class DbTasksTest {
                 VALUES (:id, :orgId, :userId, :key, :name, 'application/pdf', 1024)
                 """.trimIndent(),
             )
-                .bind("id", id).bind("orgId", orgId).bind("userId", userId)
+                .bind("id", id).bind("orgId", org).bind("userId", userId)
                 .bind("key", "uploads/$id").bind("name", "file.pdf")
                 .execute()
             return id.toUploadId()
@@ -258,6 +259,23 @@ class DbTasksTest {
             }
 
             assertEquals(1L, countAttachments(task.id))
+        }
+
+    @Test
+    fun `attach файла другой организации отклоняется`() =
+        runTest {
+            val foreignOrg = OrgId.new()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Чужая')").bind("id", foreignOrg).execute()
+            val upload = insertUpload(foreignOrg)
+            val task = TestPostgres.db.transaction { context(ctx) { tasks.new(TaskId.new(), testName("Задача"), "", null, null, null) } }
+
+            val error =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.transaction { context(ctx) { tasks.byId(task.id).attach(upload).save() } }
+                }
+
+            assertEquals("UPLOAD_NOT_FOUND", error.code)
+            assertEquals(0L, countAttachments(task.id))
         }
 
     @Test
@@ -465,6 +483,33 @@ class DbTasksTest {
         }
 
     // ─── проверка прав ────────────────────────────────────────────────────────
+
+    @Test
+    fun `new и save отклоняют клиента другой организации`() =
+        runTest {
+            val foreignOrg = OrgId.new()
+            val foreignClient = ClientId.new()
+            TestPostgres.db.sql("INSERT INTO organizations (id, name) VALUES (:id, 'Чужая')").bind("id", foreignOrg).execute()
+            TestPostgres.db.sql("INSERT INTO clients (id, org_id, name, gender) VALUES (:id, :orgId, 'Чужой', 'MALE'::gender)")
+                .bind("id", foreignClient).bind("orgId", foreignOrg).execute()
+
+            val created =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.transaction { context(ctx) { tasks.new(TaskId.new(), testName("Задача"), "", foreignClient, null, null) } }
+                }
+            assertEquals("CLIENT_NOT_FOUND", created.code)
+
+            val task = TestPostgres.db.transaction { context(ctx) { tasks.new(TaskId.new(), testName("Задача"), "", null, null, null) } }
+            val saved =
+                assertFailsWith<AppError> {
+                    TestPostgres.db.transaction {
+                        context(ctx) { tasks.byId(task.id).withNew(testName("Задача"), "", foreignClient, null, null).save() }
+                    }
+                }
+            assertEquals("CLIENT_NOT_FOUND", saved.code)
+            assertNull(TestPostgres.db.transaction { context(ctx) { tasks.byId(task.id) } }.clientId)
+            assertEquals(1L, TestPostgres.db.sql("SELECT COUNT(*) FROM tasks").firstOrNull { it.asLong(0) })
+        }
 
     @Test
     fun `withNew разрешает редактировать собственную задачу`() =

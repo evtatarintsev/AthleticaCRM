@@ -114,5 +114,46 @@ scenario(
       await call(request, "tasks/list", { statuses: ["COMPLETED"] }),
     );
     expect((await call(coach.api, "tasks/list", {})).tasks.map((t) => t.id)).toEqual([forCoach]);
+
+    const stranger = await otherOrganization();
+    const strangerTask = uuidv7();
+    await call(stranger.api, "tasks/create", {
+      id: strangerTask,
+      title: "Чужая задача",
+      description: "",
+      clientId: null,
+      dueDate: null,
+      dueDateEnd: null,
+    });
+    snap("клиент и исполнитель другой организации", {
+      create: await callError(stranger.api, "tasks/create", {
+        id: uuidv7(),
+        title: "С чужим клиентом",
+        description: "",
+        clientId,
+        dueDate: null,
+        dueDateEnd: null,
+      }),
+      update: await callError(stranger.api, "tasks/update", {
+        id: strangerTask,
+        title: "Чужая задача",
+        description: "",
+        clientId,
+        dueDate: null,
+        dueDateEnd: null,
+      }),
+      assignee: await callError(stranger.api, "tasks/create", {
+        id: uuidv7(),
+        title: "С чужим исполнителем",
+        description: "",
+        clientId: null,
+        dueDate: null,
+        dueDateEnd: null,
+        assigneeId: coach.id,
+      }),
+    });
+    expect(
+      (await call(stranger.api, "tasks/list", {})).tasks.map((t) => [t.id, t.clientId]),
+    ).toEqual([[strangerTask, null]]);
   },
 );

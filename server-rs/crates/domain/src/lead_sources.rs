@@ -3,7 +3,7 @@
 
 use athletica_core::auth::EmployeeCtx;
 use athletica_core::errors::{AppError, OnViolation};
-use athletica_core::ids::LeadSourceId;
+use athletica_core::ids::{LeadSourceId, OrgId};
 use athletica_core::lang::Lang;
 use athletica_core::values::NonBlankName;
 use athletica_core::values::kotlin_trim;
@@ -117,6 +117,22 @@ pub async fn by_id(
         "LEAD_SOURCE_NOT_FOUND",
         LEAD_SOURCE_NOT_FOUND.get(ctx.lang)
     ))
+}
+
+/// Есть ли источник [id] в организации [org_id]. Внешний ключ на `lead_sources` организацию не видит, поэтому
+/// команды, принимающие идентификатор источника от клиента API, проверяют его этим запросом в своей транзакции.
+pub async fn in_org(
+    tx: &mut PgConnection,
+    org_id: OrgId,
+    id: LeadSourceId,
+) -> Result<bool, AppError> {
+    let found: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM lead_sources WHERE id = $1 AND org_id = $2")
+            .bind(id)
+            .bind(org_id)
+            .fetch_optional(tx)
+            .await?;
+    Ok(found.is_some())
 }
 
 /// Все источники организации [ctx] по названию — `LeadSources.list`.

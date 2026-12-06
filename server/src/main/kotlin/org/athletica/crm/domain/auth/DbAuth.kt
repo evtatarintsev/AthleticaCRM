@@ -27,6 +27,7 @@ import org.athletica.crm.domain.employees.Employees
 import org.athletica.crm.domain.leadSource.DefaultLeadSources
 import org.athletica.crm.domain.org.Organizations
 import org.athletica.crm.domain.settings.UserDisplaySettings
+import org.athletica.crm.domain.uploads.uploadInOrg
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.security.UserNotFound
@@ -134,6 +135,7 @@ class DbAuth(
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun updateMe(name: NonBlankName, avatarId: UploadId?) {
+        avatarId?.let { ensure(uploadInOrg(ctx.orgId, it)) { CommonDomainError("UPLOAD_NOT_FOUND", Messages.UploadNotFound.localize()) } }
         val updatedRows =
             tr.sql("UPDATE employees SET name = :name, avatar_id = :avatarId WHERE user_id = :userId AND org_id = :orgId")
                 .bind("name", name.value)

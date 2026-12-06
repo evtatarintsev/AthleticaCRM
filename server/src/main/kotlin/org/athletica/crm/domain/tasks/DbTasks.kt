@@ -10,9 +10,11 @@ import org.athletica.crm.core.entityids.toClientId
 import org.athletica.crm.core.entityids.toEmployeeId
 import org.athletica.crm.core.entityids.toUploadId
 import org.athletica.crm.core.errors.CommonDomainError
+import org.athletica.crm.core.errors.ensure
 import org.athletica.crm.core.tasks.TaskId
 import org.athletica.crm.core.tasks.TaskStatus
 import org.athletica.crm.core.tasks.toTaskId
+import org.athletica.crm.domain.clients.clientInOrg
 import org.athletica.crm.i18n.Messages
 import org.athletica.crm.storage.Transaction
 import org.athletica.crm.storage.asInstant
@@ -74,6 +76,7 @@ class DbTasks(
         dueDate: Instant?,
         dueDateEnd: Instant?,
     ): Task {
+        clientId?.let { ensure(clientInOrg(ctx.orgId, it)) { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) } }
         val now = clock.now()
         tr.sql(
             """
@@ -93,7 +96,6 @@ class DbTasks(
             .bind("dueDateEnd", dueDateEnd)
             .bind("now", now)
             .onViolation("tasks_pkey") { CommonDomainError("TASK_ALREADY_EXISTS", "Задача с таким идентификатором уже существует") }
-            .onViolation("tasks_client_id_fkey") { CommonDomainError("CLIENT_NOT_FOUND", Messages.ClientNotFound.localize()) }
             .execute()
 
         return DbTask(

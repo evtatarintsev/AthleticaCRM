@@ -1,9 +1,9 @@
 //! Табличные выгрузки CSV и Excel — аналог `routes/export/TableExport.kt`.
 //!
 //! CSV пишется как `CSVFormat.DEFAULT` commons-csv (кавычки по правилу `QuoteMode.MINIMAL`, строки через CRLF)
-//! в UTF-8 с BOM; книга Excel — один лист `Data` с жирным заголовком и числовыми ячейками сумм и дат.
-//! Ячейки — те, что нужны переведённым выгрузкам; доли и целые числа добавятся с выгрузками финансов.
+//! в UTF-8 с BOM; книга Excel — один лист `Data` с жирным заголовком и числовыми ячейками сумм, чисел, долей и дат.
 
+use api::generated::models::ExportFormat;
 use api::support::Call;
 use athletica_core::errors::AppError;
 use athletica_core::money::Money;
@@ -17,6 +17,10 @@ use rust_xlsxwriter::{ExcelDateTime, Format, Workbook};
 pub enum ExportCell {
     /// Текст; в CSV экранируется от формул апострофом.
     Text(String),
+    /// Целое число.
+    Number(i64),
+    /// Доля: `0.125` — 12,5%; только конечное число, в Excel — формат `0.0%`.
+    Percent(f64),
     /// Денежная сумма: числом без символа валюты, в Excel — с форматом валюты.
     Amount(Money),
     /// Дата.
@@ -65,7 +69,23 @@ pub fn export_file(
     filename: &str,
     table: &ExportTable,
 ) -> Result<Vec<u8>, AppError> {
-    let (content_type, extension, bytes) = if is_xlsx(call) {
+    let format = if is_xlsx(call) {
+        ExportFormat::Xlsx
+    } else {
+        ExportFormat::Csv
+    };
+    export_file_as(call, filename, format, table)
+}
+
+/// Файл [filename] (без расширения) с таблицей [table] в формате [format] из тела запроса [call]: ставит
+/// заголовки ответа и возвращает содержимое — `RoutingCall.exportFile(filename, format, table)`.
+pub fn export_file_as(
+    call: &mut Call,
+    filename: &str,
+    format: ExportFormat,
+    table: &ExportTable,
+) -> Result<Vec<u8>, AppError> {
+    let (content_type, extension, bytes) = if format == ExportFormat::Xlsx {
         let content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
         (content_type, "xlsx", xlsx(table)?)
     } else {
@@ -141,9 +161,21 @@ fn csv_value(cell: &ExportCell) -> String {
                 value.clone()
             }
         }
+        ExportCell::Number(value) => value.to_string(),
+        ExportCell::Percent(value) => plain(*value),
         ExportCell::Amount(money) => decimal(*money).to_string(),
         ExportCell::Day(date) => date.to_string(),
         ExportCell::Empty => String::new(),
+    }
+}
+
+/// Доля без экспоненты и лишних нулей, как `BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()`:
+/// кратчайшая запись `Double.toString`, у нуля — без знака.
+fn plain(value: f64) -> String {
+    if value == 0.0 {
+        "0".into()
+    } else {
+        value.to_string()
     }
 }
 
@@ -164,6 +196,7 @@ fn xlsx_book(table: &ExportTable) -> Result<Vec<u8>, rust_xlsxwriter::XlsxError>
     sheet.set_name("Data")?;
     let bold = Format::new().set_bold();
     let day = Format::new().set_num_format("yyyy-mm-dd");
+    let percent = Format::new().set_num_format("0.0%");
     for (column, header) in (0u16..).zip(&table.headers) {
         sheet.write_string_with_format(0, column, header, &bold)?;
     }
@@ -172,6 +205,12 @@ fn xlsx_book(table: &ExportTable) -> Result<Vec<u8>, rust_xlsxwriter::XlsxError>
             match cell {
                 ExportCell::Text(value) => {
                     sheet.write_string(row, column, value)?;
+                }
+                ExportCell::Number(value) => {
+                    sheet.write_number(row, column, *value as f64)?;
+                }
+                ExportCell::Percent(value) => {
+                    sheet.write_number_with_format(row, column, *value, &percent)?;
                 }
                 ExportCell::Amount(money) => {
                     let format = Format::new().set_num_format(excel_format(*money));
@@ -211,7 +250,9 @@ fn width(cell: &ExportCell) -> usize {
         ExportCell::Text(value) => value.encode_utf16().count(),
         ExportCell::Amount(money) => decimal(*money).to_string().len() + 4,
         ExportCell::Empty => 0,
-        ExportCell::Day(_) => csv_value(cell).len(),
+        ExportCell::Day(_) | ExportCell::Number(_) | ExportCell::Percent(_) => {
+            csv_value(cell).len()
+        }
     }
 }
 

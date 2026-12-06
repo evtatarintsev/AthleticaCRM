@@ -6,6 +6,7 @@
 
 pub mod attendance;
 pub mod audit;
+pub mod cash_accounts;
 pub mod client_import;
 pub mod clients;
 pub mod employees;
@@ -13,8 +14,10 @@ pub mod finance;
 pub mod groups;
 pub mod home;
 pub mod memberships;
+pub mod org_balance;
 pub mod profile;
 pub mod refdata;
+pub mod reports;
 pub mod sales;
 pub mod schedule;
 mod session_sql;

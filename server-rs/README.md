@@ -410,7 +410,7 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 выплата и корректировка аванса, сторно оплат, приход, расход, перевод, сторно операций, лицевой счёт, блок оплаты,
 журнал, ДДС и их выгрузки), чтение `read::finance`: `ledger` (`DbClientLedgerView`, `DbClientPaymentOptionsView`),
 `journal` (`DbCashJournalView`), `cash_flow` (`DbCashFlowReportView`); фрагменты `FinanceSql` (`money_json`,
-`created_today`, `CASH_ACCESS_SQL`, `transaction_cash_access`, `SALE_HAS_RETURN_SQL`) перенесены из `read::sales` в
+`created_today`, `cash_access`, `transaction_cash_access`, `SALE_HAS_RETURN_SQL`) перенесены из `read::sales` в
 `read::finance` и ссылаются на параметры по соглашению: `$2` — организация, `$3` — валюта, `$4` — сотрудник.
 Особенности:
 
@@ -433,6 +433,37 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   `db.transaction`); журнал делает два запроса («сегодня» и страница). Тесты проекций — в `server::finance::tests`
   (на примерах `FinanceTest`, `FinanceRoutesTest`): данные готовит фикстура `domain::testing::FinanceFixture`, а
   `read` не зависит от `domain`.
+
+Раздел 5 «Финансы», задача 9.2, часть b «Кассы, статьи, баланс организации, отчёты» — HTTP-слой
+[`crates/server/src/cash_accounts.rs`](crates/server/src/cash_accounts.rs) (все маршруты `CashAccountsApi` и
+`CashArticlesApi`), [`org_balance.rs`](crates/server/src/org_balance.rs) (`OrgBalanceApi`),
+[`reports.rs`](crates/server/src/reports.rs) (`ReportsApi`: таблица и выгрузка); домен — справочники в
+`domain::cash_accounts` (`save`/`archive` кассы, `save_article`/`archive_article`; аналог `CashAccounts`,
+`CashArticles`); чтение — `read::cash_accounts` (`balances`, `articles`; аналог `DbCashAccountBalancesView`,
+`DbCashArticlesView`), `read::org_balance::detail` (аналог `DbOrgBalances.current`), `read::reports` (период
+`ReportPeriods` и таблица `reportsTable`). Особенности:
+
+- **Аудита и событий нет**, как в Kotlin: справочники касс и статей не пишут журнал действий и не ставят доменных
+  событий — тест формата (D12) не нужен.
+- **Время.** Начальный остаток кассы — проводка «ввод остатков» книги на момент `Clock`; дата остатка по умолчанию и
+  запрет будущей — `domain::org::today` этого момента. «Сегодня» отчётов (конец периода не в будущем) — тоже
+  `domain::org::today` момента `Clock`.
+- **Баланс организации** читается запросом, без кэша (D18); команды баланса (`adjust`, `replenish`, `charge`) —
+  с CLI (14.2), платежами (9.3) и кодами входа кабинета (13.2).
+- **Отчёты.** Источников строк в Kotlin нет (`reportTableSources` пуст), поэтому таблица — только период и прошлый
+  период «те же числа месяцем раньше», без трейта источника (D7): отчёт со сводкой добавит строки в
+  `read::reports::table`. Выгрузка берёт формат из тела (`export::export_file_as`), ячейки `Number` и `Percent`
+  (`0.0%` в Excel, доля без экспоненты в CSV, как `BigDecimal.toPlainString`) — в `export.rs`. Книга XLSX сверена со
+  снимком e2e M22 разбором архива в тесте (`reports::tests`, dev-зависимость `zip` той же версии, что у
+  `rust_xlsxwriter`). Тексты ошибок периода — по-русски при любом языке, как в Kotlin.
+- **Безопасность.** Касса, статья, группа статьи и филиал кассы ищутся в организации; касса недоступного филиала —
+  `CASH_ACCOUNT_ACCESS_DENIED` при изменении и архиве, в списке её нет (фрагмент `CASH_ACCESS_SQL` —
+  `read::finance::cash_access` с номерами параметров); идентификатор кассы или статьи чужой организации — `*_NOT_FOUND`
+  без изменения строки. Утечек в Kotlin не найдено.
+- Отличий в поведении от Kotlin нет: SQL, порядок проверок, коды ошибок и тексты перенесены 1:1. Тесты — на примерах
+  `FinanceTest` («касса с остатком …», «статьи два уровня …», «направление и признак группы …», «касса чужого
+  филиала скрыта …»), `ReportPeriodsTest`, `ReportChangeTest`, `ReportsRoutesTest`: `domain::cash_accounts::tests`,
+  `read::reports::tests`, `server::{cash_accounts, org_balance, reports}::tests`.
 
 ## Хранилище файлов
 

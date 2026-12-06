@@ -42,6 +42,7 @@ athletica-core = { workspace = true, features = ["test-support"] }
 calamine.workspace = true
 domain = { workspace = true, features = ["test-support"] }
 tower.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

@@ -2377,6 +2377,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+ "zip 7.4.0",
 ]
 
 [[package]]

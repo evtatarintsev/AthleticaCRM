@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::{
-    CASH_ACCESS_SQL, SALE_HAS_RETURN_SQL, created_today, decode, money_json, require,
+    SALE_HAS_RETURN_SQL, cash_access, created_today, decode, money_json, require,
     transaction_cash_access,
 };
 
@@ -89,8 +89,9 @@ fn kind_code(kind: LedgerKind) -> String {
 /// `$7`/`$8`/`$9` — кассы, статьи, виды (пустой массив — без отбора), `$10` — клиент, `$11` — автор, `$12`/`$13` —
 /// права `CAN_MANAGE_FINANCE`/`CAN_ACCEPT_PAYMENTS`, `$14` — показывать отменённые, `$15`/`$16` — страница.
 fn page_sql() -> String {
+    let cash_access_sql = cash_access("$2", "$4");
     format!(
-        "WITH visible_cash AS (SELECT c.* FROM cash_accounts c WHERE c.org_id = $2 AND {CASH_ACCESS_SQL}), raw AS (
+        "WITH visible_cash AS (SELECT c.* FROM cash_accounts c WHERE c.org_id = $2 AND {cash_access_sql}), raw AS (
     SELECT t.id, t.org_id, t.kind, t.occurred_on, t.created_at, t.sale_id, t.comment, t.created_by,
         c.id AS cash_id, c.name AS cash_name, p.id AS posting_id, p.amount, p.article_id, article.name AS article_name,
         COALESCE(s.client_id, (SELECT a2.client_id FROM ledger_postings p2 JOIN ledger_accounts a2 ON a2.id = p2.account_id

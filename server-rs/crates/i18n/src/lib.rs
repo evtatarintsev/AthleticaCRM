@@ -20,6 +20,7 @@ pub mod memberships;
 pub mod org;
 pub mod payments;
 pub mod refdata;
+pub mod reports;
 pub mod uploads;
 
 pub use athletica_core::lang::Lang;

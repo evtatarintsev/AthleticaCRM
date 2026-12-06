@@ -11,7 +11,7 @@ use jiff_sqlx::ToSqlx;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{CASH_ACCESS_SQL, decode, money_json, require};
+use super::{cash_access, decode, money_json, require};
 
 /// Нормализованный запрос ДДС (`CashFlowReportQuery`): период проверен в `server`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,10 +48,11 @@ pub async fn report(
 /// SQL ДДС: `$1`/`$5` — период, `$2` — организация, `$3` — валюта, `$4` — сотрудник, `$6` — кассы (пустой массив —
 /// все доступные).
 fn report_sql() -> String {
+    let cash_access_sql = cash_access("$2", "$4");
     format!(
         "WITH cash AS (
     SELECT c.id FROM cash_accounts c WHERE c.org_id = $2
-    AND (cardinality($6::uuid[]) = 0 OR c.id = ANY($6)) AND {CASH_ACCESS_SQL}
+    AND (cardinality($6::uuid[]) = 0 OR c.id = ANY($6)) AND {cash_access_sql}
 ), postings AS (
     SELECT p.amount, p.article_id, t.occurred_on, COALESCE(original.kind, t.kind) AS kind
     FROM cash c JOIN ledger_accounts a ON a.cash_account_id = c.id AND a.org_id = $2 AND a.kind = 'cash'

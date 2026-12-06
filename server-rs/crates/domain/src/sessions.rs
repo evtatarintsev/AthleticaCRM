@@ -4,7 +4,7 @@
 //! Занятие — экземпляр расписания группы или разовое, в одном из состояний: запланировано, проведено,
 //! отменено. Переходы есть только у запланированного; переход пишет строку условием `status = 'scheduled'`,
 //! поэтому устаревший экземпляр не отменит занятие, изменённое параллельно. Аудит — снимок после перехода,
-//! как декораторы Kotlin. Проведение (`complete`, журнал посещаемости) — часть c задачи 8.1.
+//! как декораторы Kotlin. Проведение (`complete`) закрывает журнал посещаемости (`domain::attendance`).
 //!
 //! Скоуп — организация и текущий филиал через группу занятия: занятие группы другого филиала не найдено, а
 //! разовое занятие создаётся только в группе текущего филиала (в Kotlin — любой группы организации,
@@ -15,6 +15,7 @@ use athletica_core::enums::SessionStatus;
 use athletica_core::errors::{AppError, OnViolation};
 use athletica_core::ids::{EmployeeId, GroupId, HallId, SessionId};
 use athletica_core::time::{LocalDate, LocalTime};
+use i18n::attendance::{SESSION_JOURNAL_INCOMPLETE, SESSION_NOT_STARTED};
 use jiff::Timestamp;
 use jiff::civil::{Date, Time};
 use jiff_sqlx::ToSqlx;
@@ -22,8 +23,9 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::attendance;
 use crate::audit::{self, AuditAction};
-use crate::events::{self, DomainEvent};
+use crate::events::{self, CompletedParticipant, DomainEvent};
 use crate::groups;
 
 /// Занятие, прочитанное из строки `sessions` (`SessionData`); состояние — [`SessionStatus`].
@@ -268,6 +270,90 @@ impl Session {
         };
         cancelled.log_update(ctx, tx).await?;
         Ok(cancelled)
+    }
+
+    /// Проводит занятие в момент [now] (`complete`): журнал закрывается, состав замораживается, публикуется
+    /// [`DomainEvent::SessionCompleted`] с итоговыми отметками, пишется аудит. Ошибки по порядку Kotlin: не
+    /// запланированное — `SESSION_CANNOT_COMPLETE`, начало ещё не наступило в поясе организации —
+    /// `SESSION_NOT_STARTED`, есть неотмеченные участники — `SESSION_JOURNAL_INCOMPLETE`. Состав читается после
+    /// перехода (строка занятия уже заблокирована), поэтому команда журнала, идущая параллельно, не проскочит
+    /// между проверкой состава и закрытием.
+    pub async fn complete(
+        self,
+        ctx: &EmployeeCtx,
+        tx: &mut PgConnection,
+        now: Timestamp,
+    ) -> Result<Self, AppError> {
+        let error = || {
+            AppError::domain(
+                "SESSION_CANNOT_COMPLETE",
+                "Можно завершить только запланированное занятие",
+            )
+        };
+        self.require_scheduled(error)?;
+        let started: Option<bool> = sqlx::query_scalar(
+            "SELECT (s.date + s.start_time) AT TIME ZONE o.timezone <= $3
+               FROM sessions s
+               JOIN organizations o ON o.id = s.org_id
+              WHERE s.id = $1 AND s.org_id = $2",
+        )
+        .bind(self.id)
+        .bind(ctx.org_id)
+        .bind(now.to_sqlx())
+        .fetch_optional(&mut *tx)
+        .await?;
+        athletica_core::ensure!(
+            started == Some(true),
+            "SESSION_NOT_STARTED",
+            SESSION_NOT_STARTED.get(ctx.lang)
+        );
+        let updated = sqlx::query(
+            "UPDATE sessions SET status = 'completed', completed_at = $3
+              WHERE id = $1 AND org_id = $2 AND status = 'scheduled'",
+        )
+        .bind(self.id)
+        .bind(ctx.org_id)
+        .bind(now.to_sqlx())
+        .execute(&mut *tx)
+        .await?;
+        require_transition(updated.rows_affected(), error)?;
+        let participants = attendance::roster(
+            tx,
+            self.id,
+            self.group_id,
+            self.date,
+            SessionStatus::Scheduled,
+        )
+        .await?;
+        let participants = participants
+            .into_iter()
+            .map(|it| match it.mark.presence() {
+                Some(presence) => Ok(CompletedParticipant {
+                    client_id: it.client_id,
+                    kind: it.kind,
+                    presence,
+                    label_ids: it.mark.label_ids(),
+                }),
+                None => Err(AppError::domain(
+                    "SESSION_JOURNAL_INCOMPLETE",
+                    SESSION_JOURNAL_INCOMPLETE.get(ctx.lang),
+                )),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let event = DomainEvent::SessionCompleted {
+            session_id: self.id,
+            group_id: self.group_id,
+            date: LocalDate(self.date),
+            participants,
+            completed_by: ctx.employee.id,
+        };
+        events::publish(ctx, tx, &event).await?;
+        let completed = Self {
+            status: SessionStatus::Completed,
+            ..self
+        };
+        completed.log_update(ctx, tx).await?;
+        Ok(completed)
     }
 
     /// Переносит занятие на дату [date], время [start]..[end] в зал [hall_id] (`reschedule`), ставит признак

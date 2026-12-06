@@ -3,7 +3,7 @@
 //!
 //! Команда открывает транзакцию, меняет агрегат `domain::sessions` и в той же транзакции читает карточку
 //! `read::sessions`. «Сегодня» главной — `domain::org::today` по `Clock`, «сейчас» — `self.clock.now()`.
-//! Проведение занятия и журнал (`AttendanceApi`) — часть c задачи 8.1.
+//! Проведение занятия и журнал (`AttendanceApi`) — [`crate::attendance`].
 
 use std::sync::Arc;
 

@@ -12,6 +12,7 @@ use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
 use serde_json::json;
 use sqlx::{FromRow, PgConnection};
+use uuid::Uuid;
 
 /// Метка посещаемости организации: уточняет отметку («опоздал», «болеет») и применима только к своему
 /// состоянию отметки.
@@ -52,6 +53,16 @@ impl AttendanceLabel {
             position,
             is_archived: false,
         })
+    }
+
+    /// Идентификатор метки.
+    pub fn id(&self) -> AttendanceLabelId {
+        self.id
+    }
+
+    /// Состояние отметки, к которому метка применима.
+    pub fn scope(&self) -> AttendanceLabelScope {
+        self.scope
     }
 
     /// Название метки.
@@ -176,6 +187,35 @@ pub async fn by_id(
         "ATTENDANCE_LABEL_NOT_FOUND",
         ATTENDANCE_LABEL_NOT_FOUND.get(ctx.lang)
     ))
+}
+
+/// Метки [ids] организации [ctx], включая архивные, по порядку справочника (`DbAttendanceLabels.byIds`);
+/// повторы в [ids] не важны, хотя бы одной нет — `ATTENDANCE_LABEL_NOT_FOUND`.
+pub async fn by_ids(
+    ctx: &EmployeeCtx,
+    tx: &mut PgConnection,
+    ids: &[AttendanceLabelId],
+) -> Result<Vec<AttendanceLabel>, AppError> {
+    let mut distinct: Vec<Uuid> = ids.iter().map(|id| id.0).collect();
+    distinct.sort_unstable();
+    distinct.dedup();
+    if distinct.is_empty() {
+        return Ok(Vec::new());
+    }
+    let labels: Vec<AttendanceLabel> = sqlx::query_as(
+        "SELECT id, name, scope, position, archived_at IS NOT NULL AS is_archived
+         FROM attendance_labels WHERE id = ANY($1) AND org_id = $2 ORDER BY position, name",
+    )
+    .bind(&distinct)
+    .bind(ctx.org_id)
+    .fetch_all(tx)
+    .await?;
+    athletica_core::ensure!(
+        labels.len() == distinct.len(),
+        "ATTENDANCE_LABEL_NOT_FOUND",
+        ATTENDANCE_LABEL_NOT_FOUND.get(ctx.lang)
+    );
+    Ok(labels)
 }
 
 #[cfg(test)]

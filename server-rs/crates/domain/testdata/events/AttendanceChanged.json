@@ -1,0 +1,8 @@
+{
+  "type": "AttendanceChanged",
+  "sessionId": "0190a1b2-c3d4-7e5f-8a9b-000000000001",
+  "clientId": "0190a1b2-c3d4-7e5f-8a9b-000000000004",
+  "previous": { "presence": "ABSENT", "labelIds": ["0190a1b2-c3d4-7e5f-8a9b-000000000005", "0190a1b2-c3d4-7e5f-8a9b-000000000006"] },
+  "current": { "presence": null, "labelIds": [] },
+  "changedBy": "0190a1b2-c3d4-7e5f-8a9b-000000000007"
+}

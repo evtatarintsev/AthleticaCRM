@@ -239,7 +239,7 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 - **События.** Отмена ставит `SessionCancelled` в `domain_events` (`domain::events::publish`, аналог
   `DomainEventBus.publish`): `event_type` — имя класса, `payload` — запись kotlinx с `type`; читает его
   обработчик Kotlin. Формат проверяют `events::tests` и `sessions::tests::cancel_…` (D12). `SessionCompleted`
-  ставит проведение — часть c.
+  ставит проведение — часть c (ниже).
 - **«Сегодня» и «сейчас».** Занятия сегодня — дата `domain::org::today` по `Clock`; незакрытые журналы и момент
   отмены (`cancelled_at`) — `self.clock.now()`; окончание занятия переводится в момент в поясе организации в SQL.
 - **Филиал.** Занятие видно через группу: все запросы раздела — по организации и филиалу группы занятия.
@@ -262,6 +262,41 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   - При нескольких ошибках сразу код может отличаться: Kotlin загружает тренеров (`employees.byIds`, сотрудник не
     из организации — `EMPLOYEE_NOT_FOUND`) до проверок времени, группы и состояния занятия, Rust проверяет
     организацию вместе с доступом к филиалу — после них, в порядке `DbSessions.new`/`setEmployees`.
+
+Раздел 4, часть c «Посещаемость» (задача 8.1) — HTTP-слой
+[`crates/server/src/attendance.rs`](crates/server/src/attendance.rs) (все маршруты `AttendanceApi`: журнал, отметки,
+разовые участники, проведение `POST /api/sessions/complete`, предпросмотр списаний, сводки клиента и группы), домен
+`domain::attendance` (отметка `AttendanceMark`, журнал и состав занятия; аналог `DbSessionJournal(s)`,
+`SessionRoster`) и `Session::complete` в `domain::sessions`, чтение `read::attendance` (аналог `DbSessionJournalView`,
+`DbClientAttendanceView`, `DbGroupAttendanceView`, `DbSessionDebitPreviewView`). Справочник меток и настройки контроля
+посещаемости (`domain/attendancecontrol`) переведены раньше (`AttendanceLabelsApi`, `OrgApi`). Особенности:
+
+- **Граница со списаниями.** Списания абонементов (раздел 5) Rust не делает: их сверяет обработчик Kotlin
+  `DebitReconciliation` по событиям `SessionCompleted`, `AttendanceMarked`, `AttendanceChanged` (`Di.kt`), которые
+  Rust ставит в `domain_events` в транзакции команды, как `DomainEventBus.publish`. Воркер блокирует отметку
+  (`Participations.lock`) и читает журнал по текущему состоянию таблиц, поэтому ему всё равно, какой сервер её
+  записал. Предпросмотр списаний только читает `memberships`/`membership_debits`; правило подбора абонемента —
+  копия `MembershipCandidateSql` в `read::attendance::debit_preview`: пока раздел 5 не переведён, правило меняется в
+  обоих местах. Планировщик «Закрыть журнал» (`OverdueJournalScheduler`) остаётся в Kotlin (D12).
+- **События.** Payload — запись kotlinx с `type` (`domain::events`). Формат проверяют эталоны
+  [`crates/domain/testdata/events`](crates/domain/testdata/events): Rust — `events::tests` (запись совпадает с
+  эталоном), Kotlin — `RustEventPayloadsTest` (`DomainEventBus` доставляет эталон обработчику, и запись Kotlin того же
+  события совпадает с ним); содержимое событий команд — DB-тесты `attendance::tests`.
+- **«Сейчас».** Момент отметки (`marked_at`), проведения (`completed_at`), признак «началось» и «сегодня»
+  предпросмотра — `self.clock.now()`; начало занятия переводится в момент в поясе организации в SQL.
+- **Права.** Как в Kotlin, отдельных прав у посещаемости нет: достаточно токена сотрудника и доступа к филиалу.
+- Отличия от Kotlin:
+  - Журнал, отметки, состав, проведение и предпросмотр списаний — занятие **текущего филиала** (решение по ревью
+    8.1b, как карточка занятия): занятие другого филиала — `SESSION_NOT_FOUND`. Сводка группы — группа текущего
+    филиала, иначе пустая сводка, как для неизвестной группы. Kotlin видит занятия и группы всех филиалов
+    организации. История посещений клиента осталась по всей организации, как в Kotlin; её ссылки на занятия других
+    филиалов не открываются — это принято.
+  - Команды журнала загружают его с блокировкой строки занятия (`FOR UPDATE`), а проведение читает состав после
+    перехода в `completed`: параллельные отметка, добавление разового участника и проведение идут по очереди. В
+    Kotlin разовый участник, добавленный между проверкой состава и закрытием, оставался неотмеченным в проведённом
+    занятии, а `SessionCompleted` нёс устаревший состав.
+  - Занятие без группы (`group_id` обнуляется удалением группы, которого в продукте нет) — `SESSION_NOT_FOUND`; в
+    Kotlin команды журнала падали с 500 на `asUuid("group_id")`.
 
 ## Хранилище файлов
 

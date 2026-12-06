@@ -27,6 +27,19 @@ macro_rules! value_conversions {
     };
 }
 
+/// Пробельный ли символ [c] для Kotlin `String.trim()`: `Character.isWhitespace || Character.isSpaceChar`.
+///
+/// Отличие от [`char::is_whitespace`] (Unicode White_Space): Kotlin не считает пробелом U+0085, но считает
+/// разделители U+001C–U+001F.
+pub fn is_kotlin_whitespace(c: char) -> bool {
+    matches!(c, '\u{1C}'..='\u{1F}') || (c.is_whitespace() && c != '\u{85}')
+}
+
+/// Строка [value] без пробельных символов по краям — как Kotlin `String.trim()`.
+pub fn kotlin_trim(value: &str) -> &str {
+    value.trim_matches(is_kotlin_whitespace)
+}
+
 /// Непустое имя или заголовок; пробелы по краям обрезаются. Пустое — `NAME_REQUIRED`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -43,7 +56,7 @@ impl TryFrom<String> for NonBlankName {
     type Error = AppError;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        let normalized = value.trim();
+        let normalized = kotlin_trim(&value);
         crate::ensure!(
             !normalized.is_empty(),
             "NAME_REQUIRED",
@@ -158,7 +171,7 @@ impl TryFrom<String> for ClientNoteText {
     type Error = AppError;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        let trimmed = value.trim();
+        let trimmed = kotlin_trim(&value);
         crate::ensure!(
             !trimmed.is_empty(),
             "EMPTY_CLIENT_NOTE_TEXT",
@@ -223,6 +236,37 @@ mod tests {
 
     fn code<T: fmt::Debug>(result: Result<T, AppError>) -> String {
         result.unwrap_err().code().to_owned()
+    }
+
+    #[test]
+    fn trim_matches_kotlin_whitespace() {
+        assert_eq!(
+            kotlin_trim("\u{1C}\u{1F} Ада\t\u{A0}\u{2028}\u{3000}"),
+            "Ада"
+        );
+        assert_eq!(kotlin_trim("\u{85}Ада\u{85}"), "\u{85}Ада\u{85}");
+        assert_eq!(
+            NonBlankName::try_from("\u{1D}Ада\u{1E}".to_owned())
+                .unwrap()
+                .as_str(),
+            "Ада"
+        );
+        assert_eq!(
+            NonBlankName::try_from("\u{85}".to_owned())
+                .unwrap()
+                .as_str(),
+            "\u{85}"
+        );
+        assert_eq!(
+            code(ClientNoteText::try_from("\u{1C}\u{1F}".to_owned())),
+            "EMPTY_CLIENT_NOTE_TEXT"
+        );
+        assert_eq!(
+            ClientNoteText::try_from("\u{85}заметка".to_owned())
+                .unwrap()
+                .as_str(),
+            "\u{85}заметка"
+        );
     }
 
     #[test]

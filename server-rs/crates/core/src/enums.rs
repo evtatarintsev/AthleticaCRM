@@ -297,6 +297,28 @@ impl AttendanceLabelScope {
     }
 }
 
+impl DurationUnit {
+    /// Значение колонки `duration_unit` — имя константы Kotlin (`DAYS`, `MONTHS`).
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Days => "DAYS",
+            Self::Months => "MONTHS",
+        }
+    }
+
+    /// Единица срока по значению колонки [code]; неизвестное — ошибка сервера, как `DurationUnit.valueOf`.
+    pub fn from_code(code: &str) -> Result<Self, crate::errors::AppError> {
+        [Self::Days, Self::Months]
+            .into_iter()
+            .find(|unit| unit.code() == code)
+            .ok_or_else(|| {
+                crate::errors::AppError::Internal(anyhow::anyhow!(
+                    "Неизвестная единица срока {code}"
+                ))
+            })
+    }
+}
+
 /// Тип операции по балансу организации; в JSON — значение enum `org_balance_operation_type` в БД.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -318,6 +340,18 @@ pub enum OrgBalanceOperationType {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duration_unit_codes_match_json() {
+        for unit in [DurationUnit::Days, DurationUnit::Months] {
+            assert_eq!(
+                serde_json::to_string(&unit).unwrap(),
+                format!("\"{}\"", unit.code())
+            );
+            assert_eq!(DurationUnit::from_code(unit.code()).unwrap(), unit);
+        }
+        assert!(DurationUnit::from_code("days").is_err());
+    }
 
     #[test]
     fn json_names_match_kotlin() {

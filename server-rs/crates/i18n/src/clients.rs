@@ -57,15 +57,3 @@ pub const MEDICAL_CERTIFICATES_DISABLED: Text = Text {
     ru: "Контроль медицинских справок выключен в настройках организации",
     en: "Medical certificate tracking is turned off in the organization settings",
 };
-
-/// `FinanceAccessDenied` — отказ в финансовой операции (`requireFinancePermission`).
-pub const FINANCE_ACCESS_DENIED: Text = Text {
-    ru: "Недостаточно прав для финансовой операции",
-    en: "You do not have permission for this financial operation",
-};
-
-/// `LedgerValidationMessage` — запись нарушает правила главной книги (`ledgerError`).
-pub const LEDGER_VALIDATION: Text = Text {
-    ru: "Операция нарушает правила главной книги",
-    en: "The operation violates ledger rules",
-};

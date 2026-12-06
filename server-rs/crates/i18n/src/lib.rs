@@ -14,6 +14,7 @@
 pub mod attendance;
 pub mod clientapp;
 pub mod clients;
+pub mod finance;
 pub mod groups;
 pub mod org;
 pub mod refdata;

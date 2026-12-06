@@ -33,7 +33,8 @@ use domain::clients::{
     self, CLIENT_CUSTOM_FIELD_ENTITY_TYPE, Client, ClientDoc, ClientDocName, ClientFields,
 };
 use domain::{client_notes, custom_fields, enrollments, medical_certificates};
-use i18n::clients::{FINANCE_ACCESS_DENIED, INVALID_CLIENT_SORT};
+use i18n::clients::INVALID_CLIENT_SORT;
+use i18n::finance::FINANCE_ACCESS_DENIED;
 use read::clients::{
     ClientListQuery, ClientSortColumn, ClientSortCriterion, MedicalCertificateRow,
 };

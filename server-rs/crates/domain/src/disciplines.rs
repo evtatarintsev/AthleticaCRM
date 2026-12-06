@@ -89,7 +89,7 @@ impl Discipline {
     }
 }
 
-/// Дисциплина [id] организации [ctx]; `DISCIPLINE_NOT_FOUND`, если его нет.
+/// Дисциплина [id] организации [ctx]; `DISCIPLINE_NOT_FOUND`, если её нет.
 pub async fn by_id(
     ctx: &EmployeeCtx,
     tx: &mut PgConnection,

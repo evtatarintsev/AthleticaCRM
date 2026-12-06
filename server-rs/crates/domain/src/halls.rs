@@ -92,9 +92,9 @@ impl Hall {
 
 /// Зал [id] текущего филиала [ctx]; `HALL_NOT_FOUND`, если его нет.
 pub async fn by_id(ctx: &EmployeeCtx, tx: &mut PgConnection, id: HallId) -> Result<Hall, AppError> {
-    let branch = by_ids(ctx, tx, &[id]).await?.pop();
+    let hall = by_ids(ctx, tx, &[id]).await?.pop();
     Ok(athletica_core::ensure_some!(
-        branch,
+        hall,
         "HALL_NOT_FOUND",
         HALL_NOT_FOUND.get(ctx.lang)
     ))
@@ -180,7 +180,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn hall_in_schedule_is_not_deleted() {
+    async fn hall_in_schedule_or_sessions_is_not_deleted() {
         let db = TestDb::new().await.unwrap();
         let ctx = db.ctx().await.unwrap();
         let mut tx = db.pool.begin().await.unwrap();
@@ -219,5 +219,23 @@ mod tests {
             error.to_string(),
             "HALL_IN_USE: Зал используется в расписании или занятиях"
         );
+
+        sqlx::query("DELETE FROM schedule_slots WHERE hall_id = $1")
+            .bind(hall.id())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (org_id, group_id, date, start_time, end_time, hall_id)
+             VALUES ($1, $2, '2026-03-02', '10:00', '11:00', $3)",
+        )
+        .bind(ctx.org_id)
+        .bind(group)
+        .bind(hall.id())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let error = hall.delete(&ctx, &mut tx).await.unwrap_err();
+        assert_eq!(error.code(), "HALL_IN_USE");
     }
 }

@@ -15,8 +15,8 @@ package org.athletica.crm.storage.sql
  * дальше — по более ранней дате окончания, затем выданный раньше.
  * Скоуп по организации — параметр `:orgId`, его привязывает вызывающий.
  *
- * Пока раздел 5 не переведён на Rust, копия правила живёт в `server-rs` (`read::attendance::debit_preview`,
- * предпросмотр списаний): изменение правила вносится в оба места.
+ * Пока работают оба сервера, правило повторено в `server-rs` (`athletica_core::subscription::{candidate_condition,
+ * candidate_order}`, общее для списания и предпросмотра): изменение правила вносится в оба места.
  */
 object MembershipCandidateSql {
     /**

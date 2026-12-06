@@ -12,3 +12,5 @@ pub mod custom_fields;
 pub mod disciplines;
 pub mod halls;
 pub mod lead_sources;
+pub mod storage;
+pub mod uploads;

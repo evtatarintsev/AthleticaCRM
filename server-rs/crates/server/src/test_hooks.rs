@@ -72,7 +72,7 @@ mod tests {
         let db = PgPoolOptions::new()
             .connect_lazy("postgres://localhost/unused")
             .unwrap();
-        Arc::new(AppState::new(&config, db))
+        Arc::new(AppState::new(&config, db).unwrap())
     }
 
     /// Статус и тело ответа на `POST /api/test/clock` с телом [body] и токеном [token].

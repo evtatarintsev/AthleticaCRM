@@ -94,7 +94,7 @@ fn state(fixture: &Value, db: &TestDb) -> Arc<AppState> {
         _ => None,
     })
     .unwrap();
-    Arc::new(AppState::new(&config, db.pool.clone()))
+    Arc::new(AppState::new(&config, db.pool.clone()).unwrap())
 }
 
 /// Приложение с маршрутами, которые отдают собранный контекст сотрудника и аккаунта кабинета.

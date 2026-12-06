@@ -102,7 +102,7 @@ ClientApp — раздел 7, ClientAppAuth — раздел 9) маршрути
 tokio, axum, tower-http (CORS, trace, compression, catch-panic), sqlx (postgres, uuid, rust_decimal,
 runtime tokio), serde/serde_json, jiff (часовые пояса организаций), tracing + tracing-subscriber,
 jsonwebtoken, argon2 (читает и пишет PHC-строки текущего формата — смена хешей не нужна), object_store
-(S3-совместимое хранилище; запасной вариант — rust-s3), lettre, reqwest (rustls; `socks` — для `TELEGRAM_PROXIES`), csv, calamine, rust_xlsxwriter, clap (derive),
+(S3-совместимое хранилище; выбран пробой в задаче 6.1, см. Open Questions), lettre, reqwest (rustls; `socks` — для `TELEGRAM_PROXIES`), csv, calamine, rust_xlsxwriter, clap (derive),
 rpassword (интерактивный ввод пароля в `admin user`), include_dir (справка и политика в бинарнике),
 uuid (v7), thiserror, anyhow (только внутри `AppError::Internal`). Sentry не переносится.
 LLM-ассистент — свой тонкий клиент на reqwest: протокол OpenAI-совместимых API (OpenAI, DeepSeek,
@@ -317,5 +317,8 @@ Kotlin-код переведённого раздела не удаляется 
 
 - Дробить ли `domain` на несколько крейтов (например, финансы и мессенджинг отдельно) — решается
   замером времени пересборки, на порядок работ не влияет.
-- `object_store` или `rust-s3` — решается в разделе 2 по пробной загрузке в rustfs из dev compose (presigned URL,
-  публичный endpoint); граница — один трейт хранилища.
+- ~~`object_store` или `rust-s3`~~ — решено в задаче 6.1: `object_store` (фича `aws`, TLS rustls/aws-lc-rs) за трейтом
+  `FileStorage`. Проба на RustFS из dev compose: обе библиотеки загружают с `Content-Type`/`Content-Disposition` и
+  подписывают ссылку на публичный адрес без сети в формате MinIO Java; `object_store` выбран за поддержку, reqwest 0.13
+  (у `rust-s3` — 0.12) и ключ без перекодирования; бакет создаётся подписанным им запросом. Подробности —
+  `server-rs/README.md`, «Хранилище файлов».

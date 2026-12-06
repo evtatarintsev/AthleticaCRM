@@ -6,3 +6,4 @@
 
 pub mod refdata;
 pub mod sport_catalog;
+pub mod uploads;

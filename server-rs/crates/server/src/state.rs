@@ -4,11 +4,13 @@
 use std::sync::Arc;
 
 use athletica_core::clock::{Clock, SystemClock, TestClock};
+use domain::storage::FileStorage;
 use sqlx::PgPool;
 
 use crate::auth::EmployeePresence;
 use crate::auth::jwt::JwtVerifier;
 use crate::config::Config;
+use crate::storage::S3Storage;
 
 /// Зависимости обработчиков запросов.
 pub struct AppState {
@@ -24,11 +26,14 @@ pub struct AppState {
     pub jwt: JwtVerifier,
     /// Учёт последней активности сотрудников.
     pub presence: EmployeePresence,
+    /// Объектное хранилище файлов.
+    pub storage: Arc<dyn FileStorage>,
 }
 
 impl AppState {
     /// Состояние по настройкам [config] с пулом [db]: с тестовыми хуками часы — [`TestClock`], иначе системные.
-    pub fn new(config: &Config, db: PgPool) -> Self {
+    /// Хранилище не опрашивается: бакет проверяет `serve` ([`FileStorage::ensure_bucket`]).
+    pub fn new(config: &Config, db: PgPool) -> anyhow::Result<Self> {
         let test_clock = config
             .test_hooks_enabled()
             .then(|| Arc::new(TestClock::new()));
@@ -36,7 +41,7 @@ impl AppState {
             Some(clock) => clock.clone(),
             None => Arc::new(SystemClock),
         };
-        Self {
+        Ok(Self {
             db,
             clock,
             test_hooks_token: test_clock
@@ -45,6 +50,7 @@ impl AppState {
             test_clock,
             jwt: JwtVerifier::new(&config.jwt_secret),
             presence: EmployeePresence::default(),
-        }
+            storage: Arc::new(S3Storage::new(&config.storage)?),
+        })
     }
 }

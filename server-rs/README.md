@@ -139,6 +139,37 @@ LocalTime, Instant}` и ID-типы `core` (`ids::parse_uuid`). Паритет �
 Доменных событий раздел 1 не ставит; тест формата `payload`/`event_type` (design.md, D12) появляется с первым
 разделом, который их ставит.
 
+## Хранилище файлов
+
+Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),
+реализация — [`crates/server/src/storage.rs`](crates/server/src/storage.rs) (`S3Storage`), в `AppState` — как
+`Arc<dyn FileStorage>`. Два клиента, как у Kotlin: внутренний (`STORAGE_ENDPOINT`) загружает, публичный
+(`STORAGE_PUBLIC_ENDPOINT`) только подписывает ссылки — локально, без сети и без доверия к сертификату публичного
+адреса. Ссылка — path-style, `X-Amz-Expires=3600`, порядок параметров как у MinIO Java. `serve` при старте
+создаёт бакет, если его нет (`ensureBucketExists`). Метаданные — `domain::uploads` (`stored_upload` кладёт файл,
+`StoredUpload::record` пишет строку `uploads`), чтение — `read::uploads::upload_by_id`; подпись ссылки — дело
+реализации `XxxApi` (Uploads — [`crates/server/src/uploads.rs`](crates/server/src/uploads.rs)), ей же
+подписываются аватары и логотипы раздела 2.
+
+**Выбор `object_store` (0.14, фича `aws`), а не `rust-s3`** (design.md, Open Questions) — по пробе на RustFS
+из `dev/` compose: обе библиотеки загружают объект с `Content-Type` и `Content-Disposition` (RustFS отдаёт их по
+ссылке), подписывают ссылку на недоступный публичный адрес без сети и дают URL того же вида, что MinIO Java;
+по числу зависимостей (~170) и чистой сборке (~11 с) они равны. Решили:
+
+- `object_store` — проект Apache Arrow с активной поддержкой; `rust-s3` 0.39 держится за reqwest 0.12, тогда
+  как разделам с HTTP-клиентами (D4) нужен актуальный reqwest 0.13 — с `rust-s3` их было бы два, плюс
+  `attohttpc` и `sysinfo` в дереве;
+- `object_store` берёт ключ как есть (`Path::parse`), без перекодирования сегментов, — ключ в хранилище совпадает
+  с `uploads.object_key`, по которому ссылку подписывает и Kotlin; негодный ключ (`.`/`..`) — 500, а не другой объект;
+- создания бакета в `object_store` нет — `ensure_bucket` шлёт подписанные им же `HEAD`/`PUT` на корень бакета
+  (`HeadBucket`/`CreateBucket`), проверено на RustFS;
+- TLS reqwest — rustls с aws-lc-rs (провайдер ring в rustls 0.23.48 устарел: без постквантовых алгоритмов);
+  aws-lc-sys собирается одним C-компилятором, cmake не нужен (собрано на машине без cmake).
+
+Отличия от Kotlin: лимит тела загрузки 50 МиБ (`formFieldLimit` Ktor по умолчанию) Rust применяет ко всему телу,
+Kotlin — к каждой части формы; превышение в обоих — 400 `INVALID_REQUEST`, а nginx всё равно режет тело на 11 МБ.
+`downloadObject`/`deleteObject` (ассистент, импорт) переносятся с разделами, которым нужны.
+
 ## Запуск
 
 ```bash
@@ -146,10 +177,11 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 ```
 
 Сервер читает те же переменные, что `application.conf`: `PORT`, `POSTGRES_URL` (JDBC-адрес
-`jdbc:postgresql://…`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `E2E_TEST_HOOKS_TOKEN` — пока только
-их; переменные остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
+`jdbc:postgresql://…`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `E2E_TEST_HOOKS_TOKEN`, хранилище файлов `STORAGE_ENDPOINT`,
+`STORAGE_PUBLIC_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET` — пока только их; переменные
+остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
 Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12). Отладочная сборка — режим разработки
-(`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` не стартует, как Kotlin без
+(`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без
 `-Dio.ktor.development=true`. С `E2E_TEST_HOOKS_TOKEN` часы тестовые и есть `POST /api/test/clock`.
 
 Рядом с Kotlin в dev — `mise run server-rs` из корня (порт 8081; dev-nginx отправляет на него переведённые разделы,
@@ -164,6 +196,16 @@ DB-тесты берут Postgres по `TEST_DATABASE_URL` (пользовате
 
 ```bash
 export TEST_DATABASE_URL=postgres://athletica:secret@localhost:5433/postgres   # dev/ compose
+```
+
+Тесты хранилища (`server::uploads`) берут RustFS по `TEST_STORAGE_URL` — адрес S3 API с ключами, бакет
+`athletica-rs-test` создаётся сам, файлы разработчика в `athletica-crm` не трогаются. Локально — RustFS из `dev/`
+compose (его root-ключи — `STORAGE_ACCESS_KEY`/`STORAGE_SECRET_KEY` из `mise.local.toml`), в CI — service-контейнер
+`rustfs` того же job'а. Без переменной эти тесты пропускаются с сообщением в выводе (локальный `mise run check-rs`
+без RustFS остаётся зелёным); подпись ссылки и разбор формы проверяются и без неё:
+
+```bash
+export TEST_STORAGE_URL="http://$STORAGE_ACCESS_KEY:$STORAGE_SECRET_KEY@127.0.0.1:9000"   # dev/ compose
 ```
 
 Фикстура — `athletica_core::testing` (фича `test-support`, подключается в `[dev-dependencies]`):

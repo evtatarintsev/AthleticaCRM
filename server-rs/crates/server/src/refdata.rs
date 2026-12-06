@@ -380,7 +380,7 @@ mod tests {
             .uri(path)
             .body(Body::empty())
             .unwrap();
-        crate::app(Arc::new(AppState::new(&config, db)))
+        crate::app(Arc::new(AppState::new(&config, db).unwrap()))
             .oneshot(request)
             .await
             .unwrap()

@@ -10,6 +10,10 @@ use sqlx::postgres::PgConnectOptions;
 
 /// Секрет JWT по умолчанию — только для разработки.
 const DEV_JWT_SECRET: &str = "dev-jwt-secret";
+/// Ключи хранилища по умолчанию — только для разработки.
+const DEV_STORAGE_ACCESS_KEY: &str = "storage_access_key";
+/// Секрет хранилища по умолчанию — только для разработки.
+const DEV_STORAGE_SECRET_KEY: &str = "storage_secret_key";
 
 /// Настройки сервера.
 #[derive(Debug, Clone)]
@@ -26,6 +30,23 @@ pub struct Config {
     pub jwt_secret: String,
     /// Токен тестовых хуков стенда e2e — `E2E_TEST_HOOKS_TOKEN`; пусто — хуков нет, часы системные.
     pub test_hooks_token: String,
+    /// Объектное хранилище файлов (`storage` в `application.conf`).
+    pub storage: StorageConfig,
+}
+
+/// Настройки S3-хранилища файлов; регион, как у Kotlin, всегда `us-east-1`.
+#[derive(Debug, Clone)]
+pub struct StorageConfig {
+    /// Адрес S3 API для загрузки — `STORAGE_ENDPOINT`, по умолчанию `http://localhost:9000`.
+    pub endpoint: String,
+    /// Адрес, которым подписываются ссылки для браузера — `STORAGE_PUBLIC_ENDPOINT`, по умолчанию [endpoint].
+    pub public_endpoint: String,
+    /// Ключ доступа — `STORAGE_ACCESS_KEY`.
+    pub access_key: String,
+    /// Секрет — `STORAGE_SECRET_KEY`.
+    pub secret_key: String,
+    /// Бакет — `STORAGE_BUCKET`, по умолчанию `athletica-crm`.
+    pub bucket: String,
 }
 
 impl Config {
@@ -47,15 +68,34 @@ impl Config {
             database_password: var("POSTGRES_PASSWORD", "secret"),
             jwt_secret: var("JWT_SECRET", DEV_JWT_SECRET),
             test_hooks_token: var("E2E_TEST_HOOKS_TOKEN", ""),
+            storage: {
+                let endpoint = var("STORAGE_ENDPOINT", "http://localhost:9000");
+                StorageConfig {
+                    public_endpoint: var("STORAGE_PUBLIC_ENDPOINT", &endpoint),
+                    endpoint,
+                    access_key: var("STORAGE_ACCESS_KEY", DEV_STORAGE_ACCESS_KEY),
+                    secret_key: var("STORAGE_SECRET_KEY", DEV_STORAGE_SECRET_KEY),
+                    bucket: var("STORAGE_BUCKET", "athletica-crm"),
+                }
+            },
         })
     }
 
     /// Останавливает запуск вне режима разработки [development], если секрет JWT пуст, короче 32 байт или
-    /// остался значением по умолчанию — как `checkSecrets` в Kotlin. Сообщение называет переменную, но не значение.
+    /// остался значением по умолчанию, а ключи хранилища — значениями по умолчанию, как `checkSecrets` в Kotlin.
+    /// Сообщение называет переменную, но не значение.
     pub fn check_secrets(&self, development: bool) -> anyhow::Result<()> {
         anyhow::ensure!(
             development || (self.jwt_secret.len() >= 32 && self.jwt_secret != DEV_JWT_SECRET),
             "JWT_SECRET не задан или короче 32 байт"
+        );
+        anyhow::ensure!(
+            development || self.storage.access_key != DEV_STORAGE_ACCESS_KEY,
+            "STORAGE_ACCESS_KEY не задан: ключ хранилища по умолчанию"
+        );
+        anyhow::ensure!(
+            development || self.storage.secret_key != DEV_STORAGE_SECRET_KEY,
+            "STORAGE_SECRET_KEY не задан: ключ хранилища по умолчанию"
         );
         Ok(())
     }
@@ -102,6 +142,26 @@ mod tests {
         assert_eq!(db.get_port(), 5432);
         assert_eq!(db.get_database(), Some("athletica"));
         assert_eq!(db.get_username(), "athletica");
+        assert_eq!(config.storage.endpoint, "http://localhost:9000");
+        assert_eq!(config.storage.public_endpoint, "http://localhost:9000");
+        assert_eq!(config.storage.access_key, "storage_access_key");
+        assert_eq!(config.storage.secret_key, "storage_secret_key");
+        assert_eq!(config.storage.bucket, "athletica-crm");
+    }
+
+    #[test]
+    fn public_storage_endpoint_defaults_to_endpoint() {
+        let storage = config(&[("STORAGE_ENDPOINT", "http://rustfs:9000")]).storage;
+        assert_eq!(storage.public_endpoint, "http://rustfs:9000");
+        let storage = config(&[
+            ("STORAGE_ENDPOINT", "http://rustfs:9000"),
+            ("STORAGE_PUBLIC_ENDPOINT", "https://minio.example.com"),
+            ("STORAGE_BUCKET", "files"),
+        ])
+        .storage;
+        assert_eq!(storage.endpoint, "http://rustfs:9000");
+        assert_eq!(storage.public_endpoint, "https://minio.example.com");
+        assert_eq!(storage.bucket, "files");
     }
 
     #[test]
@@ -126,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn production_requires_strong_jwt_secret() {
+    fn production_requires_strong_secrets() {
         assert!(config(&[]).check_secrets(true).is_ok());
         assert!(config(&[]).check_secrets(false).is_err());
         assert!(
@@ -134,10 +194,18 @@ mod tests {
                 .check_secrets(false)
                 .is_err()
         );
+        let secret = "x".repeat(32);
+        let strong = [
+            ("JWT_SECRET", secret.as_str()),
+            ("STORAGE_ACCESS_KEY", "server"),
+            ("STORAGE_SECRET_KEY", "secret"),
+        ];
+        assert!(config(&strong).check_secrets(false).is_ok());
+        assert!(config(&strong[..2]).check_secrets(false).is_err());
         assert!(
-            config(&[("JWT_SECRET", &"x".repeat(32))])
+            config(&[strong[0], strong[2]])
                 .check_secrets(false)
-                .is_ok()
+                .is_err()
         );
     }
 

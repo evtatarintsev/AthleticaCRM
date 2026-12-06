@@ -1,0 +1,7 @@
+{
+  "sessions": [
+    { "id": "0190a000-0000-7000-8000-000000000040", "browser": null, "os": "iOS", "platform": "IOS", "ip": "10.0.0.1", "createdAt": "2026-12-04T10:15:30.123Z", "lastSeenAt": "2026-12-04T10:15:30.123Z", "current": true, "trusted": true },
+    { "id": "0190a000-0000-7000-8000-000000000041", "browser": "Safari", "os": "macOS", "platform": "MACOS", "createdAt": "2026-12-04T10:15:30Z", "lastSeenAt": "2026-12-04T10:15:30Z", "current": false }
+  ],
+  "phone": "79991234567"
+}

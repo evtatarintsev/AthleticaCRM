@@ -32,6 +32,12 @@ options:
     package: org.athletica.cabinet.api.generated
     namespaces: [Cabinet]
     path-prefix: "/api/"
+  typespec-swift-client-emitter:
+    # клиент API iOS-кабинета: только операции namespace Cabinet; пути — от базового адреса `…/api/`
+    emitter-output-dir: "{project-root}/.."
+    output-dir: cabinet/ios/Cabinet/API/Generated
+    namespaces: [Cabinet]
+    path-prefix: "/api/"
   typespec-fuzz-emitter:
     # документ для фаззера e2e (Schemathesis): OpenAPI без @noFuzz-операций и со связями по id
     emitter-output-dir: "{project-root}/.."

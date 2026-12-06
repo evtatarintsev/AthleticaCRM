@@ -64,8 +64,10 @@
   только `mobileLogin`/`mobileRefresh`;
 - стиль вывода задаёт эмиттер; `Generated/` исключён из `swift-format lint`.
 
-Сетевой вызов `URLSessionCabinetApi` делает не сам, а через переданный транспорт
-`(URLRequest) async throws -> (Data, HTTPURLResponse)`: авторизация, refresh, `User-Agent` и язык —
+Сетевой вызов `URLSessionCabinetApi` делает не сам, а через переданный транспорт — протокол
+`ApiTransport.send(_ request: URLRequest, authorized: Bool) async throws -> (Data, HTTPURLResponse)`
+(`authorized: false` у операций `NoAuth`: без токена и без refresh на 401; протокол, а не замыкание, —
+его реализует `actor`): авторизация, refresh, `User-Agent` и язык —
 забота приложения (решение 2), как у Android, где это делают плагины Ktor, а не сгенерированный код.
 
 Альтернатива — OpenAPI + `swift-openapi-generator` (Apple): ноль своего кода, но вывод генерируется

@@ -20,7 +20,9 @@ macro_rules! api_enum {
 }
 
 api_enum! {
-    /// День недели в расписании группы.
+    /// День недели в расписании группы; в БД — enum `day_of_week`.
+    #[derive(sqlx::Type)]
+    #[sqlx(type_name = "day_of_week", rename_all = "SCREAMING_SNAKE_CASE")]
     DayOfWeek {
         /// Понедельник.
         Monday,

@@ -110,16 +110,6 @@ impl Group {
         self.id
     }
 
-    /// Филиал группы.
-    pub fn branch_id(&self) -> BranchId {
-        self.branch_id
-    }
-
-    /// Название группы.
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
     /// Копия с названием [name], без записи в БД.
     pub fn with_new_name(self, name: NonBlankName) -> Self {
         Self {
@@ -357,8 +347,8 @@ impl NewSlot {
 struct StoredSlot {
     /// Идентификатор версии.
     id: SlotId,
-    /// День недели — имя значения enum `day_of_week`.
-    day_of_week: String,
+    /// День недели.
+    day_of_week: DayOfWeek,
     /// Время начала.
     start_time: jiff_sqlx::Time,
     /// Время окончания.
@@ -374,19 +364,18 @@ struct StoredSlot {
 impl StoredSlot {
     /// Совпадает ли версия с правилом [slot] по всем атрибутам, кроме периода (`ScheduleSlot.matches`).
     fn matches(&self, slot: &NewSlot) -> bool {
-        self.day_of_week == day_name(slot.day_of_week)
-            && self.start_time.to_jiff() == slot.start_at
+        self.is_key_of(slot)
             && self.end_time.to_jiff() == slot.end_at
             && self.hall_id == slot.hall_id
     }
 
     /// Ключ версии — день недели и время начала, как [`NewSlot::key`] под тем же днём.
     fn is_key_of(&self, slot: &NewSlot) -> bool {
-        self.day_of_week == day_name(slot.day_of_week) && self.start_time.to_jiff() == slot.start_at
+        (self.day_of_week, self.start_time.to_jiff()) == slot.key()
     }
 }
 
-/// Имя дня недели в БД и в тексте ошибки — как Kotlin `DayOfWeek.name` (`MONDAY`).
+/// Имя дня недели в тексте ошибки — как Kotlin `DayOfWeek.name` (`MONDAY`).
 fn day_name(day: DayOfWeek) -> String {
     match serde_json::to_value(day) {
         Ok(serde_json::Value::String(name)) => name,
@@ -431,7 +420,7 @@ pub async fn set_schedule_from(
         drop_version(tx, slot_id).await?;
     }
     let current: Vec<StoredSlot> = sqlx::query_as(
-        "SELECT ss.id, ss.day_of_week::text AS day_of_week, ss.start_time, ss.end_time, ss.hall_id,
+        "SELECT ss.id, ss.day_of_week, ss.start_time, ss.end_time, ss.hall_id,
                 lower(ss.validity) AS valid_from, upper(ss.validity) AS valid_to
            FROM schedule_slots ss
           WHERE ss.group_id = $1 AND ss.org_id = $2 AND ss.validity @> $3::date
@@ -471,12 +460,12 @@ pub async fn set_schedule_from(
     for slot in slots.iter().filter(|it| !kept.contains(&it.key())) {
         sqlx::query(
             "INSERT INTO schedule_slots (id, org_id, group_id, day_of_week, start_time, end_time, hall_id, validity)
-             VALUES ($1, $2, $3, $4::day_of_week, $5, $6, $7, daterange($8::date, NULL::date))",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, daterange($8::date, NULL::date))",
         )
         .bind(SlotId::generate())
         .bind(ctx.org_id)
         .bind(group_id)
-        .bind(day_name(slot.day_of_week))
+        .bind(slot.day_of_week)
         .bind(slot.start_at.to_sqlx())
         .bind(slot.end_at.to_sqlx())
         .bind(slot.hall_id)
@@ -828,10 +817,10 @@ mod tests {
         .await
         .unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(group.branch_id(), f.ctx.branch_id);
+        assert_eq!(group.branch_id, f.ctx.branch_id);
         let mut conn = f.db.pool.acquire().await.unwrap();
         let loaded = by_id(&f.ctx, &mut conn, id).await.unwrap();
-        assert_eq!(loaded.name(), "Мини");
+        assert_eq!(loaded.name, "Мини");
         assert_eq!(loaded.disciplines, vec![discipline]);
         assert_eq!(loaded.employee_ids, vec![coach]);
         assert!(!loaded.shown_in_widgets);

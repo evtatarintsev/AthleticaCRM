@@ -39,6 +39,7 @@ pub enum CustomFieldValue {
         /// Ключ поля.
         field_key: CustomFieldKey,
         /// Значение.
+        #[serde(with = "crate::time::date")]
         value: Date,
     },
     /// Значение из списка вариантов.

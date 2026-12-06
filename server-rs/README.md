@@ -22,8 +22,8 @@ Cargo workspace из шести крейтов по слоям (design.md, D2). 
 
 `core` (ID, `Money`, умные конструкторы, `AppError`, `Clock`, `Lang`, права, контексты запроса `auth.rs`,
 фикстура тестов `testing.rs`), каркас `i18n` и в `server` — HTTP-слой ошибок, `Accept-Language`, конфигурация,
-`AppState`, аутентификация (`auth/`), тестовый хук часов и `athletica serve` — группа 3; `api`, `domain`, `read`
-пока заглушки. Проверить граф:
+`AppState`, аутентификация (`auth/`), тестовый хук часов и `athletica serve` — группа 3; код `api` — эмиттер
+`axum` (группа 2, см. «Сгенерированный код»); `domain`, `read` пока заглушки. Проверить граф:
 
 ```bash
 cargo tree --depth 1 -p read    # нет domain
@@ -63,6 +63,34 @@ cargo fmt --all                       # форматирование
 `server/src/main.rs`, реализаций часов `core/src/clock*`, каталогов `security/`, `auth/`, `clientapp/codes/`
 и `assistant/provider/`, а также `now()`/`CURRENT_DATE`/`CURRENT_TIMESTAMP` (ключевые слова SQL — заглавными) в `domain` и `read`, кроме
 очередей `domain/src/events/` и `domain/src/mail/`.
+
+## Сгенерированный код
+
+`crates/api/src/generated/` пишет эмиттер `typespec/emitters/axum` по спеке `typespec/main.tsp` и привязкам
+`typespec/bindings/rust.tsp` (`mise run generate`, см. `typespec/README.md`); каталог коммитится, CI-job
+`contracts` сверяет его с перегенерацией. Руками не правится. Рядом — рукописный `crates/api/src/support.rs`:
+`Call` (запрос и заголовки ответа — аналог `RoutingCall`), разбор тела, query, path и заголовков, ответы.
+
+- `models.rs` — модели serde: необязательное поле — `Option` с `#[serde(default)]`, поле с дефолтом — значение
+  по умолчанию, обязательное `T | null` — `Option` без дефолта (пропуск — 400, как в kotlinx); в ответ пишутся
+  все поля, `None` — явным `null`, как `serverJson` (`encodeDefaults`); неизвестные поля запроса игнорируются;
+  `@discriminated` union — `enum` с `#[serde(tag = …)]`, `Record<T>` — `IndexMap` (порядок ключей Kotlin).
+- `<группа>.rs` на каждый `interface` спеки — `pub trait XxxApi` (метод получает `&mut Call`, контекст схемы
+  аутентификации — `EmployeeCtx` или `ClientAccountCtx` — и параметры операции) и
+  `xxx_routes(api: Arc<S>, auth: Arc<R: AuthResolver>) -> Router`: контекст строится до разбора запроса
+  (401 раньше 400), отказ разбора — 400 `INVALID_REQUEST`, `void` — 200 и `{}`, multipart — `Multipart`
+  реализации, файл — `Vec<u8>` (`Content-Type` из спеки или, если типов несколько, от реализации).
+
+Модуль `generated` подключён с `#[rustfmt::skip]` и `#[allow(missing_docs, …)]` (`crates/api/src/lib.rs`):
+документация — doc-комментарии спеки, а у большинства схем их нет; имена (`…Schema` у вариантов, число
+параметров операции) задаёт спека, а не код. Формат вывода — эмиттера, не rustfmt.
+
+Даты, время и ID в JSON и параметрах разбираются строго, как Kotlin: `athletica_core::time::{LocalDate,
+LocalTime, Instant}` и ID-типы `core` (`ids::parse_uuid`). Паритет проверяет `crates/api/tests/kotlin_json.rs`
+на ответах Kotlin `serverJson` (`tests/fixtures/kotlin_json.json`, генератор — `GenerateRustJsonFixture.kt`).
+Сознательные отличия на негодном вводе (Rust — 400, Kotlin принимает): число и `true`/`false` в кавычках
+(`"minorUnits":"100"`), повторённое поле объекта (Kotlin берёт последнее), год из пяти цифр (`+10000-01-01`,
+вне диапазона jiff). Клиенты из спеки так не пишут.
 
 ## Запуск
 

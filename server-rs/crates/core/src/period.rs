@@ -6,13 +6,16 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::errors::AppError;
+use crate::time::LocalDate;
 
 /// Диапазон дат, включительно с обеих сторон; пересечение года допустимо (29 дек — 5 янв для дней рождения).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DateRange {
     /// Начало диапазона (включительно).
+    #[serde(with = "crate::time::date")]
     pub from: Date,
     /// Конец диапазона (включительно).
+    #[serde(with = "crate::time::date")]
     pub to: Date,
 }
 
@@ -29,9 +32,9 @@ pub struct Validity {
 /// JSON-форма периода: `{"from": ..., "to": ...}`.
 #[derive(Serialize, Deserialize)]
 struct ValidityJson {
-    from: Date,
+    from: LocalDate,
     #[serde(default)]
-    to: Option<Date>,
+    to: Option<LocalDate>,
 }
 
 impl Validity {
@@ -70,15 +73,15 @@ impl TryFrom<ValidityJson> for Validity {
     type Error = AppError;
 
     fn try_from(value: ValidityJson) -> Result<Self, Self::Error> {
-        Self::of(value.from, value.to)
+        Self::of(value.from.0, value.to.map(|to| to.0))
     }
 }
 
 impl From<Validity> for ValidityJson {
     fn from(value: Validity) -> Self {
         Self {
-            from: value.from,
-            to: value.to,
+            from: LocalDate(value.from),
+            to: value.to.map(LocalDate),
         }
     }
 }

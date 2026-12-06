@@ -16,11 +16,11 @@
 
 ## 2. Эмиттер `axum`
 
-- [ ] 2.1 Создать `typespec/bindings/rust.tsp` с привязками всех скаляров `kotlin.tsp` к типам `core`; проверка: каждый скаляр из `kotlin.tsp` имеет привязку (golden-тест на полный список)
-- [ ] 2.2 Реализовать `typespec/emitters/axum`: модели serde, объединения, `Option` для необязательных полей; проверка: golden-тесты в `mise run typespec-test`, сгенерированные модели компилируются
-- [ ] 2.3 Генерировать трейты `XxxApi` и `xxx_routes()` с разбором тела/query, контекстом по схеме аутентификации, multipart и файловыми ответами как в ktor-эмиттере; проверка: golden-тесты, `cargo build -p api`
-- [ ] 2.4 Подключить эмиттер к `mise run generate` (вывод в `server-rs/crates/api/src/generated/`) и к CI-job `contracts`; проверка: `mise run generate` без изменений в дереве после коммита, job `contracts` падает на рассинхроне
-- [ ] 2.5 Обновить `typespec/README.md` (эмиттер axum и привязки); проверка: описанные команды выполняются как написано
+- [x] 2.1 Создать `typespec/bindings/rust.tsp` с привязками всех скаляров `kotlin.tsp` к типам `core`; проверка: каждый скаляр из `kotlin.tsp` имеет привязку (golden-тест на полный список)
+- [x] 2.2 Реализовать `typespec/emitters/axum`: модели serde, объединения, `Option` для необязательных полей; проверка: golden-тесты в `mise run typespec-test`, сгенерированные модели компилируются
+- [x] 2.3 Генерировать трейты `XxxApi` и `xxx_routes()` с разбором тела/query, контекстом по схеме аутентификации, multipart и файловыми ответами как в ktor-эмиттере; проверка: golden-тесты, `cargo build -p api`
+- [x] 2.4 Подключить эмиттер к `mise run generate` (вывод в `server-rs/crates/api/src/generated/`) и к CI-job `contracts`; проверка: `mise run generate` без изменений в дереве после коммита, job `contracts` падает на рассинхроне
+- [x] 2.5 Обновить `typespec/README.md` (эмиттер axum и привязки); проверка: описанные команды выполняются как написано
 
 ## 3. Ядро: `core`, `i18n`, ошибки, хранилище, аутентификация
 

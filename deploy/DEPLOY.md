@@ -437,10 +437,11 @@ bash scripts/renew-certificates.sh --install-cron
 - **Сессии общие**: оба сервера проверяют одни токены (`JWT_SECRET`) и одну таблицу сессий; данные базы ни один
   не держит в памяти, так что изменение через один сервер видно другому со следующего запроса.
 
-`location` раздела на Rust (по образцу соседних; `$upstream_rs` — своя переменная, чтобы не путать с `$upstream`):
+Переведённые разделы — regex-`location`-ы со списком префиксов, по одной на раздел (`$upstream_rs` — своя
+переменная, чтобы не путать с `$upstream`); список повторяется в `dev/nginx/dev.conf`:
 
 ```nginx
-location /api/<раздел>/ {
+location ~ ^/api/(<префикс>|<префикс>)/ {
     resolver           127.0.0.11 valid=10s;
     set $upstream_rs   http://server-rs:8080;
     proxy_pass         $upstream_rs;

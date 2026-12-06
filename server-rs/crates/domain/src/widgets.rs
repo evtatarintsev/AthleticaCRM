@@ -5,6 +5,8 @@
 //! требуют права `CAN_MANAGE_WIDGETS`; аудит пишет сам агрегат в транзакции команды, публичный ключ в журнал
 //! не попадает.
 
+use std::collections::HashSet;
+
 use athletica_core::auth::EmployeeCtx;
 use athletica_core::errors::AppError;
 use athletica_core::ids::{BranchId, GroupId, ScheduleWidgetId};
@@ -341,21 +343,18 @@ fn new_key() -> String {
     Base64UrlUnpadded::encode_string(&bytes)
 }
 
-/// Группы [ids] без повторов, в порядке первого появления (`distinct()`).
+/// Группы [ids] без повторов, в порядке первого появления (`distinct()`); за линейное время — список приходит
+/// из тела запроса и может быть длинным.
 fn distinct(ids: &[GroupId]) -> Vec<Uuid> {
-    let mut unique: Vec<Uuid> = Vec::with_capacity(ids.len());
-    ids.iter().for_each(|id| {
-        if !unique.contains(&id.0) {
-            unique.push(id.0);
-        }
-    });
-    unique
+    let mut seen = HashSet::with_capacity(ids.len());
+    ids.iter()
+        .map(|id| id.0)
+        .filter(|id| seen.insert(*id))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use athletica_core::auth::EmployeePermissions;
     use athletica_core::testing::TestDb;
 

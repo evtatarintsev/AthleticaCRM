@@ -23,7 +23,8 @@ Cargo workspace из шести крейтов по слоям (design.md, D2). 
 `core` (ID, `Money`, умные конструкторы, `AppError`, `Clock`, `Lang`, права, контексты запроса `auth.rs`,
 фикстура тестов `testing.rs`), каркас `i18n` и в `server` — HTTP-слой ошибок, `Accept-Language`, конфигурация,
 `AppState`, аутентификация (`auth/`), тестовый хук часов и `athletica serve` — группа 3; код `api` — эмиттер
-`axum` (группа 2, см. «Сгенерированный код»); `domain`, `read` пока заглушки. Проверить граф:
+`axum` (группа 2, см. «Сгенерированный код»); `domain`, `read` и реализации `XxxApi` наполняются по разделам
+(«Перевод раздела»). Проверить граф:
 
 ```bash
 cargo tree --depth 1 -p read    # нет domain
@@ -94,6 +95,49 @@ LocalTime, Instant}` и ID-типы `core` (`ids::parse_uuid`). Паритет �
 `"true"`), булевы без учёта регистра (`TRUE`), целые с экспонентой (`1e2`), дробные через `String.toDouble()`;
 часть этого serde_json не пропускает уже как синтаксис, паритет потребовал бы своего лексера. Год из пяти цифр
 (`+10000-01-01`) вне диапазона jiff. Клиенты из спеки так не пишут.
+
+## Перевод раздела
+
+Раздел 1 «Справочники» (Branches, Halls, Disciplines, SportCatalog, LeadSources, AttendanceLabels, CustomFields) —
+образец для следующих разделов. Kotlin-поведение переносится 1:1: тот же SQL, скоуп по организации (и филиалу,
+где он есть в Kotlin), коды ошибок, тексты, записи аудита; права проверяются там же, где в Kotlin (у раздела 1
+их нет). Шаблоны:
+
+- **Агрегат** — [`crates/domain/src/branches.rs`](crates/domain/src/branches.rs): структура с приватными полями
+  и `FromRow`; конструктор `new` и копии-изменения (`renamed`) без записи; команды `save`/`delete` —
+  `async fn(&self, ctx: &EmployeeCtx, tx: &mut PgConnection)`; репозиторий — свободные функции модуля
+  (`by_id`, `by_ids`), без трейта. Ожидаемое нарушение ограничения — `.on_violation("имя", || AppError::domain(…))`,
+  тексты — из `i18n` на `ctx.lang`. Аудит пишет сам агрегат в той же транзакции —
+  [`crates/domain/src/audit.rs`](crates/domain/src/audit.rs) (в Kotlin — декораторы `AuditXxx`), снимок — `json!`
+  с теми же ключами, что `@Serializable`-класс Kotlin. Бизнес-время агрегат получает аргументом
+  (`save(…, now: Timestamp)` в [`attendance_labels.rs`](crates/domain/src/attendance_labels.rs)), а не часами.
+  Умный конструктор домена с локализованной ошибкой — `LeadSourceDescription::parse(raw, lang)` в
+  [`lead_sources.rs`](crates/domain/src/lead_sources.rs); формат JSON-колонок — в `core`
+  (`CustomFieldDefinition::config`, `compact_json` — запись Kotlin `appJson` без значений по умолчанию), набор
+  целиком с аудитом разницы — [`custom_fields.rs`](crates/domain/src/custom_fields.rs).
+- **Проекция** — [`crates/read/src/refdata.rs`](crates/read/src/refdata.rs): функция
+  `async fn(ctx, conn: &mut PgConnection, …) -> Result<Модель api, AppError>`, один SQL со скоупом по
+  `ctx.org_id`, строки — кортежи `query_as`, собранные в модель `api`; правило видимости — в том же SQL
+  (`branches`: доступные сотруднику филиалы). Данные без БД — тоже проекция
+  ([`sport_catalog.rs`](crates/read/src/sport_catalog.rs)).
+- **Реализация `XxxApi`** — [`crates/server/src/refdata.rs`](crates/server/src/refdata.rs): трейты раздела
+  реализованы на [`AppState`](crates/server/src/state.rs) (как `xxxApi(di.…)` в Kotlin). Команда:
+  разбор ввода (`LeadSourceDescription::parse`) → `self.db.begin()` → агрегат → `tx.commit()`; ошибка `?`
+  откатывает транзакцию на drop. Чтение: `self.db.acquire()` → проекция. Время — `self.clock.now()`.
+  `routes(&state)` раздела подключается в `app()` ([`lib.rs`](crates/server/src/lib.rs)); тест модуля
+  перечисляет все операции раздела по спеке и проверяет, что каждая смонтирована (401 без токена, а не 404).
+- **DB-тест** — `#[cfg(test)] mod tests` рядом с кодом (один тестовый бинарник на крейт),
+  `#[tokio::test]`, `TestDb::new()` и `db.ctx()` (организация и пользователь в базе, контекст сотрудника —
+  [`core/src/testing.rs`](crates/core/src/testing.rs)); пример — тесты в `branches.rs` и `read/src/refdata.rs`.
+  После ожидаемой ошибки SQL транзакция прервана — дальше новая `db.pool.begin()`; аудит проверяется
+  запросом к `audit_logs`. Порт Kotlin-тестов — по смыслу, не построчно.
+- **Тексты** — модуль раздела в `i18n` ([`crates/i18n/src/refdata.rs`](crates/i18n/src/refdata.rs)), константа
+  `Text` на ключ `Messages`, шаблон — функция с `match lang`.
+- **nginx** — одна regex-`location` раздела со списком префиксов в `deploy/nginx/prod.conf.template` и
+  `dev/nginx/dev.conf` (порядок — `deploy/DEPLOY.md`, раздел 9).
+
+Доменных событий раздел 1 не ставит; тест формата `payload`/`event_type` (design.md, D12) появляется с первым
+разделом, который их ставит.
 
 ## Запуск
 
@@ -176,3 +220,10 @@ rustc с 1.90 сам линкует через rust-lld; mold подключае
 
 После каждого переведённого раздела сюда добавляется строка: время инкрементальной пересборки с тестами
 после правки в домене раздела.
+
+| Раздел | правка в `domain` → `cargo nextest run` (все крейты) | → `cargo nextest run -p domain` |
+|---|---|---|
+| 1. Справочники (139 тестов, из них 14 в `domain`) | 4,8–5,9 с | 2,2–3,7 с |
+
+Замер раздела 1 — правка `crates/domain/src/halls.rs`, три прогона, машина под нагрузкой соседних сборок
+(load average ~15); время включает прогон тестов (≈1–2 с всех, 0,9 с `domain`).

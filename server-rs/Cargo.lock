@@ -339,6 +339,12 @@ version = "0.0.0"
 dependencies = [
  "athletica-core",
  "i18n",
+ "jiff",
+ "jiff-sqlx",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -1334,6 +1340,9 @@ dependencies = [
  "api",
  "athletica-core",
  "i18n",
+ "sqlx",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

@@ -64,6 +64,22 @@ impl TestDb {
     pub fn name(&self) -> &str {
         &self.name
     }
+
+    /// Контекст сотрудника новой организации — то, что нужно почти каждому DB-тесту раздела: организация и
+    /// пользователь (на него ссылается журнал аудита) есть в базе, остальное — как у [`employee_ctx`].
+    pub async fn ctx(&self) -> anyhow::Result<EmployeeCtx> {
+        let ctx = employee_ctx(OrgId::generate());
+        sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, 'Организация')")
+            .bind(ctx.org_id)
+            .execute(&self.pool)
+            .await?;
+        sqlx::query("INSERT INTO users (id, login, password_hash) VALUES ($1, $2, '')")
+            .bind(ctx.user_id)
+            .bind(ctx.user_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(ctx)
+    }
 }
 
 impl Drop for TestDb {

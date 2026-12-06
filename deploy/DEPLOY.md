@@ -437,10 +437,11 @@ bash scripts/renew-certificates.sh --install-cron
 - **Сессии общие**: оба сервера проверяют одни токены (`JWT_SECRET`) и одну таблицу сессий; данные базы ни один
   не держит в памяти, так что изменение через один сервер видно другому со следующего запроса.
 
-`location` раздела на Rust (по образцу соседних; `$upstream_rs` — своя переменная, чтобы не путать с `$upstream`):
+Переведённые разделы — regex-`location`-ы со списком префиксов, по одной на раздел (`$upstream_rs` — своя
+переменная, чтобы не путать с `$upstream`); список повторяется в `dev/nginx/dev.conf`:
 
 ```nginx
-location /api/<раздел>/ {
+location ~ ^/api/(<префикс>|<префикс>)/ {
     resolver           127.0.0.11 valid=10s;
     set $upstream_rs   http://server-rs:8080;
     proxy_pass         $upstream_rs;
@@ -473,7 +474,8 @@ docker compose -f docker-compose.prod.yaml logs --tail=50 server-rs
 
 ### Откат раздела
 
-Вернуть `location`-ы раздела на `http://server:8080` (revert коммита переключения) и выкатить push в `master`.
+Убрать `location` раздела (или его префиксы из regex) в `nginx/prod.conf.template` и `dev/nginx/dev.conf` — пути
+уйдут в общий `location /api/` на Kotlin — и выкатить push в `master`.
 Kotlin-код раздела не удаляется до конца перехода, схема и данные общие, поэтому откат не требует миграций:
 данные, записанные Rust, Kotlin читает как свои. Править шаблон nginx на сервере нельзя (раздел 3) — только
 через репозиторий; при срочном откате без автодеплоя скопировать исправленный шаблон с локальной машины и

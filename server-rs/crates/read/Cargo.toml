@@ -9,6 +9,12 @@ publish.workspace = true
 athletica-core.workspace = true
 i18n.workspace = true
 api.workspace = true
+sqlx.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+athletica-core = { workspace = true, features = ["test-support"] }
+tokio.workspace = true
 
 [lints]
 workspace = true

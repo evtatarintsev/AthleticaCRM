@@ -2,6 +2,7 @@
 
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
 
 use crate::values::CustomFieldKey;
 
@@ -207,7 +208,64 @@ impl CustomFieldDefinition {
             | Self::Select { common, .. } => common,
         }
     }
+
+    /// Тип поля — значение enum `custom_field_type` колонки `field_type` и дискриминатор `fieldType`.
+    pub fn field_type(&self) -> &'static str {
+        match self {
+            Self::Text { .. } => "text",
+            Self::Number { .. } => "number",
+            Self::Date { .. } => "date",
+            Self::Bool { .. } => "boolean",
+            Self::Phone { .. } => "phone",
+            Self::Email { .. } => "email",
+            Self::Url { .. } => "url",
+            Self::Select { .. } => "select",
+        }
+    }
+
+    /// JSON определения в записи Kotlin `appJson` (`encodeDefaults = false`): без значений по умолчанию —
+    /// `null`, флагов `false` и пустых `options`. Так определение лежит в журнале аудита, а без общих полей —
+    /// в колонке `config` ([`Self::config`]).
+    pub fn compact_json(&self) -> Map<String, Value> {
+        let Ok(Value::Object(mut json)) = serde_json::to_value(self) else {
+            unreachable!("определение поля пишется в JSON-объект");
+        };
+        json.retain(|_, value| {
+            !matches!(value, Value::Null | Value::Bool(false)) && *value != json!([])
+        });
+        json
+    }
+
+    /// Настройки типа для колонки `config`: [`Self::compact_json`] без общих полей, у которых свои колонки.
+    pub fn config(&self) -> Map<String, Value> {
+        let mut json = self.compact_json();
+        json.retain(|key, _| !COMMON_KEYS.contains(&key.as_str()));
+        json
+    }
+
+    /// Определение из строки таблицы: тип [field_type], настройки [config] и общие поля [common] из своих колонок.
+    pub fn from_db(
+        field_type: &str,
+        mut config: Map<String, Value>,
+        common: CustomFieldCommon,
+    ) -> Result<Self, serde_json::Error> {
+        if let Value::Object(common) = serde_json::to_value(common)? {
+            config.extend(common);
+        }
+        config.insert("fieldType".into(), field_type.into());
+        serde_json::from_value(Value::Object(config))
+    }
 }
+
+/// Общие поля определения в JSON: в БД у них свои колонки, в `config` они не пишутся.
+const COMMON_KEYS: [&str; 6] = [
+    "fieldType",
+    "fieldKey",
+    "label",
+    "isRequired",
+    "isSearchable",
+    "isSortable",
+];
 
 #[cfg(test)]
 mod tests {
@@ -289,6 +347,36 @@ mod tests {
             serde_json::from_str(r#"{"fieldType":"boolean","fieldKey":"vip","label":"VIP"}"#)
                 .unwrap();
         assert!(matches!(flag, CustomFieldDefinition::Bool { ref common } if !common.is_required));
+    }
+
+    #[test]
+    fn db_columns_like_kotlin_app_json() {
+        let select: CustomFieldDefinition = serde_json::from_str(
+            r#"{"fieldType":"select","fieldKey":"size","label":"Размер","isRequired":true,"options":["S","M"]}"#,
+        )
+        .unwrap();
+        assert_eq!(select.field_type(), "select");
+        assert_eq!(
+            Value::Object(select.config()),
+            json!({"options": ["S", "M"]})
+        );
+        assert_eq!(
+            Value::Object(select.compact_json()),
+            json!({"fieldType": "select", "fieldKey": "size", "label": "Размер", "isRequired": true, "options": ["S", "M"]})
+        );
+        let text: CustomFieldDefinition = serde_json::from_str(
+            r#"{"fieldType":"text","fieldKey":"nick","label":"Ник","maxLength":20}"#,
+        )
+        .unwrap();
+        assert_eq!(Value::Object(text.config()), json!({"maxLength": 20}));
+        let empty: CustomFieldDefinition =
+            serde_json::from_str(r#"{"fieldType":"select","fieldKey":"e","label":"E"}"#).unwrap();
+        assert_eq!(Value::Object(empty.config()), json!({}));
+
+        let restored =
+            CustomFieldDefinition::from_db("select", select.config(), select.common().clone())
+                .unwrap();
+        assert_eq!(restored, select);
     }
 
     #[test]

@@ -12,6 +12,7 @@
 //! Тексты раздела переносятся вместе с разделом, который их использует.
 
 pub mod clientapp;
+pub mod refdata;
 
 pub use athletica_core::lang::Lang;
 

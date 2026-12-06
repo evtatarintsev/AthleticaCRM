@@ -134,7 +134,9 @@ api_enum! {
         Expired,
     }
 
-    /// Применимость метки посещаемости к состоянию отметки.
+    /// Применимость метки посещаемости к состоянию отметки; в БД — enum `attendance_label_scope`.
+    #[derive(sqlx::Type)]
+    #[sqlx(type_name = "attendance_label_scope", rename_all = "lowercase")]
     AttendanceLabelScope {
         /// Метка уточняет присутствие (опоздал, ушёл раньше).
         Present,

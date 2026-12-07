@@ -1012,8 +1012,9 @@ design.md, D15): `serve`, `admin org find|credit|debit|seed`, `admin user reset-
 `admin events retry-failed`. Код — [`crates/server/src/cli/`](crates/server/src/cli/) (clap derive), корень —
 `main.rs`. Команды `admin` поднимают только пул базы из `POSTGRES_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
 (обязательны, без значений по умолчанию, как `AdminDi.fromEnv`) — без HTTP-порта, хранилища, миграций и воркеров;
-справка и ошибки разбора базу не открывают. Ошибка разбора и вызов без подкоманды — stderr и код 1 (как clikt;
-clap по умолчанию даёт 2). Корректировка баланса — `domain::org_balance::adjust` (`admin_credit`/`admin_debit`,
+справка и ошибки разбора базу не открывают. Вызов группы без подкоманды (`athletica`, `athletica admin`) — её
+справка в stdout и код 0, ошибка разбора — stderr и код 1, подкоманды `help` нет (как clikt; clap по умолчанию
+даёт код 2, справку без подкоманды пишет в stderr и добавляет `help`). Корректировка баланса — `domain::org_balance::adjust` (`admin_credit`/`admin_debit`,
 без аудита, как в Kotlin), наполнение — `server::demo` на системных часах, перезапуск событий —
 `domain::events::outbox::retry_failed`. Пароль `reset-password` — `rpassword` с терминала; без терминала —
 строкой из stdin, подсказка в stderr. Тесты запускают бинарник над базой теста (`tests/cli.rs`).
@@ -1027,7 +1028,9 @@ cargo run -q --bin athletica -- admin events retry-failed   # из server-rs/
 Отличия от Kotlin: тексты справки и ошибок разбора — clap (`error: unrecognized subcommand`,
 `the following required arguments were not provided`, `unexpected argument`) вместо clikt; сумма
 `credit`/`debit` — точное десятичное `Decimal` вместо `Double` (округление до копеек — половина вверх, как
-`roundToLong`); без терминала подсказки пароля идут в stderr (у mordant — в stdout). До 14.5 `mise run admin` и `server/bin/athletica` по-прежнему запускают Kotlin CLI.
+`roundToLong`, но `1.005` — `1,01 ₽`, у `Double` — `1,00 ₽`); без терминала подсказки пароля идут в stderr (у
+mordant — в stdout); недоступная база — ошибка команды с кодом 1 до первого запроса (у Kotlin пул ленивый: `find`
+печатает «Ошибка при поиске» по каждому запросу и выходит с 0). До 14.5 `mise run admin` и `server/bin/athletica` по-прежнему запускают Kotlin CLI.
 
 ## DB-тесты
 

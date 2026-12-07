@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use anyhow::Context;
 use athletica_core::errors::AppError;
 use athletica_core::ids::OrgId;
+use clap::error::ErrorKind;
 use clap::{Parser, Subcommand};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -22,7 +23,7 @@ pub use org::OrgCommand;
 
 /// AthleticaCRM: веб-сервер и административные команды.
 #[derive(Debug, Parser)]
-#[command(name = "athletica")]
+#[command(name = "athletica", disable_help_subcommand = true)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -77,10 +78,15 @@ pub enum EventsCommand {
     },
 }
 
-/// Команда из аргументов процесса. Справка печатается в stdout с кодом 0; ошибка разбора и вызов без
-/// подкоманды — в stderr с кодом 1 (clikt; clap по умолчанию выходит с 2).
+/// Команда из аргументов процесса. Справка, в том числе при вызове группы без подкоманды, печатается в stdout
+/// с кодом 0; ошибка разбора — в stderr с кодом 1, как у clikt (clap по умолчанию выходит с 2 и справку без
+/// подкоманды пишет в stderr).
 pub fn parse() -> Result<Command, ExitCode> {
     Cli::try_parse().map(|cli| cli.command).map_err(|err| {
+        if err.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand {
+            print!("{}", err.render());
+            return ExitCode::SUCCESS;
+        }
         let _ = err.print();
         if err.use_stderr() {
             ExitCode::FAILURE

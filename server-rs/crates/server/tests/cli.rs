@@ -127,12 +127,25 @@ fn help_works_without_database_env() {
     }
 }
 
+/// Без подкоманды — справка уровня в stdout и код 0, как у clikt; подкоманды `help` у clikt нет.
 #[test]
-fn no_arguments_print_help_and_fail() {
-    let run = athletica(None, &[], "");
-    assert_eq!(run.code, 1);
-    assert_eq!(run.stdout, "");
-    assert!(run.stderr.contains("serve") && run.stderr.contains("admin"));
+fn no_subcommand_prints_help() {
+    for (args, commands) in [
+        (&[][..], &["serve", "admin"][..]),
+        (&["admin"], &["org", "user", "events"]),
+        (&["admin", "org"], &["find", "credit", "debit", "seed"]),
+    ] {
+        let run = athletica(None, args, "");
+        assert_eq!(run.code, 0, "{args:?}: {}", run.stderr);
+        assert_eq!(run.stderr, "", "{args:?}");
+        commands
+            .iter()
+            .for_each(|it| assert!(run.stdout.contains(it), "{args:?}: {it}"));
+        assert!(!run.stdout.contains("Print this message"), "{args:?}");
+    }
+    let help = athletica(None, &["help"], "");
+    assert_eq!(help.code, 1);
+    assert!(help.stderr.contains("unrecognized subcommand"));
 }
 
 #[test]

@@ -90,6 +90,7 @@ quiet = true
 description = "Административные команды Rust-сервера (server-rs/): mise run admin-rs org find ЦР (для --help: mise run admin-rs -- --help)"
 dir = "server-rs"
 run = "cargo run -q --bin athletica -- admin"
+quiet = true
 
 [tasks.web]
 description = "Dev-сервер фронтенда"

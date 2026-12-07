@@ -85,11 +85,14 @@ pub async fn sync(org_id: OrgId, tx: &mut PgConnection, today: Date) -> Result<(
     Ok(())
 }
 
-/// Организации, у которых есть группы, — их обходит ежедневная сверка (`syncAllSchedules`).
+/// Организации, у которых есть группы, по возрастанию идентификатора — их обходит ежедневная сверка
+/// (`syncAllSchedules`).
 pub async fn orgs_with_groups(conn: &mut PgConnection) -> Result<Vec<OrgId>, AppError> {
-    Ok(sqlx::query_scalar("SELECT DISTINCT org_id FROM groups")
-        .fetch_all(conn)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT DISTINCT org_id FROM groups ORDER BY org_id")
+            .fetch_all(conn)
+            .await?,
+    )
 }
 
 /// Создаёт занятия на все подходящие даты периодов слотов внутри окна [today]..[horizon].

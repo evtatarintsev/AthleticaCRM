@@ -133,4 +133,42 @@ mod tests {
         workers.run_job_once(JOB).await.unwrap();
         assert_eq!(dates(db, f.ctx.org_id).await, own);
     }
+
+    #[tokio::test]
+    async fn failure_of_one_org_does_not_stop_others() {
+        let f = MembershipFixture::new().await.unwrap();
+        let db = &f.db.pool;
+        monday_slot(db, f.ctx.org_id, f.group_id, f.hall_id).await;
+        let (other, other_group) = f.other_org().await.unwrap();
+        let other_hall = HallId::generate();
+        sqlx::query("INSERT INTO halls (id, org_id, branch_id, name) VALUES ($1, $2, $3, 'Зал')")
+            .bind(other_hall)
+            .bind(other.org_id)
+            .bind(other.branch_id)
+            .execute(db)
+            .await
+            .unwrap();
+        monday_slot(db, other.org_id, other_group, other_hall).await;
+        // Первая по порядку обхода организация падает на вставке занятий.
+        let (broken, healthy) = if f.ctx.org_id < other.org_id {
+            (f.ctx.org_id, other.org_id)
+        } else {
+            (other.org_id, f.ctx.org_id)
+        };
+        sqlx::raw_sql(&format!(
+            "CREATE FUNCTION fail_sessions() RETURNS trigger LANGUAGE plpgsql
+                 AS $$ BEGIN RAISE EXCEPTION 'сбой сверки'; END $$;
+             CREATE TRIGGER fail_sessions BEFORE INSERT ON sessions FOR EACH ROW
+                 WHEN (NEW.org_id = '{broken}') EXECUTE FUNCTION fail_sessions();"
+        ))
+        .execute(db)
+        .await
+        .unwrap();
+        let clock = SettableClock::new("2026-10-20T06:00:00Z".parse().unwrap());
+
+        sync_all(db, clock.as_ref()).await.unwrap();
+
+        assert!(dates(db, broken).await.is_empty());
+        assert_eq!(dates(db, healthy).await.len(), 13);
+    }
 }

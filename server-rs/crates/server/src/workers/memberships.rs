@@ -562,6 +562,28 @@ mod tests {
             .unwrap();
             assert_eq!((remaining, retries), (1, 1));
         }
+
+        #[tokio::test]
+        async fn parallel_reconciliations_of_one_participation_debit_once() {
+            let env = Env::new().await;
+            let client = env.f.client().await.unwrap();
+            let id = env.issue(client, |_| {}).await;
+            let session = env.attended(client, oct(16)).await;
+            let (db, org_id) = (&env.f.db.pool, env.f.ctx.org_id);
+
+            let (first, second) = tokio::join!(
+                reconcile(db, env.clock.as_ref(), org_id, session, client),
+                reconcile(db, env.clock.as_ref(), org_id, session, client),
+            );
+
+            first.unwrap();
+            second.unwrap();
+            assert_eq!(env.f.debit_rows(session, client).await.unwrap(), 1);
+            assert_eq!(
+                env.f.reload(id).await.unwrap().terms().sessions_remaining,
+                Some(7)
+            );
+        }
     }
 
     mod scheduler {

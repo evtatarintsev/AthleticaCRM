@@ -26,6 +26,12 @@ pub const BALANCE_CURRENCY_MISMATCH: Text = Text {
     en: "Amount currency does not match organization currency",
 };
 
+/// `BalanceAmountZero` — нулевая корректировка баланса администратором.
+pub const BALANCE_AMOUNT_ZERO: Text = Text {
+    ru: "Сумма корректировки не может быть нулевой",
+    en: "Adjustment amount cannot be zero",
+};
+
 /// `BalanceNoteRequired` — пустое описание операции по балансу.
 pub const BALANCE_NOTE_REQUIRED: Text = Text {
     ru: "Комментарий к корректировке обязателен",

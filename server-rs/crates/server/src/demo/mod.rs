@@ -62,9 +62,9 @@ use uuid::Uuid;
 
 pub use random::DemoRandom;
 
-/// Профиль объёма наполнения — `DemoProfile`. Регистрация берёт `Small`; `Medium` и `Large` — для команды
-/// `admin seed` (CLI задачи 14.2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Профиль объёма наполнения — `DemoProfile`. Регистрация берёт `Small`; все три — опция `--size` команды
+/// `admin org seed`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum DemoProfile {
     /// Небольшая организация: локальная проверка и демо-доступ.
     Small,

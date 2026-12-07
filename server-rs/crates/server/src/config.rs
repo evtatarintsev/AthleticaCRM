@@ -301,15 +301,22 @@ impl Config {
 
     /// Параметры подключения к базе: JDBC-адрес без префикса `jdbc:` и учётные данные из отдельных переменных.
     pub fn database_options(&self) -> anyhow::Result<PgConnectOptions> {
-        let url = self
-            .database_url
-            .strip_prefix("jdbc:")
-            .unwrap_or(&self.database_url);
-        Ok(PgConnectOptions::from_str(url)
-            .context("POSTGRES_URL — не адрес PostgreSQL")?
-            .username(&self.database_user)
-            .password(&self.database_password))
+        database_options(
+            &self.database_url,
+            &self.database_user,
+            &self.database_password,
+        )
     }
+}
+
+/// Параметры подключения к базе по адресу [url] (`POSTGRES_URL`, префикс `jdbc:` необязателен), пользователю
+/// [user] и паролю [password]; общие для `serve` и команд `admin`.
+pub fn database_options(url: &str, user: &str, password: &str) -> anyhow::Result<PgConnectOptions> {
+    let url = url.strip_prefix("jdbc:").unwrap_or(url);
+    Ok(PgConnectOptions::from_str(url)
+        .context("POSTGRES_URL — не адрес PostgreSQL")?
+        .username(user)
+        .password(password))
 }
 
 /// Порог долга кабинета из [value] в рублях (например `500` или `1.50`): точная сумма в копейках, строго больше

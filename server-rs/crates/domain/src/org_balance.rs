@@ -1,6 +1,6 @@
-//! Баланс организации, запись — аналог `DbOrgBalance` в части пополнения из платёжного шлюза (`replenish`) и
-//! списания за подтверждение входа в кабинет (`charge`). Чтение баланса — проекция `read::org_balance`;
-//! корректировка админом (`adjust`) переводится с CLI (задача 14.2).
+//! Баланс организации, запись — аналог `DbOrgBalance`: корректировка администратором из CLI (`adjust`), пополнение
+//! из платёжного шлюза (`replenish`) и списание за подтверждение входа в кабинет (`charge`). Чтение баланса —
+//! проекция `read::org_balance`.
 
 use athletica_core::auth::SystemCtx;
 use athletica_core::enums::{OrgBalanceOperationType, db_code};
@@ -9,10 +9,44 @@ use athletica_core::ids::RawUuid;
 use athletica_core::money::Money;
 use athletica_core::values::kotlin_trim;
 use i18n::payments::{
-    BALANCE_CHARGE_NOT_POSITIVE, BALANCE_CURRENCY_MISMATCH, BALANCE_NOTE_REQUIRED,
-    BALANCE_REPLENISH_NOT_POSITIVE,
+    BALANCE_AMOUNT_ZERO, BALANCE_CHARGE_NOT_POSITIVE, BALANCE_CURRENCY_MISMATCH,
+    BALANCE_NOTE_REQUIRED, BALANCE_REPLENISH_NOT_POSITIVE,
 };
 use sqlx::PgConnection;
+
+/// Корректирует баланс организации [ctx] на [amount] с описанием [description] и возвращает баланс после
+/// корректировки (`DbOrgBalance.adjust`, команды `admin org credit|debit`): положительная сумма — `admin_credit`,
+/// отрицательная — `admin_debit`. Сумма в валюте организации и не нулевая, описание не пустое; тексты ошибок —
+/// русские, как у `AdminRequestContext` Kotlin. Записи аудита нет, как в Kotlin: у CLI нет пользователя.
+pub async fn adjust(
+    ctx: &SystemCtx,
+    tx: &mut PgConnection,
+    amount: Money,
+    description: &str,
+) -> Result<Money, AppError> {
+    let lang = athletica_core::lang::Lang::Ru;
+    athletica_core::ensure!(
+        amount.currency == ctx.currency,
+        "BALANCE_CURRENCY_MISMATCH",
+        BALANCE_CURRENCY_MISMATCH.get(lang)
+    );
+    athletica_core::ensure!(
+        !amount.is_zero(),
+        "BALANCE_AMOUNT_ZERO",
+        BALANCE_AMOUNT_ZERO.get(lang)
+    );
+    athletica_core::ensure!(
+        !kotlin_trim(description).is_empty(),
+        "BALANCE_DESCRIPTION_REQUIRED",
+        BALANCE_NOTE_REQUIRED.get(lang)
+    );
+    let kind = if amount.is_positive() {
+        OrgBalanceOperationType::AdminCredit
+    } else {
+        OrgBalanceOperationType::AdminDebit
+    };
+    journaled(ctx, tx, amount, kind, description).await
+}
 
 /// Зачисляет [amount] из платёжного шлюза на баланс организации [ctx] с описанием [description] — операция
 /// `replenishment`. Только для системных обработчиков (вебхук): сумма в валюте организации, положительная,
@@ -171,6 +205,55 @@ mod tests {
                     Decimal::new(20_000, 2),
                     Decimal::new(30_000, 2),
                     "replenishment".to_owned()
+                ),
+            ]
+        );
+    }
+
+    /// `adjust`: зачисление и списание — `admin_credit`/`admin_debit`, баланс после копится; ноль, чужая валюта и
+    /// пустое описание отклоняются без записи.
+    #[tokio::test]
+    async fn adjust_journals_admin_credit_and_debit() {
+        let db = TestDb::new().await.unwrap();
+        let ctx = system(&db).await;
+        let mut tx = db.pool.begin().await.unwrap();
+        assert_eq!(
+            adjust(&ctx, &mut tx, rub(100_000), "Пополнение")
+                .await
+                .unwrap(),
+            rub(100_000)
+        );
+        assert_eq!(
+            adjust(&ctx, &mut tx, rub(-25_050), "Списание")
+                .await
+                .unwrap(),
+            rub(74_950)
+        );
+        for (amount, text, code) in [
+            (rub(0), "Ноль", "BALANCE_AMOUNT_ZERO"),
+            (
+                Money::new(100, Currency::Usd),
+                "Доллары",
+                "BALANCE_CURRENCY_MISMATCH",
+            ),
+            (rub(100), " ", "BALANCE_DESCRIPTION_REQUIRED"),
+        ] {
+            let error = adjust(&ctx, &mut tx, amount, text).await.unwrap_err();
+            assert_eq!(error.code(), code, "{text}");
+        }
+        tx.commit().await.unwrap();
+        assert_eq!(
+            journal(&db, &ctx).await,
+            [
+                (
+                    Decimal::new(100_000, 2),
+                    Decimal::new(100_000, 2),
+                    "admin_credit".to_owned()
+                ),
+                (
+                    Decimal::new(-25_050, 2),
+                    Decimal::new(74_950, 2),
+                    "admin_debit".to_owned()
                 ),
             ]
         );

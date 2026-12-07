@@ -28,6 +28,7 @@ pub mod smsaero;
 pub mod state;
 pub mod storage;
 pub mod tariffs;
+pub mod tasks;
 pub mod telegram;
 pub mod test_hooks;
 pub mod uploads;
@@ -70,7 +71,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(reports::routes(&state))
         .merge(payments::routes(&state))
         .merge(channels::routes(&state))
-        .merge(messaging::routes(&state));
+        .merge(messaging::routes(&state))
+        .merge(tasks::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

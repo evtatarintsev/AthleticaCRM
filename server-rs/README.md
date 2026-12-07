@@ -510,6 +510,35 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   уведомление «к закрытию») работают в процессе Kotlin по таблицам, а не через HTTP; доменных событий раздел не
   ставит ни в Kotlin, ни в Rust, так что формат outbox переключением не затронут.
 
+Раздел 6 «Задачи и коммуникации», задача 10.1 «Задачи и уведомления» — HTTP-слой
+[`crates/server/src/tasks.rs`](crates/server/src/tasks.rs) (все маршруты `TasksApi` и `NotificationsApi`), агрегат
+`domain::tasks` (аналог `DbTasks`, `DbTask`, `TaskState`: создание сотрудником или системой — `Actor`, правка, статусы,
+исполнитель, вложения, `complete_by_system`), уведомления `domain::notifications` (все виды `NotificationContent`,
+запись, уведомления сотрудника, прочтение — как `DbNotifications`), чтение `read::tasks` (список и карточка
+`TaskDetailRow`). Особенности:
+
+- **Видимость** — в проекциях, как в Kotlin: без `CAN_VIEW_ALL_TASKS` — свои задачи (исполнитель или автор) и все без
+  исполнителя, «только мои» — только свои; карточка — та же видимость, иначе `TASK_NOT_FOUND`. Филиалов у задач нет:
+  скоуп — организация. Команды проверяют права в агрегате (`CAN_MANAGE_TASKS`, автор или исполнитель; неназначенную
+  задачу можно только взять себе — захват не перезапишет параллельно назначенного, `TASK_ALREADY_ASSIGNED`).
+  Права на запись от видимости не зависят: сотрудник с `CAN_MANAGE_TASKS` без `CAN_VIEW_ALL_TASKS`, зная id чужой
+  назначенной задачи, меняет её массовыми командами (`status`, `assign`, `unassign`); одиночные (`update`, `attach`,
+  `detach`) откатываются — карточка после изменения отвечает `TASK_NOT_FOUND`. Так же в Kotlin; спеки `tasks` и
+  `employee-permissions` этого не запрещают, поэтому перенесено 1:1.
+- **Чужая организация** — клиент (создание и правка), исполнитель, файл вложения, задача и уведомление ищутся в
+  организации запроса: `CLIENT_NOT_FOUND`, `EMPLOYEE_NOT_FOUND`, `UPLOAD_NOT_FOUND`, `TASK_NOT_FOUND`, чужое
+  уведомление не видно и не отмечается. Новых утечек в Kotlin не найдено (клиент и файл исправлены раньше).
+- **Формат `notifications.content`** — запись kotlinx с `kind`; пишут и читают обе реализации, пока уведомления
+  ставят воркеры Kotlin. Эталоны каждого вида — [`crates/domain/testdata/notifications`](crates/domain/testdata/notifications):
+  Rust — `notifications::tests`, Kotlin — `RustNotificationContentTest`.
+- **Аудита и событий нет**, как в Kotlin. **Время** — создание, завершение, `updated_at` и прочтение уведомления —
+  `self.clock.now()`.
+- **Ссылки на вложения** карточки подписывает `FileStorage` после фиксации транзакции (`AppState::upload_response`).
+- Остаются воркерам и другим разделам: системные задачи «Проверить клиента» и «Закрыть журнал» (раздел 14), задачи
+  кабинета (раздел 7); уведомления «к закрытию» (14), `email_confirmed` (13), `client_app_login_suspended` (13.2) —
+  в Rust пока только читаются. Отличий в поведении от Kotlin нет: SQL, порядок проверок, коды и тексты (ошибки
+  задач — по-русски при любом языке, кроме `CLIENT_NOT_FOUND` при создании) перенесены 1:1.
+
 Раздел 6 «Задачи и коммуникации», задача 10.2 «Переписка и каналы» — HTTP-слой
 [`crates/server/src/messaging.rs`](crates/server/src/messaging.rs) (`MessagingApi`: диалог, отправка, прочтение,
 «Входящие», разбор чатов) и [`crates/server/src/channels.rs`](crates/server/src/channels.rs) (`ChannelsApi`, слияние

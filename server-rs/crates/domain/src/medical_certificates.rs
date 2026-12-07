@@ -344,16 +344,7 @@ async fn complete_task(
     let Some(task) = task else {
         return Ok(());
     };
-    sqlx::query(
-        "UPDATE tasks SET status = 'COMPLETED', completed_at = $1, updated_at = $1
-         WHERE id = $2 AND org_id = $3 AND status <> 'COMPLETED'",
-    )
-    .bind(now.to_sqlx())
-    .bind(task)
-    .bind(ctx.org_id)
-    .execute(tx)
-    .await?;
-    Ok(())
+    crate::tasks::complete_by_system(tx, ctx.org_id, task, now).await
 }
 
 /// Новый документ «Медицинская справка» для файла [upload_id], прикреплённый в момент [now].

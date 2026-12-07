@@ -18,10 +18,12 @@ pub mod finance;
 pub mod groups;
 pub mod memberships;
 pub mod messaging;
+pub mod notifications;
 pub mod org;
 pub mod payments;
 pub mod refdata;
 pub mod reports;
+pub mod tasks;
 pub mod uploads;
 
 pub use athletica_core::lang::Lang;

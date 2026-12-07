@@ -20,8 +20,10 @@ use crate::channels::ProviderChannelConfigVerifier;
 use crate::config::Config;
 use crate::smsaero::SmsAeroApi;
 use crate::smsru::SmsRuCallCheck;
+use crate::smtp::SmtpMailbox;
 use crate::storage::S3Storage;
 use crate::telegram::{TelegramBotApi, TelegramProxy};
+use crate::workers::Workers;
 use crate::yookassa::YookassaGateway;
 
 /// Зависимости обработчиков запросов.
@@ -59,11 +61,13 @@ pub struct AppState {
     pub code_sender: Arc<dyn VerificationCodeSender>,
     /// Вход в кабинет звонком (sms.ru).
     pub call_check: Arc<dyn CallCheck>,
+    /// Фоновые воркеры: их циклы `serve` пока не запускает (решение 20), хуки `drain` и `jobs/run` — работают.
+    pub workers: Arc<Workers>,
 }
 
 impl AppState {
     /// Состояние по настройкам [config] с пулом [db]: с тестовыми хуками часы — [`TestClock`], иначе системные.
-    /// Негодный `TELEGRAM_PROXIES` — ошибка запуска, как в Kotlin. Хранилище не опрашивается: бакет проверяет `serve` ([`FileStorage::ensure_bucket`]).
+    /// Негодный `TELEGRAM_PROXIES` — ошибка запуска, как в Kotlin; настройки SMTP проверяются при отправке письма. Хранилище не опрашивается: бакет проверяет `serve` ([`FileStorage::ensure_bucket`]).
     pub fn new(config: &Config, db: PgPool) -> anyhow::Result<Self> {
         let test_clock = config
             .test_hooks_enabled()
@@ -93,6 +97,10 @@ impl AppState {
             recognizer,
             storage.clone(),
         )?);
+        let workers = Arc::new(Workers::new(
+            db.clone(),
+            Arc::new(SmtpMailbox::new(config.smtp.clone())),
+        ));
         Ok(Self {
             db,
             clock,
@@ -118,6 +126,7 @@ impl AppState {
                 &config.smsru.api_id,
                 &config.smsru.api_url,
             )?),
+            workers,
         })
     }
 }

@@ -1,6 +1,8 @@
 //! Тестовые маршруты стенда e2e — аналог `routes/TestHooksRoutes.kt` (design.md, D13). Вне спеки; есть,
 //! только если задан токен; запрос без заголовка [`TEST_HOOKS_HEADER`] с этим токеном получает 404, как будто
-//! маршрута нет. Пока Rust-сервер не обслуживает воркеры, здесь только `clock`: `jobs/run` и `drain` — у Kotlin.
+//! маршрута нет. `clock` переводит бизнес-часы, `jobs/run` выполняет один проход фоновой задачи, `drain` дожимает
+//! outbox ([`crate::workers::Workers`]). Пока воркеры у Kotlin, nginx стенда публикует только `clock`
+//! (`/api/test/rs/clock`); `jobs/run` и `drain` переключаются на Rust в задаче 14.4 (решение 20).
 
 use std::sync::Arc;
 
@@ -21,10 +23,27 @@ pub const TEST_HOOKS_HEADER: &str = "X-Test-Hooks-Token";
 /// Маршруты `/api/test/…` для токена [token].
 pub fn test_hooks_routes(token: String) -> Router<Arc<AppState>> {
     let token = Arc::new(token);
-    Router::new().route(
-        "/api/test/clock",
-        post(move |state, headers, body| set_clock(token.clone(), state, headers, body)),
-    )
+    let (clock_token, jobs_token, drain_token) = (token.clone(), token.clone(), token);
+    Router::new()
+        .route(
+            "/api/test/clock",
+            post(move |state, headers, body| set_clock(clock_token.clone(), state, headers, body)),
+        )
+        .route(
+            "/api/test/jobs/run",
+            post(move |state, headers, body| run_job(jobs_token.clone(), state, headers, body)),
+        )
+        .route(
+            "/api/test/drain",
+            post(move |state, headers| drain(drain_token.clone(), state, headers)),
+        )
+}
+
+/// Проверяет токен тестовых хуков в заголовках [headers]; при несовпадении — 404, как будто маршрута нет.
+fn check_token(token: &str, headers: &HeaderMap) -> Result<(), AppError> {
+    let header = headers.get(TEST_HOOKS_HEADER).and_then(|v| v.to_str().ok());
+    athletica_core::ensure!(header == Some(token), AppError::NotFound);
+    Ok(())
 }
 
 /// Тело `POST /api/test/clock`: новый момент бизнес-часов.
@@ -42,8 +61,7 @@ async fn set_clock(
     headers: HeaderMap,
     body: Result<Json<TestClockRequest>, JsonRejection>,
 ) -> Result<(), AppError> {
-    let header = headers.get(TEST_HOOKS_HEADER).and_then(|v| v.to_str().ok());
-    athletica_core::ensure!(header == Some(token.as_str()), AppError::NotFound);
+    check_token(&token, &headers)?;
     let clock = athletica_core::ensure_some!(
         &state.test_clock,
         "TEST_CLOCK_UNAVAILABLE",
@@ -51,6 +69,35 @@ async fn set_clock(
     );
     let Json(request) = body?;
     clock.set(request.now)
+}
+
+/// Тело `POST /api/test/jobs/run`: имя фоновой задачи.
+#[derive(Deserialize)]
+struct TestJobRequest {
+    /// `memberships`, `overdue-journals` или `schedule-sync`.
+    job: String,
+}
+
+/// Синхронно выполняет один проход фоновой задачи из тела; неизвестное имя — `TEST_JOB_UNKNOWN`.
+async fn run_job(
+    token: Arc<String>,
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Result<Json<TestJobRequest>, JsonRejection>,
+) -> Result<(), AppError> {
+    check_token(&token, &headers)?;
+    let Json(request) = body?;
+    state.workers.run_job_once(&request.job).await
+}
+
+/// Синхронно обрабатывает отложенные эффекты: доменные события и письма.
+async fn drain(
+    token: Arc<String>,
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<(), AppError> {
+    check_token(&token, &headers)?;
+    state.workers.drain().await
 }
 
 #[cfg(test)]
@@ -77,8 +124,17 @@ mod tests {
 
     /// Статус и тело ответа на `POST /api/test/clock` с телом [body] и токеном [token].
     async fn set(state: &Arc<AppState>, token: Option<&str>, body: &str) -> (StatusCode, String) {
-        let mut request =
-            Request::post("/api/test/clock").header("content-type", "application/json");
+        post_hook(state, "/api/test/clock", token, body).await
+    }
+
+    /// Статус и тело ответа на `POST` [path] с телом [body] и токеном [token].
+    async fn post_hook(
+        state: &Arc<AppState>,
+        path: &str,
+        token: Option<&str>,
+        body: &str,
+    ) -> (StatusCode, String) {
+        let mut request = Request::post(path).header("content-type", "application/json");
         if let Some(token) = token {
             request = request.header(TEST_HOOKS_HEADER, token);
         }
@@ -149,5 +205,78 @@ mod tests {
                 r#"{"code":"INVALID_REQUEST","message":"Invalid request"}"#.into()
             )
         );
+    }
+
+    #[tokio::test]
+    async fn jobs_and_drain_without_token_are_not_found() {
+        let state = state("secret");
+        for path in ["/api/test/jobs/run", "/api/test/drain"] {
+            for token in [None, Some("wrong")] {
+                assert_eq!(
+                    post_hook(&state, path, token, r#"{"job":"memberships"}"#).await,
+                    (StatusCode::NOT_FOUND, NOT_FOUND.into()),
+                    "{path}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn unknown_job_and_bad_body_are_400() {
+        let state = state("secret");
+        assert_eq!(
+            post_hook(
+                &state,
+                "/api/test/jobs/run",
+                Some("secret"),
+                r#"{"job":"nope"}"#
+            )
+            .await,
+            (
+                StatusCode::BAD_REQUEST,
+                r#"{"code":"TEST_JOB_UNKNOWN","message":"Неизвестная фоновая задача: nope"}"#
+                    .into()
+            )
+        );
+        assert_eq!(
+            post_hook(&state, "/api/test/jobs/run", Some("secret"), "{}").await,
+            (
+                StatusCode::BAD_REQUEST,
+                r#"{"code":"INVALID_REQUEST","message":"Invalid request"}"#.into()
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn drain_sends_queued_letters() {
+        use crate::workers::Workers;
+        use crate::workers::testing::StubMailbox;
+
+        let db = athletica_core::testing::TestDb::new().await.unwrap();
+        let org = db.ctx().await.unwrap().org_id;
+        let mut conn = db.pool.acquire().await.unwrap();
+        domain::mail::employee_access_email("Анна", "anna@example.com", "pw")
+            .schedule(&mut conn, org)
+            .await
+            .unwrap();
+        let config =
+            Config::from_lookup(|name| (name == "E2E_TEST_HOOKS_TOKEN").then(|| "secret".into()))
+                .unwrap();
+        let mailbox = Arc::new(StubMailbox::default());
+        let state = Arc::new(AppState {
+            workers: Arc::new(Workers::new(db.pool.clone(), mailbox.clone())),
+            ..AppState::new(&config, db.pool.clone()).unwrap()
+        });
+
+        assert_eq!(
+            post_hook(&state, "/api/test/drain", Some("secret"), "").await,
+            (StatusCode::OK, String::new())
+        );
+        assert_eq!(mailbox.sent().len(), 1);
+        let status: String = sqlx::query_scalar("SELECT status FROM org_emails")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(status, "SENT");
     }
 }

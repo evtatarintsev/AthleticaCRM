@@ -21,8 +21,10 @@ Never propose changes that fail to compile or violate the linter.
 Задача запрещает `Timestamp::now()`, `Zoned::now()`, `SystemTime::now()` вне корня сборки
 (`crates/server/src/main.rs`), реализаций часов (`crates/core/src/clock*`), безопасности (каталоги `security/`,
 `auth/`, `clientapp/codes/` — сроки токенов, сессий и кодов входа идут по системному времени) и метаданных
-сообщений LLM (`assistant/provider/`), а также `now()` / `CURRENT_DATE` / `CURRENT_TIMESTAMP` в SQL крейтов
-`domain` и `read` (кроме очередей outbox `domain/src/events/outbox.rs`, `domain/src/mail/outbox.rs`).
+сообщений LLM (`assistant/provider/`), а также `now()` / `CURRENT_DATE` / `CURRENT_TIMESTAMP` /
+`clock_timestamp()` / `statement_timestamp()` / `transaction_timestamp()` в SQL крейтов `domain` и `read`
+(кроме очередей outbox `domain/src/events/outbox.rs`, `domain/src/mail/outbox.rs` и служебной отметки
+`channel_bindings.last_inbound_at`).
 Технические `created_at` / `updated_at` остаются на `DEFAULT now()` колонки.
 
 When touching `crm/web/` (React-фронтенд), additionally run inside `crm/web/`:

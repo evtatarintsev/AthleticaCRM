@@ -65,7 +65,7 @@ mod tests {
     use crate::testing::MessagingFixture;
 
     /// Момент отправки в тестах — момент эталона.
-    fn now() -> Timestamp {
+    fn sent_at() -> Timestamp {
         "2026-12-07T10:00:00Z".parse().unwrap()
     }
 
@@ -93,7 +93,16 @@ mod tests {
         contact: Option<ClientContactId>,
     ) -> Result<(), AppError> {
         let mut tx = db.pool.begin().await?;
-        send_message(ctx, &mut tx, client, integration, "Привет", contact, now()).await?;
+        send_message(
+            ctx,
+            &mut tx,
+            client,
+            integration,
+            "Привет",
+            contact,
+            sent_at(),
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
@@ -239,7 +248,7 @@ mod tests {
             .await;
         let client = fixture.client(ctx.org_id, "Клиент").await;
         let mut tx = db.pool.begin().await.unwrap();
-        let error = send_message(&ctx, &mut tx, client, sms, " \t ", None, now())
+        let error = send_message(&ctx, &mut tx, client, sms, " \t ", None, sent_at())
             .await
             .unwrap_err();
         assert_eq!(error.code(), "MESSAGE_EMPTY");
@@ -252,7 +261,7 @@ mod tests {
         let fixture = MessagingFixture::new(&db.pool);
         let client = fixture.client(ctx.org_id, "Клиент").await;
         let mut tx = db.pool.begin().await.unwrap();
-        mark_conversation_read(&ctx, &mut tx, client, now())
+        mark_conversation_read(&ctx, &mut tx, client, sent_at())
             .await
             .unwrap();
         assert_eq!(
@@ -264,10 +273,10 @@ mod tests {
         let conversation = conversations::for_client((&ctx).into(), &mut tx, client)
             .await
             .unwrap();
-        mark_conversation_read(&ctx, &mut tx, client, now())
+        mark_conversation_read(&ctx, &mut tx, client, sent_at())
             .await
             .unwrap();
-        let earlier = now() - jiff::SignedDuration::from_mins(5);
+        let earlier = sent_at() - jiff::SignedDuration::from_mins(5);
         mark_conversation_read(&ctx, &mut tx, client, earlier)
             .await
             .unwrap();
@@ -278,12 +287,12 @@ mod tests {
         .fetch_one(&mut *tx)
         .await
         .unwrap();
-        assert_eq!(read.to_jiff(), now());
+        assert_eq!(read.to_jiff(), sent_at());
         let foreign = fixture
             .client(db.ctx().await.unwrap().org_id, "Чужой")
             .await;
         for id in [foreign, ClientId::generate()] {
-            let error = mark_conversation_read(&ctx, &mut tx, id, now())
+            let error = mark_conversation_read(&ctx, &mut tx, id, sent_at())
                 .await
                 .unwrap_err();
             assert_eq!(error.code(), "CLIENT_NOT_FOUND");

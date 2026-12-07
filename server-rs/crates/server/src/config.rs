@@ -41,6 +41,12 @@ pub struct Config {
     pub demo: bool,
     /// Платёжный шлюз ЮKassa (`yookassa` в `application.conf`).
     pub yookassa: YookassaConfig,
+    /// Прокси Telegram Bot API — `TELEGRAM_PROXIES` (`telegram.proxies`): URL через запятую; пусто — напрямую.
+    pub telegram_proxies: String,
+    /// Адрес Telegram Bot API — `TELEGRAM_BOT_API_URL`, по умолчанию `https://api.telegram.org`.
+    pub telegram_api_url: String,
+    /// Адрес API SMS Aero — `SMSAERO_API_URL`, по умолчанию `https://gate.smsaero.ru/v2`.
+    pub smsaero_api_url: String,
 }
 
 /// Настройки ЮKassa. `YOOKASSA_TEST_MODE` не читается: Kotlin хранит его в конфигурации, но нигде не использует.
@@ -111,6 +117,9 @@ impl Config {
                 ),
                 api_url: var("YOOKASSA_API_URL", "https://api.yookassa.ru/v3"),
             },
+            telegram_proxies: var("TELEGRAM_PROXIES", ""),
+            telegram_api_url: var("TELEGRAM_BOT_API_URL", "https://api.telegram.org"),
+            smsaero_api_url: var("SMSAERO_API_URL", "https://gate.smsaero.ru/v2"),
         })
     }
 
@@ -218,6 +227,9 @@ mod tests {
             "https://app.athleticacrm.ru/settings/org-balance/complete"
         );
         assert_eq!(config.yookassa.api_url, "https://api.yookassa.ru/v3");
+        assert_eq!(config.telegram_proxies, "");
+        assert_eq!(config.telegram_api_url, "https://api.telegram.org");
+        assert_eq!(config.smsaero_api_url, "https://gate.smsaero.ru/v2");
     }
 
     #[test]

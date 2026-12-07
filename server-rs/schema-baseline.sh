@@ -25,6 +25,14 @@ changelog=../server/src/main/resources/db/changelog/changes
 baseline=migrations/0001_baseline.sql
 container=athletica-schema-baseline-$$-$RANDOM
 
+# psql повторяет Liquibase (`update` без контекстов), пока чейнджлоги — SQL-файлы без предусловий и фильтра СУБД
+if find "$changelog" -type f ! -name '*.sql' | grep -q . ||
+  grep -qiE '^--[[:space:]]*precondition|^--[[:space:]]*changeset.*dbms:' "$changelog"/*.sql; then
+  echo "В $changelog есть то, что psql не повторит за Liquibase (не-SQL файл, precondition, dbms):" \
+    "сверка схемы — настоящим Liquibase" >&2
+  exit 1
+fi
+
 docker run -d --rm --name "$container" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18-alpine3.23 >/dev/null
 trap 'docker rm -f "$container" >/dev/null' EXIT
 # по TCP: временный сервер инициализации образа слушает только сокет

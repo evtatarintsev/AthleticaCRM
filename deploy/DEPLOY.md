@@ -469,12 +469,25 @@ docker compose -f docker-compose.prod.yaml up -d server-rs
 ```
 
 Если данные нужно сохранить, базу можно пометить мигрированной вместо пересоздания — только когда на ней
-применён весь Liquibase той версии, с которой снят baseline (последний деплой Kotlin): удалить таблицы
-`databasechangelog` и `databasechangeloglock` и записать baseline в журнал sqlx — таблица `_sqlx_migrations`
-(`version BIGINT PRIMARY KEY, description TEXT NOT NULL, installed_on TIMESTAMPTZ NOT NULL DEFAULT now(),
-success BOOLEAN NOT NULL, checksum BYTEA NOT NULL, execution_time BIGINT NOT NULL`) и строка
-`(1, 'baseline', true, <SHA-384 файла 0001_baseline.sql>, 0)`; контрольная сумма —
-`sha384sum server-rs/migrations/0001_baseline.sql`.
+применён весь Liquibase той версии, с которой снят baseline (последний деплой Kotlin): при остановленном
+`server-rs` удалить таблицы Liquibase и записать baseline в журнал sqlx. `<sha384>` — контрольная сумма файла
+той же ревизии, что образ `server-rs`: `shasum -a 384 server-rs/migrations/0001_baseline.sql` в checkout репозитория.
+
+```bash
+docker compose -f docker-compose.prod.yaml exec -T postgres psql -v ON_ERROR_STOP=1 -U athletica athletica <<'SQL'
+BEGIN;
+DROP TABLE databasechangelog, databasechangeloglock;
+CREATE TABLE IF NOT EXISTS _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL,
+  installed_on TIMESTAMPTZ NOT NULL DEFAULT now(), success BOOLEAN NOT NULL, checksum BYTEA NOT NULL,
+  execution_time BIGINT NOT NULL);
+INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+VALUES (1, 'baseline', true, decode('<sha384>', 'hex'), 0);
+COMMIT;
+SQL
+```
+
+`IF NOT EXISTS`: неудачный старт `server-rs` на такой базе оставляет пустую `_sqlx_migrations` (сама baseline
+откатывается целиком).
 
 ### Порядок перевода раздела
 

@@ -1100,7 +1100,8 @@ mise run check-schema-baseline   # baseline совпадает с Liquibase (CI,
 ```
 
 Нужен только Docker: скрипт поднимает временный контейнер `postgres:18-alpine3.23` (dev-база не участвует),
-применяет чейнджлоги psql по имени файла (как `includeAll`; директивы Liquibase — комментарии) и снимает дамп
+применяет чейнджлоги psql по имени файла (как `includeAll`; директивы Liquibase — комментарии; не-SQL файл,
+`precondition` или `dbms:` в чейнджлоге скрипт отвергает — их psql не повторит) и снимает дамп
 `pg_dump` той же версии. Дамп нормализуется: убраны `\restrict`, строки версий и настройки сеанса (пустой
 `search_path` остался бы на соединении пула), `check_function_bodies = false` — `SET LOCAL`. Схема Liquibase
 проходит один круг дамп → восстановление: pg_dump печатает `varchar IN (…)` иначе после восстановления. Индексы,
@@ -1108,7 +1109,7 @@ mise run check-schema-baseline   # baseline совпадает с Liquibase (CI,
 уникальных индексов таблицы первым сообщит о нарушении, — например, `employees_pkey` раньше
 `employees_id_org_unique`, иначе `on_violation("employees_pkey")` не сработает. Сверка
 сравнивает дамп базы с чейнджлогами и дамп базы с baseline. Совпадение с настоящим Liquibase (Kotlin
-`runMigrations`, 123 набора изменений) проверено при снятии baseline.
+`runMigrations`, 123 набора изменений) проверено при снятии baseline и на ревью (Liquibase 5 из `athletica.jar`).
 
 `serve` применяет миграции (`MIGRATOR.run`) и запускает воркеры только при `OWNS_DATABASE` в `main.rs`; включение —
 задача 14.4, вместе с выключением Kotlin-сервиса: журналы миграций Liquibase (`databasechangelog`) и sqlx

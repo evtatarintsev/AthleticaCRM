@@ -28,6 +28,17 @@ test("маршруты CRM с хоста кабинета недоступны",
   await context.dispose();
 });
 
+test("API кабинета с хоста CRM недоступно: лимиты входа только на хосте кабинета", async () => {
+  const context = await playwrightRequest.newContext({
+    baseURL: "https://app.e2e.test",
+    ignoreHTTPSErrors: true,
+  });
+
+  const requestCode = await context.post("/api/client-app/auth/request-code", { data: {} });
+  expect(requestCode.status()).toBe(404);
+  await context.dispose();
+});
+
 /** Вход на открытой странице кабинета [page] номером [digits] по коду в Telegram, подменённому на известный. */
 async function signInByTelegram(page: Page, digits: string): Promise<void> {
   await page.getByLabel(c["signIn.phoneLabel"]).fill(`+${digits}`);

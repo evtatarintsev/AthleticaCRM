@@ -1,8 +1,7 @@
 //! Тестовые маршруты стенда e2e — аналог `routes/TestHooksRoutes.kt` (design.md, D13). Вне спеки; есть,
 //! только если задан токен; запрос без заголовка [`TEST_HOOKS_HEADER`] с этим токеном получает 404, как будто
 //! маршрута нет. `clock` переводит бизнес-часы, `jobs/run` выполняет один проход фоновой задачи, `drain` дожимает
-//! outbox ([`crate::workers::Workers`]). Пока воркеры у Kotlin, nginx стенда публикует только `clock`
-//! (`/api/test/rs/clock`); `jobs/run` и `drain` переключаются на Rust в задаче 14.4 (решение 20).
+//! outbox ([`crate::workers::Workers`]). nginx стенда публикует их общей `location /api/`.
 
 use std::sync::Arc;
 

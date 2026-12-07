@@ -145,6 +145,12 @@ server {
         proxy_set_header   X-Forwarded-Proto $scheme;
     }
 
+    # API кабинета клиента — только с хоста clients. с его лимитами запроса кода, звонка и входа (решение 22
+    # изменения rust-server-migration): CRM его не вызывает, а здесь лимиты обходились бы.
+    location /api/client-app/ {
+        return 404;
+    }
+
     # Всё остальное API, включая публичное расписание виджета и вебхук ЮKassa (без JWT)
     location /api/ {
         resolver           127.0.0.11 valid=10s;

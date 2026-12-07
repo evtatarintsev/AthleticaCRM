@@ -264,11 +264,15 @@ impl ProviderChannelConfigVerifier {
                     SMS_AERO_AUTH_INVALID.get(lang),
                 ));
             }
-            SmsAeroResult::Error { .. } | SmsAeroResult::Unavailable => return Err(unavailable()),
+            SmsAeroResult::Error { .. }
+            | SmsAeroResult::Unavailable
+            | SmsAeroResult::NoResponse => return Err(unavailable()),
         }
         let found = match self.sms_aero.sign(&credentials, sign).await {
             SmsAeroResult::Ok(found) => found,
-            SmsAeroResult::Error { .. } | SmsAeroResult::Unavailable => return Err(unavailable()),
+            SmsAeroResult::Error { .. }
+            | SmsAeroResult::Unavailable
+            | SmsAeroResult::NoResponse => return Err(unavailable()),
         };
         let found = found.ok_or_else(|| {
             AppError::domain(

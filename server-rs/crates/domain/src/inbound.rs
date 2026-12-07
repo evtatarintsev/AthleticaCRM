@@ -1,7 +1,7 @@
 //! Входящие связанных каналов — аналог `domain/inbound` (`DbInboundReceipts`) и `usecases/messaging/Inbound.kt`:
 //! приём сырого входящего, автопривязка чата по номеру и ручной разбор («триаж»).
 //!
-//! Приём и автопривязку вызывает опрос Telegram — воркер (задача 14.1) от имени системы; ручной разбор —
+//! Приём и автопривязку вызывает опрос Telegram (`server::workers::telegram`) от имени системы; ручной разбор —
 //! сотрудник (`MessagingApi.triageAssign`).
 
 use athletica_core::auth::{Actor, EmployeeCtx};

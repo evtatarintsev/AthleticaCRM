@@ -1,6 +1,6 @@
-//! Клиент Telegram Bot API — аналог `infra/messaging/telegram` (`TelegramBotApi`, `TelegramProxy`) в объёме проверки
-//! токена (`getMe`); `getUpdates`, `sendMessage` и `deleteWebhook` нужны воркерам (задача 14.1). Адрес API —
-//! `TELEGRAM_BOT_API_URL`, на стенде e2e — заглушка; прокси — `TELEGRAM_PROXIES`.
+//! Клиент Telegram Bot API — аналог `infra/messaging/telegram` (`TelegramBotApi`, `TelegramModels`,
+//! `TelegramProxy`): проверка токена (`getMe`) и методы воркеров — опрос (`getUpdates`, `deleteWebhook`) и отправка
+//! (`sendMessage`). Адрес API — `TELEGRAM_BOT_API_URL`, на стенде e2e — заглушка; прокси — `TELEGRAM_PROXIES`.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -10,6 +10,7 @@ use athletica_core::errors::AppError;
 use percent_encoding::percent_decode_str;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
 
 /// Таймаут соединения с прокси или Bot API: отказавший прокси не должен надолго задерживать запрос.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -153,14 +154,119 @@ pub enum TelegramResult<T> {
     Unavailable,
 }
 
-/// Пользователь Telegram из `getMe`: нужно только имя бота.
+/// Пользователь или бот Telegram (`User`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct TgUser {
     /// Идентификатор пользователя.
     pub id: i64,
+    /// Имя.
+    #[serde(default)]
+    pub first_name: String,
+    /// Фамилия.
+    #[serde(default)]
+    pub last_name: Option<String>,
     /// Имя пользователя без `@`.
     #[serde(default)]
     pub username: Option<String>,
+}
+
+/// Чат Telegram (`Chat`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct TgChat {
+    /// Идентификатор чата.
+    pub id: i64,
+    /// Вид чата: `private`, `group`, `supergroup` или `channel`.
+    #[serde(rename = "type")]
+    pub kind: String,
+}
+
+/// Контакт, присланный в сообщении (`Contact`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct TgContact {
+    /// Номер телефона.
+    pub phone_number: String,
+    /// Владелец номера, если он пользователь Telegram.
+    #[serde(default)]
+    pub user_id: Option<i64>,
+}
+
+/// Сообщение Telegram (`Message`). Вложения хранятся как JSON: важен только факт их наличия — медиа в CRM не
+/// загружаются.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct TgMessage {
+    /// Идентификатор сообщения в чате.
+    pub message_id: i64,
+    /// Отправитель.
+    #[serde(default)]
+    pub from: Option<TgUser>,
+    /// Чат сообщения.
+    pub chat: TgChat,
+    /// Текст.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Подпись к вложению.
+    #[serde(default)]
+    pub caption: Option<String>,
+    /// Присланный контакт.
+    #[serde(default)]
+    pub contact: Option<TgContact>,
+    /// Фото.
+    #[serde(default)]
+    pub photo: Option<Value>,
+    /// Видео.
+    #[serde(default)]
+    pub video: Option<Value>,
+    /// Видеосообщение.
+    #[serde(default)]
+    pub video_note: Option<Value>,
+    /// Голосовое сообщение.
+    #[serde(default)]
+    pub voice: Option<Value>,
+    /// Аудио.
+    #[serde(default)]
+    pub audio: Option<Value>,
+    /// Документ.
+    #[serde(default)]
+    pub document: Option<Value>,
+    /// Стикер.
+    #[serde(default)]
+    pub sticker: Option<Value>,
+    /// Геопозиция.
+    #[serde(default)]
+    pub location: Option<Value>,
+}
+
+/// Обновление из `getUpdates` (`Update`): нужны только новые сообщения.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct TgUpdate {
+    /// Номер обновления.
+    pub update_id: i64,
+    /// Новое сообщение.
+    #[serde(default)]
+    pub message: Option<TgMessage>,
+}
+
+/// Клавиатура бота в ответе (`reply_markup`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TgReplyMarkup {
+    /// Одна кнопка с текстом, запрашивающая контакт пользователя.
+    RequestContact(String),
+    /// Убрать ранее показанную клавиатуру.
+    Remove,
+}
+
+impl TgReplyMarkup {
+    /// JSON-представление клавиатуры.
+    fn to_json(&self) -> Value {
+        match self {
+            Self::RequestContact(text) => json!({
+                "keyboard": [[{"text": text, "request_contact": true}]],
+                "resize_keyboard": true,
+                "one_time_keyboard": true,
+            }),
+            Self::Remove => json!({"remove_keyboard": true}),
+        }
+    }
 }
 
 /// Конверт ответа Bot API.
@@ -204,14 +310,58 @@ impl TelegramBotApi {
 
     /// Сведения о боте с токеном [token]; проверяет, что токен действителен. Негодный `result` — ошибка сервера.
     pub async fn get_me(&self, token: &str) -> Result<TelegramResult<TgUser>, AppError> {
-        self.call(token, "getMe").await
+        self.call(token, "getMe", &json!({}), REQUEST_TIMEOUT).await
     }
 
-    /// Выполняет метод [method] с пустым телом, перебирая клиенты при сетевых ошибках.
+    /// Обновления бота начиная с [offset]: long-poll до [timeout_seconds] секунд, не больше [limit] штук, только
+    /// новые сообщения.
+    pub async fn get_updates(
+        &self,
+        token: &str,
+        offset: i64,
+        timeout_seconds: u64,
+        limit: i64,
+    ) -> Result<TelegramResult<Vec<TgUpdate>>, AppError> {
+        let body = json!({
+            "offset": offset,
+            "timeout": timeout_seconds,
+            "limit": limit,
+            "allowed_updates": ["message"],
+        });
+        let timeout = Duration::from_secs(timeout_seconds + 10);
+        self.call(token, "getUpdates", &body, timeout).await
+    }
+
+    /// Отправляет текст [text] в чат [chat_id], при необходимости с клавиатурой [markup].
+    pub async fn send_message(
+        &self,
+        token: &str,
+        chat_id: &str,
+        text: &str,
+        markup: Option<&TgReplyMarkup>,
+    ) -> Result<TelegramResult<TgMessage>, AppError> {
+        let mut body = json!({"chat_id": chat_id, "text": text});
+        if let Some(markup) = markup {
+            body["reply_markup"] = markup.to_json();
+        }
+        self.call(token, "sendMessage", &body, REQUEST_TIMEOUT)
+            .await
+    }
+
+    /// Снимает вебхук бота, если он был задан: иначе `getUpdates` отвечает 409. Накопленные обновления сохраняются.
+    pub async fn delete_webhook(&self, token: &str) -> Result<TelegramResult<bool>, AppError> {
+        let body = json!({"drop_pending_updates": false});
+        self.call(token, "deleteWebhook", &body, REQUEST_TIMEOUT)
+            .await
+    }
+
+    /// Выполняет метод [method] с телом [body] и таймаутом [timeout], перебирая клиенты при сетевых ошибках.
     async fn call<T: DeserializeOwned>(
         &self,
         token: &str,
         method: &str,
+        body: &Value,
+        timeout: Duration,
     ) -> Result<TelegramResult<T>, AppError> {
         let start = self.current.load(Ordering::Relaxed);
         for attempt in 0..self.clients.len() {
@@ -219,7 +369,8 @@ impl TelegramBotApi {
             let response = self.clients[index]
                 .post(format!("{}/bot{token}/{method}", self.base_url))
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .body("{}")
+                .body(body.to_string())
+                .timeout(timeout)
                 .send()
                 .await;
             let answer = match response {
@@ -328,6 +479,31 @@ pub(crate) mod tests {
         (format!("http://{address}"), seen)
     }
 
+    /// Локальная заглушка HTTP: отвечает статусом и телом из [answer] по пути и телу запроса; пары «путь, тело» —
+    /// в возвращаемом списке.
+    pub(crate) async fn stub_with_bodies(
+        answer: impl Fn(&str, &str) -> (u16, String) + Clone + Send + Sync + 'static,
+    ) -> (String, Arc<Mutex<Vec<(String, String)>>>) {
+        let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+        let app = Router::new().fallback(any({
+            let seen = seen.clone();
+            move |request: Request| async move {
+                let path = request.uri().to_string();
+                let body = axum::body::to_bytes(request.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                let body = String::from_utf8(body.to_vec()).unwrap();
+                seen.lock().unwrap().push((path.clone(), body.clone()));
+                let (status, answer) = answer(&path, &body);
+                (StatusCode::from_u16(status).unwrap(), answer)
+            }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (format!("http://{address}"), seen)
+    }
+
     /// Адрес, на котором никто не слушает.
     pub(crate) async fn closed_address() -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -400,6 +576,8 @@ pub(crate) mod tests {
             api.get_me("1:token").await.unwrap(),
             TelegramResult::Ok(TgUser {
                 id: 1,
+                first_name: "Club".into(),
+                last_name: None,
                 username: Some("club_bot".into())
             })
         );

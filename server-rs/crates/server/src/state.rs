@@ -97,11 +97,21 @@ impl AppState {
             recognizer,
             storage.clone(),
         )?);
-        let workers = Arc::new(Workers::new(
-            db.clone(),
-            clock.clone(),
-            Arc::new(SmtpMailbox::new(config.smtp.clone())),
-        ));
+        let workers = Arc::new(
+            Workers::new(
+                db.clone(),
+                clock.clone(),
+                Arc::new(SmtpMailbox::new(config.smtp.clone())),
+            )
+            .with_messaging(
+                clock.clone(),
+                Arc::new(TelegramBotApi::new(
+                    &telegram_proxies,
+                    &config.telegram_api_url,
+                )?),
+                SmsAeroApi::new(&config.smsaero_api_url)?,
+            ),
+        );
         Ok(Self {
             db,
             clock,

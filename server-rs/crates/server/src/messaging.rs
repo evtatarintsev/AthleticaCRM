@@ -2,7 +2,7 @@
 //! отправка сообщений, «Входящие» и разбор неразобранных чатов.
 //!
 //! Отправка только ставит сообщение в outbox (`messages` + `message_deliveries` в состоянии `PENDING`): провайдеру
-//! его отправляет воркер доставки (пока Kotlin `MessageDispatcher`, перенос — задача 14.1).
+//! его отправляет воркер доставки `workers::messages` (до задачи 14.4 — Kotlin `MessageDispatcher`).
 
 use std::sync::Arc;
 

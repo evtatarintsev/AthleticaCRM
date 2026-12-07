@@ -11,7 +11,7 @@
 
 - [x] 1.1 Создать `server-rs/` (cargo workspace: `core`, `i18n`, `api`, `domain`, `read`, `server`) с `rust-toolchain.toml` и `.cargo/config.toml` (линкер, `debug = "line-tables-only"`, `opt-level = 1` для зависимостей); проверка: `cargo build` проходит, граф зависимостей крейтов совпадает с таблицей D2 (`cargo tree --depth 1 -p read` не содержит `domain`)
 - [x] 1.2 Добавить Rust в `mise.toml` и задачи `check-rs` (fmt, clippy `-D warnings` + `unwrap_used`/`expect_used`, `missing_docs`, nextest) и `check-clock-rs` по правилам D8; проверка: `mise run check-rs` и `mise run check-clock-rs` зелёные, намеренный `Timestamp::now()` в `domain` роняет `check-clock-rs`
-- [ ] 1.3 CI-job для `server-rs` (кэш cargo, service-контейнер Postgres с `TEST_DATABASE_URL`, `mise run check-rs`, `check-clock-rs`); проверка: job зелёный в PR
+- [x] 1.3 CI-job для `server-rs` (кэш cargo, service-контейнер Postgres с `TEST_DATABASE_URL`, `mise run check-rs`, `check-clock-rs`); проверка: job зелёный в PR
 - [x] 1.4 Замерить чистую и инкрементальную сборку на заглушке раздела и записать в `server-rs/README.md` вместе с описанием крейтов и команд; проверка: инкрементальная пересборка с тестом ≤ 10 с
 
 ## 2. Эмиттер `axum`

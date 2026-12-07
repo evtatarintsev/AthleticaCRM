@@ -101,7 +101,7 @@ impl TurnTools<'_> {
     /// Статья справки на языке сотрудника; только чтение.
     fn help_article(&self, args: Map<String, Value>) -> Result<String, ToolError> {
         let args: HelpArticleArgs = tool_args(args)?;
-        Ok(match self.service.help.article(self.ctx.lang, &args.id) {
+        Ok(match crate::help::article(self.ctx.lang, &args.id) {
             Some(article) => format!("# {}\n\n{}", article.title, article.markdown),
             None => json!({ "error": "HELP_ARTICLE_NOT_FOUND" }).to_string(),
         })

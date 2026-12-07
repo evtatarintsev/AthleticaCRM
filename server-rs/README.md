@@ -660,10 +660,8 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
   8192 токена); строки применяются ко всем строкам источника без модели (`rows.rs`: ФИО по частям, пол по колонке, имени
   и умолчанию, контакты с подписями, доп. поля, исправления и исключения строк, дубли по телефону и ФИО), карточка и
   сводка для модели — `drafts.rs`; перед записью дубли проверяются заново (`ASSISTANT_IMPORT_DRAFT_STALE`).
-- **Справка** перенесена вперёд задачи 12.3, потому что её читает инструмент `help_article`: статьи
-  [`resources/help/`](resources/help/) вшиты `include_dir` ([`crates/server/src/help.rs`](crates/server/src/help.rs)),
-  тест сверяет набор с `server/src/main/resources/help`. Маршрутов `HelpApi` и ссылки в `openspec/config.yaml` пока
-  нет — задача 12.3.
+- **Справка** — набор задачи 12.3 (`help::contents` — оглавление в инструкции модели, `help::article` — инструмент
+  `help_article`); набор один на все организации, данных организации в нём нет.
 - **Тесты** — `assistant::tests` (DB, сценарная модель, хранилище файлов в памяти: настройки и права, перечитывание
   сотрудника, карточка клиента с исправлением и подтверждением в следующем обмене, занятость и просрочка хода, квота и
   сбой провайдера, чужие диалог, карточка и загрузка, импорт CSV до создания клиентов, фото и негодные вложения без
@@ -681,6 +679,83 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
     `recognition_format`), а не имя класса.
   - Определения доп. полей в инструкции модели — `CustomFieldDefinition::compact_json`; порядок ключей может
     отличаться от kotlinx.
+
+Раздел 8, задача 12.3 «Справка» — [`crates/server/src/help.rs`](crates/server/src/help.rs) (аналог `HelpArticles` и
+`HelpRoutes`): статьи для сотрудников — [`resources/help/{ru,en}/`](resources/help/) (`index.json` — оглавление,
+`<id>.md` — статья, первая строка `# Заголовок`), встроены в бинарник `include_dir`. `GET /api/help/list` — разделы
+и статьи в порядке `index.json` на языке `Accept-Language`, `GET /api/help/article?id=` — статья, неизвестная —
+400 `HELP_ARTICLE_NOT_FOUND`. Набор читается при сборке маршрутов; нецелостный (нет файла или заголовка, статья
+повторяется, состав языков различается) — паника на старте, как исключение `HelpArticles` в Kotlin. Ассистент (12.2)
+читает тот же набор через `help::contents` и `help::article`. Тесты `help::tests` переносят `HelpArticlesTest` и
+`HelpRoutesTest` и строже их: в `help/` нет файлов и каталогов вне оглавления (не только `.md`), оглавления языков
+совпадают по разделам и порядку статей, а не только по набору. Новый файл без правки `index.json` попадает в
+бинарник лишь после пересборки крейта (include_dir отслеживает только встроенные файлы).
+
+**Ресурсы Kotlin до 14.5.** `help/` и `client-app/` перенесены из `server/src/main/resources/` (одна копия), Kotlin
+читает их из classpath по прежним путям: `server/build.gradle.kts` добавляет `../server-rs/resources` в
+`sourceSets.main.resources`. Образ Kotlin собирается с контекстом `server/`, поэтому `server/Dockerfile` берёт
+ресурсы из именованного контекста `rs-resources` (`COPY --from=rs-resources`): его передают `additional_contexts`
+в `e2e/stand/docker-compose.e2e.yaml` и `build-contexts` в `.github/workflows/docker.yml`; ручная сборка —
+`docker buildx build --build-context rs-resources=server-rs/resources server`. `deploy/deploy_to_stand.sh` собирает
+jar Gradle-ом из репозитория и правок не требует.
+
+Раздел 7 «Кабинет клиента», задача 11.1 — HTTP-слой [`crates/server/src/client_app.rs`](crates/server/src/client_app.rs)
+(все маршруты `ClientAppApi` — данные кабинета, «Подключить» / «Это не я», «Не придём», загрузка справки, политика —
+и `ClientAppAdminApi` — управление из CRM), домен `domain::clientapp` (доступы с переходами по статусам, настройка с
+аудитом, `admin` — аналог `ClientAppAdmin`, `connections` — `ClientAppConnections` и `ClientAppAccountDeletion`,
+`notices` — «Не придём»), загрузка справки клиентом — `medical_certificates::accept_client_upload`, чтение —
+`read::clientapp` и `read::clientapp_admin`. Особенности:
+
+- **Подключённый доступ в том же SQL.** Профиль собирает `auth::client_profile` (`CLIENT_NOT_FOUND`), и каждая проекция
+  профиля ещё раз проверяет `EXISTS (CONNECTED_ACCESS_IDS)` в каждом своём запросе: подделанный `ClientProfileCtx` (чужой
+  клиент, приглашённый / «это не я» / отключённый доступ, клиент в архиве, другая организация, выключенный кабинет,
+  удалённый аккаунт) получает `CLIENT_NOT_FOUND` во всех шести проекциях — тест
+  `read::clientapp::tests::every_view_checks_connected_access_in_sql`. Отличие от Kotlin: там вторые запросы
+  абонементов, расписания и посещений полагаются на `TODAY_SQL` той же транзакции, здесь условие есть и в них. Утечки
+  данных другой организации в Kotlin нет, поэтому он не менялся. «Не придём» проверяет, что клиент на занятии
+  (`IN_SESSION` в `athletica_core::auth`: строка журнала или действующая запись в группу на дату занятия).
+- **Событий нет** (D12): кабинет пишет аудит (настройка `client_app_settings`, доступы `client_app_access` с
+  `notifiedVia` — id канала, как в Kotlin), задачи системы («Проверьте номер телефона», «Подтвердите медицинскую
+  справку» — не больше одной открытой) и outbox приглашений — одно сообщение `SYSTEM` и доставки на каждый номер
+  `+цифры`. Каждый сценарий с записью в тестах проверяет, что `domain_events` пусты.
+- **Время.** Приглашения, переходы, «Не придём», активность (`touch` не чаще раза в 5 минут) и задачи — `self.clock.now()`;
+  «сегодня» проекций — `TODAY_SQL` по `:now` в поясе организации.
+- **Настройки.** `CABINET_PUBLIC_URL` (ссылка в приглашении) и `CLIENT_APP_DEBT_THRESHOLD` (порог долга, рубли, точно
+  до копейки и больше нуля — иначе сервер не стартует) — из того же окружения, что Kotlin. Из `VerificationBilling`
+  перенесён только расчёт «баланс выше минус порога» (`admin::solvent`), оплата входа — 13.2.
+- **Справка из кабинета.** Как в Kotlin — две транзакции: проверка настройки, файл в хранилище, затем запись `uploads`
+  с автором-аккаунтом, справка на проверке и задача (настройка, выключенная между ними, — `MEDICAL_CERTIFICATES_DISABLED`).
+  Отличие от Kotlin: вторая транзакция ещё раз проверяет подключённый доступ (`CONNECTED_ACCESS_IDS`), и доступ,
+  отключённый за время загрузки файла, получает `CLIENT_NOT_FOUND` — команда кабинета не пишет по устаревшей проверке.
+  Kotlin не менялся: утечки данных нет, а он уходит.
+  Тип файла — по сигнатуре (JPEG, PNG, PDF, HEIC/HEIF), больше 10 МБ — `INVALID_FILE`; тело запроса кабинета — до 50 МиБ
+  (`DefaultBodyLimit`), чтобы большой файл получил `INVALID_FILE`, а не отказ разбора формы. До сервера тело режет
+  nginx: в блоке `clients.${DOMAIN}` `client_max_body_size` не был задан (1 МБ по умолчанию), и фото справки больше
+  1 МБ получало 413 от nginx — и у Kotlin, и у Rust. Спека `medical-certificates` обещает файл до 10 МБ, поэтому при
+  переключении 11.2 блоку кабинета задано `11m`, как блоку `app`; ловит e2e C14.
+- **Политика обработки данных** — [`resources/client-app/privacy-policy.md`](resources/client-app/privacy-policy.md),
+  встроена `include_str!`; единственная копия, Kotlin читает её же (см. «Справка», задача 12.3).
+- **Остаётся 13.2** — `ClientAppAuthApi` целиком: вход (коды, звонок, каналы доставки, `VerificationBilling`), сеансы
+  (`/api/client-app/sessions*`) и удаление аккаунта `/api/client-app/account/delete` — это один сгенерированный трейт.
+  Сценарий удаления аккаунта уже перенесён (`connections::delete_account`, тест есть), маршрут подключит 13.2.
+  Поэтому при переключении 11.2 на Kotlin остаются не только `/api/client-app/auth/`, но и `/api/client-app/sessions`
+  и `/api/client-app/account/`.
+- Тесты — на примерах `ClientAppViewsTest`, `ClientAppScheduleViewTest`, `ClientAppVisitsViewTest`,
+  `ClientAppMembershipsViewTest`, `ClientAppMedicalCertificateViewTest`, `DbClientAppAccessesTest`, `ClientAppAdminTest`,
+  `ClientAppConnectionsTest`, `DbClientAppAbsenceNoticesTest`, загрузки из `MedicalCertificateActionsTest`; общая фикстура
+  SQL-вставками — `athletica_core::testing::clientapp` (ей пользуются и `read`, и `domain`).
+- **nginx.** Раздел 7 переключён на Rust (задача 11.2) двумя regex-`location`: в server-блоке `clients.${DOMAIN}`
+  `^/api/client-app/(absence-notices|balance|connect|home|invitations|medical-certificate|memberships|not-me|privacy-policy|profiles|schedule|visits)(/|$)`
+  — все 14 путей `ClientAppApi`, в server-блоке `app.${DOMAIN}` `^/api/client-app-admin/` — все 8 путей
+  `ClientAppAdminApi` (с хоста кабинета он, как и раньше, — 404). Сверено скриптом по спеке, роутеру и правилам выбора
+  `location` в prod и dev: в Rust уходят ровно эти 22 пути с теми же методами; 11 путей `ClientAppAuthApi` —
+  `auth/` (`request-code` и `request-call` с зоной `client_app_auth`, `login` и `mobile/login` с `client_app_login`,
+  `refresh`, `mobile/refresh`, `logout`), `sessions*` и `account/delete` — остаются на Kotlin с прежними
+  `location` и лимитами до 13.3; выбор `location` у путей других разделов не изменился. Пути кабинета через хост
+  `app.${DOMAIN}` (общая `location /api/`) по-прежнему идут на Kotlin: клиенты кабинета ходят только на
+  `clients.${DOMAIN}`. Блоку кабинета задан `client_max_body_size 11m` (справка до 10 МБ, см. выше). Мобильные
+  кабинеты в dev ходят через dev-nginx (порт 8090, `deploy/DEPLOY.md`, раздел 9). Своих воркеров у раздела нет;
+  приглашения доставляет `MessageDispatcher` Kotlin по outbox, который пишет Rust.
 
 ## Хранилище файлов
 
@@ -724,7 +799,7 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 `jdbc:postgresql://…`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `E2E_TEST_HOOKS_TOKEN`, хранилище файлов `STORAGE_ENDPOINT`,
 `STORAGE_PUBLIC_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET`, ЮKassa `YOOKASSA_SHOP_ID`,
 `YOOKASSA_SECRET_KEY`, `YOOKASSA_RETURN_URL`, `YOOKASSA_API_URL`, проверка каналов связи `TELEGRAM_PROXIES`,
-`TELEGRAM_BOT_API_URL`, `SMSAERO_API_URL` — пока только их; переменные
+`TELEGRAM_BOT_API_URL`, `SMSAERO_API_URL`, кабинет клиента `CABINET_PUBLIC_URL`, `CLIENT_APP_DEBT_THRESHOLD` — пока только их; переменные
 остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
 Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12). Отладочная сборка — режим разработки
 (`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без
@@ -732,8 +807,8 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 
 Рядом с Kotlin в dev — `mise run server-rs` из корня (порт 8081; dev-nginx отправляет на него переведённые разделы,
 `dev/nginx/dev.conf`), образ — `Dockerfile` (distroless, пользователь `nonroot`). Схема сосуществования, перевод и
-откат раздела — `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты в dev ходят на Kotlin `:8080` напрямую, минуя
-dev-nginx: при переводе раздела 7 их адрес API надо перевести на dev-nginx.
+откат раздела — `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты в dev ходят через dev-nginx на порт 8090
+(`cabinet/android/README.md`, `cabinet/ios/README.md`).
 
 ## DB-тесты
 

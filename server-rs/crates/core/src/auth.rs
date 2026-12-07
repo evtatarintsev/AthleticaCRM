@@ -246,6 +246,16 @@ pub const CONNECTED_ACCESS_IDS: &str = "
     WHERE cpacc.id = $1 AND cpa.org_id = $2 AND cpa.client_id = $3 AND cpa.status = 'CONNECTED'
 ";
 
+/// Клиент `$3` числится на занятии под псевдонимом `s`: есть строка журнала (в том числе разовое участие) или
+/// запись в группу занятия активна на его дату. Общий для расписания кабинета и «Не придём» — аналог
+/// `ClientProfileContexts.IN_SESSION`; номер параметра клиента тот же, что у [`CONNECTED_ACCESS_IDS`].
+pub const IN_SESSION: &str = "
+    (EXISTS (SELECT 1 FROM session_attendance isa WHERE isa.session_id = s.id AND isa.client_id = $3)
+     OR EXISTS (SELECT 1 FROM enrollments ise
+                WHERE ise.group_id = s.group_id AND ise.client_id = $3
+                  AND ise.enrolled_at::date <= s.date AND (ise.left_at IS NULL OR ise.left_at::date >= s.date)))
+";
+
 /// Получение контекста запроса по схеме аутентификации операции — его вызывают сгенерированные роутеры
 /// `api` до разбора тела, поэтому заблокированный или отозванный сеанс получает 401, а не 400.
 ///

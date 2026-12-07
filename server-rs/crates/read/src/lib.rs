@@ -9,6 +9,8 @@ pub mod audit;
 pub mod cash_accounts;
 pub mod channels;
 pub mod client_import;
+pub mod clientapp;
+pub mod clientapp_admin;
 pub mod clients;
 pub mod employees;
 pub mod finance;

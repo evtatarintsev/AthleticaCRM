@@ -52,7 +52,6 @@ use self::provider::{ChatModel, ToolDescriptor};
 use self::storage::{ATTACHMENTS_TURN_DEADLINE, AssistantStorage, TURN_DEADLINE};
 use self::tools::{HELP_ARTICLE, TurnTools};
 use crate::auth::employee_actor;
-use crate::help::HelpArticles;
 use crate::state::AppState;
 
 /// Ошибка ассистента `ASSISTANT_<reason>` (`assistantError` Kotlin).
@@ -81,8 +80,6 @@ pub struct AssistantService {
     recognizer: Option<PhotoRecognizer>,
     /// Объектное хранилище вложений.
     files: Arc<dyn FileStorage>,
-    /// Справка для инструмента `help_article`.
-    help: Arc<HelpArticles>,
     /// Описания инструментов хода.
     descriptors: Vec<ToolDescriptor>,
 }
@@ -126,15 +123,14 @@ struct Accepted {
 }
 
 impl AssistantService {
-    /// Сервис над базой [db] и часами [clock] с моделью [model], распознаванием [recognizer], хранилищем
-    /// [files] и справкой [help].
+    /// Сервис над базой [db] и часами [clock] с моделью [model], распознаванием [recognizer] и хранилищем
+    /// [files].
     pub fn new(
         db: PgPool,
         clock: Arc<dyn Clock>,
         model: Option<Arc<dyn ChatModel>>,
         recognizer: Option<PhotoRecognizer>,
         files: Arc<dyn FileStorage>,
-        help: Arc<HelpArticles>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             db,
@@ -142,7 +138,6 @@ impl AssistantService {
             model,
             recognizer,
             files,
-            help,
             descriptors: tools::descriptors()?,
         })
     }
@@ -333,9 +328,7 @@ impl AssistantService {
             deadline,
         } = accepted;
         let started = Instant::now();
-        let contents = self
-            .help
-            .contents(ctx.lang)
+        let contents = crate::help::contents(ctx.lang)
             .iter()
             .flat_map(|section| &section.articles)
             .map(|article| format!("{} — {}", article.id, article.title))

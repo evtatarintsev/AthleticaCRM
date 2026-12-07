@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use athletica_core::clock::{Clock, SystemClock, TestClock};
 use domain::channels::ChannelConfigVerifier;
+use domain::clientapp::admin::ClientAppConfig;
 use domain::payments::PaymentGateway;
 use domain::storage::FileStorage;
 use sqlx::PgPool;
@@ -16,7 +17,6 @@ use crate::auth::EmployeePresence;
 use crate::auth::jwt::JwtVerifier;
 use crate::channels::ProviderChannelConfigVerifier;
 use crate::config::Config;
-use crate::help::HelpArticles;
 use crate::smsaero::SmsAeroApi;
 use crate::storage::S3Storage;
 use crate::telegram::{TelegramBotApi, TelegramProxy};
@@ -48,6 +48,8 @@ pub struct AppState {
     pub channel_verifier: Arc<dyn ChannelConfigVerifier>,
     /// LLM-ассистент: модель `AI_*`, распознавание фото `AI_RECOGNITION_*`, справка.
     pub assistant: Arc<AssistantService>,
+    /// Настройки кабинета клиента: адрес для приглашений и порог долга.
+    pub client_app: ClientAppConfig,
 }
 
 impl AppState {
@@ -70,7 +72,6 @@ impl AppState {
             provider::connect(&config.assistant, "assistant")?,
             recognizer,
             storage.clone(),
-            Arc::new(HelpArticles::load()?),
         )?);
         Ok(Self {
             db,
@@ -93,6 +94,7 @@ impl AppState {
                 sms_aero: SmsAeroApi::new(&config.smsaero_api_url)?,
             }),
             assistant,
+            client_app: config.client_app.clone(),
         })
     }
 }

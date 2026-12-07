@@ -261,15 +261,21 @@ pub async fn medical_certificates_enabled(
     ctx: &EmployeeCtx,
     tx: &mut PgConnection,
 ) -> Result<bool, AppError> {
-    enabled(ctx, tx, "").await
+    medical_certificates_enabled_in(tx, ctx.org_id, false).await
 }
 
-/// Настройка справок организации [ctx]; [lock] — суффикс блокировки строки (`FOR UPDATE`).
-async fn enabled(ctx: &EmployeeCtx, tx: &mut PgConnection, lock: &str) -> Result<bool, AppError> {
+/// Настройка справок организации [org_id]; [lock] — заблокировать строку до конца транзакции (`FOR UPDATE`,
+/// `lockedEnabled`): выключение настройки и создание задачи на подтверждение не идут одновременно.
+pub async fn medical_certificates_enabled_in(
+    tx: &mut PgConnection,
+    org_id: OrgId,
+    lock: bool,
+) -> Result<bool, AppError> {
+    let lock = if lock { "FOR UPDATE" } else { "" };
     let enabled: Option<bool> = sqlx::query_scalar(&format!(
         "SELECT enabled FROM medical_certificate_settings WHERE org_id = $1 {lock}"
     ))
-    .bind(ctx.org_id)
+    .bind(org_id)
     .fetch_optional(tx)
     .await?;
     Ok(enabled.unwrap_or(false))
@@ -282,7 +288,7 @@ pub async fn update_medical_certificates(
     tx: &mut PgConnection,
     enable: bool,
 ) -> Result<(), AppError> {
-    if !enable && enabled(ctx, tx, "FOR UPDATE").await? {
+    if !enable && medical_certificates_enabled_in(tx, ctx.org_id, true).await? {
         let open: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM client_medical_certificates m JOIN tasks t ON t.id = m.pending_task_id
              WHERE m.org_id = $1 AND t.status <> 'COMPLETED'",

@@ -474,7 +474,7 @@ impl AppState {
     }
 
     /// Справка карточки с подписанными ссылками на файлы — `MedicalCertificateRow.toSchema(minio)`.
-    async fn certificate_schema(
+    pub(crate) async fn certificate_schema(
         &self,
         row: MedicalCertificateRow,
     ) -> Result<MedicalCertificateSchema, AppError> {

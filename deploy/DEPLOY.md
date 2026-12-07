@@ -491,9 +491,9 @@ ssh athletica-crm 'cd /opt/athletica-crm && docker compose -f docker-compose.pro
 - Dev: `mise run all` поднимает Kotlin (:8080), Rust (:8081, `mise run server-rs`), фронтенд и кабинет;
   dev-nginx делит `/api/` между ними по `dev/nginx/dev.conf`, прокси Vite ходит через dev-nginx
   (без dev-nginx — `API_PROXY=http://localhost:8080 npm run dev`, только Kotlin).
-- Мобильные кабинеты (`cabinet/android`, `cabinet/ios`) в dev ходят на Kotlin напрямую (`:8080`), минуя
-  dev-nginx: при переводе раздела 7 (кабинет клиента) им нужен адрес dev-nginx `https://clients.athletica.crm`
-  (самоподписанный сертификат) или свой способ попасть на Rust.
+- Мобильные кабинеты (`cabinet/android`, `cabinet/ios`) в dev ходят через dev-nginx на порт 8090 без TLS
+  (`http://10.0.2.2:8090/api/` из эмулятора Android, `http://localhost:8090/api/` из симулятора iOS): это тот же
+  server-блок, что `clients.athletica.crm`, — самоподписанный сертификат и имя хоста приложениям не нужны.
 - `deploy/deploy_to_stand.sh` собирает только `server` и `frontend`; `server-rs` (как и `cabinet`) стенд
   берёт из ghcr.io.
 - Стенд e2e (`e2e/stand/`): оверлей собирает `server-rs` из рабочей копии; маршруты разделов — из прод-шаблона,

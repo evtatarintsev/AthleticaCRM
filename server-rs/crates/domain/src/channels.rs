@@ -10,6 +10,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use athletica_core::auth::{Actor, EmployeeCtx};
+use athletica_core::enums::ContactType;
 use athletica_core::errors::{AppError, OnViolation};
 use athletica_core::ids::{ChannelBindingId, ChannelIntegrationId, ClientContactId, ClientId};
 use athletica_core::lang::Lang;
@@ -108,6 +109,35 @@ pub async fn by_id(
         enabled,
         addressing: ChannelConfig::from_json(&config)?.addressing(),
     })
+}
+
+/// Включённые интеграции организации [ctx], которые пишут на контакт типа [kind], по идентификатору —
+/// `ChannelIntegrations.enabledFor`.
+pub async fn enabled_for(
+    ctx: &EmployeeCtx,
+    tx: &mut PgConnection,
+    kind: ContactType,
+) -> Result<Vec<ChannelIntegration>, AppError> {
+    let rows: Vec<(ChannelIntegrationId, String, String, bool)> = sqlx::query_as(
+        "SELECT id, name, config::text AS config, enabled FROM channel_integrations
+         WHERE org_id = $1 AND enabled ORDER BY id",
+    )
+    .bind(ctx.org_id)
+    .fetch_all(tx)
+    .await?;
+    let mut found = Vec::new();
+    for (id, name, config, enabled) in rows {
+        let addressing = ChannelConfig::from_json(&config)?.addressing();
+        if addressing.accepts(kind) {
+            found.push(ChannelIntegration {
+                id,
+                name,
+                enabled,
+                addressing,
+            });
+        }
+    }
+    Ok(found)
 }
 
 /// Добавляет новую активную интеграцию [id] с именем [name] и настройками [config]; бот уже подключён к

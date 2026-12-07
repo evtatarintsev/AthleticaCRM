@@ -197,7 +197,6 @@ impl Fixture {
                 model,
                 recognizer,
                 self.files.clone(),
-                Arc::new(HelpArticles::load().unwrap()),
             )
             .unwrap(),
         )
@@ -886,8 +885,7 @@ async fn photos_need_recognition_and_bad_attachments_spend_no_quota() {
 #[tokio::test]
 async fn help_article_is_read_only_and_kept_out_of_history() {
     let f = Fixture::new().await;
-    let help = HelpArticles::load().unwrap();
-    let article = help.contents(Lang::Ru)[0].articles[0].clone();
+    let article = crate::help::contents(Lang::Ru)[0].articles[0].clone();
     let id = article.id.clone();
     let model = Arc::new(FnModel::new(move |messages: &[Message]| {
         if tool_rounds(messages) == 0

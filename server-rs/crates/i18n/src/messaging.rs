@@ -76,6 +76,32 @@ pub const SMS_AERO_UNAVAILABLE: Text = Text {
     en: "SMS Aero is unavailable right now — try again later",
 };
 
+/// `Messages.SmsAeroRejected` — SMS Aero отклонил сообщение по причине [reason].
+pub fn sms_aero_rejected(lang: Lang, reason: &str) -> String {
+    match lang {
+        Lang::Ru => format!("SMS Aero отклонил сообщение: {reason}"),
+        Lang::En => format!("SMS Aero rejected the message: {reason}"),
+    }
+}
+
+/// `Messages.SmsAeroNoResponse`.
+pub const SMS_AERO_NO_RESPONSE: Text = Text {
+    ru: "SMS Aero не ответил вовремя — сообщение могло уйти, проверьте его в кабинете SMS Aero",
+    en: "SMS Aero did not respond in time — the message may have been sent, check it in the SMS Aero dashboard",
+};
+
+/// `Messages.SmsAeroNoFunds`.
+pub const SMS_AERO_NO_FUNDS: Text = Text {
+    ru: "Недостаточно средств на балансе SMS Aero",
+    en: "Insufficient funds on the SMS Aero balance",
+};
+
+/// `Messages.SmsAeroIpForbidden`.
+pub const SMS_AERO_IP_FORBIDDEN: Text = Text {
+    ru: "IP-адрес сервера не в белом списке SMS Aero — проверьте настройки в кабинете SMS Aero",
+    en: "The server IP address is not in the SMS Aero allowlist — check the SMS Aero dashboard settings",
+};
+
 /// `Messages.ChannelProviderMismatch`.
 pub const CHANNEL_PROVIDER_MISMATCH: Text = Text {
     ru: "Провайдера канала изменить нельзя",
@@ -83,7 +109,7 @@ pub const CHANNEL_PROVIDER_MISMATCH: Text = Text {
 };
 
 /// Тексты, которые бот связанного канала пишет клиенту, и заглушки вложений во входящих (`BotMessages`).
-/// Пишет их опрос Telegram — воркер (задача 14.1).
+/// Пишет их опрос Telegram (`server::workers::telegram`).
 pub mod bot {
     use crate::{Lang, Text};
 

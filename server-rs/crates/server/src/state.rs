@@ -80,10 +80,18 @@ impl AppState {
             recognizer,
             storage.clone(),
         )?);
-        let workers = Arc::new(Workers::new(
-            db.clone(),
-            Arc::new(SmtpMailbox::new(config.smtp.clone())),
-        ));
+        let telegram_proxies = TelegramProxy::parse_list(&config.telegram_proxies)?;
+        let workers = Arc::new(
+            Workers::new(db.clone(), Arc::new(SmtpMailbox::new(config.smtp.clone())))
+                .with_messaging(
+                    clock.clone(),
+                    Arc::new(TelegramBotApi::new(
+                        &telegram_proxies,
+                        &config.telegram_api_url,
+                    )?),
+                    SmsAeroApi::new(&config.smsaero_api_url)?,
+                ),
+        );
         Ok(Self {
             db,
             clock,
@@ -99,10 +107,7 @@ impl AppState {
             demo: config.demo,
             payment_gateway: Arc::new(YookassaGateway::new(&config.yookassa)?),
             channel_verifier: Arc::new(ProviderChannelConfigVerifier {
-                telegram: TelegramBotApi::new(
-                    &TelegramProxy::parse_list(&config.telegram_proxies)?,
-                    &config.telegram_api_url,
-                )?,
+                telegram: TelegramBotApi::new(&telegram_proxies, &config.telegram_api_url)?,
                 sms_aero: SmsAeroApi::new(&config.smsaero_api_url)?,
             }),
             assistant,

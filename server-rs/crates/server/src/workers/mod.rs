@@ -7,7 +7,8 @@
 //!
 //! Куда подключать остальное: обработчики событий — `events.on(…)` в [`Workers::new`]; периодические задачи
 //! (абонементы, просроченные журналы, синхронизация расписаний) — [`Job`] в `jobs` (имя задачи — то же, что в
-//! `jobs/run`); новые очереди (сообщения в каналы) — цикл в [`Workers::start`] и шаг в [`Workers::drain`].
+//! `jobs/run`); новые очереди — цикл в [`Workers::start`] и шаг в [`Workers::drain`]. Сообщения в каналы и опрос
+//! Telegram подключает [`Workers::with_messaging`].
 
 use std::future::Future;
 use std::pin::Pin;
@@ -21,9 +22,17 @@ use tokio::task::JoinSet;
 
 pub mod events;
 pub mod mail;
+pub mod messages;
+pub mod telegram;
 
+use athletica_core::clock::Clock;
 use events::EventBus;
 use mail::EmailDispatcher;
+use messages::MessageDispatcher;
+use telegram::{Supervisor, TelegramPolling};
+
+use crate::smsaero::SmsAeroApi;
+use crate::telegram::TelegramBotApi;
 
 /// Шаг фонового цикла: `Ok(true)` — очередь выбрана полной пачкой, следующий шаг без паузы.
 pub type StepFuture = Pin<Box<dyn Future<Output = Result<bool, AppError>> + Send>>;
@@ -35,6 +44,8 @@ pub type JobFuture = Pin<Box<dyn Future<Output = Result<(), AppError>> + Send>>;
 const EVENTS_PAUSE: Duration = Duration::from_secs(1);
 /// Пауза между проходами отправки писем.
 const MAIL_PAUSE: Duration = Duration::from_secs(10);
+/// Пауза между проходами отправки сообщений в каналы.
+const MESSAGES_PAUSE: Duration = Duration::from_secs(5);
 /// Предел кругов дожима: временные ошибки доставки не должны зациклить [`Workers::drain`].
 const MAX_DRAIN_ROUNDS: usize = 50;
 
@@ -58,6 +69,16 @@ pub struct Workers {
     mail: EmailDispatcher,
     /// Периодические задачи.
     jobs: Vec<Job>,
+    /// Сообщения в каналы и опрос Telegram; `None` — не подключены ([`Workers::with_messaging`]).
+    messaging: Option<Messaging>,
+}
+
+/// Воркеры каналов связи.
+struct Messaging {
+    /// Отправка исходящих сообщений.
+    dispatcher: MessageDispatcher,
+    /// Опрос Telegram-ботов.
+    polling: Arc<TelegramPolling>,
 }
 
 impl Workers {
@@ -68,10 +89,27 @@ impl Workers {
             events: EventBus::default(),
             mail: EmailDispatcher::new(mailbox),
             jobs: Vec::new(),
+            messaging: None,
         }
     }
 
-    /// Запускает циклы воркеров: события и письма всегда, периодические задачи — только при [periodic]
+    /// Подключает отправку сообщений в каналы (Telegram через [telegram], SMS через [sms_aero]) и опрос
+    /// Telegram-ботов; моменты отправки и получения — по часам [clock].
+    pub fn with_messaging(
+        mut self,
+        clock: Arc<dyn Clock>,
+        telegram: Arc<TelegramBotApi>,
+        sms_aero: SmsAeroApi,
+    ) -> Self {
+        self.messaging = Some(Messaging {
+            dispatcher: MessageDispatcher::new(clock.clone(), telegram.clone(), sms_aero),
+            polling: Arc::new(TelegramPolling::new(self.db.clone(), clock, telegram)),
+        });
+        self
+    }
+
+    /// Запускает циклы воркеров: события и письма всегда, сообщения в каналы и опрос Telegram — если подключены
+    /// ([`Workers::with_messaging`]), периодические задачи — только при [periodic]
     /// (как в Kotlin: со стендовыми хуками их запускает `jobs/run`, а не таймер). Циклы живут, пока жив
     /// возвращённый [`JoinSet`]: его сброс при завершении процесса их останавливает.
     /// `serve` вызовет это в задаче 14.4 (решение 20).
@@ -99,6 +137,28 @@ impl Workers {
                 Box::pin(async move { workers.mail.poll_once(&workers.db).await.map(|_| false) })
             },
         );
+        if let Some(messaging) = &self.messaging {
+            let workers = self.clone();
+            spawn_loop(
+                &mut set,
+                "Диспетчер сообщений",
+                MESSAGES_PAUSE,
+                move || {
+                    let workers = workers.clone();
+                    Box::pin(async move { workers.poll_messages().await.map(|_| false) })
+                },
+            );
+            let supervisor = Arc::new(Supervisor::new(messaging.polling.clone()));
+            spawn_loop(
+                &mut set,
+                "Сверка опросов Telegram",
+                telegram::RECONCILE_PAUSE,
+                move || {
+                    let supervisor = supervisor.clone();
+                    Box::pin(async move { supervisor.reconcile().await.map(|()| false) })
+                },
+            );
+        }
         if periodic {
             for (index, job) in self.jobs.iter().enumerate() {
                 let workers = self.clone();
@@ -111,17 +171,27 @@ impl Workers {
         set
     }
 
-    /// Синхронно обрабатывает отложенные эффекты — доменные события, затем письма — по кругу, пока за круг
-    /// ничего не обработано (не больше [`MAX_DRAIN_ROUNDS`] кругов); `POST /api/test/drain`.
+    /// Синхронно обрабатывает отложенные эффекты — доменные события, письма, сообщения в каналы — по кругу, пока
+    /// за круг ничего не обработано (не больше [`MAX_DRAIN_ROUNDS`] кругов); `POST /api/test/drain`. Опрос Telegram
+    /// сюда не входит, как и в Kotlin.
     pub async fn drain(&self) -> Result<(), AppError> {
         for _ in 0..MAX_DRAIN_ROUNDS {
-            let processed =
-                self.events.process_batch(&self.db).await? + self.mail.poll_once(&self.db).await?;
+            let processed = self.events.process_batch(&self.db).await?
+                + self.mail.poll_once(&self.db).await?
+                + self.poll_messages().await?;
             if processed == 0 {
                 break;
             }
         }
         Ok(())
+    }
+
+    /// Одна порция отправки сообщений в каналы; без подключённых каналов — ноль.
+    async fn poll_messages(&self) -> Result<usize, AppError> {
+        match &self.messaging {
+            Some(messaging) => messaging.dispatcher.poll_once(&self.db).await,
+            None => Ok(0),
+        }
     }
 
     /// Синхронно выполняет один проход периодической задачи [name]; неизвестное имя — `TEST_JOB_UNKNOWN`.

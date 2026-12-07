@@ -1,6 +1,5 @@
-//! Клиент API SMS Aero v2 — аналог `infra/messaging/smsaero/SmsAeroApi.kt` в объёме проверки настроек канала
-//! (`auth`, `sign`); отправка (`send`) нужна воркеру доставки (задача 14.1). Адрес API — `SMSAERO_API_URL`, на
-//! стенде e2e — заглушка. Учётные данные у каждой организации свои и уходят заголовком Basic; в журнал пишутся
+//! Клиент API SMS Aero v2 — аналог `infra/messaging/smsaero/SmsAeroApi.kt`: проверка настроек канала (`auth`,
+//! `sign`) и отправка воркером доставки (`send`). Адрес API — `SMSAERO_API_URL`, на стенде e2e — заглушка. Учётные данные у каждой организации свои и уходят заголовком Basic; в журнал пишутся
 //! метод, email и ответ SMS Aero, ключ — нет.
 
 use std::time::Duration;
@@ -28,9 +27,11 @@ pub enum SmsAeroResult<T> {
         /// Описание от SMS Aero.
         message: String,
     },
-    /// SMS Aero недоступен: нет соединения, таймаут или HTTP 5xx. Для проверки настроек таймаут не отличается от
-    /// недоступности (`NoResponse` Kotlin нужен только отправке).
+    /// SMS Aero недоступен: нет соединения или HTTP 5xx — запрос не выполнен.
     Unavailable,
+    /// Запрос ушёл, но ответа нет (таймаут): SMS Aero мог его выполнить. Отдаёт только [`SmsAeroApi::send`]: для
+    /// проверки настроек таймаут — та же недоступность.
+    NoResponse,
 }
 
 /// Учётные данные аккаунта SMS Aero.
@@ -72,10 +73,10 @@ impl SmsAeroApi {
 
     /// Проверяет, что SMS Aero принимает учётные данные [credentials].
     pub async fn auth(&self, credentials: &SmsAeroCredentials<'_>) -> SmsAeroResult<()> {
-        match self.call(credentials, "auth", None).await {
+        match self.call(credentials, "auth", None, None).await {
             SmsAeroResult::Ok(_) => SmsAeroResult::Ok(()),
             SmsAeroResult::Error { status, message } => SmsAeroResult::Error { status, message },
-            SmsAeroResult::Unavailable => SmsAeroResult::Unavailable,
+            SmsAeroResult::Unavailable | SmsAeroResult::NoResponse => SmsAeroResult::Unavailable,
         }
     }
 
@@ -87,12 +88,14 @@ impl SmsAeroApi {
         name: &str,
     ) -> SmsAeroResult<Option<SmsAeroSign>> {
         for page in 1..=MAX_SIGN_PAGES {
-            let data = match self.call(credentials, "sign/list", Some(page)).await {
+            let data = match self.call(credentials, "sign/list", Some(page), None).await {
                 SmsAeroResult::Ok(data) => data,
                 SmsAeroResult::Error { status, message } => {
                     return SmsAeroResult::Error { status, message };
                 }
-                SmsAeroResult::Unavailable => return SmsAeroResult::Unavailable,
+                SmsAeroResult::Unavailable | SmsAeroResult::NoResponse => {
+                    return SmsAeroResult::Unavailable;
+                }
             };
             let signs = list_items(&data);
             if let Some(sign) = signs
@@ -111,12 +114,39 @@ impl SmsAeroApi {
         SmsAeroResult::Ok(None)
     }
 
-    /// Выполняет метод [method] с пустым телом (и страницей [page]); результат — поле `data`.
+    /// Отправляет текст [text] на номер [number] от подписи [sign]; результат — идентификатор сообщения.
+    /// [`SmsAeroResult::NoResponse`] — SMS могло уйти, повтор рискует дублем.
+    pub async fn send(
+        &self,
+        credentials: &SmsAeroCredentials<'_>,
+        number: &str,
+        text: &str,
+        sign: &str,
+    ) -> SmsAeroResult<String> {
+        let body = serde_json::json!({"number": number, "text": text, "sign": sign});
+        match self.call(credentials, "sms/send", None, Some(&body)).await {
+            SmsAeroResult::Ok(data) => match data.as_object().and_then(|it| string_field(it, "id"))
+            {
+                Some(id) => SmsAeroResult::Ok(id),
+                None => SmsAeroResult::Error {
+                    status: 200,
+                    message: "Нет id сообщения в ответе".into(),
+                },
+            },
+            SmsAeroResult::Error { status, message } => SmsAeroResult::Error { status, message },
+            SmsAeroResult::Unavailable => SmsAeroResult::Unavailable,
+            SmsAeroResult::NoResponse => SmsAeroResult::NoResponse,
+        }
+    }
+
+    /// Выполняет метод [method] с телом [body] (`None` — пустой объект) и страницей [page]; результат — поле
+    /// `data`. Таймаут после отправки запроса — [`SmsAeroResult::NoResponse`].
     async fn call(
         &self,
         credentials: &SmsAeroCredentials<'_>,
         method: &str,
         page: Option<u32>,
+        body: Option<&Value>,
     ) -> SmsAeroResult<Value> {
         let email = credentials.email;
         let query = page.map(|it| format!("?page={it}")).unwrap_or_default();
@@ -125,7 +155,7 @@ impl SmsAeroApi {
             .post(format!("{}/{method}{query}", self.base_url))
             .basic_auth(credentials.email, Some(credentials.api_key))
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body("{}");
+            .body(body.map_or_else(|| "{}".to_owned(), Value::to_string));
         let answer = match request.send().await {
             Ok(response) => {
                 let status = response.status().as_u16();
@@ -136,7 +166,8 @@ impl SmsAeroApi {
         let (status, text) = match answer {
             Ok(answer) => answer,
             Err(err) => {
-                let kind = if err.is_timeout() {
+                let no_response = err.is_timeout() && !err.is_connect();
+                let kind = if no_response {
                     "нет ответа"
                 } else {
                     "недоступен"
@@ -145,7 +176,11 @@ impl SmsAeroApi {
                     "SMS Aero {method} [{email}]: {kind} ({})",
                     err.without_url()
                 );
-                return SmsAeroResult::Unavailable;
+                return if no_response {
+                    SmsAeroResult::NoResponse
+                } else {
+                    SmsAeroResult::Unavailable
+                };
             }
         };
         if status >= 500 {

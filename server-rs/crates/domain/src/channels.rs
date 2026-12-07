@@ -3,7 +3,7 @@
 //! чаты связанных каналов (`DbChannelChats`) и граница проверки настроек у провайдера
 //! ([`ChannelConfigVerifier`]).
 //!
-//! Отправка через провайдера (`ChannelTransport`, `senderById`) — дело воркера доставки (задача 14.1): запрос
+//! Отправка через провайдера (`ChannelTransport`, `senderById`) — дело воркера доставки (`server::workers::messages`): запрос
 //! только ставит доставку в очередь (`domain::deliveries`). Секреты конфига в журнал аудита не попадают.
 
 use std::future::Future;

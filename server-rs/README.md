@@ -576,10 +576,8 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 - **Отличия от Kotlin.** `reqwest` вместо OkHttp: SOCKS5 — `socks5h` (имя хоста разрешает прокси, как OkHttp), логин
   и пароль прокси декодируются так же (`%XX`, `+` — пробел); для `auth` и поиска подписи SMS Aero таймаут и
   недоступность одинаково дают `SMS_AERO_UNAVAILABLE`, как в Kotlin (`NoResponse` нужен только отправке).
-- **Воркерам (14.1).** Не перенесены: диспетчер доставок (`pending`, `claim`, переходы `SENT`/`FAILED`), транспорты
-  (`sendMessage`, SMS Aero `send`), опрос Telegram (`getUpdates`, `deleteWebhook`, `telegram_poll_state`) и приём
-  входящих — они остаются в Kotlin; доменные `domain::inbound::receive_inbound`, `link_chat_by_phone`,
-  `channels::upsert_chat`, `touch_inbound` и тексты бота `i18n::messaging::bot` уже есть и покрыты тестами.
+- **Воркеры** раздела (диспетчер доставок, транспорты, опрос Telegram) перенесены в 14.1b — раздел «Воркеры» ниже;
+  до 14.4 очереди обрабатывает Kotlin.
 - Тесты — на примерах `SendMessageTest`, `ConversationReadTest`, `InboundTest`, `ChannelEnabledTest`,
   `TelegramBotUniquenessTest`, `DbChannelBindingsTest`, `DbChannelChatsTest`, `UpdateChannelTest`,
   `ProviderChannelConfigVerifierTest`, `SmsAeroApiTest`, `TelegramBotApiTest`, `TelegramProxyTest`, `DbInboxViewTest`,
@@ -838,8 +836,31 @@ jar Gradle-ом из репозитория и правок не требует.
   (как `starttls.enable` без `required` у Jakarta Mail), `multipart/alternative`, соединение на письмо; корни
   сертификатов — системные (`rustls-platform-verifier`, в образе distroless — `/etc/ssl/certs`). Настройки, как в
   Kotlin, проверяются при отправке: негодный `SMTP_HOST` или `SMTP_FROM_ADDRESS` — ошибка письма, а не запуска.
+- **Сообщения в каналы** (14.1b) — `workers::messages::MessageDispatcher` (`MessageDispatcher` и транспорты
+  `ProviderChannelTransports`): раз в 5 с до 20 доставок `PENDING` по включённым интеграциям (`domain::deliveries::
+  pending`), каждая в своей транзакции захватывается `FOR UPDATE SKIP LOCKED` вместе с конфигом канала (`claim`),
+  отправляется и переводится (`PendingDelivery::next`, `settle`, момент `sent_at` — `Clock`): Telegram — `sendMessage`
+  (429 и 5xx, недоступность — повтор, 403 — `BOT_BLOCKED`, 400 «chat not found» — `CHAT_NOT_FOUND`), SMS Aero — `sms/
+  send` (отказы окончательные с кодами `SMS_AERO_*`, недоступность — повтор, таймаут после отправки — окончательный
+  `SMS_AERO_NO_RESPONSE`, чтобы не слать платный дубль), SMSC и Twilio — заглушки `stub-…`. Повтор — до 5 попыток.
+  Подключает `Workers::with_messaging` (в `AppState` уже вызван): цикл в `start`, шаг в `drain`.
+- **Опрос Telegram** (14.1b) — `workers::telegram` (`TelegramPollingSupervisor`, `TelegramPoller`,
+  `TelegramPollState`, `InboundEvent`): сверка раз в 10 с запускает опрос каждой включённой Telegram-интеграции и
+  останавливает отключённые, удалённые, со сменой токена и упавшие (опросы живут в `JoinSet` супервизора). Опрос
+  снимает вебхук (`deleteWebhook` без сброса накопленного: `getUpdates` при вебхуке отвечает 409), берёт аренду на
+  60 с в `telegram_poll_state` (владелец — id экземпляра; при смене бота offset сбрасывается), `getUpdates` (25 с, до
+  50, только `message`) вне транзакции, затем в одной транзакции проверяет аренду, пишет чаты, входящие и связки от
+  имени системы организации интеграции и сдвигает offset; ответы бота — после коммита. Неудача (аренда чужая, Bot API
+  недоступен или ошибка, откат) — пауза 5 с. `/start` — приветствие с кнопкой контакта, свой контакт — автопривязка
+  по номеру (`LINKED`/`PHONE_RECEIVED`), чужой — повторная просьба, текст и вложения (`[вложение: …]` с подписью) —
+  входящие. Аренда и offset — `now()` базы, как в Kotlin (модуль в `server/`, не под `check-clock-rs`). В `drain` не
+  входит, как и в Kotlin. Утечек между организациями нет: всё пишется в организацию интеграции (тест
+  `inbound_stays_in_integration_org`). Отличия 14.1b от Kotlin: конфиг канала читается в `claim` тем же запросом, а не
+  отдельным `senderById`, поэтому ветки `CHANNEL_NOT_FOUND` нет (интеграцию с доставками не удалить — внешний ключ);
+  `NoResponse` SMS Aero — только таймаут после установки соединения, таймаут соединения — недоступность (повтор);
+  у воркеров свой экземпляр `TelegramBotApi` (индекс удачного прокси не общий с проверкой настроек).
 - **Хуки** — `POST /api/test/jobs/run` (`{"job": …}`, неизвестное имя — 400 `TEST_JOB_UNKNOWN`) и `POST
-  /api/test/drain` (события, затем письма по кругу, пока круг что-то обработал, не больше 50 кругов) в
+  /api/test/drain` (события, письма, сообщения в каналы по кругу, пока круг что-то обработал, не больше 50 кругов) в
   [`test_hooks.rs`](crates/server/src/test_hooks.rs), токен и 404 — как у `clock`.
 - **Время** очередей — `now()` базы (исключение `check-clock-rs` только для `domain/src/events/outbox.rs` и `domain/src/mail/outbox.rs`).
 - Отличия от Kotlin: `last_error` события и письма хранит ошибку Rust с цепочкой причин (`{:#}`), у бизнес-ошибки —
@@ -853,7 +874,10 @@ jar Gradle-ом из репозитория и правок не требует.
   14.1c): до неё любое имя — `TEST_JOB_UNKNOWN`.
 - Тесты: `domain::events::outbox`, `domain::mail::outbox` (SQL очередей), `server::workers` (исполнитель, `drain`,
   `jobs/run`), `server::workers::events` (каждый тип события в формате Kotlin — эталоны `domain/testdata/events`,
-  повторы, `failed_at`), `server::workers::mail` (ящик-заглушка), `server::smtp` (фейковый SMTP-сервер на
+  повторы, `failed_at`), `server::workers::mail` (ящик-заглушка), `server::workers::messages` (строки Kotlin по
+  эталону `outbound.json`, ответы Bot API и SMS Aero, исчерпание повторов, захваченная доставка, `drain` и `start`),
+  `server::workers::telegram` (фейковый Bot API на localhost: offset, каждый вид обновления, откат, чужая аренда,
+  сеть, позиция Kotlin в `telegram_poll_state`, супервизор), `server::smtp` (фейковый SMTP-сервер на
   localhost), `server::test_hooks`.
 
 ## Хранилище файлов

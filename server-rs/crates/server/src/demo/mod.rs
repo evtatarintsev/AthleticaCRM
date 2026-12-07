@@ -11,7 +11,7 @@
 
 mod people;
 mod random;
-mod timestamps;
+pub mod timestamps;
 
 use athletica_core::auth::{Actor, BranchAccess, EmployeeCtx};
 use athletica_core::clock::Clock;
@@ -62,7 +62,8 @@ use uuid::Uuid;
 
 pub use random::DemoRandom;
 
-/// Профиль объёма наполнения — `DemoProfile`.
+/// Профиль объёма наполнения — `DemoProfile`. Регистрация берёт `Small`; `Medium` и `Large` — для команды
+/// `admin seed` (CLI задачи 14.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DemoProfile {
     /// Небольшая организация: локальная проверка и демо-доступ.

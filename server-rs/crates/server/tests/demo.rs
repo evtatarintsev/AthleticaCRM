@@ -15,7 +15,9 @@ use athletica_core::values::NonBlankName;
 use domain::auth::sign_up::{SignUp, sign_up};
 use jiff::Timestamp;
 use jiff::civil::Date;
+use jiff_sqlx::ToSqlx;
 use serde_json::Value;
+use server::demo::timestamps::{CHILD_COLUMNS, ORG_COLUMNS};
 use server::demo::{DemoProfile, DemoRandom, fill, owner_ctx};
 
 /// Эталон Kotlin.
@@ -76,6 +78,7 @@ async fn small_profile_with_seed_equals_kotlin_fill() {
     let db = TestDb::new().await.unwrap();
     let org_id = signed_up(&db, fixture["timezone"].as_str().unwrap()).await;
     let today: Date = fixture["today"].as_str().unwrap().parse().unwrap();
+    let started_at = Timestamp::now();
     let mut tx = db.pool.begin().await.unwrap();
     let ctx = owner_ctx(&mut tx, org_id, Lang::Ru).await.unwrap();
     let mut random = DemoRandom::new(fixture["seed"].as_i64().unwrap());
@@ -131,6 +134,10 @@ async fn small_profile_with_seed_equals_kotlin_fill() {
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    assert_eq!(
+        late_columns(&db, org_id, started_at).await,
+        Vec::<String>::new()
+    );
 
     let mut tx = db.pool.begin().await.unwrap();
     let error = fill(
@@ -144,4 +151,39 @@ async fn small_profile_with_seed_equals_kotlin_fill() {
     .await
     .unwrap_err();
     assert_eq!(error.code(), "DEMO_ORG_NOT_EMPTY");
+}
+
+/// Сдвигаемые колонки, в которых у организации [org_id] остались строки не раньше момента [at] начала наполнения
+/// (`lateColumns` Kotlin `DemoDataTest`): технические времена должны лечь в дни истории.
+async fn late_columns(db: &TestDb, org_id: OrgId, at: Timestamp) -> Vec<String> {
+    let own = ORG_COLUMNS.iter().map(|(table, column)| {
+        (
+            format!("{table}.{column}"),
+            format!("SELECT count(*) FROM {table} WHERE org_id = $1 AND {column} >= $2"),
+        )
+    });
+    let child = CHILD_COLUMNS
+        .iter()
+        .map(|(table, column, parent, reference)| {
+            (
+                format!("{table}.{column}"),
+                format!(
+                    "SELECT count(*) FROM {table} c JOIN {parent} p ON p.id = c.{reference} \
+                     WHERE p.org_id = $1 AND c.{column} >= $2"
+                ),
+            )
+        });
+    let mut late = Vec::new();
+    for (name, sql) in own.chain(child) {
+        let n: i64 = sqlx::query_scalar(&sql)
+            .bind(org_id)
+            .bind(at.to_sqlx())
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        if n > 0 {
+            late.push(format!("{name}={n}"));
+        }
+    }
+    late
 }

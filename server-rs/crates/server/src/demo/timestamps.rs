@@ -13,8 +13,9 @@ use jiff::civil::Date;
 use jiff_sqlx::ToSqlx;
 use sqlx::PgConnection;
 
-/// Колонки технических времён в таблицах с `org_id`.
-const ORG_COLUMNS: [(&str, &str); 26] = [
+/// Колонки технических времён в таблицах с `org_id`; по ним и [`CHILD_COLUMNS`] тест проверяет отсутствие
+/// момента наполнения.
+pub const ORG_COLUMNS: [(&str, &str); 26] = [
     ("branches", "created_at"),
     ("halls", "created_at"),
     ("roles", "created_at"),
@@ -44,7 +45,7 @@ const ORG_COLUMNS: [(&str, &str); 26] = [
 ];
 
 /// Колонки таблиц без `org_id`: таблица, колонка, родительская таблица и ссылка на неё.
-const CHILD_COLUMNS: [(&str, &str, &str, &str); 4] = [
+pub const CHILD_COLUMNS: [(&str, &str, &str, &str); 4] = [
     ("session_attendance", "created_at", "sessions", "session_id"),
     ("session_attendance", "marked_at", "sessions", "session_id"),
     ("enrollments", "enrolled_at", "groups", "group_id"),

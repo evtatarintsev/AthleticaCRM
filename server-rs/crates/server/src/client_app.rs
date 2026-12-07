@@ -39,8 +39,8 @@ use sqlx::PgConnection;
 use crate::auth::client_profile;
 use crate::state::AppState;
 
-/// Политика обработки персональных данных кабинета в markdown; копия Kotlin-ресурса
-/// `client-app/privacy-policy.md` (совпадение проверяет тест), переезд ресурсов целиком — задача 12.3.
+/// Политика обработки персональных данных кабинета в markdown, встроенная в бинарник; Kotlin до удаления читает
+/// тот же файл из classpath (`server/build.gradle.kts`).
 const PRIVACY_POLICY: &str = include_str!("../../../resources/client-app/privacy-policy.md");
 
 /// Наибольший размер файла справки, загружаемого клиентом: 10 МБ.
@@ -659,13 +659,6 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         assert_eq!(app.oneshot(request).await.unwrap().status(), StatusCode::OK);
-    }
-
-    #[test]
-    fn privacy_policy_matches_kotlin_resource() {
-        let kotlin =
-            include_str!("../../../../server/src/main/resources/client-app/privacy-policy.md");
-        assert_eq!(PRIVACY_POLICY, kotlin);
     }
 
     #[test]

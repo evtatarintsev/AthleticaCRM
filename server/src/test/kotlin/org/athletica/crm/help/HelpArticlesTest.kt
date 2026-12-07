@@ -28,7 +28,7 @@ class HelpArticlesTest {
     fun `каждый файл статьи входит в оглавление`() {
         Lang.entries.forEach { lang ->
             val files =
-                File("src/main/resources/help/${lang.code}")
+                File("../server-rs/resources/help/${lang.code}")
                     .listFiles { file -> file.extension == "md" }
                     .orEmpty()
                     .map { it.nameWithoutExtension }

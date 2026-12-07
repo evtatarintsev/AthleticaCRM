@@ -3173,7 +3173,7 @@ model YookassaWebhook {
 namespace Crm {
   /**
    * Access токен сотрудника: cookie веб-клиента или `Authorization: Bearer`.
-   * Имя модели — имя провайдера аутентификации Ktor.
+   * Имя модели — ключ `auth-contexts` эмиттера axum в `tspconfig.yaml`.
    */
   model EmployeeJwt is BearerAuth;
 
@@ -3521,7 +3521,7 @@ namespace Crm {
 namespace Cabinet {
   /**
    * Access токен кабинета клиента: cookie веб-кабинета или `Authorization: Bearer` мобильного приложения.
-   * Имя модели — имя провайдера аутентификации Ktor.
+   * Имя модели — ключ `auth-contexts` эмиттера axum в `tspconfig.yaml`.
    */
   model ClientJwt is BearerAuth;
 

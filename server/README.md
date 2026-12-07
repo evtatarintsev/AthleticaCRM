@@ -607,7 +607,7 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   Koog: соединение 60 с, запрос 900 с.
 - **Сообщения** `Message`/`Part` сериализуются форматом kotlinx `List<Message>` Koog (`provider_history` в базе):
   история, записанная Kotlin, читается Rust, и наоборот; рассуждения и прочие неизвестные части читаются как
-  `Part::Unsupported` и в запрос не уходят. Метаданные сообщений — системное время (исключение `check-clock-rs`).
+  `Part::Unsupported` и в запрос не уходят. Метаданные сообщений — системное время (исключение `check-clock`).
 - **Ход** — `runner::run` (аналог `AssistantRunner` со стратегией `singleRunStrategy` Koog): инструкция слово в
   слово, последние 8 обменов истории, до 6 обращений к модели и 6 вызовов инструментов, ответ модели не длиннее
   `max_tokens * 8` символов JSON, текст — 8000 (`ASSISTANT_STEPS`/`ASSISTANT_OUTPUT` в журнал), вызовы по очереди.
@@ -918,7 +918,7 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
   недоступен или ошибка, откат) — пауза 5 с. `/start` — приветствие с кнопкой контакта, свой контакт — автопривязка
   по номеру (`LINKED`/`PHONE_RECEIVED`), чужой — повторная просьба, текст и вложения (`[вложение: …]` с подписью) —
   входящие; пустые имя и подпись — по пробелам Kotlin `isBlank` (`is_kotlin_whitespace`). Упавший опрос (паника задачи)
-  сверка запускает заново (тест `supervisor_restarts_crashed_poller`). Аренда и offset — `now()` базы, как в Kotlin (модуль в `server/`, не под `check-clock-rs`). В `drain` не
+  сверка запускает заново (тест `supervisor_restarts_crashed_poller`). Аренда и offset — `now()` базы, как в Kotlin (модуль в `server/`, не под `check-clock`). В `drain` не
   входит, как и в Kotlin. Утечек между организациями нет: всё пишется в организацию интеграции (тест
   `inbound_stays_in_integration_org`). Отличия 14.1b от Kotlin: конфиг канала читается в `claim` тем же запросом, а не
   отдельным `senderById`, поэтому ветки `CHANNEL_NOT_FOUND` нет (интеграцию с доставками не удалить — внешний ключ);
@@ -927,7 +927,7 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
 - **Хуки** — `POST /api/test/jobs/run` (`{"job": …}`, неизвестное имя — 400 `TEST_JOB_UNKNOWN`) и `POST
   /api/test/drain` (события, письма, сообщения в каналы по кругу, пока круг что-то обработал, не больше 50 кругов) в
   [`test_hooks.rs`](crates/server/src/test_hooks.rs), токен и 404 — как у `clock`.
-- **Время** очередей — `now()` базы (исключение `check-clock-rs` только для `domain/src/events/outbox.rs` и `domain/src/mail/outbox.rs`).
+- **Время** очередей — `now()` базы (исключение `check-clock` только для `domain/src/events/outbox.rs` и `domain/src/mail/outbox.rs`).
 - Отличия от Kotlin: `last_error` события и письма хранит ошибку Rust с цепочкой причин (`{:#}`), у бизнес-ошибки —
   с кодом (`CODE: текст`), у Kotlin только текст; `payload` с `type`, не совпадающим с `event_type`, — явная ошибка
   (в Kotlin — ошибка приведения типа, итог тот же: повтор); паника шага ловится, как исключение. **Таймаут SMTP:** у

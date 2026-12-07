@@ -1,7 +1,7 @@
 //! Бизнес-часы — аналог `kotlin.time.Clock` в `Di.clock` и `core/time/TestClock.kt` (design.md, D8).
 //!
 //! «Сейчас» продукта берётся только из [`Clock`] в `AppState`; системное время вне этого модуля,
-//! корня сборки и безопасности запрещает `mise run check-clock-rs`.
+//! корня сборки и безопасности запрещает `mise run check-clock`.
 
 use std::sync::atomic::{AtomicI64, Ordering};
 

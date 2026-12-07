@@ -1,7 +1,7 @@
 # Командная строка приложения
 
-Приложение поставляется одним исполняемым артефактом `athletica.jar`, который выбирает
-режим работы по подкоманде: либо поднимает веб-сервер, либо выполняет административные
+Сервер поставляется одним исполняемым файлом `athletica` (Rust, `server/crates/server`: корень —
+`src/main.rs`, подкоманды — `src/cli/`), который выбирает режим работы по подкоманде: либо поднимает веб-сервер, либо выполняет административные
 операции над данными.
 
 ```
@@ -26,26 +26,24 @@ athletica admin events retry-failed [--org <организация>] [--event <�
 базы данных, и переменные окружения:
 
 ```bash
-docker compose -f docker-compose.prod.yaml exec server java -jar athletica.jar admin org find ЦР
+docker compose -f docker-compose.prod.yaml exec server /app/athletica admin org find ЦР
 ```
 
-Веб-сервер запускается образом по умолчанию (`CMD ["serve"]`), поэтому
-`deploy/docker-compose.prod.yaml` не задаёт `command:`.
+Образ (`server/Dockerfile`, distroless без shell) запускает `/app/athletica` с подкомандой по умолчанию
+`serve` (`CMD ["serve"]`), поэтому `deploy/docker-compose.prod.yaml` не задаёт `command:`.
 
 ### Локально
 
-Скрипт `server/bin/athletica` молча пересобирает `athletica.jar` и запускает его с переданными
-аргументами. Через [mise](https://mise.jdx.dev) (`mise.toml` в корне) `server/bin/` добавляется в `PATH`,
-и нужная версия Java ставится автоматически:
+Задачи [mise](https://mise.jdx.dev) (`mise.toml` в корне; нужная версия Rust ставится `mise install`)
+пересобирают бинарник через `cargo run` и запускают его с переданными аргументами:
 
 ```bash
-athletica serve
-athletica admin org find ЦР
+mise run server              # athletica serve на порту 8081
+mise run admin org find ЦР   # athletica admin org find ЦР
+mise run admin -- --help     # --help передаётся после --
 ```
 
-То же самое через задачи mise: `mise run server`, `mise run admin org find ЦР`
-(`--help` передаётся после `--`: `mise run admin -- --help`). Без mise скрипт вызывается
-как `./server/bin/athletica ...`, но тогда в `PATH` должна быть Java 25.
+Без mise — из `server/`: `cargo run -q --bin athletica -- admin org find ЦР`.
 
 ### Переменные окружения
 
@@ -63,8 +61,8 @@ athletica admin org find ЦР
 ### `serve` — веб-сервер
 
 Поднимает HTTP-сервер: применяет миграции базы данных и стартует фоновые процессы.
-Собственных опций не имеет — конфигурация читается из `application.conf` и переменных
-окружения.
+Собственных опций не имеет — конфигурация читается из переменных окружения
+(`server/crates/server/src/config.rs`, список — `server/README.md`, «Запуск»).
 
 ### `admin org find` — поиск организаций
 
@@ -183,7 +181,7 @@ mise run admin org seed "Мой клуб"
 по умолчанию, поэтому в продакшене команда работает в обычном виде:
 
 ```bash
-docker compose -f docker-compose.prod.yaml exec server java -jar athletica.jar admin user reset-password trainer@example.com
+docker compose -f docker-compose.prod.yaml exec server /app/athletica admin user reset-password trainer@example.com
 ```
 
 Вывод:
@@ -226,14 +224,15 @@ docker compose -f docker-compose.prod.yaml exec server java -jar athletica.jar a
 DEMO_MODE=true mise run server
 ```
 
-Затем зарегистрируйтесь через веб-клиент (`cd web && npm run dev`, страница регистрации):
+Затем зарегистрируйтесь через веб-клиент (`mise run web`, страница регистрации):
 после входа в организации уже есть клиенты, группы с прошлыми занятиями, абонементы, должники
 и занятия на сегодня. Регистрация занимает несколько секунд дольше обычного — наполнение идёт
 в той же транзакции; если оно не удалось, регистрация отклоняется целиком.
 
 ## Требования
 
-- Java 25+ (базовый образ `server/Dockerfile` — `eclipse-temurin:25`)
+- Rust из `mise.toml` (версия совпадает с `server/rust-toolchain.toml`); образ `server/Dockerfile` —
+  distroless `cc-debian13`
 - PostgreSQL с базой данных AthleticaCRM
 
 ### `admin events retry-failed` — перезапуск неуспешных доменных событий

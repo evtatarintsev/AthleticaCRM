@@ -7,7 +7,8 @@
 (`cabinet/android/.../api/generated`) и iOS-кабинета (`cabinet/ios/Cabinet/API/Generated`) и код сервера:
 модели serde, трейты `XxxApi` и роутеры axum в `server/crates/api/src/generated`.
 Сервер только реализует трейты (`server/crates/server/src/*.rs`) и подключает роутеры.
-Вне спеки — только вебхук ЮKassa: его подпись проверяется по сырому телу до разбора.
+Вне спеки — вебхук ЮKassa `POST /api/checkout/yookassa` (телу не доверяет: платёж перепроверяется у шлюза) и
+тестовые хуки стенда e2e `/api/test/…` (`server/crates/server/src/test_hooks.rs`).
 
 Сгенерированный код хранится в репозитории для всех целей: изменение спеки видно в диффе PR
 вместе с его последствиями, а сервер, Docker и фронтенды собираются без Node и TypeSpec. CI

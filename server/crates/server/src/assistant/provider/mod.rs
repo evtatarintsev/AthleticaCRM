@@ -4,7 +4,7 @@
 //! OpenAI-совместимого Chat Completions ([`openai`]: OpenAI, OpenRouter, DeepSeek) и Anthropic Messages
 //! ([`anthropic`]); провайдер выбирается по `AI_*` ([`connect`], аналог `AssistantConnection`); цикл инструментов
 //! хода — [`runner`]. Системное время здесь — только метаданные сообщений (`metaInfo.timestamp`), как
-//! `Clock.System` у Koog (исключение `check-clock-rs`).
+//! `Clock.System` у Koog (исключение `check-clock`).
 
 pub mod anthropic;
 pub mod openai;

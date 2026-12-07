@@ -1,14 +1,14 @@
 # web — веб-фронтенд на React
 
 Веб-клиент AthleticaCRM: TypeScript + React + Vite + Tailwind CSS. Отдаётся с корня (`/`);
-KMP-клиент, который он заменил, удалён (см. `openspec/changes/rewrite-web-frontend-typescript`).
+KMP-клиент, который он заменил, удалён (см. `openspec/changes/archive/2026-09-27-rewrite-web-frontend-typescript`).
 Старые адреса с префиксом `/web/...` постоянно перенаправляются на путь без префикса на уровне nginx.
 
 ## Команды
 
 ```bash
 npm ci            # зависимости
-npm run dev       # dev-сервер на :5173, /api → dev-nginx https://app.athletica.crm (или API_PROXY=http://localhost:8080)
+npm run dev       # dev-сервер на :5173, /api → dev-nginx https://app.athletica.crm (или API_PROXY=http://localhost:8081)
 npm run check     # typecheck + eslint + prettier --check + тесты
 npm run format    # prettier --write
 npm run build     # сборка в dist/
@@ -128,15 +128,15 @@ const api = { call: vi.fn<ApiClient["call"]>() } satisfies ApiClient;
   `/reports/<id>` отвечает «не найдено». Маршрут один на все отчёты, `router.tsx` не правится.
 - **Права.** `requires` записи — права сверх `CAN_VIEW_REPORTS`; сервер проверяет те же права в
   маршруте отчёта.
-- **Таблица показателей.** На сервере — источник `ReportTableSource` (`read/reports/`) поверх
-  проекции-сводки отчёта, с `requires` теми же правами; регистрируется в
-  `ReadViews.reportTableSources`. Строки попадают и в таблицу, и в выгрузку Excel/CSV.
+- **Таблица показателей.** На сервере — строки отчёта в `read::reports::table`
+  (`server/crates/read/src/reports.rs`) поверх проекции-сводки отчёта, с проверкой тех же прав, что `requires`.
+  Строки попадают и в таблицу, и в выгрузку Excel/CSV (`server/crates/server/src/reports.rs`).
 - **Словари.** Ключи только своего префикса `reports.<id>.*` (`name` и `question` уже есть).
 - **Графики** — только из `src/reports/charts` (`BarsChart`, `Sparkline`, `CompareBars`,
   `DonutChart`, `ShareBars`): отчёты не импортируют Recharts напрямую, передают числа и готовые
   подписи, цвет — группа отчёта. Раздел грузится отдельным чанком (`lazyRouteComponent`), поэтому
   Recharts не попадает в основной бандл.
-- **Период** считает сервер (`ReportPeriods` в `server/.../core/reports`): отчёт принимает `ReportFilter` и
+- **Период** считает сервер (`read::reports::periods` в `server/crates/read/src/reports.rs`): отчёт принимает `ReportFilter` и
   отдаёт `period` и `basePeriod`; «сегодня» берёт маршрут в часовом поясе организации.
 
 ### Исключения из строгих правил

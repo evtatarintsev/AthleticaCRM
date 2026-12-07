@@ -150,7 +150,7 @@ Attendance → Session
 ### Что нужно сделать ПЕРЕД кодированием
 1. Обсудить 5 вопросов выше
 2. Создать миграции БД (6-8 новых таблиц)
-3. Создать Kotlin data classes (Request/Response)
+3. Описать модели запросов и ответов в спеке `typespec/main.tsp` (`mise run generate`)
 4. Создать Error codes
 5. Настроить fixtures для тестов
 6. Выбрать инструмент для Background Jobs

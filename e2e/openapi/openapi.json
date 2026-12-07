@@ -38170,12 +38170,12 @@
       "EmployeeJwt": {
         "type": "http",
         "scheme": "Bearer",
-        "description": "Access токен сотрудника: cookie веб-клиента или `Authorization: Bearer`.\nИмя модели — имя провайдера аутентификации Ktor."
+        "description": "Access токен сотрудника: cookie веб-клиента или `Authorization: Bearer`.\nИмя модели — ключ `auth-contexts` эмиттера axum в `tspconfig.yaml`."
       },
       "ClientJwt": {
         "type": "http",
         "scheme": "Bearer",
-        "description": "Access токен кабинета клиента: cookie веб-кабинета или `Authorization: Bearer` мобильного приложения.\nИмя модели — имя провайдера аутентификации Ktor."
+        "description": "Access токен кабинета клиента: cookie веб-кабинета или `Authorization: Bearer` мобильного приложения.\nИмя модели — ключ `auth-contexts` эмиттера axum в `tspconfig.yaml`."
       }
     }
   }

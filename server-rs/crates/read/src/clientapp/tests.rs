@@ -4,7 +4,8 @@
 //! самой проекции.
 #![allow(clippy::unwrap_used, reason = "тесты")]
 
-use athletica_core::testing::clientapp::{ClientAppFixture, MOM};
+use athletica_core::ids::ClientAppSessionId;
+use athletica_core::testing::clientapp::{ClientAppFixture, MOM, MOM_DIGITS};
 use jiff::civil::{Date, date, time};
 use serde_json::json;
 
@@ -721,4 +722,90 @@ async fn memberships_derive_ending_ended_freeze_activation_and_order() {
         (&all[4]["state"], &all[4]["closedOn"], &all[4]["activateOn"]),
         (&json!("CLOSED"), &json!("2029-12-31"), &json!(null))
     );
+}
+
+/// Сеанс [id] аккаунта [account] с браузером [user_agent] и последней активностью [last_seen].
+async fn insert_session(
+    fixture: &ClientAppFixture,
+    account: &ClientAccountCtx,
+    id: ClientAppSessionId,
+    user_agent: Option<&str>,
+    last_seen: Timestamp,
+) {
+    sqlx::query(
+        "INSERT INTO client_app_sessions (id, account_id, platform, user_agent, ip, created_at, last_seen_at, refresh_jti, rotated_at)
+         VALUES ($1, $2, 'WEB', $3, '10.0.0.1', $4, $4, gen_random_uuid(), $4)",
+    )
+    .bind(id)
+    .bind(account.account_id)
+    .bind(user_agent)
+    .bind(last_seen.to_sqlx())
+    .execute(&fixture.db.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn sessions_of_own_account_newest_first_without_stale_and_with_current() {
+    let fixture = ClientAppFixture::new().await;
+    let account = fixture.account(MOM).await;
+    let other = fixture.account("+7 999 000-00-00").await;
+    let chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+    let hour = jiff::SignedDuration::from_hours(1);
+    insert_session(&fixture, &account, account.session_id, Some(chrome), NOW).await;
+    let older = ClientAppSessionId::generate();
+    insert_session(&fixture, &account, older, None, NOW - hour).await;
+    insert_session(
+        &fixture,
+        &account,
+        ClientAppSessionId::generate(),
+        None,
+        NOW - hour * 48,
+    )
+    .await;
+    insert_session(&fixture, &other, other.session_id, None, NOW).await;
+
+    let mut conn = fixture.db.pool.acquire().await.unwrap();
+    let response = sessions(&account, &mut conn, NOW - hour * 24)
+        .await
+        .unwrap();
+
+    assert_eq!(response.phone, MOM_DIGITS);
+    assert_eq!(
+        response
+            .sessions
+            .iter()
+            .map(|it| (it.id, it.current, it.browser.clone(), it.ip.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                account.session_id,
+                true,
+                Some("Chrome 120".to_owned()),
+                Some("10.0.0.1".to_owned())
+            ),
+            (older, false, None, Some("10.0.0.1".to_owned())),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn deleted_account_has_no_sessions_and_phone() {
+    let fixture = ClientAppFixture::new().await;
+    let account = fixture.account(MOM).await;
+    insert_session(&fixture, &account, account.session_id, None, NOW).await;
+    sqlx::query(
+        "UPDATE client_app_accounts SET deleted_at = $2, phone_digits = NULL WHERE id = $1",
+    )
+    .bind(account.account_id)
+    .bind(NOW.to_sqlx())
+    .execute(&fixture.db.pool)
+    .await
+    .unwrap();
+
+    let mut conn = fixture.db.pool.acquire().await.unwrap();
+    let since = NOW - jiff::SignedDuration::from_hours(1);
+    let response = sessions(&account, &mut conn, since).await.unwrap();
+
+    assert_eq!((response.sessions.len(), response.phone.as_str()), (0, ""));
 }

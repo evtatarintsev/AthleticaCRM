@@ -5,12 +5,15 @@
 
 use std::collections::HashSet;
 
-use athletica_core::ids::{AuthSessionId, BranchId, UserId};
+use athletica_core::ids::{
+    AuthSessionId, BranchId, ClientAppAccountId, ClientAppSessionId, UserId,
+};
 use axum::http::HeaderMap;
 use axum::http::header::{AUTHORIZATION, COOKIE};
 use base64ct::{Base64UrlUnpadded, Encoding};
 use domain::auth::AuthUser;
 use domain::auth::sessions::IssuedSession;
+use domain::clientapp::sessions::IssuedClientAppSession;
 use hmac::{Hmac, Mac};
 use jiff::Timestamp;
 use jsonwebtoken::crypto::{CryptoProvider, JwkUtils};
@@ -32,6 +35,10 @@ pub const EMPLOYEE_COOKIE: &str = "access_token";
 pub const EMPLOYEE_REFRESH_COOKIE: &str = "refresh_token";
 /// Cookie с access токеном кабинета.
 pub const CLIENT_COOKIE: &str = "client_app_access_token";
+/// Cookie с refresh токеном кабинета.
+pub const CLIENT_REFRESH_COOKIE: &str = "client_app_refresh_token";
+/// Claim с аккаунтом кабинета.
+pub const CLAIM_ACCOUNT_ID: &str = "accountId";
 /// Claim с типом токена.
 pub const CLAIM_TYPE: &str = "type";
 /// Claim с сессией входа.
@@ -128,6 +135,43 @@ impl Jwt {
             "aud": EMPLOYEE_AUDIENCE,
             "userId": user_id,
             "branchId": branch_id,
+            CLAIM_SESSION_ID: session.id,
+            "jti": session.refresh_jti,
+            CLAIM_TYPE: TYPE_REFRESH,
+            "exp": expires_at.as_second(),
+        }))
+    }
+
+    /// Access токен кабинета аккаунта [account_id] в сеансе [session_id] до [expires_at] —
+    /// `ClientAppJwtConfig.accessToken`.
+    pub fn client_access_token(
+        &self,
+        account_id: ClientAppAccountId,
+        session_id: ClientAppSessionId,
+        expires_at: Timestamp,
+    ) -> String {
+        self.sign(&json!({
+            "iss": ISSUER,
+            "aud": CLIENT_AUDIENCE,
+            CLAIM_ACCOUNT_ID: account_id,
+            CLAIM_SESSION_ID: session_id,
+            CLAIM_TYPE: TYPE_ACCESS,
+            "exp": expires_at.as_second(),
+        }))
+    }
+
+    /// Refresh токен кабинета аккаунта [account_id], несущий сеанс [session] и его действующий `jti`, до
+    /// [expires_at] — `ClientAppJwtConfig.refreshToken`.
+    pub fn client_refresh_token(
+        &self,
+        account_id: ClientAppAccountId,
+        session: &IssuedClientAppSession,
+        expires_at: Timestamp,
+    ) -> String {
+        self.sign(&json!({
+            "iss": ISSUER,
+            "aud": CLIENT_AUDIENCE,
+            CLAIM_ACCOUNT_ID: account_id,
             CLAIM_SESSION_ID: session.id,
             "jti": session.refresh_jti,
             CLAIM_TYPE: TYPE_REFRESH,

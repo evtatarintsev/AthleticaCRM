@@ -6,6 +6,7 @@ use std::sync::Arc;
 use athletica_core::clock::{Clock, SystemClock, TestClock};
 use domain::channels::ChannelConfigVerifier;
 use domain::clientapp::admin::ClientAppConfig;
+use domain::clientapp::codes::{CallCheck, VerificationCodeSender};
 use domain::payments::PaymentGateway;
 use domain::storage::FileStorage;
 use sqlx::PgPool;
@@ -18,6 +19,7 @@ use crate::auth::jwt::Jwt;
 use crate::channels::ProviderChannelConfigVerifier;
 use crate::config::Config;
 use crate::smsaero::SmsAeroApi;
+use crate::smsru::SmsRuCallCheck;
 use crate::storage::S3Storage;
 use crate::telegram::{TelegramBotApi, TelegramProxy};
 use crate::yookassa::YookassaGateway;
@@ -51,8 +53,12 @@ pub struct AppState {
     pub channel_verifier: Arc<dyn ChannelConfigVerifier>,
     /// LLM-ассистент: модель `AI_*`, распознавание фото `AI_RECOGNITION_*`, справка.
     pub assistant: Arc<AssistantService>,
-    /// Настройки кабинета клиента: адрес для приглашений и порог долга.
+    /// Настройки кабинета клиента: адрес для приглашений, версия условий, цены входа и порог долга.
     pub client_app: ClientAppConfig,
+    /// Доставка кодов входа в кабинет: Telegram Gateway, в отладочной сборке — журнал.
+    pub code_sender: Arc<dyn VerificationCodeSender>,
+    /// Вход в кабинет звонком (sms.ru).
+    pub call_check: Arc<dyn CallCheck>,
 }
 
 impl AppState {
@@ -67,6 +73,17 @@ impl AppState {
             None => Arc::new(SystemClock),
         };
         let storage: Arc<dyn FileStorage> = Arc::new(S3Storage::new(&config.storage)?);
+        let telegram_proxies = TelegramProxy::parse_list(&config.telegram_proxies)?;
+        #[cfg(debug_assertions)]
+        let code_sender: Arc<dyn VerificationCodeSender> =
+            Arc::new(crate::telegram_gateway::LoggingCodeSender);
+        #[cfg(not(debug_assertions))]
+        let code_sender: Arc<dyn VerificationCodeSender> =
+            Arc::new(crate::telegram_gateway::TelegramGatewaySender::new(
+                &telegram_proxies,
+                &config.telegram_gateway.api_url,
+                &config.telegram_gateway.token,
+            )?);
         let recognizer = provider::connect(&config.recognition, "assistant.recognition")?
             .map(|model| PhotoRecognizer::new(model, &config.recognition.provider));
         let assistant = Arc::new(AssistantService::new(
@@ -91,14 +108,16 @@ impl AppState {
             demo: config.demo,
             payment_gateway: Arc::new(YookassaGateway::new(&config.yookassa)?),
             channel_verifier: Arc::new(ProviderChannelConfigVerifier {
-                telegram: TelegramBotApi::new(
-                    &TelegramProxy::parse_list(&config.telegram_proxies)?,
-                    &config.telegram_api_url,
-                )?,
+                telegram: TelegramBotApi::new(&telegram_proxies, &config.telegram_api_url)?,
                 sms_aero: SmsAeroApi::new(&config.smsaero_api_url)?,
             }),
             assistant,
             client_app: config.client_app.clone(),
+            code_sender,
+            call_check: Arc::new(SmsRuCallCheck::new(
+                &config.smsru.api_id,
+                &config.smsru.api_url,
+            )?),
         })
     }
 }

@@ -14,6 +14,12 @@ pub const BALANCE_REPLENISH_NOT_POSITIVE: Text = Text {
     en: "Сумма пополнения должна быть положительной",
 };
 
+/// `BALANCE_AMOUNT_NOT_POSITIVE` списания за вход в кабинет (`DbOrgBalance.charge`): в Kotlin без перевода.
+pub const BALANCE_CHARGE_NOT_POSITIVE: Text = Text {
+    ru: "Сумма списания должна быть положительной",
+    en: "Сумма списания должна быть положительной",
+};
+
 /// `BalanceCurrencyMismatch` — валюта суммы не совпадает с валютой организации.
 pub const BALANCE_CURRENCY_MISMATCH: Text = Text {
     ru: "Валюта суммы не совпадает с валютой организации",

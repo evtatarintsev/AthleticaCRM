@@ -19,6 +19,8 @@ const DEV_STORAGE_ACCESS_KEY: &str = "storage_access_key";
 const DEV_STORAGE_SECRET_KEY: &str = "storage_secret_key";
 /// Секретный ключ ЮKassa по умолчанию — только для разработки.
 const DEV_YOOKASSA_SECRET_KEY: &str = "test_secret_key";
+/// Версия условий кабинета — `clientApp.termsVersion`; переменной окружения у неё нет, как в Kotlin.
+const TERMS_VERSION: &str = "2026-11-26";
 
 /// Настройки сервера.
 #[derive(Debug, Clone)]
@@ -57,8 +59,48 @@ pub struct Config {
     pub recognition: AiConfig,
     /// Кабинет клиента (`clientApp` в `application.conf`): адрес для ссылок в приглашениях — `CABINET_PUBLIC_URL`
     /// (по умолчанию `https://clients.athletica.crm`, без проверки, как в Kotlin), порог долга —
-    /// `CLIENT_APP_DEBT_THRESHOLD` (рубли, по умолчанию `500`, строго больше нуля).
+    /// `CLIENT_APP_DEBT_THRESHOLD` (рубли, по умолчанию `500`, строго больше нуля), цены входа — себестоимость и
+    /// наценка `CLIENT_APP_TELEGRAM_COST` + `CLIENT_APP_TELEGRAM_MARKUP` и `CLIENT_APP_CALL_COST` +
+    /// `CLIENT_APP_CALL_MARKUP` (рубли, по умолчанию `0`, не меньше нуля).
     pub client_app: ClientAppConfig,
+    /// Telegram Gateway для кодов входа в кабинет (`telegramGateway`).
+    pub telegram_gateway: TelegramGatewayConfig,
+    /// sms.ru для входа звонком (`smsRu`).
+    pub smsru: SmsRuConfig,
+}
+
+/// Настройки Telegram Gateway; токен — секрет, в `Debug` не выводится.
+#[derive(Clone)]
+pub struct TelegramGatewayConfig {
+    /// Токен аккаунта платформы — `TELEGRAM_GATEWAY_TOKEN`; пусто — коды в Telegram не отправляются.
+    pub token: String,
+    /// Адрес API — `TELEGRAM_GATEWAY_API_URL`, по умолчанию `https://gatewayapi.telegram.org`.
+    pub api_url: String,
+}
+
+impl std::fmt::Debug for TelegramGatewayConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TelegramGatewayConfig")
+            .field("api_url", &self.api_url)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Настройки sms.ru; ключ — секрет, в `Debug` не выводится.
+#[derive(Clone)]
+pub struct SmsRuConfig {
+    /// Ключ API платформы — `SMSRU_API_ID`; вне разработки обязателен.
+    pub api_id: String,
+    /// Адрес API — `SMSRU_API_URL`, по умолчанию `https://sms.ru`.
+    pub api_url: String,
+}
+
+impl std::fmt::Debug for SmsRuConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SmsRuConfig")
+            .field("api_url", &self.api_url)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Подключение к языковой модели; неполные значения — модель не настроена (`assistant::provider::connect`).
@@ -170,13 +212,33 @@ impl Config {
             client_app: ClientAppConfig {
                 public_url: var("CABINET_PUBLIC_URL", "https://clients.athletica.crm"),
                 debt_threshold: debt_threshold(&var("CLIENT_APP_DEBT_THRESHOLD", "500"))?,
+                terms_version: TERMS_VERSION.to_owned(),
+                telegram_price: price(
+                    &var("CLIENT_APP_TELEGRAM_COST", "0"),
+                    &var("CLIENT_APP_TELEGRAM_MARKUP", "0"),
+                )?,
+                call_price: price(
+                    &var("CLIENT_APP_CALL_COST", "0"),
+                    &var("CLIENT_APP_CALL_MARKUP", "0"),
+                )?,
+            },
+            telegram_gateway: TelegramGatewayConfig {
+                token: var("TELEGRAM_GATEWAY_TOKEN", ""),
+                api_url: var(
+                    "TELEGRAM_GATEWAY_API_URL",
+                    "https://gatewayapi.telegram.org",
+                ),
+            },
+            smsru: SmsRuConfig {
+                api_id: var("SMSRU_API_ID", ""),
+                api_url: var("SMSRU_API_URL", "https://sms.ru"),
             },
         })
     }
 
     /// Останавливает запуск вне режима разработки [development], если секрет JWT пуст, короче 32 байт или
-    /// остался значением по умолчанию, ключи хранилища — значениями по умолчанию, а ключ ЮKassa пуст или по
-    /// умолчанию, как `checkSecrets` в Kotlin.
+    /// остался значением по умолчанию, ключи хранилища — значениями по умолчанию, ключ ЮKassa пуст или по
+    /// умолчанию, как `checkSecrets` в Kotlin, или пуст ключ sms.ru, как при сборке `SmsRuCallCheck` в `Di.kt`.
     /// Сообщение называет переменную, но не значение.
     pub fn check_secrets(&self, development: bool) -> anyhow::Result<()> {
         anyhow::ensure!(
@@ -197,6 +259,10 @@ impl Config {
                 || (!kotlin_trim(yookassa_key).is_empty()
                     && yookassa_key != DEV_YOOKASSA_SECRET_KEY),
             "YOOKASSA_SECRET_KEY не задан"
+        );
+        anyhow::ensure!(
+            development || !kotlin_trim(&self.smsru.api_id).is_empty(),
+            "SMSRU_API_ID не задан: вход звонком в кабинет не будет работать"
         );
         Ok(())
     }
@@ -223,19 +289,34 @@ impl Config {
 /// нуля — при пороге 0 новая организация с балансом 0 не смогла бы включить кабинет, поэтому сервер с таким
 /// порогом не стартует, как `VerificationPrices` Kotlin.
 fn debt_threshold(value: &str) -> anyhow::Result<Money> {
-    let rub =
-        Decimal::from_str(kotlin_trim(value)).context("CLIENT_APP_DEBT_THRESHOLD — не число")?;
-    let minor = rub * Decimal::ONE_HUNDRED;
-    anyhow::ensure!(
-        minor.fract().is_zero(),
-        "CLIENT_APP_DEBT_THRESHOLD — не точнее копейки"
-    );
-    let threshold = Money::from_db(rub, Currency::Rub).map_err(|err| anyhow::anyhow!("{err}"))?;
+    let threshold = rub(value).context("CLIENT_APP_DEBT_THRESHOLD")?;
     anyhow::ensure!(
         threshold.is_positive(),
         "clientApp.verification.debtThreshold должен быть больше нуля"
     );
     Ok(threshold)
+}
+
+/// Цена подтверждения входа — себестоимость [cost] плюс наценка [markup] в рублях; отрицательная цена
+/// останавливает запуск, как `VerificationPrices` Kotlin.
+fn price(cost: &str, markup: &str) -> anyhow::Result<Money> {
+    let price = rub(cost)? + rub(markup)?;
+    anyhow::ensure!(
+        !price.is_negative(),
+        "Цена подтверждения входа не может быть отрицательной"
+    );
+    Ok(price)
+}
+
+/// Точная сумма в рублях из [value] (например `1.50`) — `rub` в `Di.kt`: не число или дробь мельче копейки
+/// останавливают запуск.
+fn rub(value: &str) -> anyhow::Result<Money> {
+    let rub = Decimal::from_str(kotlin_trim(value)).context("clientApp.verification — не число")?;
+    anyhow::ensure!(
+        (rub * Decimal::ONE_HUNDRED).fract().is_zero(),
+        "clientApp.verification — сумма точнее копейки"
+    );
+    Money::from_db(rub, Currency::Rub).map_err(|err| anyhow::anyhow!("{err}"))
 }
 
 /// Адрес веб-клиента [value] без `/` в конце: абсолютный, без учётных данных, запроса и фрагмента; HTTPS,
@@ -310,6 +391,37 @@ mod tests {
             config.client_app.debt_threshold,
             Money::new(50_000, Currency::Rub)
         );
+        assert_eq!(config.client_app.terms_version, "2026-11-26");
+        assert!(config.client_app.telegram_price.is_zero());
+        assert!(config.client_app.call_price.is_zero());
+        assert_eq!(config.telegram_gateway.token, "");
+        assert_eq!(
+            config.telegram_gateway.api_url,
+            "https://gatewayapi.telegram.org"
+        );
+        assert_eq!(config.smsru.api_id, "");
+        assert_eq!(config.smsru.api_url, "https://sms.ru");
+    }
+
+    #[test]
+    fn login_prices_are_cost_plus_markup_and_not_negative() {
+        let config = config(&[
+            ("CLIENT_APP_TELEGRAM_COST", "1.20"),
+            ("CLIENT_APP_TELEGRAM_MARKUP", " 0.30 "),
+            ("CLIENT_APP_CALL_COST", "2"),
+            ("TELEGRAM_GATEWAY_TOKEN", "gateway-secret"),
+            ("SMSRU_API_ID", "smsru-secret"),
+        ]);
+        assert_eq!(
+            config.client_app.telegram_price,
+            Money::new(150, Currency::Rub)
+        );
+        assert_eq!(config.client_app.call_price, Money::new(200, Currency::Rub));
+        let debug = format!("{config:?}");
+        assert!(!debug.contains("gateway-secret") && !debug.contains("smsru-secret"));
+        assert!(price("1", "-2").is_err());
+        assert!(price("0.001", "0").is_err());
+        assert!(price("x", "0").is_err());
     }
 
     #[test]
@@ -422,12 +534,13 @@ mod tests {
             ("JWT_SECRET", secret.as_str()),
             ("STORAGE_ACCESS_KEY", "server"),
             ("STORAGE_SECRET_KEY", "secret"),
+            ("SMSRU_API_ID", "smsru"),
             ("YOOKASSA_SECRET_KEY", "live_key"),
         ];
         assert!(config(&strong).check_secrets(false).is_ok());
-        assert!(config(&strong[..3]).check_secrets(false).is_err());
+        assert!(config(&strong[..4]).check_secrets(false).is_err());
         assert!(
-            config(&[strong[0], strong[2], strong[3]])
+            config(&[strong[0], strong[2], strong[3], strong[4]])
                 .check_secrets(false)
                 .is_err()
         );
@@ -435,9 +548,18 @@ mod tests {
             strong[0],
             strong[1],
             strong[2],
+            strong[3],
             ("YOOKASSA_SECRET_KEY", " "),
         ];
         assert!(config(&blank_yookassa).check_secrets(false).is_err());
+        let blank_smsru = [
+            strong[0],
+            strong[1],
+            strong[2],
+            ("SMSRU_API_ID", " "),
+            strong[4],
+        ];
+        assert!(config(&blank_smsru).check_secrets(false).is_err());
     }
 
     #[test]

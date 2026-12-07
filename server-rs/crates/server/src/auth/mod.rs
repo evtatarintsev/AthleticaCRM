@@ -48,6 +48,13 @@ pub const ACCESS_TOKEN_TTL: SignedDuration = SignedDuration::from_mins(15);
 /// список сеансов не попадают.
 pub const REFRESH_TOKEN_TTL: SignedDuration = SignedDuration::from_hours(30 * 24);
 
+/// Срок жизни access-токена кабинета и его cookie — `clientApp.jwt.accessTokenTtlMinutes` (15 минут).
+pub const CLIENT_ACCESS_TOKEN_TTL: SignedDuration = SignedDuration::from_mins(15);
+
+/// Срок жизни refresh-токена кабинета, его cookie и неактивного сеанса — `clientApp.jwt.refreshTokenTtlDays`
+/// (60 дней).
+pub const CLIENT_REFRESH_TOKEN_TTL: SignedDuration = SignedDuration::from_hours(60 * 24);
+
 /// Системное «сейчас» для сроков сессий и писем подтверждения — `JwtConfig.now()` и `Clock.System` в
 /// `EmailVerifications`: бизнес-часы сюда не подставляются, как у Kotlin.
 pub fn system_now() -> Timestamp {
@@ -101,7 +108,7 @@ impl AuthResolver for AppState {
             .client_claims(&token)
             .ok_or(AppError::Unauthorized)?;
         let account_id = claims
-            .get("accountId")
+            .get(jwt::CLAIM_ACCOUNT_ID)
             .and_then(Value::as_str)
             .and_then(kotlin_uuid)
             .map(ClientAppAccountId)

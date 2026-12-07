@@ -209,3 +209,22 @@ scenario("C08 медсправка в кабинете", async ({ request }) => 
   ).toBeNull();
   snap("справка на проверке", await call(client.api, "client-app/medical-certificate", profile));
 });
+
+scenario("C14 медсправка больше 1 МБ проходит nginx кабинета", async ({ request }) => {
+  await call(request, "org/medical-certificates/update", { enabled: true });
+  const client = await connectedClient(request, "Иван");
+  const profile = { orgId: client.orgId, clientId: client.clientId };
+  const jpeg = (size: number) => {
+    const buffer = Buffer.alloc(size);
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0]).copy(buffer);
+    return { name: "spravka.jpg", mimeType: "image/jpeg", buffer };
+  };
+
+  snap(
+    "файл больше 10 МБ",
+    await uploadCertificate(client.api, profile, jpeg(10 * 1024 * 1024 + 1)),
+  );
+  expect(await uploadCertificate(client.api, profile, jpeg(2 * 1024 * 1024))).toBeNull();
+  const { certificate } = await call(client.api, "client-app/medical-certificate", profile);
+  expect(certificate?.pendingDocument?.sizeBytes).toBe(2 * 1024 * 1024);
+});

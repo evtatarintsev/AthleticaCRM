@@ -28,6 +28,8 @@ hmac = "0.12"
 include_dir = "0.7"
 # чтение xlsx (D4): импорт клиентов ассистентом и тесты выгрузок
 calamine = { version = "0.39", default-features = false }
+# CLI `athletica` (design.md, D15); без `color`: справка и ошибки без ANSI-цветов, как у clikt
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 # порядок ключей Record<T> спеки — как у Kotlin LinkedHashMap
 indexmap = { version = "2", features = ["serde"] }
 jiff-sqlx = { version = "0.1", features = ["postgres"] }
@@ -42,6 +44,8 @@ lettre = { version = "0.11", default-features = false, features = ["smtp-transpo
 percent-encoding = "2"
 # socks — SOCKS5-прокси Telegram Bot API из TELEGRAM_PROXIES
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "socks"] }
+# скрытый ввод пароля `admin user reset-password` с терминала
+rpassword = "7"
 rust_decimal = "1"
 # выгрузки xlsx (D4); без фич: формат дат и чисел, без chrono/serde
 rust_xlsxwriter = { version = "0.94", default-features = false }

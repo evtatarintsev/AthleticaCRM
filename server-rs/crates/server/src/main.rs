@@ -1,12 +1,14 @@
-//! Корень сборки Rust-сервера: `athletica serve` поднимает HTTP-сервер. Пока работает Kotlin, схемой владеет
-//! Liquibase, а очередями — Kotlin-воркеры (design.md, D12; решение 20): см. [`OWNS_DATABASE`].
-//! Остальные команды CLI — задача 14.2.
+//! Корень сборки Rust-сервера: CLI `athletica` (`server::cli`). `serve` поднимает HTTP-сервер; пока работает Kotlin,
+//! схемой владеет Liquibase, а очередями — Kotlin-воркеры (design.md, D12; решение 20): см. [`OWNS_DATABASE`].
+//! Команды `admin` поднимают только пул базы (D15).
 
 use std::net::SocketAddr;
+use std::process::ExitCode;
 use std::sync::Arc;
 
 use anyhow::Context;
 use athletica_core::schema::MIGRATOR;
+use server::cli::Command;
 use server::config::Config;
 use server::state::AppState;
 use sqlx::postgres::PgPoolOptions;
@@ -18,18 +20,19 @@ use tracing_subscriber::EnvFilter;
 const OWNS_DATABASE: bool = false;
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
-    match std::env::args().nth(1).as_deref() {
-        Some("serve") => serve().await,
-        _ => {
-            eprintln!("Использование: athletica serve");
-            std::process::exit(2);
+async fn main() -> anyhow::Result<ExitCode> {
+    match server::cli::parse() {
+        Err(code) => Ok(code),
+        Ok(Command::Serve) => {
+            tracing_subscriber::fmt()
+                .with_env_filter(
+                    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+                )
+                .init();
+            serve().await?;
+            Ok(ExitCode::SUCCESS)
         }
+        Ok(Command::Admin(command)) => Ok(server::cli::run_admin(command).await),
     }
 }
 

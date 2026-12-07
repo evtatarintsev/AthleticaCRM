@@ -1027,6 +1027,33 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 откат раздела — `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты в dev ходят через dev-nginx на порт 8090
 (`cabinet/android/README.md`, `cabinet/ios/README.md`).
 
+## CLI
+
+`athletica` — те же подкоманды, справка, вывод и коды возврата, что у Kotlin CLI (`docs/cli.md`, спека `admin-cli`,
+design.md, D15): `serve`, `admin org find|credit|debit|seed`, `admin user reset-password`,
+`admin events retry-failed`. Код — [`crates/server/src/cli/`](crates/server/src/cli/) (clap derive), корень —
+`main.rs`. Команды `admin` поднимают только пул базы из `POSTGRES_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
+(обязательны, без значений по умолчанию, как `AdminDi.fromEnv`) — без HTTP-порта, хранилища, миграций и воркеров;
+справка и ошибки разбора базу не открывают. Вызов группы без подкоманды (`athletica`, `athletica admin`) — её
+справка в stdout и код 0, ошибка разбора — stderr и код 1, подкоманды `help` нет (как clikt; clap по умолчанию
+даёт код 2, справку без подкоманды пишет в stderr и добавляет `help`). Корректировка баланса — `domain::org_balance::adjust` (`admin_credit`/`admin_debit`,
+без аудита, как в Kotlin), наполнение — `server::demo` на системных часах, перезапуск событий —
+`domain::events::outbox::retry_failed`. Пароль `reset-password` — `rpassword` с терминала; без терминала —
+строкой из stdin, подсказка в stderr. Тесты запускают бинарник над базой теста (`tests/cli.rs`).
+
+```bash
+mise run admin-rs org find ЦР        # из корня; нужны POSTGRES_URL, POSTGRES_USER, POSTGRES_PASSWORD
+mise run admin-rs -- --help
+cargo run -q --bin athletica -- admin events retry-failed   # из server-rs/
+```
+
+Отличия от Kotlin: тексты справки и ошибок разбора — clap (`error: unrecognized subcommand`,
+`the following required arguments were not provided`, `unexpected argument`) вместо clikt; сумма
+`credit`/`debit` — точное десятичное `Decimal` вместо `Double` (округление до копеек — половина вверх, как
+`roundToLong`, но `1.005` — `1,01 ₽`, у `Double` — `1,00 ₽`); без терминала подсказки пароля идут в stderr (у
+mordant — в stdout); недоступная база — ошибка команды с кодом 1 до первого запроса (у Kotlin пул ленивый: `find`
+печатает «Ошибка при поиске» по каждому запросу и выходит с 0). До 14.5 `mise run admin` и `server/bin/athletica` по-прежнему запускают Kotlin CLI.
+
 ## DB-тесты
 
 DB-тесты берут Postgres по `TEST_DATABASE_URL` (пользователь с правом `CREATEDB`): локально — из `dev/` compose,

@@ -86,6 +86,12 @@ description = "Административные команды: mise run admin o
 run = "athletica admin"
 quiet = true
 
+[tasks.admin-rs]
+description = "Административные команды Rust-сервера (server-rs/): mise run admin-rs org find ЦР (для --help: mise run admin-rs -- --help)"
+dir = "server-rs"
+run = "cargo run -q --bin athletica -- admin"
+quiet = true
+
 [tasks.web]
 description = "Dev-сервер фронтенда"
 dir = "crm/web"

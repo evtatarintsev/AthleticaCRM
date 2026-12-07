@@ -15,7 +15,6 @@ scenario("H02 setClock двигает «сейчас» сервера тольк
   expect(notes[0]?.createdAt.slice(0, 16)).toBe("2037-01-01T09:00");
 
   expect(await hookStatus(request, "clock", { now: "2036-12-31T09:00:00Z" })).not.toBe(200);
-  expect(await hookStatus(request, "rs/clock", { now: "2036-12-31T09:00:00Z" })).not.toBe(200);
   const later = await call(request, "clients/notes/add", { clientId, text: "После отказа" });
   expect(later.notes.every((n) => n.createdAt.startsWith("2037-01-01"))).toBe(true);
 });

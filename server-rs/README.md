@@ -883,12 +883,10 @@ jar Gradle-ом из репозитория и правок не требует.
 ## Воркеры
 
 Задача 14.1a — [`crates/server/src/workers/`](crates/server/src/workers/mod.rs): `Workers` (в `AppState`) держит шину
-доменных событий, отправку писем и реестр периодических задач. **`serve` воркеры не запускает** (решение 20 в
-`orchestrator-decisions.md`): пока работает Kotlin-сервис, очереди обрабатывает он, иначе их обработали бы оба
-процесса. Включение — задача 14.4: `serve` вызывает `state.workers.start(state.test_hooks_token.is_none())` и держит
-возвращённый `JoinSet` до выхода (его сброс останавливает циклы), а nginx стенда отправляет `/api/test/jobs/run` и
-`/api/test/drain` на Rust. Переменные `SMTP_*` сервис `server-rs` уже получает (общий якорь `server-env` в
-`deploy/docker-compose.prod.yaml`).
+доменных событий, отправку писем и реестр периодических задач. С задачи 14.4 Rust — единственный сервер: `serve`
+вызывает `state.workers.start(!config.test_hooks_enabled())` и держит возвращённый `JoinSet` до выхода (его сброс
+останавливает циклы); тестовые хуки `/api/test/jobs/run` и `/api/test/drain` стенд e2e получает через общий
+`location /api/`. Переменные `SMTP_*` сервис `server-rs` получает из `deploy/docker-compose.prod.yaml`.
 
 - **Исполнитель** — `spawn_loop`: шаг, затем пауза; шаг, выбравший полную пачку, повторяется без паузы. Ошибка и
   паника шага пишутся в лог и не останавливают цикл — единственная граница, где ошибка не всплывает (как широкий
@@ -1018,14 +1016,14 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 `CLIENT_APP_TELEGRAM_COST`, `CLIENT_APP_TELEGRAM_MARKUP`, `CLIENT_APP_CALL_COST`, `CLIENT_APP_CALL_MARKUP`, вход в
 кабинет `TELEGRAM_GATEWAY_TOKEN`, `TELEGRAM_GATEWAY_API_URL`, `SMSRU_API_ID`, `SMSRU_API_URL` — пока только их; переменные
 остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
-Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12) — см. «Схема базы». Отладочная сборка — режим разработки
+Перед стартом `serve` применяет миграции и запускает воркеры — см. «Схема базы» и «Воркеры». Отладочная сборка — режим разработки
 (`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без
 `-Dio.ktor.development=true`. С `E2E_TEST_HOOKS_TOKEN` часы тестовые и есть `POST /api/test/clock`.
 
-Рядом с Kotlin в dev — `mise run server-rs` из корня (порт 8081; dev-nginx отправляет на него переведённые разделы,
-`dev/nginx/dev.conf`), образ — `Dockerfile` (distroless, пользователь `nonroot`). Схема сосуществования, перевод и
-откат раздела — `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты в dev ходят через dev-nginx на порт 8090
-(`cabinet/android/README.md`, `cabinet/ios/README.md`).
+В dev — `mise run server-rs` из корня (порт 8081; dev-nginx отправляет на него всё `/api/`, `dev/nginx/dev.conf`),
+образ — `Dockerfile` (distroless, пользователь `nonroot`). Dev-базу, которую мигрировал Liquibase, `serve` не примет
+(нет журнала `_sqlx_migrations`) — её пересоздать или пометить, как в `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты
+в dev ходят через dev-nginx на порт 8090 (`cabinet/android/README.md`, `cabinet/ios/README.md`).
 
 ## CLI
 
@@ -1111,9 +1109,9 @@ mise run check-schema-baseline   # baseline совпадает с Liquibase (CI,
 сравнивает дамп базы с чейнджлогами и дамп базы с baseline. Совпадение с настоящим Liquibase (Kotlin
 `runMigrations`, 123 набора изменений) проверено при снятии baseline и на ревью (Liquibase 5 из `athletica.jar`).
 
-`serve` применяет миграции (`MIGRATOR.run`) и запускает воркеры только при `OWNS_DATABASE` в `main.rs`; включение —
-задача 14.4, вместе с выключением Kotlin-сервиса: журналы миграций Liquibase (`databasechangelog`) и sqlx
-(`_sqlx_migrations`) друг о друге не знают, поэтому на одной базе работает только один из них.
+`serve` применяет миграции (`MIGRATOR.run`) при каждом старте (с задачи 14.4, когда Kotlin-сервис убран из
+развёртывания): журналы миграций Liquibase (`databasechangelog`) и sqlx (`_sqlx_migrations`) друг о друге не знают,
+поэтому базу, мигрированную Liquibase, перед первым стартом пересоздают или помечают (`deploy/DEPLOY.md`, раздел 9).
 
 ## Скорость сборки
 

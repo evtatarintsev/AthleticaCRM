@@ -5,8 +5,7 @@
 #   deploy/deploy_to_stand.sh <ip> [опции]
 #
 # Делает то же, что workflow .github/workflows/docker.yml, но без GitHub:
-# собирает артефакты локальным Gradle (тёплый кэш → быстро), пакует их
-# в те же образы, что собирает CI, заливает их на сервер через ssh
+# собирает локально те же образы, что CI, заливает их на сервер через ssh
 # и перезапускает стек. Реестр ghcr.io не участвует.
 #
 # Предполагается, что стенд уже поднят deploy/scripts/setup-server.sh:
@@ -20,7 +19,6 @@ DEPLOY_USER="${DEPLOY_USER:-deploy}"
 DEPLOY_PATH="${DEPLOY_PATH:-/opt/athletica-crm}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/athletica_deploy}"
 COMPOSE_FILE="docker-compose.prod.yaml"
-SKIP_GRADLE=0
 ONLY=""
 
 BOLD=$'\033[1m'; RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; DIM=$'\033[2m'; OFF=$'\033[0m'
@@ -37,9 +35,8 @@ usage() {
   -u, --user USER     пользователь на сервере (по умолчанию deploy)
   -p, --path PATH     каталог проекта на сервере (по умолчанию /opt/athletica-crm)
   -i, --key FILE      приватный ssh-ключ (по умолчанию ~/.ssh/athletica_deploy)
-      --only server   выкатить только сервер
+      --only server   выкатить только сервер (server-rs/)
       --only frontend выкатить только веб-фронтенд (crm/web/)
-      --skip-gradle   не пересобирать артефакты, взять готовые из server/build/
   -h, --help          эта справка
 
 Переменные окружения DEPLOY_USER, DEPLOY_PATH, SSH_KEY работают так же, как опции.
@@ -53,7 +50,6 @@ while [ $# -gt 0 ]; do
         -p|--path) DEPLOY_PATH="$2"; shift 2 ;;
         -i|--key)  SSH_KEY="$2"; shift 2 ;;
         --only)    ONLY="$2"; shift 2 ;;
-        --skip-gradle) SKIP_GRADLE=1; shift ;;
         -h|--help) usage; exit 0 ;;
         -*) usage; die "неизвестная опция $1" ;;
         *)  [ -z "$SERVER_HOST" ] || die "лишний аргумент $1"; SERVER_HOST="$1"; shift ;;
@@ -90,7 +86,7 @@ ssh_do "docker info >/dev/null 2>&1" || die "на сервере недосту�
 # собранные локально образы должны получить ровно эти теги.
 REPO=$(ssh_do "grep -E '^GITHUB_REPOSITORY=' '$DEPLOY_PATH/.env' | tail -1 | cut -d= -f2-" | tr -d '"'"'"' \r')
 [ -n "$REPO" ] || die "в $DEPLOY_PATH/.env не задан GITHUB_REPOSITORY"
-IMAGE_SERVER="ghcr.io/$REPO/server:latest"
+IMAGE_SERVER="ghcr.io/$REPO/server-rs:latest"
 IMAGE_FRONTEND="ghcr.io/$REPO/frontend:latest"
 
 REMOTE_ARCH=$(ssh_do "uname -m" | tr -d '\r')
@@ -101,47 +97,14 @@ case "$REMOTE_ARCH" in
 esac
 hint "образы: $IMAGE_SERVER, $IMAGE_FRONTEND ($PLATFORM)"
 
-# ── 2. Локальная сборка артефактов ────────────────────────────────────────────
-JAR="../server/build/libs/athletica.jar"
-
-if [ "$DEPLOY_SERVER" = "0" ]; then
-    : # Gradle не нужен: фронтенд собирается в своём Dockerfile
-elif [ "$SKIP_GRADLE" = "1" ]; then
-    warn "Gradle пропущен, использую то, что уже лежит в ../server/build/"
-else
-    info "Собираю артефакты: shadowJar"
-    ../server/gradlew -p ../server shadowJar
-fi
-
-[ "$DEPLOY_SERVER" = "0" ] || [ -f "$JAR" ] || die "нет $JAR"
-
-# ── 3. Образы из готовых артефактов ───────────────────────────────────────────
-# server/Dockerfile собирает проект внутри контейнера — это долго. Здесь
-# берём тот же базовый образ и кладём в него уже собранное.
-CONTEXT=$(mktemp -d)
+# ── 2–3. Локальная сборка образов ─────────────────────────────────────────────
 BUILD_LOG=$(mktemp)
-trap 'rm -rf "$CONTEXT" "$BUILD_LOG"' EXIT
+trap 'rm -f "$BUILD_LOG"' EXIT
 
-build_image() {
-    local tag="$1" dockerfile="$2"
-    docker build --platform "$PLATFORM" -f "$dockerfile" -t "$tag" "$CONTEXT" \
-        >"$BUILD_LOG" 2>&1 || { cat "$BUILD_LOG" >&2; die "не собрался образ $tag"; }
-}
-
-# Тот же JRE, что в server/Dockerfile: toolchain в Gradle закреплён на 25,
-# поэтому байткод jar от JDK разработчика не зависит.
 if [ "$DEPLOY_SERVER" = "1" ]; then
-    info "Собираю образ сервера"
-    cp "$JAR" "$CONTEXT/athletica.jar"
-    cat > "$CONTEXT/server.Dockerfile" <<'DOCKERFILE'
-FROM eclipse-temurin:25-jre-alpine
-WORKDIR /app
-COPY athletica.jar athletica.jar
-EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "athletica.jar"]
-CMD ["serve"]
-DOCKERFILE
-    build_image "$IMAGE_SERVER" "$CONTEXT/server.Dockerfile"
+    info "Собираю образ сервера (server-rs/)"
+    docker build --platform "$PLATFORM" -t "$IMAGE_SERVER" ../server-rs >"$BUILD_LOG" 2>&1 \
+        || { cat "$BUILD_LOG" >&2; die "не собрался образ $IMAGE_SERVER"; }
 fi
 
 if [ "$DEPLOY_FRONTEND" = "1" ]; then
@@ -186,7 +149,7 @@ if [ -n "$DOMAIN" ]; then
     case "$CODE" in
         2*|3*|4*) printf '%sHTTP %s%s\n' "$GREEN" "$CODE" "$OFF" ;;
         *) printf '%sHTTP %s%s\n' "$YELLOW" "${CODE:-нет ответа}" "$OFF"
-           hint "логи: ssh $REMOTE 'cd $DEPLOY_PATH && docker compose -f $COMPOSE_FILE logs --tail=50 server'" ;;
+           hint "логи: ssh $REMOTE 'cd $DEPLOY_PATH && docker compose -f $COMPOSE_FILE logs --tail=50 server-rs'" ;;
     esac
 fi
 

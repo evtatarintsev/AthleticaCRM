@@ -107,16 +107,11 @@ server {
     # Страницы CRM нельзя встраивать в чужие сайты; исключение — виджет расписания ниже
     add_header Content-Security-Policy "frame-ancestors 'none'" always;
 
-    # Маршруты окружения поверх прод-набора: стенд e2e кладёт сюда тестовый хук Rust-сервера
-    # (e2e/stand/nginx/); в проде каталога нет, include по маске без совпадений ничего не добавляет.
-    include /etc/nginx/snippets/app.d/*.conf;
-
-    # Раздел 8 «Ассистент и справка» на Rust. Ход помощника с вложениями длится до 180 с
-    # (распознавание фото и подготовка импорта).
+    # Ход помощника с вложениями длится до 180 с (распознавание фото и подготовка импорта).
     location /api/assistant/ {
         resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
+        set $upstream      http://server-rs:8080;
+        proxy_pass         $upstream;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -124,14 +119,14 @@ server {
         proxy_read_timeout 190s;
     }
 
-    # Раздел 9 «Аутентификация» на Rust. Публичные маршруты входа и регистрации — со своими лимитами частоты;
-    # regex-location-ы выбираются раньше общего prefix-блока /api/auth/ ниже.
+    # Публичные маршруты входа и регистрации — со своими лимитами частоты; regex-location-ы выбираются раньше
+    # общего prefix-блока /api/ ниже.
     location ~ ^/api/auth/(login|branches)$ {
         limit_req          zone=crm_login burst=20 nodelay;
         limit_req_status   429;
         resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
+        set $upstream      http://server-rs:8080;
+        proxy_pass         $upstream;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -142,118 +137,18 @@ server {
         limit_req          zone=crm_auth burst=10 nodelay;
         limit_req_status   429;
         resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
+        set $upstream      http://server-rs:8080;
+        proxy_pass         $upstream;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header   X-Forwarded-Proto $scheme;
     }
 
-    # Разделы на Rust (deploy/DEPLOY.md, раздел 9); тот же список путей — в dev/nginx/dev.conf.
-    # Раздел 1 «Справочники».
-    location ~ ^/api/(branches|halls|disciplines|sport-catalog|lead-sources|attendance-labels|custom-fields)/ {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
-    # Раздел 2 «Организация и сотрудники» с загрузкой файлов.
-    location ~ ^/api/(org|employees|audit|display-settings|upload)(/|$) {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
-    # Раздел 9 без лимитов (refresh-token, switch-branch, logout, my-branches, sessions*) и ProfileApi
-    # раздела 2 (/api/auth/me*); вход и регистрация с лимитами — regex-location-ы выше.
-    location /api/auth/ {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
-    # Раздел 3 «Клиенты» целиком, с импортом CSV.
-    location ~ ^/api/clients/ {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
-    # Раздел 4 «Группы и расписание» с публичным расписанием виджета (без JWT; Cache-Control ставит Rust).
-    location ~ ^/api/(groups|sessions|schedule|home|attendance|schedule-widgets|public/schedule-widget)(/|$) {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
-    # Раздел 5 «Финансы» с вебхуком ЮKassa (без JWT; адрес уведомлений в панели ЮKassa не меняется).
-    location ~ ^/api/(tariffs|memberships|sales|finance|org-balance|reports|payments|checkout/yookassa)(/|$) {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
-    # Раздел 6 «Задачи и коммуникации»; доставку сообщений и опрос Telegram ведут воркеры Kotlin.
-    location ~ ^/api/(tasks|notifications|messaging|channels)(/|$) {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
-    # Раздел 7 «Кабинет клиента»: управление кабинетом из CRM; данные кабинета — в server-блоке clients.
-    location ~ ^/api/client-app-admin/ {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
-    # Раздел 8 «Ассистент и справка»: справка сотрудника; /api/assistant/ — выше, со своим таймаутом.
-    location ~ ^/api/help/ {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
+    # Всё остальное API, включая публичное расписание виджета и вебхук ЮKassa (без JWT)
     location /api/ {
         resolver           127.0.0.11 valid=10s;
-        set $upstream      http://server:8080;
+        set $upstream      http://server-rs:8080;
         proxy_pass         $upstream;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
@@ -311,8 +206,8 @@ server {
         limit_req          zone=client_app_auth burst=10 nodelay;
         limit_req_status   429;
         resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
+        set $upstream      http://server-rs:8080;
+        proxy_pass         $upstream;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -323,20 +218,19 @@ server {
         limit_req          zone=client_app_login burst=20 nodelay;
         limit_req_status   429;
         resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
+        set $upstream      http://server-rs:8080;
+        proxy_pass         $upstream;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header   X-Forwarded-Proto $scheme;
     }
 
-    # Всё клиентское API на Rust: раздел 7 «Кабинет клиента» и вход, сеансы и удаление аккаунта раздела 9;
-    # запрос кода, звонка и вход — regex-location-ы выше со своими лимитами.
+    # Клиентское API; запрос кода, звонка и вход — regex-location-ы выше со своими лимитами.
     location /api/client-app/ {
         resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
+        set $upstream      http://server-rs:8080;
+        proxy_pass         $upstream;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;

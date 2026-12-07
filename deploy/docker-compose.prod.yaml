@@ -57,10 +57,10 @@ services:
         condition: service_healthy
     restart: "no"
 
-  server:
-    image: ghcr.io/${GITHUB_REPOSITORY}/server:latest
-    # переменные общие с server-rs (якорь): обе реализации работают с одной базой и одними секретами
-    environment: &server-env
+  # Сервер API (Rust, server-rs/): на старте применяет миграции базы и запускает фоновые воркеры.
+  server-rs:
+    image: ghcr.io/${GITHUB_REPOSITORY}/server-rs:latest
+    environment:
       POSTGRES_URL: jdbc:postgresql://postgres:5432/athletica
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -102,27 +102,11 @@ services:
       CLIENT_APP_CALL_COST: ${CLIENT_APP_CALL_COST:-0}
       CLIENT_APP_CALL_MARKUP: ${CLIENT_APP_CALL_MARKUP:-0}
       CLIENT_APP_DEBT_THRESHOLD: ${CLIENT_APP_DEBT_THRESHOLD:-500}
-    # Порт открывается после миграций Liquibase (Application.module): здоровый Kotlin — схема готова для server-rs
-    healthcheck:
-      test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]
-      interval: 5s
-      timeout: 3s
-      retries: 60
     depends_on:
       postgres:
         condition: service_healthy
       storage-init:
         condition: service_completed_successfully
-    restart: unless-stopped
-
-  # Rust-реализация API (openspec rust-server-migration): nginx отправляет на неё переведённые разделы
-  # (deploy/DEPLOY.md, «Два сервера»). Миграций не запускает — схемой владеет Kotlin, поэтому ждёт его здоровья.
-  server-rs:
-    image: ghcr.io/${GITHUB_REPOSITORY}/server-rs:latest
-    environment: *server-env
-    depends_on:
-      server:
-        condition: service_healthy
     restart: unless-stopped
 
   # Веб-фронтенд (React), доступен с корня
@@ -151,7 +135,7 @@ services:
       - letsencrypt:/etc/letsencrypt:ro
       - certbot_www:/var/www/certbot:ro
     depends_on:
-      - server
+      - server-rs
       - frontend
       - cabinet
     restart: unless-stopped

@@ -510,6 +510,52 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   уведомление «к закрытию») работают в процессе Kotlin по таблицам, а не через HTTP; доменных событий раздел не
   ставит ни в Kotlin, ни в Rust, так что формат outbox переключением не затронут.
 
+Раздел 6 «Задачи и коммуникации», задача 10.2 «Переписка и каналы» — HTTP-слой
+[`crates/server/src/messaging.rs`](crates/server/src/messaging.rs) (`MessagingApi`: диалог, отправка, прочтение,
+«Входящие», разбор чатов) и [`crates/server/src/channels.rs`](crates/server/src/channels.rs) (`ChannelsApi`, слияние
+частичного изменения `merged_into` и проверка у провайдеров `ProviderChannelConfigVerifier`); адаптеры
+[`telegram.rs`](crates/server/src/telegram.rs) (`getMe` через прокси `TELEGRAM_PROXIES` с перебором по кругу) и
+[`smsaero.rs`](crates/server/src/smsaero.rs) (`auth`, поиск подписи по страницам); домен — `domain::channels`
+(интеграции, связки, чаты, трейт `ChannelConfigVerifier`), `domain::conversations`, `domain::deliveries` (outbox),
+`domain::inbound` (входящие и разбор), `domain::messaging` (`send_message`, `mark_conversation_read`), конфиг вида
+канала и правило адресации — `athletica_core::messaging`, тексты ошибок и бота — `i18n::messaging`; чтение —
+`read::messaging`, `read::channels`. Особенности:
+
+- **Outbox (D12).** Отправка пишет `messages` (`OUTBOUND`, автор `EMPLOYEE`) и `message_deliveries` (`PENDING`,
+  0 попыток, адрес получателя уже разрешён) в одной транзакции с моментом `Clock`; JSON-payload у outbox сообщений
+  нет — его забирает Kotlin `MessageDispatcher` (текст — из `messages.body`). Формат строк сверяют эталон
+  [`testdata/messaging/outbound.json`](crates/domain/testdata/messaging/outbound.json), тест
+  `domain::messaging::tests::send_writes_outbox_rows_like_kotlin` (`to_jsonb` строк против эталона) и Kotlin
+  `RustOutboxRowsTest` (эталонные строки доставляет `pollOnce`, запись Kotlin совпадает с эталоном). Конфиг канала
+  в `channel_integrations.config` — формат kotlinx `Json` (дискриминатор `type`, пустое имя бота не пишется): его
+  читают Kotlin-воркеры.
+- **Секреты.** Список каналов отдаёт токены и ключи маской (`••••` и 4 последних символа от 12 символов), пароль SMSC
+  не отдаёт; в журнал действий — только имя и вид канала; `Debug` конфига и прокси секреты маскирует; ошибки `reqwest`
+  пишутся `without_url` (в адресе Bot API — токен), SMS Aero — с email без ключа. Проверка у провайдера — до
+  транзакции; при изменении — только если учётные данные изменились, не переданный секрет берётся из сохранённого.
+- **Чужая организация.** Каждый вход ищет канал, клиента, чат и беседу в организации контекста: чужой канал —
+  `CHANNEL_NOT_FOUND`, чужой клиент при отправке — `CLIENT_HAS_NO_CONTACT`/`CLIENT_NOT_LINKED` без записи, при
+  разборе чата — `NOT_FOUND`; удаление чужого канала «успешно» ничего не меняет, как в Kotlin. Утечек нет.
+- **Время.** Моменты сообщения и доставки — `self.clock.now()`; `channel_bindings.last_inbound_at` —
+  `clock_timestamp()`, как у Kotlin-поллера (служебная отметка, по ней выбирается последний чат клиента).
+- **Ошибка Kotlin, исправленная в обеих реализациях.** `AuditChannelIntegrations` собирал снимок журнала
+  интерполяцией: имя канала с кавычкой ломало `jsonb` (создание и изменение падали с `INVALID_VALUE`) и позволяло
+  дописать в запись свои поля, а обычное имя писалось как `NonBlankName(value=…)`. Теперь снимок — `buildJsonObject`,
+  в Rust — `json!`; тесты `AuditChannelIntegrationsTest` и `domain::channels::tests`.
+- **Отличия от Kotlin.** `reqwest` вместо OkHttp: SOCKS5 — `socks5h` (имя хоста разрешает прокси, как OkHttp), логин
+  и пароль прокси декодируются так же (`%XX`, `+` — пробел); для `auth` и поиска подписи SMS Aero таймаут и
+  недоступность одинаково дают `SMS_AERO_UNAVAILABLE`, как в Kotlin (`NoResponse` нужен только отправке).
+- **Воркерам (14.1).** Не перенесены: диспетчер доставок (`pending`, `claim`, переходы `SENT`/`FAILED`), транспорты
+  (`sendMessage`, SMS Aero `send`), опрос Telegram (`getUpdates`, `deleteWebhook`, `telegram_poll_state`) и приём
+  входящих — они остаются в Kotlin; доменные `domain::inbound::receive_inbound`, `link_chat_by_phone`,
+  `channels::upsert_chat`, `touch_inbound` и тексты бота `i18n::messaging::bot` уже есть и покрыты тестами.
+- Тесты — на примерах `SendMessageTest`, `ConversationReadTest`, `InboundTest`, `ChannelEnabledTest`,
+  `TelegramBotUniquenessTest`, `DbChannelBindingsTest`, `DbChannelChatsTest`, `UpdateChannelTest`,
+  `ProviderChannelConfigVerifierTest`, `SmsAeroApiTest`, `TelegramBotApiTest`, `TelegramProxyTest`, `DbInboxViewTest`,
+  `DbClientChannelsViewTest`, `DbTriageChatViewTest`, `DbChannelListViewTest`; провайдеры — локальный HTTP-сервер,
+  к Telegram и SMS Aero тесты не обращаются.
+- **nginx** не переключён: раздел 6 переключает задача 10.3 вместе с 10.1.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),
@@ -550,7 +596,8 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 Сервер читает те же переменные, что `application.conf`: `PORT`, `POSTGRES_URL` (JDBC-адрес
 `jdbc:postgresql://…`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `E2E_TEST_HOOKS_TOKEN`, хранилище файлов `STORAGE_ENDPOINT`,
 `STORAGE_PUBLIC_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET`, ЮKassa `YOOKASSA_SHOP_ID`,
-`YOOKASSA_SECRET_KEY`, `YOOKASSA_RETURN_URL`, `YOOKASSA_API_URL` — пока только их; переменные
+`YOOKASSA_SECRET_KEY`, `YOOKASSA_RETURN_URL`, `YOOKASSA_API_URL`, проверка каналов связи `TELEGRAM_PROXIES`,
+`TELEGRAM_BOT_API_URL`, `SMSAERO_API_URL` — пока только их; переменные
 остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
 Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12). Отладочная сборка — режим разработки
 (`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без

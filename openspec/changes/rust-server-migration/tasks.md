@@ -81,7 +81,8 @@
 ## 10. Раздел 6 — задачи и коммуникации
 
 - [ ] 10.1 Перевести Tasks и Notifications с DB-тестами правил видимости; проверка: `mise run check-rs`
-- [ ] 10.2 Перевести Messaging и Channels (постановка в outbox сообщений, тексты ботов в `i18n`) с тестами формата payload; проверка: `mise run check-rs`
+- [x] 10.2 Перевести Messaging и Channels (постановка в outbox сообщений, тексты ботов в `i18n`) с тестами формата payload; проверка: `mise run check-rs`
+  - Сделано: `MessagingApi` и `ChannelsApi` (все 13 маршрутов), домен `channels`, `conversations`, `deliveries`, `inbound`, `messaging`, проекции `read::messaging`, `read::channels`, проверка настроек у Telegram (`getMe` через прокси) и SMS Aero; тексты бота и ошибок провайдеров — `i18n::messaging`. Outbox сообщений — строки `messages` + `message_deliveries` без JSON-payload: формат сверяют эталон `server-rs/crates/domain/testdata/messaging/outbound.json`, тест Rust и Kotlin `RustOutboxRowsTest` (эталон доставляет `MessageDispatcher`). Исправлен снимок журнала `AuditChannelIntegrations` (интерполяция имени ломала `jsonb`) в обеих реализациях. Воркеры (диспетчер, транспорты, опрос Telegram) — задача 14.1.
 - [ ] 10.3 Переключить раздел; проверка: `mise run e2e` с перехватчиками провайдеров на смешанном стенде
 
 ## 11. Раздел 7 — кабинет клиента

@@ -624,7 +624,9 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   отключённый за время загрузки файла, получает `CLIENT_NOT_FOUND` — команда кабинета не пишет по устаревшей проверке.
   Kotlin не менялся: утечки данных нет, а он уходит.
   Тип файла — по сигнатуре (JPEG, PNG, PDF, HEIC/HEIF), больше 10 МБ — `INVALID_FILE`; тело запроса кабинета — до 50 МиБ
-  (`DefaultBodyLimit`), чтобы большой файл получил `INVALID_FILE`, а не отказ разбора формы.
+  (`DefaultBodyLimit`), чтобы большой файл получил `INVALID_FILE`, а не отказ разбора формы. До сервера тело режет
+  nginx: в блоке `clients.${DOMAIN}` `client_max_body_size` не задан, то есть 1 МБ по умолчанию, и фото справки больше
+  1 МБ получает 413 от nginx — и у Kotlin, и у Rust (открытый вопрос к nginx, не к переносу).
 - **Политика обработки данных** — копия Kotlin-ресурса в [`resources/client-app/privacy-policy.md`](resources/client-app/privacy-policy.md)
   (контекст Docker-сборки — `server-rs/`); совпадение сверяет тест `privacy_policy_matches_kotlin_resource`, дубль
   уберёт 12.3.

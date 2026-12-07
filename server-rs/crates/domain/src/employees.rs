@@ -4,7 +4,7 @@
 //! Снимки аудита — как у Kotlin: создание — `NewEmployeeAuditRecord`, изменение и выдача доступа — `{}`
 //! (`Json.encodeToString(Unit)`), блокировка, снятие блокировки и завершение сеанса — свои литералы.
 
-use athletica_core::auth::{BranchAccess, EmployeeCtx};
+use athletica_core::auth::{Actor, BranchAccess, EmployeeCtx};
 use athletica_core::errors::{AppError, OnViolation};
 use athletica_core::ids::{AuthSessionId, BranchId, EmployeeId, UploadId, UserId};
 use athletica_core::permissions::UserPermission;
@@ -601,6 +601,24 @@ pub async fn active_ids_with_access_to(
     .bind(branch_id)
     .fetch_all(tx)
     .await?)
+}
+
+/// Может ли сотрудник [id] организации [actor] работать в системе — логин выдан и не заблокирован
+/// (`employees.byIds(listOf(id)).any { it.isActive }`); сотрудника нет — `false`.
+pub async fn is_active(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    id: EmployeeId,
+) -> Result<bool, AppError> {
+    let found: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM employees e
+          WHERE e.id = $1 AND e.org_id = $2 AND e.user_id IS NOT NULL AND e.blocked_at IS NULL",
+    )
+    .bind(id)
+    .bind(actor.org_id())
+    .fetch_optional(tx)
+    .await?;
+    Ok(found.is_some())
 }
 
 /// Филиалы выборочного доступа [access] из организации [ctx] (`BRANCH_NOT_FOUND`, если какого-то нет);

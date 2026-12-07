@@ -1,4 +1,5 @@
-//! Карточка занятия — аналог `read/sessions/DbSessionDetailView`.
+//! Карточка занятия — аналог `read/sessions/DbSessionDetailView`; выборка занятий планировщика незакрытых
+//! журналов — `read/sessions/DueSession.kt`.
 //!
 //! Скоуп — организация и текущий филиал через группу занятия: занятие группы другого филиала не найдено
 //! (в Kotlin — любое занятие организации, server-rs/README.md, раздел 4 часть b).
@@ -7,8 +8,12 @@ use api::generated::models::SessionDetailResponse;
 use athletica_core::auth::EmployeeCtx;
 use athletica_core::enums::SessionStatus;
 use athletica_core::errors::AppError;
-use athletica_core::ids::{EmployeeId, GroupId, HallId, SessionId};
+use athletica_core::ids::{EmployeeId, GroupId, HallId, OrgId, SessionId};
+use athletica_core::journal_window;
 use athletica_core::time::{LocalDate, LocalTime};
+use jiff::civil::Date;
+use jiff::{SignedDuration, Timestamp};
+use jiff_sqlx::ToSqlx;
 use sqlx::PgConnection;
 use sqlx::types::Json;
 
@@ -78,6 +83,43 @@ pub async fn session_detail(
         employee_ids: row.employee_ids.0,
         is_employee_assignment_overridden: row.is_employee_assignment_overridden,
     })
+}
+
+/// Запланированные занятия всех организаций от даты [from_date], срок задачи «Закрыть журнал» по которым
+/// наступил к моменту [now] за последние [lookback] и задача ещё не резервировалась (`dueJournalSessions`): пары
+/// организация — занятие по организации и сроку. Срок перепроверяет резервирование под блокировкой занятия.
+pub async fn due_journal_sessions(
+    conn: &mut PgConnection,
+    now: Timestamp,
+    from_date: Date,
+    lookback: SignedDuration,
+) -> Result<Vec<(OrgId, SessionId)>, AppError> {
+    Ok(sqlx::query_as(&format!(
+        "WITH candidates AS (
+             SELECT s.id, s.org_id, {deadline} AS deadline
+               FROM sessions s
+               JOIN organizations o ON o.id = s.org_id
+               LEFT JOIN attendance_control_settings acs ON acs.org_id = s.org_id
+              WHERE s.status = 'scheduled'
+                AND s.date >= $3
+                AND s.date <= {latest}
+                AND {enabled}
+                AND NOT EXISTS (SELECT 1 FROM session_overdue_tasks t WHERE t.session_id = s.id)
+         )
+         SELECT org_id, id
+           FROM candidates
+          WHERE {due}
+          ORDER BY org_id, deadline, id",
+        deadline = journal_window::DEADLINE,
+        latest = journal_window::latest_local_date("$1"),
+        enabled = journal_window::ENABLED,
+        due = journal_window::due("$1", "$2"),
+    ))
+    .bind(now.to_sqlx())
+    .bind(lookback.as_secs_f64())
+    .bind(from_date.to_sqlx())
+    .fetch_all(conn)
+    .await?)
 }
 
 #[cfg(test)]

@@ -880,7 +880,7 @@ jar Gradle-ом из репозитория и правок не требует.
   нет обработчиков — предупреждение и отметка обработанным. Ошибка — повтор через 10 с · 2ⁿ (не больше часа), на
   12-й — `failed_at`; `outbox::retry_failed` — `FailedDomainEvents.retry` для `admin events retry-failed` (14.2).
   Подписчики Kotlin — только `DebitReconciliation` (`SessionCompleted`, `AttendanceChanged`, `AttendanceMarked`);
-  они подключаются в 14.1c вместе со сверкой списаний.
+  в Rust — `workers::memberships::subscribe` (14.1c, ниже).
 - **Почта** — `workers::mail::EmailDispatcher` (`DbEmailDispatcher`) поверх трейта `domain::mail::Mailbox`: захват до
   20 писем `org_emails` с арендой 10 минут, отправка вне транзакции, `SENT`; ошибка — повтор через минуту, на пятой —
   `FAILED` с текстом ошибки. Других почтовых очередей нет: системные письма тоже идут через `org_emails`. SMTP —
@@ -899,12 +899,30 @@ jar Gradle-ом из репозитория и правок не требует.
   (60 с), поэтому отправка письма целиком ограничена 2 минутами (меньше аренды). Остальное в письме как у Jakarta
   Mail: `From` с именем, тема в encoded-word UTF-8, `Date` и `Message-ID`, части text/html в UTF-8; кодирование
   частей (base64 или quoted-printable) lettre выбирает сам; `Reply-To` нет ни у одной реализации; сертификат
-  STARTTLS проверяется с именем хоста, как `ssl.checkserveridentity` Angus Mail по умолчанию. Задач для `jobs/run` пока нет (`memberships`, `overdue-journals`, `schedule-sync` —
-  14.1c): до неё любое имя — `TEST_JOB_UNKNOWN`.
+  STARTTLS проверяется с именем хоста, как `ssl.checkserveridentity` Angus Mail по умолчанию.
+- **Абонементы, журналы, расписание** (14.1c) — `Workers::new` получает `Clock` (на стенде — `TestClock`), подписывает
+  сверку списаний и регистрирует задачи с именами и интервалами Kotlin. Каждая единица работы — своя транзакция от
+  имени системы (`SystemCtx`), «сегодня» — `domain::org::today_of` момента `clock.now()`; ошибка одной единицы в
+  планировщике пишется в лог, в обработчике события — откатывает и повторяется шиной.
+  - `workers::memberships` — `DebitReconciliation`: `domain::memberships::reconcile_debit` по текущему журналу
+    (повтор события не дублирует списание), затем уведомление «к закрытию» и задача «Проверить клиента» при
+    активации списанием; `MembershipScheduler` (`memberships`, 15 мин): выборка `read::memberships::due_memberships`,
+    переход `Membership::advance_calendar` (активация «с даты» и по крайней дате, снятие истёкшей заморозки,
+    закрытие по сроку), уведомление `ActiveMembership::mark_close_notified` (история `CLOSE_NOTIFIED` с
+    `recipientId`), задача при долгах — `read::memberships::unpaid_sessions` (принимает `Actor`).
+  - `workers::journals` — `OverdueJournalScheduler` (`overdue-journals`, 5 мин): выборка
+    `read::sessions::due_journal_sessions`, резервирование `domain::attendance_control::reserve_overdue_journal_task`,
+    правило срока — `athletica_core::journal_window` (`JournalWindowSql`; значения по умолчанию — литералы).
+  - `workers::schedules` — `syncAllSchedules` (`schedule-sync`, 24 ч): организации с группами,
+    `domain::schedule_sync::sync` (теперь принимает организацию, а не сотрудника).
+  - Новых доменных событий эти задачи не ставят. Отличий в поведении от Kotlin нет; утечек между организациями не
+    найдено (выборки идут по всем организациям, каждая единица — под своей организацией).
 - Тесты: `domain::events::outbox`, `domain::mail::outbox` (SQL очередей), `server::workers` (исполнитель, `drain`,
   `jobs/run`), `server::workers::events` (каждый тип события в формате Kotlin — эталоны `domain/testdata/events`,
   повторы, `failed_at`), `server::workers::mail` (ящик-заглушка), `server::smtp` (фейковый SMTP-сервер на
-  localhost), `server::test_hooks`.
+  localhost), `server::test_hooks` (каждое имя `jobs/run` на часах стенда), `server::workers::memberships`,
+  `server::workers::journals`, `server::workers::schedules` (сценарии Kotlin-тестов `DebitReconciliationTest`,
+  `MembershipSchedulerTest`, `DebtRepaymentTest`, `OverdueJournalSchedulerTest`; события — эталоны Kotlin).
 
 ## Хранилище файлов
 

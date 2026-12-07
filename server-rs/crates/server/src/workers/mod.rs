@@ -5,22 +5,27 @@
 //! `serve` [`Workers::start`] не вызывает — включение в задаче 14.4. Хуки `drain` и `jobs/run` уже работают
 //! через [`Workers`], но nginx стенда публикует их тоже только в 14.4.
 //!
-//! Куда подключать остальное: обработчики событий — `events.on(…)` в [`Workers::new`]; периодические задачи
-//! (абонементы, просроченные журналы, синхронизация расписаний) — [`Job`] в `jobs` (имя задачи — то же, что в
-//! `jobs/run`); новые очереди (сообщения в каналы) — цикл в [`Workers::start`] и шаг в [`Workers::drain`].
+//! Обработчики событий подписываются в [`Workers::new`] (сверка списаний — [`memberships::subscribe`]);
+//! периодические задачи — [`Job`] в `jobs` (имя задачи — то же, что в `jobs/run`): `memberships`,
+//! `overdue-journals`, `schedule-sync`. Новые очереди (сообщения в каналы) — цикл в [`Workers::start`] и шаг в
+//! [`Workers::drain`].
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use athletica_core::clock::Clock;
 use athletica_core::errors::AppError;
 use domain::mail::Mailbox;
 use sqlx::PgPool;
 use tokio::task::JoinSet;
 
 pub mod events;
+pub mod journals;
 pub mod mail;
+pub mod memberships;
+pub mod schedules;
 
 use events::EventBus;
 use mail::EmailDispatcher;
@@ -61,13 +66,21 @@ pub struct Workers {
 }
 
 impl Workers {
-    /// Воркеры над базой [db]; письма уходят через [mailbox].
-    pub fn new(db: PgPool, mailbox: Arc<dyn Mailbox>) -> Self {
+    /// Воркеры над базой [db]; «сейчас» и «сегодня» обработчиков и задач — из [clock], письма уходят через
+    /// [mailbox].
+    pub fn new(db: PgPool, clock: Arc<dyn Clock>, mailbox: Arc<dyn Mailbox>) -> Self {
+        let mut events = EventBus::default();
+        memberships::subscribe(&mut events, &db, &clock);
+        let jobs = vec![
+            memberships::job(&db, &clock),
+            journals::job(&db, &clock),
+            schedules::job(&db, &clock),
+        ];
         Self {
             db,
-            events: EventBus::default(),
+            events,
             mail: EmailDispatcher::new(mailbox),
-            jobs: Vec::new(),
+            jobs,
         }
     }
 
@@ -172,9 +185,37 @@ pub fn spawn_loop(
 pub(crate) mod testing {
     use std::sync::Mutex;
 
+    use athletica_core::clock::SystemClock;
     use domain::mail::{Email, MailFuture};
+    use jiff::Timestamp;
 
     use super::*;
+
+    /// Системные часы для тестов, которым время не важно.
+    pub fn clock() -> Arc<dyn Clock> {
+        Arc::new(SystemClock)
+    }
+
+    /// Часы, переводимые тестом в любую сторону.
+    pub struct SettableClock(Mutex<Timestamp>);
+
+    impl SettableClock {
+        /// Часы, показывающие [now].
+        pub fn new(now: Timestamp) -> Arc<Self> {
+            Arc::new(Self(Mutex::new(now)))
+        }
+
+        /// Переводит часы на [now].
+        pub fn set(&self, now: Timestamp) {
+            *self.0.lock().unwrap() = now;
+        }
+    }
+
+    impl Clock for SettableClock {
+        fn now(&self) -> Timestamp {
+            *self.0.lock().unwrap()
+        }
+    }
 
     /// Ящик, который запоминает письма или, если создан [`StubMailbox::failing`], отказывает.
     #[derive(Default)]
@@ -278,8 +319,16 @@ mod tests {
     async fn jobs_run_on_demand_and_on_timer_only_when_periodic() {
         let db = TestDb::new().await.unwrap();
         let calls = Arc::new(AtomicUsize::new(0));
-        let mut workers = Workers::new(db.pool.clone(), Arc::new(StubMailbox::default()));
-        workers.jobs.push(counting_job("memberships", &calls));
+        let mut workers = Workers::new(
+            db.pool.clone(),
+            testing::clock(),
+            Arc::new(StubMailbox::default()),
+        );
+        assert_eq!(
+            workers.jobs.iter().map(|it| it.name).collect::<Vec<_>>(),
+            ["memberships", "overdue-journals", "schedule-sync"]
+        );
+        workers.jobs = vec![counting_job("memberships", &calls)];
         let workers = Arc::new(workers);
 
         workers.run_job_once("memberships").await.unwrap();
@@ -319,7 +368,11 @@ mod tests {
         .await
         .unwrap();
         let mailbox = Arc::new(StubMailbox::default());
-        let workers = Arc::new(Workers::new(db.pool.clone(), mailbox.clone()));
+        let workers = Arc::new(Workers::new(
+            db.pool.clone(),
+            testing::clock(),
+            mailbox.clone(),
+        ));
 
         let _set = workers.start(false);
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -356,7 +409,7 @@ mod tests {
             .unwrap();
         }
         let mailbox = Arc::new(StubMailbox::default());
-        let workers = Workers::new(db.pool.clone(), mailbox.clone());
+        let workers = Workers::new(db.pool.clone(), testing::clock(), mailbox.clone());
 
         workers.drain().await.unwrap();
         assert_eq!(mailbox.sent().len(), 25);
@@ -377,7 +430,11 @@ mod tests {
             .schedule(&mut conn, org)
             .await
             .unwrap();
-        let workers = Workers::new(db.pool.clone(), Arc::new(StubMailbox::failing()));
+        let workers = Workers::new(
+            db.pool.clone(),
+            testing::clock(),
+            Arc::new(StubMailbox::failing()),
+        );
         workers.drain().await.unwrap();
         let (status, attempts): (String, i32) =
             sqlx::query_as("SELECT status, attempt_count FROM org_emails")

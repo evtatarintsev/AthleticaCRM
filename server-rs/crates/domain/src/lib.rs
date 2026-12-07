@@ -6,6 +6,7 @@
 //! функции модуля, без трейтов с единственной реализацией (D7).
 
 pub mod attendance;
+pub mod attendance_control;
 pub mod attendance_labels;
 pub mod audit;
 pub mod auth;

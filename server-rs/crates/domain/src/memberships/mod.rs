@@ -26,7 +26,7 @@ pub use rules::{
 use athletica_core::auth::{Actor, EmployeeCtx};
 use athletica_core::enums::{
     ActivationMode, ActivationReason, CloseMode, CloseReason, DurationUnit, FreezeStatus,
-    SaleItemKind, UnfreezeReason, db_code, from_db_code,
+    SaleItemKind, TermPosition, UnfreezeReason, db_code, from_db_code,
 };
 use athletica_core::errors::AppError;
 use athletica_core::ids::{
@@ -318,6 +318,41 @@ impl Membership {
             UnfreezeReason::Manual
         };
         active.unfreeze(actor, tx, today, reason).await
+    }
+
+    /// Применяет положенный на дату [today] календарный переход (`advanceCalendar`): «с даты» активируется этой
+    /// датой, «при первом посещении» — крайней датой, у активного снимается закончившаяся заморозка и при режиме
+    /// «по истечении срока» он закрывается на следующий день после окончания. Иначе абонемент не меняется.
+    pub async fn advance_calendar(
+        self,
+        actor: Actor<'_>,
+        tx: &mut PgConnection,
+        today: Date,
+    ) -> Result<Membership, AppError> {
+        match self {
+            Self::Inactive(it) => match it.terms.activation {
+                Activation::OnDate(date) if date <= today => Ok(Self::Active(
+                    it.activate(actor, tx, date, ActivationReason::OnDate)
+                        .await?,
+                )),
+                Activation::OnFirstVisit(Some(deadline)) if deadline <= today => Ok(Self::Active(
+                    it.activate(actor, tx, deadline, ActivationReason::OnDeadline)
+                        .await?,
+                )),
+                _ => Ok(Self::Inactive(it)),
+            },
+            Self::Active(it) => {
+                let active = it.clear_expired_freeze(actor, tx, today).await?;
+                if active.terms.close_mode == CloseMode::OnExpiry && active.end_date < today {
+                    Ok(Self::Closed(
+                        active.close(actor, tx, CloseReason::Expiry, today).await?,
+                    ))
+                } else {
+                    Ok(Self::Active(active))
+                }
+            }
+            Self::Closed(_) | Self::Revoked(_) => Ok(self),
+        }
     }
 
     /// Активный абонемент для ручного перехода: неактивированный — `MEMBERSHIP_NOT_ACTIVE`, финальный —
@@ -643,6 +678,59 @@ impl ActiveMembership {
         Ok(Self {
             close_notified_at: notified_at,
             ..extended
+        })
+    }
+
+    /// Положено ли выдавшему уведомление «к закрытию» на дату [date] (`closeNotificationDueAt`): в эпизоде его
+    /// ещё не было, абонемент «к закрытию», а режим закрытия не закроет его сам — «вручную» при любом «к
+    /// закрытию», «при списании последнего» при вышедшем сроке и оставшихся занятиях, «по истечении срока» никогда.
+    pub fn close_notification_due_at(&self, date: Date) -> bool {
+        let status = self.status_at(date);
+        let needed = match self.terms.close_mode {
+            CloseMode::Manual => status.close_pending,
+            CloseMode::OnLastSession => {
+                status.term_position == TermPosition::Expired
+                    && self.terms.sessions_remaining.is_some_and(|it| it > 0)
+            }
+            CloseMode::OnExpiry => false,
+        };
+        self.close_notified_at.is_none() && needed
+    }
+
+    /// Отмечает уведомление «к закрытию» отправленным в момент [now] и пишет историю с получателем — выдавшим
+    /// (`markCloseNotified`); уже отмеченное в эпизоде — `MEMBERSHIP_CHANGED_CONCURRENTLY`.
+    pub async fn mark_close_notified(
+        self,
+        actor: Actor<'_>,
+        tx: &mut PgConnection,
+        now: Timestamp,
+    ) -> Result<ActiveMembership, AppError> {
+        let updated = sqlx::query(
+            "UPDATE memberships SET close_notified_at = $1
+             WHERE id = $2 AND org_id = $3 AND state = 'ACTIVE' AND close_notified_at IS NULL",
+        )
+        .bind(now.to_sqlx())
+        .bind(self.terms.id)
+        .bind(actor.org_id())
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        require_transition(actor, updated)?;
+        let mut payload = Map::new();
+        if let Some(recipient) = self.terms.issued_by {
+            payload.insert("recipientId".into(), json!(recipient));
+        }
+        record_event(
+            actor,
+            tx,
+            self.terms.id,
+            "CLOSE_NOTIFIED",
+            Value::Object(payload),
+        )
+        .await?;
+        Ok(Self {
+            close_notified_at: Some(now),
+            ..self
         })
     }
 

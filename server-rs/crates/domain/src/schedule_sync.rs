@@ -5,8 +5,8 @@
 //! материализации. Горизонт — свойство системы, а не параметр вызова. Занятия, которых касался человек
 //! ([`untouched`]), сверка не трогает никогда. Остальной домен занятий — `crate::sessions`.
 
-use athletica_core::auth::EmployeeCtx;
 use athletica_core::errors::AppError;
+use athletica_core::ids::OrgId;
 use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff_sqlx::ToSqlx;
@@ -29,13 +29,13 @@ pub fn untouched(alias: &str) -> String {
     )
 }
 
-/// Приводит занятия организации [ctx] в соответствие с расписанием на дату [today] организации — четыре
+/// Приводит занятия организации [org_id] в соответствие с расписанием на дату [today] организации — четыре
 /// множественные операции SQL, как `DbScheduleSync.sync`.
-pub async fn sync(ctx: &EmployeeCtx, tx: &mut PgConnection, today: Date) -> Result<(), AppError> {
+pub async fn sync(org_id: OrgId, tx: &mut PgConnection, today: Date) -> Result<(), AppError> {
     let horizon = today
         .checked_add(HORIZON_MONTHS.months())
         .map_err(|err| AppError::Internal(err.into()))?;
-    create_missing(ctx, tx, today, horizon).await?;
+    create_missing(org_id, tx, today, horizon).await?;
     let untouched = untouched("s");
     let update = format!(
         "UPDATE sessions s
@@ -77,7 +77,7 @@ pub async fn sync(ctx: &EmployeeCtx, tx: &mut PgConnection, today: Date) -> Resu
         insert_employees,
     ] {
         sqlx::query(&sql)
-            .bind(ctx.org_id)
+            .bind(org_id)
             .bind(today.to_sqlx())
             .execute(&mut *tx)
             .await?;
@@ -85,9 +85,19 @@ pub async fn sync(ctx: &EmployeeCtx, tx: &mut PgConnection, today: Date) -> Resu
     Ok(())
 }
 
+/// Организации, у которых есть группы, по возрастанию идентификатора — их обходит ежедневная сверка
+/// (`syncAllSchedules`).
+pub async fn orgs_with_groups(conn: &mut PgConnection) -> Result<Vec<OrgId>, AppError> {
+    Ok(
+        sqlx::query_scalar("SELECT DISTINCT org_id FROM groups ORDER BY org_id")
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
 /// Создаёт занятия на все подходящие даты периодов слотов внутри окна [today]..[horizon].
 async fn create_missing(
-    ctx: &EmployeeCtx,
+    org_id: OrgId,
     tx: &mut PgConnection,
     today: Date,
     horizon: Date,
@@ -106,7 +116,7 @@ async fn create_missing(
             AND isodow_of(ss.day_of_week) = extract(isodow FROM d)
              ON CONFLICT (origin_slot_id, origin_date) DO NOTHING",
     )
-    .bind(ctx.org_id)
+    .bind(org_id)
     .bind(today.to_sqlx())
     .bind(horizon.to_sqlx())
     .execute(tx)

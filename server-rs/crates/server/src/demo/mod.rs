@@ -735,7 +735,7 @@ impl Run<'_> {
     /// Шаги одного дня [day] в порядке, в котором их выполнила бы организация.
     async fn simulate(&mut self, tx: &mut PgConnection, day: Date) -> Result<(), AppError> {
         self.open_groups(tx, day).await?;
-        schedule_sync::sync(self.ctx, tx, day).await?;
+        schedule_sync::sync(self.ctx.org_id, tx, day).await?;
         self.arrive(tx, day).await?;
         self.churn(tx, day).await?;
         timestamps::shift(self.ctx, tx, day).await?;

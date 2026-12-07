@@ -54,7 +54,7 @@ impl EmailDispatcher {
             Ok(()) => outbox::mark_sent(&mut conn, pending.id).await,
             Err(err) => {
                 let attempt = pending.attempt_count + 1;
-                let error = err.to_string();
+                let error = format!("{err:#}");
                 tracing::warn!(
                     "Не удалось отправить письмо {}, попытка {attempt}: {error}",
                     pending.id

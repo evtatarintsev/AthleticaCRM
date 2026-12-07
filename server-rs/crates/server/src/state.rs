@@ -61,7 +61,7 @@ pub struct AppState {
 
 impl AppState {
     /// Состояние по настройкам [config] с пулом [db]: с тестовыми хуками часы — [`TestClock`], иначе системные.
-    /// Негодный `TELEGRAM_PROXIES` или `SMTP_FROM_ADDRESS` — ошибка запуска. Хранилище не опрашивается: бакет проверяет `serve` ([`FileStorage::ensure_bucket`]).
+    /// Негодный `TELEGRAM_PROXIES` — ошибка запуска, как в Kotlin; настройки SMTP проверяются при отправке письма. Хранилище не опрашивается: бакет проверяет `serve` ([`FileStorage::ensure_bucket`]).
     pub fn new(config: &Config, db: PgPool) -> anyhow::Result<Self> {
         let test_clock = config
             .test_hooks_enabled()
@@ -82,7 +82,7 @@ impl AppState {
         )?);
         let workers = Arc::new(Workers::new(
             db.clone(),
-            Arc::new(SmtpMailbox::new(&config.smtp)?),
+            Arc::new(SmtpMailbox::new(config.smtp.clone())),
         ));
         Ok(Self {
             db,

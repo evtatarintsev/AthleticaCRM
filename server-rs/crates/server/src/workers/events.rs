@@ -87,14 +87,14 @@ impl EventBus {
             }
             .await;
             if let Err(err) = result {
+                // `{:#}` — с причинами, как `e.message` Kotlin с вложенным исключением
+                let error = format!("{err:#}");
                 tracing::error!(
-                    "Ошибка обработки события {} ({}): {err}",
+                    "Ошибка обработки события {} ({}): {error}",
                     record.id,
                     record.event_type
                 );
-                if outbox::register_failure(&mut *db.acquire().await?, record, &err.to_string())
-                    .await?
-                {
+                if outbox::register_failure(&mut *db.acquire().await?, record, &error).await? {
                     tracing::error!(
                         "Событие {} ({}) исчерпало {MAX_ATTEMPTS} попыток и помечено неуспешным",
                         record.id,
@@ -307,6 +307,8 @@ mod tests {
             assert_eq!((count, processed, failed), (1, false, false));
             assert!(error.is_some());
         }
+        let (_, error, _, _) = state(&db, garbage).await;
+        assert!(error.unwrap().contains("missing field"), "причина разбора");
     }
 
     #[tokio::test]

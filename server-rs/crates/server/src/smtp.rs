@@ -1,6 +1,9 @@
 //! SMTP-ящик почтового воркера — аналог `infra/mail/SmtpMailbox.kt` (Jakarta Mail): вход по логину и паролю,
 //! STARTTLS, если сервер его предлагает (`mail.smtp.starttls.enable` без `required`), письмо — `multipart/alternative`
-//! из текста и HTML в UTF-8, соединение на каждое письмо.
+//! из текста и HTML в UTF-8, соединение на каждое письмо. Настройки, как в Kotlin, проверяются при отправке: негодный
+//! `SMTP_HOST` или `SMTP_FROM_ADDRESS` — ошибка письма (повтор, затем `FAILED`), а не запуска сервера.
+
+use std::time::Duration;
 
 use athletica_core::errors::AppError;
 use domain::mail::{Email, MailFuture, Mailbox};
@@ -11,17 +14,31 @@ use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 use crate::config::SmtpConfig;
 
+/// Предел на отправку одного письма целиком. Таймаут lettre ограничивает только TCP-соединение, а Jakarta Mail
+/// по умолчанию не ограничивает ничего: зависший сервер остановил бы воркер. Меньше аренды письма (10 минут).
+const SEND_TIMEOUT: Duration = Duration::from_secs(120);
+
 /// Отправка писем через SMTP-сервер из [`SmtpConfig`].
 pub struct SmtpMailbox {
-    /// Транспорт; соединяется при каждой отправке.
-    transport: AsyncSmtpTransport<Tokio1Executor>,
-    /// Отправитель: имя и адрес.
-    from: Address,
+    /// Настройки сервера и отправителя.
+    config: SmtpConfig,
+    /// Предел на отправку одного письма — [`SEND_TIMEOUT`].
+    send_timeout: Duration,
 }
 
 impl SmtpMailbox {
-    /// Ящик по настройкам [config]; сервер не опрашивается. Негодный адрес отправителя — ошибка запуска.
-    pub fn new(config: &SmtpConfig) -> anyhow::Result<Self> {
+    /// Ящик по настройкам [config]; ни настройки, ни сервер здесь не проверяются.
+    pub fn new(config: SmtpConfig) -> Self {
+        Self {
+            config,
+            send_timeout: SEND_TIMEOUT,
+        }
+    }
+
+    /// Отправляет письмо [email]; любой сбой — от разбора адреса до ответа сервера и таймаута — ошибка с текстом
+    /// причины.
+    async fn deliver(&self, email: &Email) -> anyhow::Result<()> {
+        let config = &self.config;
         let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&config.host)
             .port(config.port)
             .tls(Tls::Opportunistic(TlsParameters::new(config.host.clone())?))
@@ -30,17 +47,14 @@ impl SmtpMailbox {
                 config.password.clone(),
             ))
             .build();
-        Ok(Self {
-            transport,
-            from: Address::new(Some(config.from_name.clone()), config.from_address.parse()?),
-        })
-    }
-
-    /// Отправляет письмо [email]; любой сбой — от разбора адреса до ответа сервера — ошибка с текстом причины.
-    async fn deliver(&self, email: &Email) -> anyhow::Result<()> {
         let mut message = Message::builder()
-            .from(self.from.clone())
-            .subject(&email.subject);
+            .from(Address::new(
+                Some(config.from_name.clone()),
+                config.from_address.parse()?,
+            ))
+            .subject(&email.subject)
+            // `Date` lettre ставит сам, `Message-ID` — нет; Jakarta Mail ставит оба (`updateHeaders`)
+            .message_id(None);
         for to in &email.to {
             message = message.to(to.parse()?);
         }
@@ -48,7 +62,11 @@ impl SmtpMailbox {
             email.text.clone(),
             email.html.clone(),
         ))?;
-        self.transport.send(message).await?;
+        tokio::time::timeout(self.send_timeout, transport.send(message))
+            .await
+            .map_err(|_| {
+                anyhow::anyhow!("SMTP: отправка не уложилась в {:?}", self.send_timeout)
+            })??;
         Ok(())
     }
 }
@@ -128,11 +146,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = tokio::spawn(fake_server(listener));
-        SmtpMailbox::new(&config(port))
-            .unwrap()
-            .send(&email())
-            .await
-            .unwrap();
+        SmtpMailbox::new(config(port)).send(&email()).await.unwrap();
         let log = server.await.unwrap();
         // AUTH PLAIN: base64 от "\0e2e\0secret"
         assert!(log.contains("AUTH PLAIN AGUyZQBzZWNyZXQ="), "{log}");
@@ -141,6 +155,8 @@ mod tests {
         assert!(log.contains("RCPT TO:<b@example.com>"), "{log}");
         assert!(log.contains("From: AthleticaCRM <robot@e2e.test>"), "{log}");
         assert!(log.contains("Content-Type: multipart/alternative"), "{log}");
+        assert!(log.contains("Message-ID: <"), "{log}");
+        assert!(log.contains("Date: "), "{log}");
         assert!(
             log.contains("Content-Type: text/plain; charset=utf-8"),
             "{log}"
@@ -156,19 +172,41 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         drop(listener);
-        let mailbox = SmtpMailbox::new(&config(port)).unwrap();
+        let mailbox = SmtpMailbox::new(config(port));
         assert!(mailbox.send(&email()).await.is_err());
         let bad = Email {
             to: vec!["не адрес".into()],
             ..email()
         };
         assert!(mailbox.send(&bad).await.is_err());
-        assert!(
-            SmtpMailbox::new(&SmtpConfig {
+        for bad in [
+            SmtpConfig {
                 from_address: "не адрес".into(),
                 ..config(port)
-            })
-            .is_err()
-        );
+            },
+            SmtpConfig {
+                host: String::new(),
+                ..config(port)
+            },
+        ] {
+            assert!(SmtpMailbox::new(bad).send(&email()).await.is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn stalled_server_is_cut_by_timeout() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (_stream, _) = listener.accept().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        });
+        let mailbox = SmtpMailbox {
+            send_timeout: Duration::from_millis(200),
+            ..SmtpMailbox::new(config(port))
+        };
+        let err = mailbox.send(&email()).await.unwrap_err();
+        assert!(err.to_string().contains("не уложилась"), "{err}");
+        server.abort();
     }
 }

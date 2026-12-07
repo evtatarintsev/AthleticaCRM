@@ -20,6 +20,7 @@ argon2.workspace = true
 axum = { workspace = true, features = ["http1", "tokio", "json", "query", "multipart"] }
 base64ct.workspace = true
 calamine.workspace = true
+clap.workspace = true
 hmac.workspace = true
 include_dir.workspace = true
 indexmap.workspace = true
@@ -30,6 +31,7 @@ lettre.workspace = true
 object_store.workspace = true
 percent-encoding.workspace = true
 reqwest.workspace = true
+rpassword.workspace = true
 rust_decimal.workspace = true
 rust_xlsxwriter.workspace = true
 serde.workspace = true

@@ -1,16 +1,14 @@
-# Справка и политика кабинета лежат в server-rs/resources (build.gradle.kts, srcDir): сборка получает их
-# именованным контекстом `rs-resources` (compose — additional_contexts, CI — build-contexts).
-FROM eclipse-temurin:25.0.5.1_2-jdk-alpine-3.24 AS builder
-WORKDIR /build/server
+# Сборка — в образе с тем же Rust, что rust-toolchain.toml; рантайм — distroless/cc той же Debian (glibc совпадает):
+# в нём корневые сертификаты (исходящий HTTPS) и база часовых поясов (без неё пояс организации не найдётся).
+FROM rust:1.100.0-slim-trixie AS builder
+WORKDIR /build
 COPY . .
-COPY --from=rs-resources . ../server-rs/resources
-RUN chmod +x gradlew && ./gradlew shadowJar --no-daemon
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/target \
+    cargo build --release --locked --bin athletica && cp target/release/athletica /athletica
 
-FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24
-RUN addgroup -S app && adduser -S app -G app
-WORKDIR /app
-COPY --from=builder /build/server/build/libs/athletica.jar athletica.jar
-USER app
+FROM gcr.io/distroless/cc-debian13:nonroot
+COPY --from=builder /athletica /app/athletica
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "athletica.jar"]
+ENTRYPOINT ["/app/athletica"]
 CMD ["serve"]

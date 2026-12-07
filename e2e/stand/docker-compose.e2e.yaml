@@ -2,10 +2,10 @@
 # Пути относительны каталога deploy/: это каталог первого файла в `docker compose -f`.
 # Меняется только перечисленное здесь, остальное берётся из прод-описания без изменений.
 services:
-  server-rs:
-    image: athletica-server-rs:e2e-${E2E_STAND:-local}
+  server:
+    image: athletica-server:e2e-${E2E_STAND:-local}
     build:
-      context: ../server-rs
+      context: ../server
     depends_on:
       mailpit:
         condition: service_started

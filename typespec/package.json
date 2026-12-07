@@ -9,8 +9,7 @@
     "build": "npm run build --workspaces",
     "test": "npm test --workspaces",
     "generate:clients": "npm run build -w typespec-fuzz-emitter -w typespec-zod-emitter && tsp compile main.tsp --emit typespec-zod-emitter",
-    "generate:server": "npm run build -w typespec-fuzz-emitter -w typespec-ktor-emitter && rm -rf ../server/src/main/kotlin/org/athletica/crm/api/generated && tsp compile bindings/kotlin.tsp --emit typespec-ktor-emitter",
-    "generate:server-rs": "npm run build -w typespec-fuzz-emitter -w typespec-axum-emitter && rm -rf ../server-rs/crates/api/src/generated && tsp compile bindings/rust.tsp --emit typespec-axum-emitter",
+    "generate:server": "npm run build -w typespec-fuzz-emitter -w typespec-axum-emitter && rm -rf ../server/crates/api/src/generated && tsp compile bindings/rust.tsp --emit typespec-axum-emitter",
     "generate:fuzz": "npm run build -w typespec-fuzz-emitter && tsp compile main.tsp --emit typespec-fuzz-emitter",
     "generate:android": "npm run build -w typespec-fuzz-emitter -w typespec-kotlin-client-emitter && rm -rf ../cabinet/android/app/src/main/kotlin/org/athletica/cabinet/api/generated && tsp compile main.tsp --emit typespec-kotlin-client-emitter",
     "generate:ios": "npm run build -w typespec-fuzz-emitter -w typespec-swift-client-emitter && rm -rf ../cabinet/ios/Cabinet/API/Generated && tsp compile main.tsp --emit typespec-swift-client-emitter"

@@ -621,6 +621,6 @@ info "Дальше автодеплой работает сам: push в master 
 printf '\n'
 hint "Полезное:"
 hint "    ssh $SSH_ALIAS                                              # зайти на сервер"
-hint "    cd $DEPLOY_PATH && docker compose -f docker-compose.prod.yaml logs -f server-rs"
+hint "    cd $DEPLOY_PATH && docker compose -f docker-compose.prod.yaml logs -f server"
 [ "$REUSE_ENV" = "no" ] && hint "    $ENV_BACKUP    # копия .env с паролями"
 printf '\n'

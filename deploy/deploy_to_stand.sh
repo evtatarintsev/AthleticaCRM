@@ -35,7 +35,7 @@ usage() {
   -u, --user USER     пользователь на сервере (по умолчанию deploy)
   -p, --path PATH     каталог проекта на сервере (по умолчанию /opt/athletica-crm)
   -i, --key FILE      приватный ssh-ключ (по умолчанию ~/.ssh/athletica_deploy)
-      --only server   выкатить только сервер (server-rs/)
+      --only server   выкатить только сервер (server/)
       --only frontend выкатить только веб-фронтенд (crm/web/)
   -h, --help          эта справка
 
@@ -86,7 +86,7 @@ ssh_do "docker info >/dev/null 2>&1" || die "на сервере недосту�
 # собранные локально образы должны получить ровно эти теги.
 REPO=$(ssh_do "grep -E '^GITHUB_REPOSITORY=' '$DEPLOY_PATH/.env' | tail -1 | cut -d= -f2-" | tr -d '"'"'"' \r')
 [ -n "$REPO" ] || die "в $DEPLOY_PATH/.env не задан GITHUB_REPOSITORY"
-IMAGE_SERVER="ghcr.io/$REPO/server-rs:latest"
+IMAGE_SERVER="ghcr.io/$REPO/server:latest"
 IMAGE_FRONTEND="ghcr.io/$REPO/frontend:latest"
 
 REMOTE_ARCH=$(ssh_do "uname -m" | tr -d '\r')
@@ -102,8 +102,8 @@ BUILD_LOG=$(mktemp)
 trap 'rm -f "$BUILD_LOG"' EXIT
 
 if [ "$DEPLOY_SERVER" = "1" ]; then
-    info "Собираю образ сервера (server-rs/)"
-    docker build --platform "$PLATFORM" -t "$IMAGE_SERVER" ../server-rs >"$BUILD_LOG" 2>&1 \
+    info "Собираю образ сервера (server/)"
+    docker build --platform "$PLATFORM" -t "$IMAGE_SERVER" ../server >"$BUILD_LOG" 2>&1 \
         || { cat "$BUILD_LOG" >&2; die "не собрался образ $IMAGE_SERVER"; }
 fi
 
@@ -149,7 +149,7 @@ if [ -n "$DOMAIN" ]; then
     case "$CODE" in
         2*|3*|4*) printf '%sHTTP %s%s\n' "$GREEN" "$CODE" "$OFF" ;;
         *) printf '%sHTTP %s%s\n' "$YELLOW" "${CODE:-нет ответа}" "$OFF"
-           hint "логи: ssh $REMOTE 'cd $DEPLOY_PATH && docker compose -f $COMPOSE_FILE logs --tail=50 server-rs'" ;;
+           hint "логи: ssh $REMOTE 'cd $DEPLOY_PATH && docker compose -f $COMPOSE_FILE logs --tail=50 server'" ;;
     esac
 fi
 

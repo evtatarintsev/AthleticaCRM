@@ -163,7 +163,7 @@ cd deploy
 | `athletica-crm_letsencrypt` | сертификаты, `options-ssl-nginx.conf`, `ssl-dhparams.pem` |
 | `athletica-crm_certbot_www` | ACME-challenge для продления |
 
-Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server-rs` (сервер API на Rust, `server-rs/`;
+Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server` (сервер API на Rust, `server/`;
 на старте применяет миграции базы и запускает фоновые воркеры), `frontend` (React-клиент, `/`), `cabinet`, `nginx`.
 
 Хранилище: root-ключи RustFS (`RUSTFS_ROOT_ACCESS_KEY/SECRET_KEY`) знает только одноразовый сервис
@@ -191,15 +191,15 @@ cd deploy
 
 Workflow [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) на каждый push в `master`:
 
-1. `server-rs` — собирает `server-rs/Dockerfile`, пушит в `ghcr.io/<repo>/server-rs:latest`
+1. `server` — собирает `server/Dockerfile`, пушит в `ghcr.io/<repo>/server:latest`
 2. `frontend` — собирает `crm/web/Dockerfile` (проверки + сборка Vite), пушит в `ghcr.io/<repo>/frontend:latest`
-3. `deploy` — после сборки всех образов (`server-rs`, `frontend`, `cabinet`): копирует compose, nginx-шаблон и скрипт автопродления на сервер,
+3. `deploy` — после сборки всех образов (`server`, `frontend`, `cabinet`): копирует compose, nginx-шаблон и скрипт автопродления на сервер,
    делает `pull`, `up -d --remove-orphans` (снимает контейнеры убранных сервисов), перезапускает nginx, устанавливает cron и проверяет сертификат
    (при необходимости добавляет `app.`). То же делает `deploy/deploy_to_stand.sh`.
 
 Push образов идёт под встроенным `secrets.GITHUB_TOKEN`, отдельный токен для этого не нужен.
 `deploy` тянет образы анонимно (`docker logout ghcr.io`), поэтому новый пакет ghcr.io — например
-`server-rs` после первой публикации — нужно сделать публичным (страница пакета → Package settings →
+`server` после первой публикации — нужно сделать публичным (страница пакета → Package settings →
 Change visibility), иначе `pull` получит `denied` и деплой упадёт.
 
 Секреты репозитория (Settings → Secrets and variables → Actions):
@@ -266,9 +266,9 @@ ssh athletica-crm                    # алиас, который добавил
 cd /opt/athletica-crm
 
 docker compose -f docker-compose.prod.yaml ps                    # состояние
-docker compose -f docker-compose.prod.yaml logs -f server-rs     # логи сервера
+docker compose -f docker-compose.prod.yaml logs -f server        # логи сервера
 docker compose -f docker-compose.prod.yaml logs --tail=50 nginx  # логи nginx
-docker compose -f docker-compose.prod.yaml restart server-rs     # перезапуск сервиса
+docker compose -f docker-compose.prod.yaml restart server        # перезапуск сервиса
 
 docker compose -f docker-compose.prod.yaml pull                  # обновить образы вручную
 docker compose -f docker-compose.prod.yaml up -d
@@ -318,7 +318,7 @@ bash scripts/renew-certificates.sh --dry-run
 ### `not found` при pull образа
 
 ```
-failed to resolve reference "ghcr.io/owner/athletica-crm/server-rs:latest": not found
+failed to resolve reference "ghcr.io/owner/athletica-crm/server:latest": not found
 ```
 
 В `.env` остался плейсхолдер `GITHUB_REPOSITORY=owner/athletica-crm`. Значение — реальный
@@ -416,25 +416,25 @@ bash scripts/renew-certificates.sh --install-cron
 ## 9. Схема при выключении Kotlin
 
 С задачей 14.4 изменения `openspec/changes/rust-server-migration/` Kotlin-сервис `server` убран из развёртывания,
-API целиком обслуживает `server-rs`, и он сам применяет миграции sqlx (`server-rs/migrations`, первая — baseline, копия схемы
+API целиком обслуживает `server`, и он сам применяет миграции sqlx (`server/migrations`, первая — baseline, копия схемы
 Liquibase). Пустую базу (новый сервер, стенд e2e) он создаёт сам. На базе, которую мигрировал Liquibase, baseline
-не применится: таблицы уже есть, а журнала sqlx `_sqlx_migrations` нет — `server-rs` упадёт на старте. Продакшна
-нет, поэтому база сервера или демо при выкатке 14.4 пересоздаётся пустой (данные теряются), до старта `server-rs`.
-Merge в `master` выкатывается сам (раздел 4): до этих шагов `server-rs` перезапускается с ошибкой миграции, а API
-отвечает 502, — поэтому их выполняют сразу после автодеплоя (или до merge, остановив `server` и `server-rs`):
+не применится: таблицы уже есть, а журнала sqlx `_sqlx_migrations` нет — `server` упадёт на старте. Продакшна
+нет, поэтому база сервера или демо при выкатке 14.4 пересоздаётся пустой (данные теряются), до старта `server`.
+Merge в `master` выкатывается сам (раздел 4): до этих шагов `server` перезапускается с ошибкой миграции, а API
+отвечает 502, — поэтому их выполняют сразу после автодеплоя (или до merge, остановив `server`):
 
 ```bash
 cd /opt/athletica-crm
-docker compose -f docker-compose.prod.yaml stop server-rs
+docker compose -f docker-compose.prod.yaml stop server
 docker compose -f docker-compose.prod.yaml exec postgres sh -c \
   'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
-docker compose -f docker-compose.prod.yaml up -d server-rs
+docker compose -f docker-compose.prod.yaml up -d server
 ```
 
 Если данные нужно сохранить, базу можно пометить мигрированной вместо пересоздания — только когда на ней
 применён весь Liquibase той версии, с которой снят baseline (последний деплой Kotlin): при остановленном
-`server-rs` удалить таблицы Liquibase и записать baseline в журнал sqlx. `<sha384>` — контрольная сумма файла
-той же ревизии, что образ `server-rs`: `shasum -a 384 server-rs/migrations/0001_baseline.sql` в checkout репозитория.
+`server` удалить таблицы Liquibase и записать baseline в журнал sqlx. `<sha384>` — контрольная сумма файла
+той же ревизии, что образ `server`: `shasum -a 384 server/migrations/0001_baseline.sql` в checkout репозитория.
 
 ```bash
 docker compose -f docker-compose.prod.yaml exec -T postgres psql -v ON_ERROR_STOP=1 -U athletica athletica <<'SQL'
@@ -449,10 +449,10 @@ COMMIT;
 SQL
 ```
 
-`IF NOT EXISTS`: неудачный старт `server-rs` на такой базе оставляет пустую `_sqlx_migrations` (сама baseline
+`IF NOT EXISTS`: неудачный старт `server` на такой базе оставляет пустую `_sqlx_migrations` (сама baseline
 откатывается целиком).
 
 Локально то же касается dev-базы из `dev/docker-compose.yaml`, которую мигрировал Kotlin: до первого
-`mise run server-rs` её пересоздают или помечают тем же SQL. В dev API обслуживает `mise run server-rs` (:8081),
+`mise run server` её пересоздают или помечают тем же SQL. В dev API обслуживает `mise run server` (:8081),
 dev-nginx отправляет на него всё `/api/` (`dev/nginx/dev.conf`); мобильные кабинеты ходят через dev-nginx на порт
 8090 без TLS (`http://10.0.2.2:8090/api/` из эмулятора Android, `http://localhost:8090/api/` из симулятора iOS).

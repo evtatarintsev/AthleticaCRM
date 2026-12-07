@@ -1,5 +1,5 @@
-// Привязки типов спеки к типам крейта athletica-core (server-rs/crates/core): эти типы не генерируются эмиттером axum.
-// Каждая привязка `kotlin.tsp` должна быть здесь: это проверяет golden-тест `typespec/emitters/axum/test/bindings.test.ts`.
+// Привязки типов спеки к типам крейта athletica-core (server/crates/core): эти типы не генерируются эмиттером axum.
+// Полный список привязок сверяет golden-тест `typespec/emitters/axum/test/bindings.test.ts`.
 import "../main.tsp";
 import "typespec-axum-emitter";
 

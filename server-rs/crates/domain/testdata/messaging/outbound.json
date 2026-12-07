@@ -1,0 +1,36 @@
+{
+  "ids": {
+    "org": "0190a1b2-c3d4-7e5f-8a9b-000000000001",
+    "conversation": "0190a1b2-c3d4-7e5f-8a9b-000000000002",
+    "message": "0190a1b2-c3d4-7e5f-8a9b-000000000003",
+    "employee": "0190a1b2-c3d4-7e5f-8a9b-000000000004",
+    "integration": "0190a1b2-c3d4-7e5f-8a9b-000000000005",
+    "delivery": "0190a1b2-c3d4-7e5f-8a9b-000000000006"
+  },
+  "messages": {
+    "id": "0190a1b2-c3d4-7e5f-8a9b-000000000003",
+    "org_id": "0190a1b2-c3d4-7e5f-8a9b-000000000001",
+    "conversation_id": "0190a1b2-c3d4-7e5f-8a9b-000000000002",
+    "direction": "OUTBOUND",
+    "body": "Привет",
+    "author_kind": "EMPLOYEE",
+    "author_employee_id": "0190a1b2-c3d4-7e5f-8a9b-000000000004",
+    "received_via": null,
+    "created_at": "2026-12-07T10:00:00+00:00"
+  },
+  "message_deliveries": {
+    "id": "0190a1b2-c3d4-7e5f-8a9b-000000000006",
+    "org_id": "0190a1b2-c3d4-7e5f-8a9b-000000000001",
+    "message_id": "0190a1b2-c3d4-7e5f-8a9b-000000000003",
+    "channel_integration_id": "0190a1b2-c3d4-7e5f-8a9b-000000000005",
+    "recipient_address": "+79990001122",
+    "state": "PENDING",
+    "provider_message_ref": null,
+    "error_code": null,
+    "error_message": null,
+    "attempts": 0,
+    "created_at": "2026-12-07T10:00:00+00:00",
+    "sent_at": null,
+    "delivered_at": null
+  }
+}

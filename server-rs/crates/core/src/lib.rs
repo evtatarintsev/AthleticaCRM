@@ -10,6 +10,7 @@ pub mod enums;
 pub mod errors;
 pub mod ids;
 pub mod lang;
+pub mod messaging;
 pub mod money;
 pub mod period;
 pub mod permissions;

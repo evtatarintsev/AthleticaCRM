@@ -1,6 +1,6 @@
 //! Контакты клиентов — аналог `domain/clientcontacts` (`ClientContact`, `normalized`, `DbClientContacts`).
 
-use athletica_core::auth::EmployeeCtx;
+use athletica_core::auth::{Actor, EmployeeCtx};
 use athletica_core::enums::ContactType;
 use athletica_core::errors::AppError;
 use athletica_core::ids::{ClientContactId, ClientId};
@@ -153,6 +153,42 @@ pub async fn replace(
     Ok(())
 }
 
+/// Номер телефона для сравнения (`PhoneDigits`): только цифры, российский номер из 11 цифр с ведущей `8` — с
+/// ведущей `7`; так `8 (900) 123-45-67` и `+79001234567` совпадают. Пустой непредставим.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhoneDigits(String);
+
+impl PhoneDigits {
+    /// Нормализует [raw]; `None`, если в строке нет ни одной цифры.
+    pub fn from(raw: &str) -> Option<Self> {
+        let digits: String = raw.chars().filter(char::is_ascii_digit).collect();
+        if digits.is_empty() {
+            return None;
+        }
+        Some(match digits.strip_prefix('8') {
+            Some(rest) if digits.len() == 11 => Self(format!("7{rest}")),
+            _ => Self(digits),
+        })
+    }
+}
+
+/// Клиенты организации [actor], у которых есть телефон [phone] без учёта форматирования (`clientsByPhone`).
+pub async fn clients_by_phone(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    phone: &PhoneDigits,
+) -> Result<Vec<ClientId>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT client_id
+         FROM client_contacts
+         WHERE org_id = $1 AND type = 'PHONE' AND normalized_phone(value) = $2",
+    )
+    .bind(actor.org_id())
+    .bind(&phone.0)
+    .fetch_all(tx)
+    .await?)
+}
+
 /// Имя типа контакта в колонке `type` — как имя варианта в JSON (`PHONE`).
 fn contact_type_name(kind: ContactType) -> String {
     match serde_json::to_value(kind) {
@@ -236,5 +272,17 @@ mod tests {
         let error =
             normalized(vec![contact(ContactType::Phone, "1", Some(&over), false)]).unwrap_err();
         assert_eq!(error.code(), "CONTACT_LABEL_TOO_LONG");
+    }
+
+    #[test]
+    fn phone_digits_match_regardless_of_format() {
+        let expected = PhoneDigits("79001234567".into());
+        assert_eq!(
+            PhoneDigits::from("8 (900) 123-45-67"),
+            Some(expected.clone())
+        );
+        assert_eq!(PhoneDigits::from("+7 900 123 45 67"), Some(expected));
+        assert_eq!(PhoneDigits::from("8900"), Some(PhoneDigits("8900".into())));
+        assert_eq!(PhoneDigits::from("нет цифр"), None);
     }
 }

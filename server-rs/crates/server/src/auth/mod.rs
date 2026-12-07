@@ -176,6 +176,21 @@ async fn active_employee(
     ))
 }
 
+/// Актор сотрудника [employee_id] организации [org_id], перечитанный из базы без проверок сессии — как
+/// `employees.byId` в Kotlin, когда долгая операция перепроверяет права; нет сотрудника — `None`.
+pub async fn employee_actor(
+    conn: &mut PgConnection,
+    org_id: OrgId,
+    employee_id: EmployeeId,
+) -> Result<Option<EmployeeActor>, AppError> {
+    let row: Option<EmployeeRow> = sqlx::query_as(EMPLOYEE_SQL)
+        .bind(employee_id)
+        .bind(org_id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row.map(|row| row.into_actor(employee_id)))
+}
+
 /// Сотрудник организации с ролями, правами, выдачами и отзывами и филиалами одним запросом — тот же
 /// запрос, что `DbEmployees.BY_IDS_SQL`, с полями актора запроса.
 const EMPLOYEE_SQL: &str = "

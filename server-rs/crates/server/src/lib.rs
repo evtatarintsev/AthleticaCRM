@@ -76,6 +76,7 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(channels::routes(&state))
         .merge(messaging::routes(&state))
         .merge(tasks::routes(&state))
+        .merge(assistant::routes(&state))
         .merge(client_app::routes(&state))
         .merge(help::routes(&state));
     http::with_error_handling(router)

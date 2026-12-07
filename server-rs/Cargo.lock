@@ -2379,6 +2379,7 @@ dependencies = [
  "hmac",
  "i18n",
  "include_dir",
+ "indexmap",
  "jiff",
  "jiff-sqlx",
  "jsonwebtoken",

@@ -276,13 +276,6 @@ impl AuthApi for AppState {
         call: &mut Call,
         body: SignUpRequest,
     ) -> Result<LoginResponse, AppError> {
-        // shortcut: наполнение демо-организации (`DemoAuth`, `DemoData`) переносит 14.2; до него демо-экземпляр
-        // регистрирует через Kotlin, а Rust отказывает до записи, чтобы не создать пустую «демо»-организацию
-        if self.demo {
-            return Err(
-                anyhow::anyhow!("демо-регистрация ещё не перенесена в Rust (задача 14.2)").into(),
-            );
-        }
         let lang = lang_from_headers(&call.request.headers);
         let ip = client_ip(&call.request);
         let request = SignUp {
@@ -303,6 +296,9 @@ impl AuthApi for AppState {
             &self.crm_public_url,
         )
         .await?;
+        if self.demo {
+            crate::demo::fill_signed_up(&mut tx, &user, lang, &*self.clock).await?;
+        }
         let session = new_session(&mut tx, &call.request.headers, &user, ip.as_deref()).await?;
         tx.commit().await?;
         self.tokens(call, &user, &session)

@@ -1,0 +1,218 @@
+{
+    "today": "2026-11-25",
+    "timezone": "Asia/Yekaterinburg",
+    "seed": 1,
+    "summary": {
+        "clients": 60,
+        "groups": 6,
+        "sessions": 398,
+        "sales": 174
+    },
+    "probes": [
+        {
+            "name": "branches",
+            "sql": "SELECT string_agg(name, '|' ORDER BY name COLLATE \"C\") AS v FROM branches WHERE org_id = :org",
+            "value": "Основной|Филиал на Лесной"
+        },
+        {
+            "name": "halls",
+            "sql": "SELECT string_agg(b.name || '/' || h.name, '|' ORDER BY b.name COLLATE \"C\", h.name COLLATE \"C\") AS v FROM halls h JOIN branches b ON b.id = h.branch_id WHERE h.org_id = :org",
+            "value": "Основной/Большой зал|Основной/Малый зал|Основной/Основной|Филиал на Лесной/Большой зал|Филиал на Лесной/Малый зал"
+        },
+        {
+            "name": "roles",
+            "sql": "SELECT string_agg(r.name || ':' || coalesce((SELECT string_agg(permission_key, ',' ORDER BY permission_key COLLATE \"C\") FROM role_permissions rp WHERE rp.role_id = r.id), ''), '|' ORDER BY r.name COLLATE \"C\") AS v FROM roles r WHERE r.org_id = :org",
+            "value": "Администратор:CAN_ACCEPT_PAYMENTS,CAN_MANAGE_TASKS,CAN_VIEW_CLIENT_BALANCE|Менеджер:CAN_ACCEPT_PAYMENTS,CAN_MANAGE_TASKS,CAN_VIEW_ALL_TASKS,CAN_VIEW_CLIENT_BALANCE,CAN_VIEW_FINANCE,CAN_VIEW_REPORTS|Тренер:"
+        },
+        {
+            "name": "employees",
+            "sql": "SELECT string_agg(e.name || ';' || coalesce(e.phone_no, '') || ';' || coalesce(e.email, '') || ';' || e.all_branches_access || ';' || e.is_owner || ';' || coalesce((SELECT string_agg(r.name, ',' ORDER BY r.name COLLATE \"C\") FROM employee_roles er JOIN roles r ON r.id = er.role_id WHERE er.employee_id = e.id), '') || ';' || coalesce((SELECT string_agg(b.name, ',' ORDER BY b.name COLLATE \"C\") FROM employee_branches eb JOIN branches b ON b.id = eb.branch_id WHERE eb.employee_id = e.id), ''), '|' ORDER BY e.name COLLATE \"C\", e.phone_no COLLATE \"C\") AS v FROM employees e WHERE e.org_id = :org",
+            "value": "Антонов Фёдор;+7 000 150-57-34;antonov233@example.com;true;false;Менеджер;|Владелец;;;true;true;;|Гусев Артём;+7 000 596-60-72;gusev110@example.com;false;false;Тренер;Филиал на Лесной|Ильина Ульяна;+7 000 479-97-83;ilina409@example.com;false;false;Тренер;Основной|Ковалёва Мария;+7 000 753-85-63;kovaleva544@example.com;false;false;Администратор;Основной|Попова Валерия;+7 000 036-72-38;popova821@example.com;false;false;Тренер;Филиал на Лесной|Тарасов Павел;+7 000 854-75-18;tarasov815@example.com;false;false;Тренер;Основной|Филиппова Василиса;+7 000 078-06-35;filippova237@example.com;false;false;Администратор;Филиал на Лесной"
+        },
+        {
+            "name": "disciplines",
+            "sql": "SELECT string_agg(name, '|' ORDER BY name COLLATE \"C\") AS v FROM disciplines WHERE org_id = :org",
+            "value": "Бокс|Гимнастика|Йога|Карате|Танцы"
+        },
+        {
+            "name": "leadSources",
+            "sql": "SELECT string_agg(name || ':' || description, '|' ORDER BY name COLLATE \"C\") AS v FROM lead_sources WHERE org_id = :org",
+            "value": "Вывеска / проходил мимо:Увидел зал, вывеску или листовку поблизости|Другое:Всё, что не подходит под остальные источники|Карты и отзывы:Карточка организации на картах и в сервисах отзывов|Мероприятие:Соревнования, открытая тренировка, день открытых дверей, выступление|Партнёрская акция:|Поиск в интернете:Поисковые системы, включая контекстную рекламу|Рекомендация:Посоветовали друзья, знакомые или действующие клиенты|Сайт:Пришёл напрямую через сайт организации|Соцсети:Публикации и страницы в соцсетях, кроме платной рекламы|Таргетированная реклама:Платная реклама в соцсетях|Школа / детский сад:Презентации и объявления в школах и детских садах"
+        },
+        {
+            "name": "customFields",
+            "sql": "SELECT string_agg(entity_type || ':' || field_key || ':' || label || ':' || field_type || ':' || config::text || ':' || is_required || is_searchable || is_sortable || ':' || display_order, '|' ORDER BY display_order) AS v FROM custom_field_definitions WHERE org_id = :org",
+            "value": "CLIENT:level:Уровень подготовки:select:{\"options\": [\"Новичок\", \"Средний\", \"Продвинутый\"]}:falsefalsefalse:0|CLIENT:medical_certificate:Есть медицинская справка:boolean:{}:falsefalsefalse:1|CLIENT:parent_name:Имя родителя:text:{}:falsefalsefalse:2"
+        },
+        {
+            "name": "tariffs",
+            "sql": "SELECT string_agg(name || ':' || coalesce(sessions_count::text, '-') || ':' || duration_value || duration_unit || ':' || price || ':' || is_archived, '|' ORDER BY name COLLATE \"C\") AS v FROM subscription_tariffs WHERE org_id = :org",
+            "value": "12 занятий:12:1MONTHS:5400.00:false|8 занятий:8:1MONTHS:4000.00:false|Безлимит на месяц:-:1MONTHS:6500.00:false|Пробное занятие:1:7DAYS:500.00:false"
+        },
+        {
+            "name": "attendanceLabels",
+            "sql": "SELECT string_agg(name || ':' || scope || ':' || position || ':' || (archived_at IS NULL), '|' ORDER BY position) AS v FROM attendance_labels WHERE org_id = :org",
+            "value": "Опоздал:present:1:true|Ушёл раньше:present:2:true|Болеет:absent:3:true|Предупредил:absent:4:true|Прогул:absent:5:true|Заморозка:absent:6:true"
+        },
+        {
+            "name": "cashAccounts",
+            "sql": "SELECT string_agg(name || ':' || kind || ':' || archived || ':' || (branch_id IS NULL), '|' ORDER BY name COLLATE \"C\") AS v FROM cash_accounts WHERE org_id = :org",
+            "value": "Касса:cash:false:true|Эквайринг:acquiring:false:true"
+        },
+        {
+            "name": "groups",
+            "sql": "SELECT string_agg(g.name || ':' || b.name || ':' || g.shown_in_widgets || ':' || ':' || (g.created_at AT TIME ZONE 'Asia/Yekaterinburg')::date || ':' || (SELECT string_agg(d.name, ',' ORDER BY d.name COLLATE \"C\") FROM group_disciplines gd JOIN disciplines d ON d.id = gd.discipline_id WHERE gd.group_id = g.id) || ':' || (SELECT string_agg(e.name, ',' ORDER BY e.name COLLATE \"C\") FROM group_employees ge JOIN employees e ON e.id = ge.employee_id WHERE ge.group_id = g.id), '|' ORDER BY g.name COLLATE \"C\") AS v FROM groups g JOIN branches b ON b.id = g.branch_id WHERE g.org_id = :org",
+            "value": "Бокс · взрослые:Филиал на Лесной:true::2026-07-25:Бокс:Гусев Артём|Гимнастика · начинающие:Основной:true::2026-07-25:Гимнастика:Ильина Ульяна|Йога · взрослые:Основной:true::2026-07-25:Йога:Тарасов Павел|Карате · начинающие:Основной:true::2026-09-16:Карате:Тарасов Павел|Танцы · начинающие:Филиал на Лесной:true::2026-08-10:Танцы:Гусев Артём|Танцы · подростки:Филиал на Лесной:true::2026-09-09:Танцы:Попова Валерия"
+        },
+        {
+            "name": "slots",
+            "sql": "SELECT string_agg(g.name || ':' || ss.day_of_week || ':' || ss.start_time || '-' || ss.end_time || ':' || h.name || ':' || ss.validity::text, '|' ORDER BY g.name COLLATE \"C\", ss.day_of_week, ss.start_time) AS v FROM schedule_slots ss JOIN groups g ON g.id = ss.group_id JOIN halls h ON h.id = ss.hall_id WHERE ss.org_id = :org",
+            "value": "Бокс · взрослые:TUESDAY:09:00:00-10:00:00:Малый зал:[2026-07-25,)|Бокс · взрослые:THURSDAY:09:00:00-10:00:00:Малый зал:[2026-07-25,)|Бокс · взрослые:SATURDAY:09:00:00-10:00:00:Малый зал:[2026-07-25,)|Гимнастика · начинающие:SATURDAY:19:00:00-20:30:00:Основной:[2026-07-25,)|Гимнастика · начинающие:SUNDAY:19:00:00-20:30:00:Основной:[2026-07-25,)|Йога · взрослые:WEDNESDAY:11:00:00-12:00:00:Малый зал:[2026-07-25,)|Йога · взрослые:FRIDAY:11:00:00-12:00:00:Малый зал:[2026-07-25,)|Карате · начинающие:MONDAY:20:00:00-21:00:00:Малый зал:[2026-09-16,)|Карате · начинающие:WEDNESDAY:20:00:00-21:00:00:Малый зал:[2026-09-16,)|Танцы · начинающие:TUESDAY:16:00:00-17:00:00:Большой зал:[2026-08-10,)|Танцы · начинающие:THURSDAY:16:00:00-17:00:00:Большой зал:[2026-08-10,)|Танцы · начинающие:SATURDAY:16:00:00-17:00:00:Большой зал:[2026-08-10,)|Танцы · подростки:MONDAY:20:00:00-21:30:00:Большой зал:[2026-09-09,)|Танцы · подростки:WEDNESDAY:20:00:00-21:30:00:Большой зал:[2026-09-09,)"
+        },
+        {
+            "name": "clients",
+            "sql": "SELECT count(*)::text AS v FROM clients WHERE org_id = :org",
+            "value": "60"
+        },
+        {
+            "name": "clientRows",
+            "sql": "SELECT md5(string_agg(c.name || ';' || coalesce(c.birthday::text, '') || ';' || c.gender || ';' || c.state || ';' || coalesce(ls.name, '') || ';' || c.custom_fields::text || ';' || (c.created_at AT TIME ZONE 'Asia/Yekaterinburg')::date, '|' ORDER BY c.name COLLATE \"C\", c.birthday, c.custom_fields::text COLLATE \"C\")) AS v FROM clients c LEFT JOIN lead_sources ls ON ls.id = c.lead_source_id WHERE c.org_id = :org",
+            "value": "76e63790a1588d7a917b5f6520b36a67"
+        },
+        {
+            "name": "contacts",
+            "sql": "SELECT count(*) || ':' || md5(string_agg(c.name || ';' || cc.type || ';' || cc.value || ';' || coalesce(cc.label, '') || ';' || cc.is_primary || ';' || cc.position, '|' ORDER BY c.name COLLATE \"C\", cc.value COLLATE \"C\")) AS v FROM client_contacts cc JOIN clients c ON c.id = cc.client_id WHERE cc.org_id = :org",
+            "value": "83:73d8f349800d07fc824877bc4cd66998"
+        },
+        {
+            "name": "notes",
+            "sql": "SELECT count(*) || ':' || md5(string_agg(c.name || ';' || n.text || ';' || (n.created_at AT TIME ZONE 'Asia/Yekaterinburg')::date, '|' ORDER BY c.name COLLATE \"C\", n.text COLLATE \"C\")) AS v FROM client_notes n JOIN clients c ON c.id = n.client_id WHERE n.org_id = :org",
+            "value": "13:1e3b44a7f9744bcc34ecc80369a7193c"
+        },
+        {
+            "name": "enrollments",
+            "sql": "SELECT count(*) || ':' || count(e.left_at) || ':' || md5(string_agg(g.name || ';' || c.name || ';' || (e.enrolled_at AT TIME ZONE 'Asia/Yekaterinburg')::date || ';' || coalesce(((e.left_at AT TIME ZONE 'Asia/Yekaterinburg')::date)::text, ''), '|' ORDER BY g.name COLLATE \"C\", c.name COLLATE \"C\", e.enrolled_at)) AS v FROM enrollments e JOIN groups g ON g.id = e.group_id JOIN clients c ON c.id = e.client_id WHERE g.org_id = :org",
+            "value": "66:7:5e830426570b3754da0c253993b3a73f"
+        },
+        {
+            "name": "sessionsByStatus",
+            "sql": "SELECT string_agg(status || '=' || n, ',' ORDER BY status COLLATE \"C\") AS v FROM (SELECT status::text AS status, count(*) AS n FROM sessions WHERE org_id = :org GROUP BY 1) t",
+            "value": "cancelled=6,completed=203,scheduled=189"
+        },
+        {
+            "name": "sessionRows",
+            "sql": "SELECT md5(string_agg(g.name || ';' || s.date || ';' || s.start_time || '-' || s.end_time || ';' || h.name || ';' || s.status || ';' || coalesce(s.origin_date::text, '') || ';' || (SELECT coalesce(string_agg(e.name, ',' ORDER BY e.name COLLATE \"C\"), '') FROM session_employees se JOIN employees e ON e.id = se.employee_id WHERE se.session_id = s.id), '|' ORDER BY g.name COLLATE \"C\", s.date, s.start_time)) AS v FROM sessions s JOIN groups g ON g.id = s.group_id JOIN halls h ON h.id = s.hall_id WHERE s.org_id = :org",
+            "value": "38a464dff39122f3ec382b1f170d4e26"
+        },
+        {
+            "name": "attendanceByKind",
+            "sql": "SELECT string_agg(k || '=' || n, ',' ORDER BY k COLLATE \"C\") AS v FROM (SELECT sa.kind || '/' || coalesce(sa.presence::text, '-') AS k, count(*) AS n FROM session_attendance sa JOIN sessions s ON s.id = sa.session_id WHERE s.org_id = :org GROUP BY 1) t",
+            "value": "one_time/present=12,regular/absent=369,regular/present=1146"
+        },
+        {
+            "name": "attendanceRows",
+            "sql": "SELECT md5(string_agg(g.name || ';' || s.date || ';' || c.name || ';' || sa.kind || ';' || coalesce(sa.presence::text, '-') || ';' || (SELECT coalesce(string_agg(l.name, ',' ORDER BY l.name COLLATE \"C\"), '') FROM session_attendance_labels sal JOIN attendance_labels l ON l.id = sal.label_id WHERE sal.attendance_id = sa.id), '|' ORDER BY g.name COLLATE \"C\", s.date, c.name COLLATE \"C\")) AS v FROM session_attendance sa JOIN sessions s ON s.id = sa.session_id JOIN groups g ON g.id = s.group_id JOIN clients c ON c.id = sa.client_id WHERE s.org_id = :org",
+            "value": "dd621128c288a869a7c1f668046960c3"
+        },
+        {
+            "name": "sales",
+            "sql": "SELECT count(DISTINCT s.id) || ':' || sum(i.amount) || ':' || md5(string_agg(c.name || ';' || s.sold_on || ';' || i.kind || ';' || i.name || ';' || i.quantity || ';' || i.unit_price, '|' ORDER BY c.name COLLATE \"C\", s.sold_on, i.name COLLATE \"C\")) AS v FROM sales s JOIN sale_items i ON i.sale_id = s.id JOIN clients c ON c.id = s.client_id WHERE s.org_id = :org",
+            "value": "174:823300.00:1d6fa6e733bacc743f0e47ab4cb58d13"
+        },
+        {
+            "name": "memberships",
+            "sql": "SELECT count(*) || ':' || md5(string_agg(c.name || ';' || m.name || ';' || m.state || ';' || m.activation_mode || ';' || coalesce(m.activate_on::text, '') || ';' || coalesce(m.activation_deadline::text, '') || ';' || m.start_date || ';' || m.end_date || ';' || coalesce(m.sessions_total::text, '-') || ';' || coalesce(m.sessions_remaining::text, '-') || ';' || m.duration_value || m.duration_unit || ';' || m.close_mode || ';' || m.issued_on || ';' || coalesce(m.freeze_start::text, '') || ';' || coalesce(m.freeze_end::text, '') || ';' || coalesce(m.freeze_reason, '') || ';' || coalesce(m.closed_on::text, ''), '|' ORDER BY c.name COLLATE \"C\", m.issued_on, m.name COLLATE \"C\")) AS v FROM memberships m JOIN clients c ON c.id = m.client_id WHERE m.org_id = :org",
+            "value": "174:d7499d54e9e6ab62dae6a6763f2a0160"
+        },
+        {
+            "name": "membershipEvents",
+            "sql": "SELECT string_agg(kind || '=' || n, ',' ORDER BY kind COLLATE \"C\") AS v FROM (SELECT kind, count(*) AS n FROM membership_events WHERE org_id = :org GROUP BY 1) t",
+            "value": "ACTIVATED=173,FROZEN=9,ISSUED=174"
+        },
+        {
+            "name": "ledgerTransactions",
+            "sql": "SELECT string_agg(kind || '=' || n || '/' || d, ',' ORDER BY kind COLLATE \"C\") AS v FROM (SELECT kind, count(*) AS n, md5(string_agg(occurred_on::text || advance_used, ',' ORDER BY occurred_on, advance_used)) AS d FROM ledger_transactions WHERE org_id = :org GROUP BY 1) t",
+            "value": "payment=149/e4b3921e0b031be7a8bf0498ca59c3c6,sale=174/e4831122dc276556064a0abb8519a1e9"
+        },
+        {
+            "name": "ledgerBalances",
+            "sql": "SELECT string_agg(kind || '=' || total, ',' ORDER BY kind COLLATE \"C\") AS v FROM (SELECT a.kind, sum(p.amount) AS total FROM ledger_postings p JOIN ledger_accounts a ON a.id = p.account_id WHERE a.org_id = :org GROUP BY 1) t",
+            "value": "advance=-2000.00,cash=643500.00,receivable=181800.00,revenue=-823300.00"
+        },
+        {
+            "name": "tasks",
+            "sql": "SELECT count(*) || ':' || md5(string_agg(t.title || ';' || t.description || ';' || coalesce(c.name, '') || ';' || coalesce(e.name, '') || ';' || t.status || ';' || coalesce((t.due_date AT TIME ZONE 'UTC')::text, '') || ';' || (t.created_at AT TIME ZONE 'Asia/Yekaterinburg')::date || ';' || coalesce(((t.completed_at AT TIME ZONE 'Asia/Yekaterinburg')::date)::text, ''), '|' ORDER BY t.due_date, c.name COLLATE \"C\", t.title COLLATE \"C\", e.name COLLATE \"C\")) AS v FROM tasks t LEFT JOIN clients c ON c.id = t.client_id LEFT JOIN employees e ON e.id = t.assignee_id WHERE t.org_id = :org",
+            "value": "31:7306f676da42fa6b9e20918c7b01796c"
+        },
+        {
+            "name": "notifications",
+            "sql": "SELECT count(*)::text AS v FROM notifications WHERE org_id = :org",
+            "value": "0"
+        },
+        {
+            "name": "domainEvents",
+            "sql": "SELECT string_agg(event_type || '=' || n, ',' ORDER BY event_type COLLATE \"C\") AS v FROM (SELECT event_type, count(*) AS n FROM domain_events WHERE org_id = :org GROUP BY 1) t",
+            "value": "AttendanceMarked=1527,SessionCancelled=6,SessionCompleted=203"
+        },
+        {
+            "name": "audit",
+            "sql": "SELECT string_agg(k || '=' || n, ',' ORDER BY k COLLATE \"C\") AS v FROM (SELECT coalesce(entity_type, '-') || '/' || action_type AS k, count(*) AS n FROM audit_logs WHERE org_id = :org GROUP BY 1) t",
+            "value": "attendance_label/update=1,branch/update=1,client/create=60,discipline/update=5,employee/create=7,enrollment/create=66,enrollment/delete=7,group/create=6,hall/update=4,lead_source/update=1,membership/update=183,subscription_tariff/update=4"
+        },
+        {
+            "name": "clientNames",
+            "sql": "SELECT string_agg(name, '|' ORDER BY name COLLATE \"C\") AS v FROM clients WHERE org_id = :org",
+            "value": "Александров Алексей|Александрова Татьяна|Антонов Артём|Антонов Фёдор|Баранов Фёдор|Богданов Михаил|Борисова Виктория|Васильев Алексей|Васильев Ярослав|Виноградова Ульяна|Волкова Полина|Герасимов Кирилл|Гусева Ольга|Давыдов Ярослав|Егоров Артём|Егорова Таисия|Захаров Александр|Захаров Сергей|Иванов Арсений|Ильина Варвара|Козлов Тимофей|Комарова Арина|Кузьмин Дмитрий|Кузьмина Вероника|Кузьмина Татьяна|Лебедев Тимофей|Лебедева Анна|Лебедева Марина|Макаров Евгений|Макаров Михаил|Медведев Глеб|Медведев Николай|Медведева Татьяна|Михайлова Таисия|Морозова Светлана|Морозова Софья|Николаев Владимир|Николаева Светлана|Новикова Анастасия|Новикова Светлана|Орлова Василиса|Павлов Дмитрий|Павлова Ольга|Петров Александр|Петрова Анастасия|Петрова Светлана|Поляков Глеб|Полякова Таисия|Попов Илья|Попова Ксения|Романов Ярослав|Семёнова Ольга|Сергеева Ольга|Смирнов Лев|Смирнова Наталья|Степанов Александр|Филиппов Илья|Филиппов Николай|Филиппова Ирина|Фролов Александр"
+        },
+        {
+            "name": "contactRows",
+            "sql": "SELECT string_agg(c.name || ';' || cc.type || ';' || cc.value || ';' || coalesce(cc.label, '') || ';' || cc.is_primary || ';' || cc.position, '|' ORDER BY c.name COLLATE \"C\", cc.value COLLATE \"C\") AS v FROM client_contacts cc JOIN clients c ON c.id = cc.client_id WHERE cc.org_id = :org",
+            "value": "Александров Алексей;PHONE;+7 000 787-86-34;;true;0|Александрова Татьяна;PHONE;+7 000 545-26-80;;true;0|Александрова Татьяна;EMAIL;aleksandrova786@example.com;;true;1|Антонов Артём;PHONE;+7 000 048-03-62;;true;0|Антонов Фёдор;PHONE;+7 000 494-23-73;;true;0|Баранов Фёдор;PHONE;+7 000 934-46-18;;true;0|Богданов Михаил;PHONE;+7 000 981-05-53;;true;0|Борисова Виктория;PHONE;+7 000 916-51-06;;true;0|Борисова Виктория;EMAIL;borisova507@example.com;;true;1|Васильев Алексей;PHONE;+7 000 333-00-28;;true;0|Васильев Алексей;EMAIL;vasiliev528@example.com;;true;1|Васильев Ярослав;PHONE;+7 000 553-10-89;;true;0|Виноградова Ульяна;PHONE;+7 000 048-75-32;;true;0|Виноградова Ульяна;EMAIL;vinogradova972@example.com;;true;1|Волкова Полина;PHONE;+7 000 607-51-90;;true;0|Герасимов Кирилл;PHONE;+7 000 267-67-36;;true;0|Герасимов Кирилл;EMAIL;gerasimov371@example.com;;true;1|Гусева Ольга;PHONE;+7 000 743-12-14;;true;0|Гусева Ольга;EMAIL;guseva415@example.com;;true;1|Давыдов Ярослав;PHONE;+7 000 703-51-11;;true;0|Давыдов Ярослав;EMAIL;davydov35@example.com;;true;1|Егоров Артём;PHONE;+7 000 331-72-14;;true;0|Егорова Таисия;PHONE;+7 000 882-97-59;;true;0|Захаров Александр;PHONE;+7 000 556-47-58;;true;0|Захаров Александр;EMAIL;zakharov948@example.com;;true;1|Захаров Сергей;PHONE;+7 000 515-13-09;;true;0|Иванов Арсений;PHONE;+7 000 612-89-62;;true;0|Иванов Арсений;EMAIL;ivanov255@example.com;;true;1|Ильина Варвара;PHONE;+7 000 042-77-81;;true;0|Козлов Тимофей;PHONE;+7 000 411-73-50;;true;0|Комарова Арина;PHONE;+7 000 702-40-61;;true;0|Кузьмин Дмитрий;PHONE;+7 000 122-96-73;;true;0|Кузьмин Дмитрий;EMAIL;kuzmin775@example.com;;true;1|Кузьмина Вероника;PHONE;+7 000 101-74-77;;true;0|Кузьмина Вероника;EMAIL;kuzmina726@example.com;;true;1|Кузьмина Татьяна;PHONE;+7 000 812-32-65;;true;0|Лебедев Тимофей;PHONE;+7 000 068-05-73;;true;0|Лебедев Тимофей;EMAIL;lebedev981@example.com;;true;1|Лебедева Анна;PHONE;+7 000 916-02-93;;true;0|Лебедева Марина;PHONE;+7 000 940-56-96;;true;0|Макаров Евгений;PHONE;+7 000 187-31-77;;true;0|Макаров Евгений;EMAIL;makarov625@example.com;;true;1|Макаров Михаил;PHONE;+7 000 600-50-12;;true;0|Медведев Глеб;PHONE;+7 000 660-90-29;;true;0|Медведев Глеб;EMAIL;medvedev384@example.com;;true;1|Медведев Николай;PHONE;+7 000 636-84-52;;true;0|Медведева Татьяна;PHONE;+7 000 523-35-28;;true;0|Медведева Татьяна;EMAIL;medvedeva414@example.com;;true;1|Михайлова Таисия;PHONE;+7 000 086-92-09;;true;0|Михайлова Таисия;EMAIL;mikhailova115@example.com;;true;1|Морозова Светлана;PHONE;+7 000 754-10-95;;true;0|Морозова Светлана;EMAIL;morozova528@example.com;;true;1|Морозова Софья;PHONE;+7 000 864-68-12;;true;0|Николаев Владимир;PHONE;+7 000 345-74-99;;true;0|Николаева Светлана;PHONE;+7 000 018-06-85;;true;0|Николаева Светлана;EMAIL;nikolaeva390@example.com;;true;1|Новикова Анастасия;PHONE;+7 000 291-85-25;;true;0|Новикова Светлана;PHONE;+7 000 596-21-59;;true;0|Орлова Василиса;PHONE;+7 000 247-06-49;;true;0|Павлов Дмитрий;PHONE;+7 000 691-07-40;;true;0|Павлова Ольга;PHONE;+7 000 827-16-68;;true;0|Павлова Ольга;EMAIL;pavlova37@example.com;;true;1|Петров Александр;PHONE;+7 000 966-82-78;;true;0|Петрова Анастасия;PHONE;+7 000 126-96-78;;true;0|Петрова Светлана;PHONE;+7 000 092-95-88;;true;0|Поляков Глеб;PHONE;+7 000 010-47-45;;true;0|Полякова Таисия;PHONE;+7 000 303-63-33;;true;0|Попов Илья;PHONE;+7 000 540-03-54;;true;0|Попов Илья;EMAIL;popov942@example.com;;true;1|Попова Ксения;PHONE;+7 000 277-44-88;;true;0|Попова Ксения;EMAIL;popova733@example.com;;true;1|Романов Ярослав;PHONE;+7 000 618-73-52;;true;0|Романов Ярослав;EMAIL;romanov495@example.com;;true;1|Семёнова Ольга;PHONE;+7 000 979-53-70;;true;0|Сергеева Ольга;PHONE;+7 000 211-73-66;;true;0|Смирнов Лев;PHONE;+7 000 162-71-25;;true;0|Смирнова Наталья;PHONE;+7 000 076-66-05;;true;0|Степанов Александр;PHONE;+7 000 726-03-29;;true;0|Степанов Александр;EMAIL;stepanov268@example.com;;true;1|Филиппов Илья;PHONE;+7 000 937-01-16;;true;0|Филиппов Николай;PHONE;+7 000 536-57-41;;true;0|Филиппова Ирина;PHONE;+7 000 244-24-68;;true;0|Фролов Александр;PHONE;+7 000 119-22-13;;true;0"
+        },
+        {
+            "name": "auditDays",
+            "sql": "SELECT count(DISTINCT (created_at AT TIME ZONE 'Asia/Yekaterinburg')::date)::text AS v FROM audit_logs WHERE org_id = :org",
+            "value": "96"
+        }
+    ],
+    "random42": [
+        972016666,
+        1740578880,
+        -408207414,
+        -112774692,
+        1162768683,
+        4,
+        2,
+        0,
+        6,
+        5,
+        842,
+        737,
+        329,
+        723,
+        348,
+        4606667054613700503,
+        4592837246376773224,
+        4596068574934936772,
+        4602334939073867764,
+        4598808935625536340,
+        0,
+        0,
+        1,
+        0,
+        0,
+        10,
+        5,
+        2,
+        1,
+        4,
+        9,
+        3,
+        8,
+        6,
+        7,
+        6,
+        0,
+        -952494534
+    ]
+}

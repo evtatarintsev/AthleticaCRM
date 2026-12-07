@@ -14,6 +14,18 @@ pub const LOGIN_TEMPORARILY_LOCKED: Text = Text {
     en: "Too many failed sign-in attempts. Try again in 15 minutes or reset your password",
 };
 
+/// `Messages.DemoOrgNotEmpty`.
+pub const DEMO_ORG_NOT_EMPTY: Text = Text {
+    ru: "Организация уже заполнена (клиенты, группы, дисциплины, тарифы, кассы, поля, филиалы или залы) — наполнить можно только новую организацию",
+    en: "The organization already has data (clients, groups, disciplines, tariffs, cash accounts, fields, branches or halls) — only a new organization can be filled",
+};
+
+/// `Messages.DemoOwnerNotFound`.
+pub const DEMO_OWNER_NOT_FOUND: Text = Text {
+    ru: "У организации нет владельца с учётной записью",
+    en: "The organization has no owner with an account",
+};
+
 /// `Messages.InvalidPasswordReset`.
 pub const INVALID_PASSWORD_RESET: Text = Text {
     ru: "Ссылка недействительна или срок её действия истёк. Запросите новое письмо для сброса пароля.",

@@ -47,6 +47,34 @@ pub struct Config {
     pub telegram_api_url: String,
     /// Адрес API SMS Aero — `SMSAERO_API_URL`, по умолчанию `https://gate.smsaero.ru/v2`.
     pub smsaero_api_url: String,
+    /// Модель ассистента (`assistant` в `application.conf`): `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL`.
+    pub assistant: AiConfig,
+    /// Модель распознавания фото (`assistant.recognition`): `AI_RECOGNITION_PROVIDER`, `AI_RECOGNITION_MODEL`,
+    /// `AI_RECOGNITION_API_KEY`; адреса у неё, как в Kotlin, нет.
+    pub recognition: AiConfig,
+}
+
+/// Подключение к языковой модели; неполные значения — модель не настроена (`assistant::provider::connect`).
+#[derive(Clone, Default)]
+pub struct AiConfig {
+    /// Провайдер: `openai`, `anthropic`, `openrouter` или `deepseek`.
+    pub provider: String,
+    /// Идентификатор модели у провайдера.
+    pub model: String,
+    /// Ключ API — секрет, в `Debug` не выводится.
+    pub api_key: String,
+    /// Адрес OpenAI-совместимого API для `openai` (без `/v1`); пусто — `https://api.openai.com`.
+    pub base_url: String,
+}
+
+impl std::fmt::Debug for AiConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AiConfig")
+            .field("provider", &self.provider)
+            .field("model", &self.model)
+            .field("base_url", &self.base_url)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Настройки ЮKassa. `YOOKASSA_TEST_MODE` не читается: Kotlin хранит его в конфигурации, но нигде не использует.
@@ -120,6 +148,18 @@ impl Config {
             telegram_proxies: var("TELEGRAM_PROXIES", ""),
             telegram_api_url: var("TELEGRAM_BOT_API_URL", "https://api.telegram.org"),
             smsaero_api_url: var("SMSAERO_API_URL", "https://gate.smsaero.ru/v2"),
+            assistant: AiConfig {
+                provider: var("AI_PROVIDER", ""),
+                model: var("AI_MODEL", ""),
+                api_key: var("AI_API_KEY", ""),
+                base_url: var("AI_BASE_URL", ""),
+            },
+            recognition: AiConfig {
+                provider: var("AI_RECOGNITION_PROVIDER", ""),
+                model: var("AI_RECOGNITION_MODEL", ""),
+                api_key: var("AI_RECOGNITION_API_KEY", ""),
+                base_url: String::new(),
+            },
         })
     }
 
@@ -230,6 +270,31 @@ mod tests {
         assert_eq!(config.telegram_proxies, "");
         assert_eq!(config.telegram_api_url, "https://api.telegram.org");
         assert_eq!(config.smsaero_api_url, "https://gate.smsaero.ru/v2");
+        assert_eq!(config.assistant.provider, "");
+        assert_eq!(config.recognition.model, "");
+    }
+
+    #[test]
+    fn ai_connections_are_read_like_application_conf() {
+        let config = config(&[
+            ("AI_PROVIDER", "openai"),
+            ("AI_MODEL", "e2e"),
+            ("AI_API_KEY", "secret-key"),
+            ("AI_BASE_URL", "http://wiremock:8080"),
+            ("AI_RECOGNITION_PROVIDER", "anthropic"),
+            ("AI_RECOGNITION_MODEL", "vision"),
+            ("AI_RECOGNITION_API_KEY", "other-key"),
+        ]);
+        assert_eq!(config.assistant.provider, "openai");
+        assert_eq!(config.assistant.model, "e2e");
+        assert_eq!(config.assistant.api_key, "secret-key");
+        assert_eq!(config.assistant.base_url, "http://wiremock:8080");
+        assert_eq!(config.recognition.provider, "anthropic");
+        assert_eq!(config.recognition.model, "vision");
+        assert_eq!(config.recognition.api_key, "other-key");
+        assert_eq!(config.recognition.base_url, "");
+        let debug = format!("{config:?}");
+        assert!(!debug.contains("secret-key") && !debug.contains("other-key"));
     }
 
     #[test]

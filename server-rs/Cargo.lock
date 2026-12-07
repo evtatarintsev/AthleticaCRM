@@ -2354,6 +2354,7 @@ dependencies = [
  "argon2",
  "athletica-core",
  "axum",
+ "base64ct",
  "calamine",
  "domain",
  "hmac",

@@ -1,17 +1,23 @@
-//! Проверка JWT сотрудников и кабинета, выданных Kotlin (`security/JwtConfig.kt`, `ClientAppJwtConfig.kt`):
-//! HS256 на общем `JWT_SECRET`, издатель `athletica-crm`, своя аудитория у сотрудников и кабинета (design.md, D11).
-//! Источники токена и их порядок — как в `Application.kt` (`httpAuthHeader`) и `clientAppAuthHeader`.
+//! JWT сотрудников и кабинета (`security/JwtConfig.kt`, `ClientAppJwtConfig.kt`): HS256 на общем `JWT_SECRET`,
+//! издатель `athletica-crm`, своя аудитория у сотрудников и кабинета (design.md, D11). Проверка принимает токены
+//! Kotlin, выпуск токенов сотрудника даёт те же строки, что `JwtConfig` (тот же заголовок, порядок claims и
+//! base64url). Источники токена и их порядок — как в `Application.kt` (`httpAuthHeader`) и `clientAppAuthHeader`.
 
 use std::collections::HashSet;
 
+use athletica_core::ids::{AuthSessionId, BranchId, UserId};
 use axum::http::HeaderMap;
 use axum::http::header::{AUTHORIZATION, COOKIE};
+use base64ct::{Base64UrlUnpadded, Encoding};
+use domain::auth::AuthUser;
+use domain::auth::sessions::IssuedSession;
 use hmac::{Hmac, Mac};
+use jiff::Timestamp;
 use jsonwebtoken::crypto::{CryptoProvider, JwkUtils};
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::signature;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use sha2::Sha256;
 
 /// Издатель токенов.
@@ -22,6 +28,8 @@ pub const EMPLOYEE_AUDIENCE: &str = "athletica-crm-users";
 pub const CLIENT_AUDIENCE: &str = "athletica-client-app";
 /// Cookie с access токеном сотрудника.
 pub const EMPLOYEE_COOKIE: &str = "access_token";
+/// Cookie с refresh токеном сотрудника.
+pub const EMPLOYEE_REFRESH_COOKIE: &str = "refresh_token";
 /// Cookie с access токеном кабинета.
 pub const CLIENT_COOKIE: &str = "client_app_access_token";
 /// Claim с типом токена.
@@ -30,12 +38,18 @@ pub const CLAIM_TYPE: &str = "type";
 pub const CLAIM_SESSION_ID: &str = "sid";
 /// Значение claim типа у access токена.
 pub const TYPE_ACCESS: &str = "access";
+/// Значение claim типа у refresh токена.
+pub const TYPE_REFRESH: &str = "refresh";
+/// Заголовок токенов `{"alg":"HS256","typ":"JWT"}` в base64url — как у auth0 java-jwt.
+const HEADER: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
 
 /// Claims проверенного токена.
 pub type Claims = Map<String, Value>;
 
-/// Проверка подписи, издателя, аудитории и сроков токенов.
-pub struct JwtVerifier {
+/// Проверка подписи, издателя, аудитории и сроков токенов и выпуск токенов сотрудника — `JwtConfig`.
+pub struct Jwt {
+    /// Ключ подписи HMAC-SHA256 из `JWT_SECRET`.
+    signer: Hmac<Sha256>,
     /// Ключ HMAC из `JWT_SECRET`.
     key: DecodingKey,
     /// Правила для токенов сотрудников.
@@ -44,12 +58,14 @@ pub struct JwtVerifier {
     client: Validation,
 }
 
-impl JwtVerifier {
-    /// Проверка токенов, подписанных секретом [secret].
+impl Jwt {
+    /// Проверка и выпуск токенов с секретом [secret].
     pub fn new(secret: &str) -> Self {
         // повторная установка (второе состояние в тестах) отказывает, но провайдер тот же
         let _ = HS256_ONLY.install_default();
         Self {
+            // HMAC принимает ключ любой длины
+            signer: Hmac::new_from_slice(secret.as_bytes()).unwrap_or_else(|_| unreachable!()),
             key: DecodingKey::from_secret(secret.as_bytes()),
             employee: validation(EMPLOYEE_AUDIENCE),
             client: validation(CLIENT_AUDIENCE),
@@ -70,11 +86,71 @@ impl JwtVerifier {
     pub fn client_claims(&self, token: &str) -> Option<Claims> {
         decode(token, &self.key, &self.client)
     }
+
+    /// Claims токена сотрудника [token] любого типа после проверки подписи, издателя, аудитории и срока — как
+    /// `jwtConfig.verifier.verify` при обновлении токенов; тип проверяет вызывающий.
+    pub fn refresh_claims(&self, token: &str) -> Option<Claims> {
+        decode(token, &self.key, &self.employee)
+    }
+
+    /// Access токен пользователя [user] в сессии [session_id], действующий до [expires_at] — `makeAccessToken`.
+    pub fn access_token(
+        &self,
+        user: &AuthUser,
+        session_id: AuthSessionId,
+        expires_at: Timestamp,
+    ) -> String {
+        self.sign(&json!({
+            "iss": ISSUER,
+            "aud": EMPLOYEE_AUDIENCE,
+            "userId": user.id,
+            "orgId": user.org_id,
+            "branchId": user.branch_id,
+            "employeeId": user.employee_id,
+            "username": user.username,
+            CLAIM_SESSION_ID: session_id,
+            CLAIM_TYPE: TYPE_ACCESS,
+            "exp": expires_at.as_second(),
+        }))
+    }
+
+    /// Refresh токен пользователя [user_id] в филиале [branch_id], принадлежащий сессии [session] и несущий её
+    /// действующий `jti`, до [expires_at] — `makeRefreshToken`.
+    pub fn refresh_token(
+        &self,
+        user_id: UserId,
+        branch_id: BranchId,
+        session: &IssuedSession,
+        expires_at: Timestamp,
+    ) -> String {
+        self.sign(&json!({
+            "iss": ISSUER,
+            "aud": EMPLOYEE_AUDIENCE,
+            "userId": user_id,
+            "branchId": branch_id,
+            CLAIM_SESSION_ID: session.id,
+            "jti": session.refresh_jti,
+            CLAIM_TYPE: TYPE_REFRESH,
+            "exp": expires_at.as_second(),
+        }))
+    }
+
+    /// Подписанный токен с claims [claims] в порядке их записи.
+    fn sign(&self, claims: &Value) -> String {
+        let payload = format!(
+            "{HEADER}.{}",
+            Base64UrlUnpadded::encode_string(claims.to_string().as_bytes())
+        );
+        let mut mac = self.signer.clone();
+        mac.update(payload.as_bytes());
+        let signature = Base64UrlUnpadded::encode_string(&mac.finalize().into_bytes());
+        format!("{payload}.{signature}")
+    }
 }
 
 /// Криптография `jsonwebtoken` процесса — только проверка HS256 на `hmac`/`sha2`, которые и так собирает sqlx:
 /// встроенный провайдер `rust_crypto` тянет RSA, ECDSA и Ed25519 ради ненужных алгоритмов (design.md, D3).
-/// Подписывать токены Rust-серверу пока незачем — их выдаёт Kotlin.
+/// Токены сотрудника подписывает [`Jwt::sign`] теми же `hmac`/`sha2`.
 static HS256_ONLY: CryptoProvider = CryptoProvider {
     signer_factory: |_, _| Err(ErrorKind::InvalidAlgorithm.into()),
     verifier_factory: |algorithm, key| {
@@ -295,7 +371,7 @@ fn is_token68_char(c: char) -> bool {
 }
 
 /// Значение cookie [name] из заголовков `Cookie`; при повторе имени — последнее, как в Ktor.
-fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     headers
         .get_all(COOKIE)
         .iter()

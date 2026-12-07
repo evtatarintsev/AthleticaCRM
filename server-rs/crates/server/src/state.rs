@@ -11,7 +11,7 @@ use domain::storage::FileStorage;
 use sqlx::PgPool;
 
 use crate::auth::EmployeePresence;
-use crate::auth::jwt::JwtVerifier;
+use crate::auth::jwt::Jwt;
 use crate::channels::ProviderChannelConfigVerifier;
 use crate::config::Config;
 use crate::smsaero::SmsAeroApi;
@@ -29,8 +29,11 @@ pub struct AppState {
     pub test_clock: Option<Arc<TestClock>>,
     /// Токен тестовых хуков; `None` — маршрутов `/api/test/…` нет.
     pub test_hooks_token: Option<String>,
-    /// Проверка токенов сотрудников и кабинета.
-    pub jwt: JwtVerifier,
+    /// Проверка токенов сотрудников и кабинета, выпуск токенов сотрудников.
+    pub jwt: Jwt,
+    /// Ставить ли cookie с токенами с `Secure` — `secureCookies`: выключено только в режиме разработки по HTTP
+    /// (отладочная сборка).
+    pub secure_cookies: bool,
     /// Учёт последней активности сотрудников.
     pub presence: EmployeePresence,
     /// Объектное хранилище файлов.
@@ -65,7 +68,8 @@ impl AppState {
                 .is_some()
                 .then(|| config.test_hooks_token.clone()),
             test_clock,
-            jwt: JwtVerifier::new(&config.jwt_secret),
+            jwt: Jwt::new(&config.jwt_secret),
+            secure_cookies: !cfg!(debug_assertions),
             presence: EmployeePresence::default(),
             storage: Arc::new(S3Storage::new(&config.storage)?),
             crm_public_url: config.crm_public_url.clone(),

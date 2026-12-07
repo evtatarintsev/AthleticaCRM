@@ -26,11 +26,14 @@ const DAD: &str = "+7 903 765-43-21";
 /// «Сейчас» тестов: 07.01.2030, 09:00 UTC — через шесть дней после приглашений фикстуры.
 const NOW: Timestamp = Timestamp::constant(1_894_006_800, 0);
 
-/// Настройки кабинета тестов: порог долга 500 ₽.
-fn config() -> ClientAppConfig {
+/// Настройки кабинета тестов: порог долга 500 ₽, условия `v1`, вход бесплатный.
+pub(super) fn config() -> ClientAppConfig {
     ClientAppConfig {
         public_url: "https://clients.example.com".into(),
         debt_threshold: Money::new(50_000, Currency::Rub),
+        terms_version: "v1".into(),
+        telegram_price: Money::zero(Currency::Rub),
+        call_price: Money::zero(Currency::Rub),
     }
 }
 

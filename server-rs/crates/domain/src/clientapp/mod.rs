@@ -1,5 +1,4 @@
-//! Кабинет клиента — аналог `domain/clientapp` (без `auth/` и `codes/`, они — вход в кабинет, задача 13.2) и
-//! `usecases/clientapp` (`ClientAppAdmin`, `ClientAppConnections`, `ClientAppAccountDeletion`).
+//! Кабинет клиента — аналог `domain/clientapp` и `usecases/clientapp`.
 //!
 //! - доступы к кабинету (`ClientAppAccess`, `DbClientAppAccesses`) — здесь: статус выражен типом, у каждого
 //!   статуса только допустимые из него переходы; переход пишется в БД условием на прежний статус, и если статус
@@ -8,7 +7,10 @@
 //! - управление из CRM (`ClientAppAdmin`) — [`admin`];
 //! - ответ аккаунта на приглашение и удаление аккаунта (`ClientAppConnections`, `ClientAppAccountDeletion`) —
 //!   [`connections`];
-//! - «Не придём» (`DbClientAppAbsenceNotices`) — [`notices`].
+//! - «Не придём» (`DbClientAppAbsenceNotices`) — [`notices`];
+//! - вход в кабинет: попытки подтверждения — коды и звонки (`ClientAppCodes`, `codes/`) — [`codes`], сеансы
+//!   (`ClientAppSessions`) — [`sessions`], оплата подтверждений (`VerificationBilling`) — [`billing`], сам вход и
+//!   доставка кода (`ClientAppSignIn`, `ClientAppAccounts`, `VerificationCodeDelivery`) — [`sign_in`].
 //!
 //! Моменты приглашений и переходов — аргумент `now` (в Kotlin — `clock` репозитория).
 
@@ -24,9 +26,13 @@ use sqlx::PgConnection;
 use crate::client_contacts::PhoneDigits;
 
 pub mod admin;
+pub mod billing;
+pub mod codes;
 pub mod connections;
 pub mod notices;
+pub mod sessions;
 pub mod settings;
+pub mod sign_in;
 
 /// Не чаще одного напоминания о приглашении за этот интервал (`REMIND_INTERVAL`).
 pub const REMIND_INTERVAL: SignedDuration = SignedDuration::from_hours(24);

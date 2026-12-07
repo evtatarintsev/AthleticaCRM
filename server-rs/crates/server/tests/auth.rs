@@ -6,14 +6,19 @@
     reason = "тестовый крейт: вспомогательные функции вне #[test]"
 )]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use athletica_core::auth::{AuthResolver, BranchAccess, ClientAccountCtx};
 use athletica_core::errors::AppError;
-use athletica_core::ids::{AuthSessionId, BranchId, ClientId, EmployeeId, OrgId, UserId};
+use athletica_core::ids::{
+    AuthSessionId, BranchId, ClientAppAccountId, ClientAppSessionId, ClientId, EmployeeId, OrgId,
+    UserId,
+};
 use athletica_core::lang::Lang;
+use athletica_core::money::{Currency, Money};
 use athletica_core::permissions::UserPermission;
 use athletica_core::testing::TestDb;
+use athletica_core::testing::clientapp::{ClientAppFixture, MOM, MOM_DIGITS};
 use athletica_core::values::is_kotlin_whitespace;
 use axum::Router;
 use axum::body::Body;
@@ -24,6 +29,12 @@ use axum::routing::get;
 use base64ct::{Base64UrlUnpadded, Encoding};
 use domain::auth::AuthUser;
 use domain::auth::sessions::IssuedSession;
+use domain::client_contacts::PhoneDigits;
+use domain::clientapp::codes::{
+    CallCheck, CallCheckStart, CallCheckStatus, CodeDeliveryError, ProviderFuture,
+    VerificationCode, VerificationCodeSender,
+};
+use domain::clientapp::sessions::IssuedClientAppSession;
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use server::auth::client_profile;
@@ -927,6 +938,548 @@ async fn anonymous_routes_answer_without_token_and_others_need_one() {
         ("POST", "/api/auth/switch-branch"),
     ] {
         let (status, _, _) = send(&app, method, path, &[], None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
+    }
+}
+
+// ---- Вход в кабинет клиента (`ClientAppAuthApi`, задача 13.2) ----
+
+/// Отправитель кодов теста: запоминает отправленные коды или отвечает «номер без Telegram» при [undeliverable].
+struct RecordingSender {
+    /// Отправленные коды.
+    codes: Mutex<Vec<String>>,
+    /// Отвечать ли `Undeliverable`.
+    undeliverable: bool,
+}
+
+impl VerificationCodeSender for RecordingSender {
+    fn send<'a>(
+        &'a self,
+        _: &'a PhoneDigits,
+        code: &'a VerificationCode,
+    ) -> ProviderFuture<'a, Result<(), CodeDeliveryError>> {
+        Box::pin(async move {
+            if self.undeliverable {
+                return Err(CodeDeliveryError::Undeliverable);
+            }
+            self.codes.lock().unwrap().push(code.as_str().to_owned());
+            Ok(())
+        })
+    }
+}
+
+/// Проверка звонком теста: запускается всегда, звонок подтверждён.
+struct ConfirmedCall;
+
+impl CallCheck for ConfirmedCall {
+    fn start<'a>(
+        &'a self,
+        _: &'a PhoneDigits,
+        _: Option<&'a str>,
+    ) -> ProviderFuture<'a, CallCheckStart> {
+        Box::pin(async {
+            CallCheckStart::Started {
+                check_id: "check-1".into(),
+                call_phone: "78005000000".into(),
+                call_phone_html: None,
+            }
+        })
+    }
+
+    fn status<'a>(&'a self, _: &'a str) -> ProviderFuture<'a, CallCheckStatus> {
+        Box::pin(async { CallCheckStatus::Confirmed })
+    }
+}
+
+/// Кабинет с организацией «Динамо», где номер [`MOM`] приглашён, приложение с отправителем [sender], проверкой
+/// звонком [`ConfirmedCall`] и ценами входа 1,50 ₽ за код и 2 ₽ за звонок.
+async fn cabinet(sender: Arc<RecordingSender>) -> (ClientAppFixture, OrgId, Router) {
+    let fixture = ClientAppFixture::new().await;
+    let org = fixture.org("Динамо", true).await;
+    fixture.client(org, MOM, Some("INVITED"), "Иван").await;
+    let config = Config::from_lookup(|name| {
+        (name == "JWT_SECRET").then(|| "client-app-test-secret-0123456789abcdef".to_owned())
+    })
+    .unwrap();
+    let mut state = AppState::new(&config, fixture.db.pool.clone()).unwrap();
+    state.code_sender = sender;
+    state.call_check = Arc::new(ConfirmedCall);
+    state.client_app.telegram_price = Money::new(150, Currency::Rub);
+    state.client_app.call_price = Money::new(200, Currency::Rub);
+    let app = server::app(Arc::new(state));
+    (fixture, org, app)
+}
+
+/// Отправитель, запоминающий коды.
+fn recording() -> Arc<RecordingSender> {
+    Arc::new(RecordingSender {
+        codes: Mutex::default(),
+        undeliverable: false,
+    })
+}
+
+/// Исход доставки последнего кода номера после фоновой отправки (ждёт до 5 секунд).
+async fn delivered(db: &TestDb) -> String {
+    for _ in 0..100 {
+        let outcome: String = sqlx::query_scalar(
+            "SELECT outcome FROM client_app_codes ORDER BY created_at DESC, id DESC LIMIT 1",
+        )
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+        if outcome != "PENDING" {
+            return outcome;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("код не доставлен");
+}
+
+/// Списания организации [org] за вход, в копейках по возрастанию.
+async fn charges(db: &TestDb, org: OrgId) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT (-amount * 100)::bigint FROM org_balance_journal
+         WHERE org_id = $1 AND operation_type = 'login_verification' ORDER BY amount DESC",
+    )
+    .bind(org)
+    .fetch_all(&db.pool)
+    .await
+    .unwrap()
+}
+
+/// Запрашивает код на [`MOM`] и возвращает его после доставки отправителем [sender].
+async fn requested_code(
+    app: &Router,
+    fixture: &ClientAppFixture,
+    sender: &RecordingSender,
+) -> String {
+    let phone = Some(json!({ "phone": MOM }));
+    let (status, _, body) =
+        send(app, "POST", "/api/client-app/auth/request-code", &[], phone).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["sent"], json!(true), "{body}");
+    assert_eq!(delivered(&fixture.db).await, "SENT");
+    sender.codes.lock().unwrap().last().unwrap().clone()
+}
+
+/// Тело входа по коду [code] с принятой версией условий [terms].
+fn code_login(code: &str, terms: Option<&str>) -> Option<Value> {
+    Some(json!({ "phone": MOM, "code": code, "acceptedTermsVersion": terms }))
+}
+
+/// Версия условий кабинета.
+const TERMS: &str = "2026-11-26";
+
+/// Cookie кабинета [cookies] после входа: значения access и refresh токенов; проверяет запись Ktor.
+fn client_cookies(cookies: &[String]) -> (String, String) {
+    assert_eq!(cookies.len(), 2, "{cookies:?}");
+    let value = |cookie: &str, name: &str, tail: &str| -> String {
+        let rest = cookie.strip_prefix(&format!("{name}=")).unwrap();
+        let (value, attributes) = rest.split_once("; ").unwrap();
+        assert_eq!(attributes, tail);
+        assert!(!value.is_empty());
+        value.to_owned()
+    };
+    (
+        value(
+            &cookies[0],
+            "client_app_access_token",
+            "Max-Age=900; Path=/api/client-app; HttpOnly; SameSite=Strict; $x-enc=URI_ENCODING",
+        ),
+        value(
+            &cookies[1],
+            "client_app_refresh_token",
+            "Max-Age=5184000; Path=/api/client-app/auth/refresh; HttpOnly; SameSite=Strict; $x-enc=URI_ENCODING",
+        ),
+    )
+}
+
+/// Cookie выхода: оба токена стёрты.
+fn cleared_cookies(cookies: &[String]) {
+    assert_eq!(
+        cookies,
+        [
+            "client_app_access_token=; Max-Age=0; Path=/api/client-app; HttpOnly; SameSite=Strict; $x-enc=URI_ENCODING",
+            "client_app_refresh_token=; Max-Age=0; Path=/api/client-app/auth/refresh; HttpOnly; SameSite=Strict; $x-enc=URI_ENCODING",
+        ]
+    );
+}
+
+#[test]
+fn rust_signed_client_tokens_equal_kotlin_tokens() {
+    let fixture = fixture();
+    let jwt = Jwt::new(&text(&fixture, "jwtSecret"));
+    let account = ClientAppAccountId(uuid(&fixture, "accountId"));
+    let session = IssuedClientAppSession {
+        id: ClientAppSessionId(uuid(&fixture, "clientSessionId")),
+        refresh_jti: client_refresh_jti(&fixture),
+    };
+    assert_eq!(
+        jwt.client_access_token(
+            account,
+            session.id,
+            Timestamp::from_second(4_950_149_103).unwrap()
+        ),
+        text(&fixture, "clientToken")
+    );
+    assert_eq!(
+        jwt.client_refresh_token(
+            account,
+            &session,
+            Timestamp::from_second(2_111_909_103).unwrap()
+        ),
+        text(&fixture, "clientRefreshToken")
+    );
+}
+
+/// Claim `jti` refresh токена кабинета Kotlin из [fixture].
+fn client_refresh_jti(fixture: &Value) -> Uuid {
+    let token = text(fixture, "clientRefreshToken");
+    let payload = token.split('.').nth(1).unwrap();
+    let claims: Value =
+        serde_json::from_slice(&Base64UrlUnpadded::decode_vec(payload).unwrap()).unwrap();
+    claims["jti"].as_str().unwrap().parse().unwrap()
+}
+
+#[tokio::test]
+async fn kotlin_client_refresh_token_rotates_in_rust_and_stale_one_revokes_session() {
+    let fixture = fixture();
+    let db = client_database(&fixture).await;
+    sqlx::query("UPDATE client_app_sessions SET refresh_jti = $1")
+        .bind(client_refresh_jti(&fixture))
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let app = server::app(state(&fixture, &db));
+    let kotlin = text(&fixture, "clientRefreshToken");
+    let cookie = format!("client_app_refresh_token={kotlin}");
+    let refresh = "/api/client-app/auth/refresh";
+    let (status, cookies, body) = send(&app, "POST", refresh, &[("cookie", &cookie)], None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (access, _) = client_cookies(&cookies);
+    let access = format!("client_app_access_token={access}");
+    let (status, _, sessions) = send(
+        &app,
+        "GET",
+        "/api/client-app/sessions",
+        &[("cookie", &access)],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sessions}");
+    assert_eq!(sessions["phone"], json!("79990001122"));
+    assert_eq!(sessions["sessions"][0]["current"], json!(true));
+
+    let mobile = "/api/client-app/auth/mobile/refresh";
+    let replay = Some(json!({ "refreshToken": kotlin }));
+    let (status, _, body) = send(&app, "POST", mobile, &[], replay.clone()).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "прежний токен принимается в окне гонки"
+    );
+    assert!(body["accessToken"].is_string() && body["refreshToken"].is_string());
+    sqlx::query("UPDATE client_app_sessions SET rotated_at = rotated_at - interval '2 minutes'")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let (status, _, _) = send(&app, "POST", mobile, &[], replay).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM client_app_sessions")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 0, "устаревший токен завершает сеанс");
+
+    for token in [
+        "garbage",
+        &text(&fixture, "clientToken"),
+        &text(&fixture, "employeeRefreshToken"),
+    ] {
+        let body = Some(json!({ "refreshToken": token }));
+        let (status, _, _) = send(&app, "POST", mobile, &[], body).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{token}");
+    }
+    let (status, _, _) = send(&app, "POST", refresh, &[], None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn code_login_needs_terms_then_signs_in_once_and_charges_the_payer() {
+    let sender = recording();
+    let (fixture, org, app) = cabinet(sender.clone()).await;
+    let login = "/api/client-app/auth/login";
+    let phone = Some(json!({ "phone": MOM }));
+    let (status, _, body) = send(
+        &app,
+        "POST",
+        "/api/client-app/auth/request-code",
+        &[],
+        phone.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body,
+        json!({ "sent": true, "retryAfterSeconds": 60, "termsVersion": TERMS })
+    );
+    assert_eq!(delivered(&fixture.db).await, "SENT");
+    let otp = sender.codes.lock().unwrap()[0].clone();
+    assert_eq!(charges(&fixture.db, org).await, [150]);
+
+    let (status, _, body) = send(
+        &app,
+        "POST",
+        "/api/client-app/auth/request-code",
+        &[],
+        phone,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["sent"], json!(false), "лимит частоты");
+    assert!(body["retryAfterSeconds"].as_i64().unwrap() > 0);
+
+    let wrong = if otp == "000000" { "111111" } else { "000000" };
+    let (status, _, body) = send(&app, "POST", login, &[], code_login(wrong, Some(TERMS))).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "CLIENT_APP_CODE_WRONG")
+    );
+    let (status, _, body) = send(&app, "POST", login, &[], code_login(&otp, None)).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "CLIENT_APP_TERMS_REQUIRED")
+    );
+    let (status, cookies, body) = send(
+        &app,
+        "POST",
+        login,
+        &[(
+            "user-agent",
+            "Mozilla/5.0 (iPhone) Version/17.0 Mobile Safari/604.1",
+        )],
+        code_login(&otp, Some(TERMS)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    client_cookies(&cookies);
+    let (status, _, body) = send(&app, "POST", login, &[], code_login(&otp, Some(TERMS))).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "CLIENT_APP_CODE_EXPIRED")
+    );
+    let (platform, user_agent): (String, Option<String>) =
+        sqlx::query_as("SELECT platform, user_agent FROM client_app_sessions")
+            .fetch_one(&fixture.db.pool)
+            .await
+            .unwrap();
+    assert_eq!(platform, "WEB");
+    assert!(user_agent.unwrap().contains("iPhone"));
+    assert_eq!(
+        charges(&fixture.db, org).await,
+        [150],
+        "вход по коду не списывает повторно"
+    );
+}
+
+#[tokio::test]
+async fn five_wrong_codes_burn_the_code_and_undeliverable_is_free() {
+    let sender = recording();
+    let (fixture, org, app) = cabinet(sender.clone()).await;
+    let otp = requested_code(&app, &fixture, &sender).await;
+    let wrong = if otp == "000000" { "111111" } else { "000000" };
+    let login = "/api/client-app/auth/login";
+    for _ in 0..5 {
+        let (status, _, body) =
+            send(&app, "POST", login, &[], code_login(wrong, Some(TERMS))).await;
+        assert_eq!(
+            (status, code(&body)),
+            (StatusCode::BAD_REQUEST, "CLIENT_APP_CODE_WRONG")
+        );
+    }
+    let (status, _, body) = send(&app, "POST", login, &[], code_login(&otp, Some(TERMS))).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "CLIENT_APP_CODE_EXPIRED")
+    );
+    let (status, _, body) = send(&app, "POST", login, &[], code_login("12345", Some(TERMS))).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "INVALID_VERIFICATION_CODE")
+    );
+
+    let undeliverable = Arc::new(RecordingSender {
+        codes: Mutex::default(),
+        undeliverable: true,
+    });
+    let (fixture, org_without_telegram, app) = cabinet(undeliverable).await;
+    let phone = Some(json!({ "phone": MOM }));
+    let (status, _, body) = send(
+        &app,
+        "POST",
+        "/api/client-app/auth/request-code",
+        &[],
+        phone,
+    )
+    .await;
+    assert_eq!(
+        (status, &body["sent"]),
+        (StatusCode::OK, &json!(true)),
+        "ответ не зависит от доставки"
+    );
+    assert_eq!(delivered(&fixture.db).await, "UNDELIVERABLE");
+    assert!(charges(&fixture.db, org_without_telegram).await.is_empty());
+    assert_ne!(org, org_without_telegram);
+}
+
+#[tokio::test]
+async fn call_login_charges_once_and_mobile_sessions_are_managed() {
+    let (fixture, org, app) = cabinet(recording()).await;
+    let phone = Some(json!({ "phone": MOM }));
+    let (status, _, body) = send(
+        &app,
+        "POST",
+        "/api/client-app/auth/request-call",
+        &[],
+        phone,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body,
+        json!({
+            "started": true, "retryAfterSeconds": 60, "callPhone": "78005000000", "callPhoneHtml": null,
+            "expiresInSeconds": 300, "termsVersion": TERMS,
+        })
+    );
+    let call_login = Some(json!({ "phone": MOM, "acceptedTermsVersion": TERMS }));
+    let mobile = "/api/client-app/auth/mobile/login";
+    let (status, cookies, tokens) = send(&app, "POST", mobile, &[], call_login.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{tokens}");
+    assert!(cookies.is_empty(), "мобильный вход отдаёт токены телом");
+    assert_eq!(charges(&fixture.db, org).await, [200]);
+    let (status, _, body) = send(&app, "POST", mobile, &[], call_login).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "CLIENT_APP_CODE_EXPIRED")
+    );
+
+    let bearer = format!("Bearer {}", tokens["accessToken"].as_str().unwrap());
+    let auth = [("authorization", bearer.as_str())];
+    let other = ClientAppSessionId::generate();
+    sqlx::query(
+        "INSERT INTO client_app_sessions (id, account_id, platform, created_at, last_seen_at, refresh_jti, rotated_at)
+         SELECT $1, account_id, 'WEB', created_at, last_seen_at, gen_random_uuid(), rotated_at FROM client_app_sessions",
+    )
+    .bind(other)
+    .execute(&fixture.db.pool)
+    .await
+    .unwrap();
+    let (status, _, sessions) = send(&app, "GET", "/api/client-app/sessions", &auth, None).await;
+    assert_eq!(status, StatusCode::OK, "{sessions}");
+    assert_eq!(sessions["phone"], json!(MOM_DIGITS));
+    assert_eq!(sessions["sessions"].as_array().unwrap().len(), 2);
+    let current = sessions["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|it| it["current"] == json!(true))
+        .unwrap()["id"]
+        .clone();
+    let terminate = "/api/client-app/sessions/terminate";
+    let (status, _, body) = send(
+        &app,
+        "POST",
+        terminate,
+        &auth,
+        Some(json!({ "sessionId": current })),
+    )
+    .await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "CANNOT_TERMINATE_CURRENT_SESSION")
+    );
+    let (status, _, _) = send(
+        &app,
+        "POST",
+        terminate,
+        &auth,
+        Some(json!({ "sessionId": other })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = send(
+        &app,
+        "POST",
+        "/api/client-app/sessions/terminate-others",
+        &auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, _, sessions) = send(&app, "GET", "/api/client-app/sessions", &auth, None).await;
+    assert_eq!(sessions["sessions"].as_array().unwrap().len(), 1);
+
+    let (status, cookies, _) =
+        send(&app, "POST", "/api/client-app/account/delete", &auth, None).await;
+    assert_eq!(status, StatusCode::OK);
+    cleared_cookies(&cookies);
+    let (status, _, _) = send(&app, "GET", "/api/client-app/sessions", &auth, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "аккаунт удалён");
+}
+
+#[tokio::test]
+async fn logout_clears_cookies_and_ends_session() {
+    let sender = recording();
+    let (fixture, _, app) = cabinet(sender.clone()).await;
+    let otp = requested_code(&app, &fixture, &sender).await;
+    let (status, cookies, _) = send(
+        &app,
+        "POST",
+        "/api/client-app/auth/login",
+        &[],
+        code_login(&otp, Some(TERMS)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (access, refresh) = client_cookies(&cookies);
+    let access = format!("client_app_access_token={access}");
+    let (status, cookies, _) = send(
+        &app,
+        "POST",
+        "/api/client-app/auth/logout",
+        &[("cookie", &access)],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    cleared_cookies(&cookies);
+    let (status, _, _) = send(
+        &app,
+        "GET",
+        "/api/client-app/sessions",
+        &[("cookie", &access)],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let refresh = format!("client_app_refresh_token={refresh}");
+    let (status, _, _) = send(
+        &app,
+        "POST",
+        "/api/client-app/auth/refresh",
+        &[("cookie", &refresh)],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    for path in [
+        "/api/client-app/auth/logout",
+        "/api/client-app/account/delete",
+        "/api/client-app/sessions/terminate",
+        "/api/client-app/sessions/terminate-others",
+    ] {
+        let (status, _, _) = send(&app, "POST", path, &[], None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
     }
 }

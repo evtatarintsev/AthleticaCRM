@@ -494,7 +494,10 @@ impl AppState {
     }
 
     /// Файл ответа с подписанной ссылкой.
-    async fn upload_response(&self, upload: UploadRow) -> Result<UploadResponse, AppError> {
+    pub(crate) async fn upload_response(
+        &self,
+        upload: UploadRow,
+    ) -> Result<UploadResponse, AppError> {
         Ok(UploadResponse {
             id: upload.id,
             url: self.storage.presigned_get_url(&upload.object_key).await?,

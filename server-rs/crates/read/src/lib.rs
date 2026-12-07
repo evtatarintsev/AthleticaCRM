@@ -24,6 +24,7 @@ mod session_sql;
 pub mod sessions;
 pub mod sport_catalog;
 pub mod tariffs;
+pub mod tasks;
 pub mod uploads;
 pub mod widgets;
 

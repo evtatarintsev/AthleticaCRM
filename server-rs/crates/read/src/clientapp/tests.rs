@@ -535,3 +535,190 @@ async fn medical_certificate_of_own_client_and_none_when_setting_is_off() {
     );
     assert!(row.document.is_none() && row.pending.is_none());
 }
+
+#[tokio::test]
+async fn schedule_shows_moved_session_with_slot_time_and_cancelled_one() {
+    let fixture = ClientAppFixture::new().await;
+    let dynamo = fixture.org("Динамо", true).await;
+    let ivan = fixture.client(dynamo, MOM, Some("CONNECTED"), "Иван").await;
+    let group = fixture.group(dynamo, "Дети").await;
+    fixture.enroll(group, ivan, date(2029, 12, 1), None).await;
+    let moved = fixture
+        .session(group, date(2030, 1, 8), time(11, 0, 0, 0), "scheduled")
+        .await;
+    sqlx::query(
+        "WITH slot AS (
+             INSERT INTO schedule_slots (org_id, group_id, day_of_week, start_time, end_time, hall_id, validity)
+             SELECT org_id, group_id, 'TUESDAY', '10:00', '11:00', hall_id, '[2029-12-01,)' FROM sessions WHERE id = $1
+             RETURNING id)
+         UPDATE sessions SET is_rescheduled = true, origin_slot_id = (SELECT id FROM slot), origin_date = DATE '2030-01-08'
+         WHERE id = $1",
+    )
+    .bind(moved)
+    .execute(&fixture.db.pool)
+    .await
+    .unwrap();
+    let cancelled = fixture
+        .session(group, date(2030, 1, 10), time(10, 0, 0, 0), "cancelled")
+        .await;
+    let account = fixture.account(MOM).await;
+
+    let mut conn = fixture.db.pool.acquire().await.unwrap();
+    let week = schedule(
+        &ClientAppFixture::profile(&account, dynamo, ivan),
+        &mut conn,
+        None,
+        NOW,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        week.sessions
+            .iter()
+            .map(|it| it.session_id)
+            .collect::<Vec<_>>(),
+        vec![moved, cancelled]
+    );
+    assert_eq!(
+        serde_json::to_value(&week.sessions[0].moved_from).unwrap(),
+        json!({"date": "2030-01-08", "startTime": "10:00"})
+    );
+    assert_eq!(week.sessions[1].status, SessionStatus::Cancelled);
+    assert!(week.sessions[1].moved_from.is_none());
+    assert_eq!(week.next.map(|it| it.session_id), Some(moved));
+}
+
+/// Меняет абонемент [id] запросом [sql] (`$1` — абонемент).
+async fn update_membership(fixture: &ClientAppFixture, id: MembershipId, sql: &str) {
+    sqlx::query(sql)
+        .bind(id)
+        .execute(&fixture.db.pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn memberships_derive_ending_ended_freeze_activation_and_order() {
+    let fixture = ClientAppFixture::new().await;
+    let dynamo = fixture.org("Динамо", true).await;
+    let ivan = fixture.client(dynamo, MOM, Some("CONNECTED"), "Иван").await;
+    let current = membership(&fixture, dynamo, ivan, "Текущий").await;
+    let expired = membership(&fixture, dynamo, ivan, "Срок вышел").await;
+    let exhausted = membership(&fixture, dynamo, ivan, "Без занятий").await;
+    let next = membership(&fixture, dynamo, ivan, "Следующий").await;
+    let closed = membership(&fixture, dynamo, ivan, "Старый").await;
+    update_membership(
+        &fixture,
+        current,
+        "UPDATE memberships SET end_date = DATE '2030-01-10', issued_on = DATE '2030-01-05',
+                freeze_start = DATE '2030-01-08', freeze_end = DATE '2030-01-09', freeze_reason = 'травма колена'
+         WHERE id = $1",
+    )
+    .await;
+    update_membership(
+        &fixture,
+        expired,
+        "UPDATE memberships SET start_date = DATE '2029-12-01', end_date = DATE '2030-01-05',
+                issued_on = DATE '2029-12-01'
+         WHERE id = $1",
+    )
+    .await;
+    update_membership(
+        &fixture,
+        exhausted,
+        "UPDATE memberships SET sessions_remaining = 0, issued_on = DATE '2029-12-15',
+                freeze_start = DATE '2030-01-01', freeze_end = DATE '2030-01-03', freeze_reason = 'отпуск'
+         WHERE id = $1",
+    )
+    .await;
+    update_membership(
+        &fixture,
+        next,
+        "UPDATE memberships SET state = 'INACTIVE', start_date = NULL, end_date = NULL, activation_mode = 'ON_DATE',
+                activate_on = DATE '2030-01-20', issued_on = DATE '2030-01-06'
+         WHERE id = $1",
+    )
+    .await;
+    update_membership(
+        &fixture,
+        closed,
+        "UPDATE memberships SET state = 'CLOSED', closed_on = DATE '2029-12-31', close_reason = 'MANUAL',
+                issued_on = DATE '2030-01-07'
+         WHERE id = $1",
+    )
+    .await;
+    let group = fixture.group(dynamo, "Дети").await;
+    let mut sessions = Vec::new();
+    for (day, reversed) in [(3, false), (5, false), (6, true)] {
+        let session = fixture
+            .session(group, date(2030, 1, day), time(10, 0, 0, 0), "completed")
+            .await;
+        sqlx::query(
+            "INSERT INTO membership_debits (org_id, membership_id, client_id, session_id, kind, reversed_at)
+             VALUES ($1, $2, $3, $4, 'REGULAR', CASE WHEN $5 THEN TIMESTAMPTZ '2030-01-06 12:00:00Z' END)",
+        )
+        .bind(dynamo)
+        .bind(current)
+        .bind(ivan)
+        .bind(session)
+        .bind(reversed)
+        .execute(&fixture.db.pool)
+        .await
+        .unwrap();
+        sessions.push(session);
+    }
+    let account = fixture.account(MOM).await;
+
+    let mut conn = fixture.db.pool.acquire().await.unwrap();
+    let response = memberships(
+        &ClientAppFixture::profile(&account, dynamo, ivan),
+        &mut conn,
+        NOW,
+    )
+    .await
+    .unwrap();
+
+    let value = serde_json::to_value(&response).unwrap();
+    assert!(!value.to_string().contains("травма"));
+    let all = value["memberships"].as_array().unwrap();
+    assert_eq!(
+        all.iter().map(|it| it["id"].clone()).collect::<Vec<_>>(),
+        vec![
+            json!(current),
+            json!(exhausted),
+            json!(expired),
+            json!(next),
+            json!(closed)
+        ]
+    );
+    assert_eq!(all[0]["endingSoon"], json!(["BY_DATE"]));
+    assert_eq!(all[0]["ended"], json!(false));
+    assert_eq!(
+        all[0]["freeze"],
+        json!({"startDate": "2030-01-08", "endDate": "2030-01-09"})
+    );
+    assert_eq!(
+        all[0]["debits"],
+        json!([
+            {"sessionId": sessions[1], "sessionDate": "2030-01-05", "groupName": "Дети"},
+            {"sessionId": sessions[0], "sessionDate": "2030-01-03", "groupName": "Дети"},
+        ])
+    );
+    assert_eq!(
+        (&all[1]["ended"], &all[1]["freeze"]),
+        (&json!(true), &json!(null))
+    );
+    assert_eq!(
+        (&all[2]["ended"], &all[2]["endingSoon"]),
+        (&json!(true), &json!([]))
+    );
+    assert_eq!(
+        (&all[3]["state"], &all[3]["activateOn"]),
+        (&json!("INACTIVE"), &json!("2030-01-20"))
+    );
+    assert_eq!(
+        (&all[4]["state"], &all[4]["closedOn"], &all[4]["activateOn"]),
+        (&json!("CLOSED"), &json!("2029-12-31"), &json!(null))
+    );
+}

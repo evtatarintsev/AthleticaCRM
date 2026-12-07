@@ -585,7 +585,14 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   `ProviderChannelConfigVerifierTest`, `SmsAeroApiTest`, `TelegramBotApiTest`, `TelegramProxyTest`, `DbInboxViewTest`,
   `DbClientChannelsViewTest`, `DbTriageChatViewTest`, `DbChannelListViewTest`; провайдеры — локальный HTTP-сервер,
   к Telegram и SMS Aero тесты не обращаются.
-- **nginx** не переключён: раздел 6 переключает задача 10.3 вместе с 10.1.
+- **nginx.** Раздел 6 (10.1–10.2) переключён на Rust (задача 10.3) одной regex-`location`
+  `^/api/(tasks|notifications|messaging|channels)(/|$)`: все 25 путей спеки под этими префиксами (`TasksApi`,
+  `NotificationsApi`, `MessagingApi`, `ChannelsApi`) есть в роутере с теми же методами, путей других разделов под
+  ними нет (`assistant/messages/send` — другой префикс; кабинет — другой server-блок), прежние `location` путей
+  раздела не задевают. Вебхуков у раздела нет: Telegram опрашивается (`getUpdates`), SMS-провайдеры входящих не
+  шлют. Воркеры раздела — `MessageDispatcher`, транспорты, опрос Telegram, системные задачи и уведомления — работают
+  в процессе Kotlin по строкам, которые пишет Rust (формат outbox сверен эталоном `outbound.json`). Раньше пути шли
+  общей `location /api/` без лимитов частоты и своих таймаутов, так что переносить нечего.
 
 Раздел 7 «Кабинет клиента», задача 11.1 — HTTP-слой [`crates/server/src/client_app.rs`](crates/server/src/client_app.rs)
 (все маршруты `ClientAppApi` — данные кабинета, «Подключить» / «Это не я», «Не придём», загрузка справки, политика —

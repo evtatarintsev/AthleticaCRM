@@ -1,6 +1,7 @@
 //! Библиотека сервера: общий HTTP-слой, реализации `XxxApi`, ручные маршруты, адаптеры провайдеров,
 //! `AppState`, воркеры; `main.rs` — только корень сборки.
 
+pub mod assistant;
 pub mod attendance;
 pub mod auth;
 #[cfg(test)]

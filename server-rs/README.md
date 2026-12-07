@@ -594,6 +594,44 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   в процессе Kotlin по строкам, которые пишет Rust (формат outbox сверен эталоном `outbound.json`). Раньше пути шли
   общей `location /api/` без лимитов частоты и своих таймаутов, так что переносить нечего.
 
+Раздел 8 «Ассистент и справка», задача 12.1 «Клиент LLM» —
+[`crates/server/src/assistant/provider/`](crates/server/src/assistant/provider/) (аналог `assistant/provider/` Kotlin
+поверх Koog 1.3, design.md: свой клиент на reqwest). Маршрутов пока нет: ассистент, его инструменты, хранилище и
+импорт — задача 12.2. Состав:
+
+- **Модель** — трейт `ChatModel` (запрос — сообщения, инструменты, предел токенов). Реализации: `openai::OpenAiModel`
+  (Chat Completions; варианты OpenAI, OpenRouter, DeepSeek — адрес, путь, поле предела `max_completion_tokens` или
+  `max_tokens`, `thinking: disabled` у DeepSeek в ходе ассистента) и `anthropic::AnthropicModel` (Messages,
+  `x-api-key`, `anthropic-version: 2023-06-01`). Изображения (распознавание фото) — `image_url` с data URL и блок
+  `image` base64, как у Koog. Выбор — `provider::connect` по тем же `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`,
+  `AI_BASE_URL` и `AI_RECOGNITION_*` (`Config::assistant`, `Config::recognition`; новых переменных нет): неполная
+  настройка или неизвестный провайдер — без модели с предупреждением, `AI_BASE_URL` — только для `openai`. Таймауты
+  Koog: соединение 60 с, запрос 900 с.
+- **Сообщения** `Message`/`Part` сериализуются форматом kotlinx `List<Message>` Koog (`provider_history` в базе):
+  история, записанная Kotlin, читается Rust, и наоборот; рассуждения и прочие неизвестные части читаются как
+  `Part::Unsupported` и в запрос не уходят. Метаданные сообщений — системное время (исключение `check-clock-rs`).
+- **Ход** — `runner::run` (аналог `AssistantRunner` со стратегией `singleRunStrategy` Koog): инструкция слово в
+  слово, последние 8 обменов истории, до 6 обращений к модели и 6 вызовов инструментов, ответ модели не длиннее
+  `max_tokens * 8` символов JSON, текст — 8000 (`ASSISTANT_STEPS`/`ASSISTANT_OUTPUT` в журнал), вызовы по очереди.
+  Инструменты — трейт `Tools`; результат — строка JSON, бизнес-ошибка (`AppError`, кроме `Internal`) —
+  `{"error": код}`, негодные аргументы, сбой и неизвестный инструмент — тексты ошибок Koog с `isError`. Вызовы
+  инструментов, которых нет в ходе, уходят модели текстом (`MissingToolsConversionStrategy` Koog), чтение справки
+  не сохраняется в истории.
+- **Сценарная модель** — `scripted::ScriptedModel` (только тесты): ходы по очереди, последний повторяется, без ходов —
+  «Ответ заглушки», как `stubLlm` стенда; тест `stand_scenario_model` проводит ход через настоящий OpenAI-клиент по
+  `AI_*` из `e2e.env` на заглушке с семантикой WireMock-стабов (`/v1/chat/completions`, `Bearer e2e`).
+- **Паритет.** Фикстура [`tests/fixtures/kotlin_llm.json`](crates/server/tests/fixtures/kotlin_llm.json) (генератор
+  `GenerateRustLlmFixture.kt` рядом, запуск — в KDoc): тела запросов Koog всех четырёх провайдеров на одном ходе с
+  вызовами (включая неизвестный инструмент и прежнюю историю), ответы, истории и запрос распознавания фото; тест
+  `runner::tests::turns_match_kotlin` повторяет ход и сверяет тела, заголовки, текст и историю.
+- **Отличия от Kotlin.** `Content-Type: application/json` у всех провайдеров (Koog шлёт `text/plain`, кроме DeepSeek);
+  одна JSON Schema аргументов на оба протокола (Koog строит схему Anthropic сам и добавляет вложенным объектам
+  `additionalProperties: false`); ответы с рассуждениями (`reasoning_content`, блок `thinking`) — без части рассуждений
+  (рассуждения не включаются); бизнес-ошибка инструмента превращается в JSON в цикле, а не в каждом инструменте.
+  Исправлена ошибка Kotlin: у Anthropic копия модели с другим пределом токенов не совпадает с ключом
+  `modelVersionsMap`, и Koog отвечает «Unsupported model» — ход с вложениями (4096 токенов) и распознавание фото
+  с провайдером `anthropic` в Kotlin не работают, в Rust работают.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),

@@ -1,0 +1,28 @@
+[
+  {
+    "username": "<email:1>",
+    "actionType": "update",
+    "description": "<email:1>: изменение канала связи «SMS \"Динамо\", \"kind\":\"x 2»",
+    "entityType": "channel_integration",
+    "subject": {
+      "type": "channel_integration",
+      "id": "<id:1>",
+      "title": "SMS \"Динамо\", \"kind\":\"x 2",
+      "isAvailable": true,
+      "targetId": null
+    }
+  },
+  {
+    "username": "<email:1>",
+    "actionType": "update",
+    "description": "<email:1>: изменение канала связи «SMS \"Динамо\", \"kind\":\"x 2»",
+    "entityType": "channel_integration",
+    "subject": {
+      "type": "channel_integration",
+      "id": "<id:1>",
+      "title": "SMS \"Динамо\", \"kind\":\"x 2",
+      "isAvailable": true,
+      "targetId": null
+    }
+  }
+]

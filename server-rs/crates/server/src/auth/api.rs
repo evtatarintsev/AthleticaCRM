@@ -388,10 +388,7 @@ async fn new_session(
     user: &AuthUser,
     ip: Option<&str>,
 ) -> Result<IssuedSession, AppError> {
-    // байты заголовка — ISO-8859-1, как их отдаёт Netty
-    let user_agent: Option<String> = headers
-        .get(USER_AGENT)
-        .map(|value| value.as_bytes().iter().map(|&b| char::from(b)).collect());
+    let user_agent = user_agent(headers);
     let now = system_now();
     sessions::open(
         tx,
@@ -403,6 +400,13 @@ async fn new_session(
         now - REFRESH_TOKEN_TTL,
     )
     .await
+}
+
+/// `User-Agent` запроса [headers]: байты заголовка — ISO-8859-1, как их отдаёт Netty.
+pub(crate) fn user_agent(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(USER_AGENT)
+        .map(|value| value.as_bytes().iter().map(|&b| char::from(b)).collect())
 }
 
 /// Refresh токен запроса: заголовок `X-Refresh-Token`, затем cookie [`EMPLOYEE_REFRESH_COOKIE`]
@@ -417,7 +421,7 @@ fn refresh_token(headers: &HeaderMap) -> Option<String> {
 /// Добавляет в ответ [call] HttpOnly cookie [name] со значением [value], временем жизни [max_age] секунд и путём
 /// [path], с `Secure` при [secure] — запись Ktor `renderSetCookieHeader` для `Cookie(…, SameSite=Strict)`:
 /// значение токена в URI-кодировке не меняется, нулевой `Max-Age` велит браузеру удалить cookie.
-fn set_cookie(
+pub(crate) fn set_cookie(
     call: &mut Call,
     name: &str,
     value: &str,

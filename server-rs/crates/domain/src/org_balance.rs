@@ -1,6 +1,6 @@
-//! Баланс организации, запись — аналог `DbOrgBalance` в части пополнения из платёжного шлюза (`replenish`).
-//! Чтение баланса — проекция `read::org_balance`; корректировка админом (`adjust`) и списание за коды входа
-//! (`charge`) переводятся с разделами, которые их вызывают.
+//! Баланс организации, запись — аналог `DbOrgBalance` в части пополнения из платёжного шлюза (`replenish`) и
+//! списания за подтверждение входа в кабинет (`charge`). Чтение баланса — проекция `read::org_balance`;
+//! корректировка админом (`adjust`) переводится с CLI (задача 14.2).
 
 use athletica_core::auth::SystemCtx;
 use athletica_core::enums::{OrgBalanceOperationType, db_code};
@@ -9,7 +9,8 @@ use athletica_core::ids::RawUuid;
 use athletica_core::money::Money;
 use athletica_core::values::kotlin_trim;
 use i18n::payments::{
-    BALANCE_CURRENCY_MISMATCH, BALANCE_NOTE_REQUIRED, BALANCE_REPLENISH_NOT_POSITIVE,
+    BALANCE_CHARGE_NOT_POSITIVE, BALANCE_CURRENCY_MISMATCH, BALANCE_NOTE_REQUIRED,
+    BALANCE_REPLENISH_NOT_POSITIVE,
 };
 use sqlx::PgConnection;
 
@@ -45,10 +46,42 @@ pub async fn replenish(
         OrgBalanceOperationType::Replenishment,
         description,
     )
+    .await?;
+    Ok(())
+}
+
+/// Списывает [amount] с баланса организации [ctx] за подтверждение входа в кабинет клиента (операция
+/// `login_verification`) с описанием [description] и возвращает баланс сразу после списания, посчитанный под
+/// блокировкой баланса организации. Сумма в валюте организации и положительна; баланс может уйти в минус.
+pub async fn charge(
+    ctx: &SystemCtx,
+    tx: &mut PgConnection,
+    amount: Money,
+    description: &str,
+) -> Result<Money, AppError> {
+    let lang = athletica_core::lang::Lang::Ru;
+    athletica_core::ensure!(
+        amount.currency == ctx.currency,
+        "BALANCE_CURRENCY_MISMATCH",
+        BALANCE_CURRENCY_MISMATCH.get(lang)
+    );
+    athletica_core::ensure!(
+        amount.is_positive(),
+        "BALANCE_AMOUNT_NOT_POSITIVE",
+        BALANCE_CHARGE_NOT_POSITIVE.get(lang)
+    );
+    journaled(
+        ctx,
+        tx,
+        -amount,
+        OrgBalanceOperationType::LoginVerification,
+        description,
+    )
     .await
 }
 
-/// Пишет в журнал организации [ctx] операцию [amount] типа [kind] с описанием [description]. Записи одной
+/// Пишет в журнал организации [ctx] операцию [amount] типа [kind] с описанием [description] и возвращает баланс
+/// после неё. Записи одной
 /// организации идут по очереди под тем же `pg_advisory_xact_lock`, что у Kotlin, поэтому `balance_after`
 /// учитывает все предыдущие записи, даже параллельные и записанные другим сервером.
 async fn journaled(
@@ -57,27 +90,28 @@ async fn journaled(
     amount: Money,
     kind: OrgBalanceOperationType,
     description: &str,
-) -> Result<(), AppError> {
+) -> Result<Money, AppError> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('org_balance'), hashtext($1::text))")
         .bind(ctx.org_id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
+    let after: rust_decimal::Decimal = sqlx::query_scalar(
         "INSERT INTO org_balance_journal (id, org_id, amount, balance_after, operation_type, description)
          VALUES (
              $1, $2, $3,
              COALESCE((SELECT SUM(j.amount) FROM org_balance_journal j WHERE j.org_id = $2), 0) + $3,
              $4::org_balance_operation_type, $5
-         )",
+         )
+         RETURNING balance_after",
     )
     .bind(RawUuid::generate())
     .bind(ctx.org_id)
     .bind(amount.to_db())
     .bind(db_code(kind))
     .bind(description)
-    .execute(tx)
+    .fetch_one(tx)
     .await?;
-    Ok(())
+    Money::from_db(after, ctx.currency)
 }
 
 #[cfg(test)]

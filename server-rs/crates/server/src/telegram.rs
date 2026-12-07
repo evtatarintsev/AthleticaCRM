@@ -301,26 +301,8 @@ pub struct TelegramBotApi {
 impl TelegramBotApi {
     /// Клиент через прокси [proxies] (пусто — напрямую) к Bot API по адресу [base_url].
     pub fn new(proxies: &[TelegramProxy], base_url: &str) -> anyhow::Result<Self> {
-        let client = |proxy: Option<&TelegramProxy>| -> anyhow::Result<reqwest::Client> {
-            let builder = reqwest::Client::builder()
-                .connect_timeout(CONNECT_TIMEOUT)
-                .timeout(REQUEST_TIMEOUT);
-            Ok(match proxy {
-                Some(proxy) => builder.proxy(proxy.to_reqwest()?),
-                None => builder,
-            }
-            .build()?)
-        };
-        let clients = if proxies.is_empty() {
-            vec![client(None)?]
-        } else {
-            proxies
-                .iter()
-                .map(|it| client(Some(it)))
-                .collect::<anyhow::Result<_>>()?
-        };
         Ok(Self {
-            clients,
+            clients: proxy_clients(proxies, REQUEST_TIMEOUT)?,
             current: AtomicUsize::new(0),
             base_url: base_url.trim_end_matches('/').to_owned(),
         })
@@ -414,6 +396,28 @@ impl TelegramBotApi {
         tracing::warn!("Telegram {method}: ни один прокси не ответил");
         Ok(TelegramResult::Unavailable)
     }
+}
+
+/// HTTP-клиенты к Telegram по одному на прокси [proxies] (пусто — один прямой) с таймаутом запроса
+/// [request_timeout] — `createTelegramHttpClients`: общие у Bot API и Gateway API.
+pub(crate) fn proxy_clients(
+    proxies: &[TelegramProxy],
+    request_timeout: Duration,
+) -> anyhow::Result<Vec<reqwest::Client>> {
+    let client = |proxy: Option<&TelegramProxy>| -> anyhow::Result<reqwest::Client> {
+        let builder = reqwest::Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(request_timeout);
+        Ok(match proxy {
+            Some(proxy) => builder.proxy(proxy.to_reqwest()?),
+            None => builder,
+        }
+        .build()?)
+    };
+    if proxies.is_empty() {
+        return Ok(vec![client(None)?]);
+    }
+    proxies.iter().map(|it| client(Some(it))).collect()
 }
 
 /// Разбирает ответ Bot API со статусом [status] и телом [text].

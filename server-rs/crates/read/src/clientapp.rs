@@ -11,13 +11,13 @@ use api::generated::models::{
     ClientAppInvitationsResponse, ClientAppMembershipDebitSchema, ClientAppMembershipFreezeSchema,
     ClientAppMembershipSchema, ClientAppMembershipState, ClientAppMembershipsResponse,
     ClientAppMovedFromSchema, ClientAppProfileSchema, ClientAppProfilesResponse,
-    ClientAppScheduleResponse, ClientAppScheduleSessionSchema, ClientAppVisitSchema,
-    ClientAppVisitsResponse, ScheduleCoachSchema,
+    ClientAppScheduleResponse, ClientAppScheduleSessionSchema, ClientAppSessionSchema,
+    ClientAppSessionsResponse, ClientAppVisitSchema, ClientAppVisitsResponse, ScheduleCoachSchema,
 };
 use athletica_core::auth::{CONNECTED_ACCESS_IDS, ClientAccountCtx, ClientProfileCtx, IN_SESSION};
 use athletica_core::enums::{AttendancePresence, SessionStatus};
 use athletica_core::errors::AppError;
-use athletica_core::ids::{ClientId, MembershipId, OrgId, SessionId};
+use athletica_core::ids::{ClientAppSessionId, ClientId, MembershipId, OrgId, SessionId};
 use athletica_core::subscription::ActiveStatus;
 use athletica_core::time::{Instant, LocalDate, LocalTime};
 use i18n::clientapp::CLIENT_NOT_FOUND;
@@ -28,6 +28,7 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 
 use crate::clients::{CertificateRow, MedicalCertificateRow, certificate_select};
+use crate::employees::user_agent_info;
 use crate::session_sql::COACHES_JSON;
 
 /// «Сегодня» организации профиля на момент `$4`, если доступ подключён.
@@ -550,6 +551,54 @@ pub async fn medical_certificate(
     Ok(row
         .ok_or_else(|| client_not_found(profile))?
         .into_certificate())
+}
+
+/// Сеансы аккаунта [account] с активностью после [since], от недавних к давним, и номер аккаунта — одним SQL:
+/// действующий аккаунт с присоединёнными сеансами (`DbClientAppSessionsView`); сеанс запроса отмечен текущим.
+/// Браузер и ОС — из `User-Agent`. Аккаунт удалён — пустой список и пустой номер, как в Kotlin.
+pub async fn sessions(
+    account: &ClientAccountCtx,
+    conn: &mut PgConnection,
+    since: Timestamp,
+) -> Result<ClientAppSessionsResponse, AppError> {
+    type Row = (
+        String,
+        Option<ClientAppSessionId>,
+        Option<String>,
+        Option<String>,
+        Option<jiff_sqlx::Timestamp>,
+        Option<jiff_sqlx::Timestamp>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT acc.phone_digits, s.id, s.user_agent, s.ip, s.created_at, s.last_seen_at
+         FROM client_app_accounts acc
+         LEFT JOIN client_app_sessions s ON s.account_id = acc.id AND s.last_seen_at > $2
+         WHERE acc.id = $1 AND acc.deleted_at IS NULL
+         ORDER BY s.last_seen_at DESC, s.id",
+    )
+    .bind(account.account_id)
+    .bind(since.to_sqlx())
+    .fetch_all(conn)
+    .await?;
+    let phone = rows.first().map(|row| row.0.clone()).unwrap_or_default();
+    let sessions = rows
+        .into_iter()
+        .filter_map(|(_, id, user_agent, ip, created_at, last_seen_at)| {
+            let (id, created_at, last_seen_at) = (id?, created_at?, last_seen_at?);
+            let device = user_agent_info(user_agent.as_deref().unwrap_or_default());
+            Some(ClientAppSessionSchema {
+                id,
+                browser: device.browser,
+                os: device.os.map(str::to_owned),
+                platform: device.platform,
+                ip,
+                created_at: Instant(created_at.to_jiff()),
+                last_seen_at: Instant(last_seen_at.to_jiff()),
+                current: id == account.session_id,
+            })
+        })
+        .collect();
+    Ok(ClientAppSessionsResponse { sessions, phone })
 }
 
 #[cfg(test)]

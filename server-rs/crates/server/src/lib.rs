@@ -9,6 +9,7 @@ mod candidate_scenarios;
 pub mod cash_accounts;
 pub mod channels;
 pub mod client_app;
+pub mod client_app_auth;
 pub mod client_import;
 pub mod clients;
 pub mod config;
@@ -28,12 +29,14 @@ pub mod reports;
 pub mod sales;
 pub mod sessions;
 pub mod smsaero;
+pub mod smsru;
 pub mod smtp;
 pub mod state;
 pub mod storage;
 pub mod tariffs;
 pub mod tasks;
 pub mod telegram;
+pub mod telegram_gateway;
 pub mod test_hooks;
 pub mod uploads;
 pub mod widgets;
@@ -80,6 +83,7 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(tasks::routes(&state))
         .merge(assistant::routes(&state))
         .merge(client_app::routes(&state))
+        .merge(client_app_auth::routes(&state))
         .merge(auth::api::routes(&state))
         .merge(help::routes(&state));
     http::with_error_handling(router)

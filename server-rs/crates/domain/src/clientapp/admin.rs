@@ -26,7 +26,7 @@ use crate::client_contacts::PhoneDigits;
 use crate::conversations::{self, Author};
 use crate::deliveries;
 
-/// Настройки кабинета из `clientApp` в `application.conf`, нужные управлению из CRM.
+/// Настройки кабинета из `clientApp` в `application.conf` (`ClientAppConfig` и `VerificationPrices` Kotlin).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientAppConfig {
     /// Адрес кабинета для ссылок в приглашениях (`CABINET_PUBLIC_URL`).
@@ -34,6 +34,12 @@ pub struct ClientAppConfig {
     /// Порог долга (`CLIENT_APP_DEBT_THRESHOLD`, рубли, больше нуля): организация с балансом не выше минус порога
     /// не оплачивает вход своих клиентов.
     pub debt_threshold: Money,
+    /// Текущая версия условий использования и политики обработки ПД; смена требует принять их заново.
+    pub terms_version: String,
+    /// Цена кода в Telegram с наценкой (рубли, не меньше нуля).
+    pub telegram_price: Money,
+    /// Цена подтверждённого звонка с наценкой (рубли, не меньше нуля).
+    pub call_price: Money,
 }
 
 /// Итог массового приглашения.

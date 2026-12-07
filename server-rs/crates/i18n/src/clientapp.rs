@@ -107,3 +107,52 @@ pub const INVALID_MEDICAL_CERTIFICATE_FILE: Text = Text {
     ru: "Загрузите фото (JPEG, PNG, HEIC) или PDF до 10 МБ",
     en: "Upload a photo (JPEG, PNG, HEIC) or a PDF up to 10 MB",
 };
+
+/// `CLIENT_APP_TERMS_REQUIRED`: вход требует принять текущую версию условий — `Messages.ClientAppTermsRequired`.
+pub const CLIENT_APP_TERMS_REQUIRED: Text = Text {
+    ru: "Примите условия использования, чтобы войти",
+    en: "Accept the terms of use to sign in",
+};
+
+/// `CLIENT_APP_CODE_WRONG`: неверный код входа — `Messages.ClientAppCodeWrong`.
+pub const CLIENT_APP_CODE_WRONG: Text = Text {
+    ru: "Неверный код",
+    en: "Wrong code",
+};
+
+/// `CLIENT_APP_CODE_EXPIRED`: код или звонок больше не действует — `Messages.ClientAppCodeExpired`.
+pub const CLIENT_APP_CODE_EXPIRED: Text = Text {
+    ru: "Код больше не действует — запросите новый",
+    en: "The code is no longer valid — request a new one",
+};
+
+/// `CLIENT_APP_CALL_UNAVAILABLE`: вход звонком недоступен — `Messages.ClientAppCallUnavailable`.
+pub const CLIENT_APP_CALL_UNAVAILABLE: Text = Text {
+    ru: "Вход звонком сейчас недоступен — получите код в Telegram",
+    en: "Sign-in by call is unavailable right now — get a code in Telegram",
+};
+
+/// `CLIENT_APP_CALL_PENDING`: звонка с номера ещё не было — `Messages.ClientAppCallPending`.
+pub const CLIENT_APP_CALL_PENDING: Text = Text {
+    ru: "Ждём звонка с вашего номера",
+    en: "Waiting for a call from your number",
+};
+
+/// `CLIENT_APP_LOGIN_SUSPENDED`: все организации номера в долгу до порога — `Messages.ClientAppLoginSuspended`.
+pub const CLIENT_APP_LOGIN_SUSPENDED: Text = Text {
+    ru: "Вход временно недоступен — обратитесь в свой клуб",
+    en: "Sign-in is temporarily unavailable — contact your club",
+};
+
+/// Описание списания за код входа в Telegram в журнале баланса (пишется по-русски) —
+/// `Messages.LoginVerificationTelegramCharge`.
+pub const LOGIN_VERIFICATION_TELEGRAM_CHARGE: Text = Text {
+    ru: "Код входа в кабинет, Telegram",
+    en: "Portal sign-in code, Telegram",
+};
+
+/// Описание списания за вход звонком в журнале баланса (пишется по-русски) — `Messages.LoginVerificationCallCharge`.
+pub const LOGIN_VERIFICATION_CALL_CHARGE: Text = Text {
+    ru: "Вход в кабинет, звонок",
+    en: "Portal sign-in, call",
+};

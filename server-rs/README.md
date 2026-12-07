@@ -449,7 +449,7 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   запрет будущей — `domain::org::today` этого момента. «Сегодня» отчётов (конец периода не в будущем) — тоже
   `domain::org::today` момента `Clock`.
 - **Баланс организации** читается запросом, без кэша (D18); команды баланса (`adjust`, `replenish`, `charge`) —
-  с CLI (14.2), платежами (9.3) и кодами входа кабинета (13.2).
+  с CLI (14.2), платежами (9.3) и кодами входа кабинета (`charge`, 13.2).
 - **Отчёты.** Источников строк в Kotlin нет (`reportTableSources` пуст), поэтому таблица — только период и прошлый
   период «те же числа месяцем раньше», без трейта источника (D7): отчёт со сводкой добавит строки в
   `read::reports::table`. Выгрузка берёт формат из тела (`export::export_file_as`), ячейки `Number` и `Percent`
@@ -535,8 +535,8 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   `self.clock.now()`.
 - **Ссылки на вложения** карточки подписывает `FileStorage` после фиксации транзакции (`AppState::upload_response`).
 - Остаются воркерам и другим разделам: системные задачи «Проверить клиента» и «Закрыть журнал» (раздел 14), задачи
-  кабинета (раздел 7); уведомления «к закрытию» (14), `email_confirmed` (13), `client_app_login_suspended` (13.2) —
-  в Rust пока только читаются. Отличий в поведении от Kotlin нет: SQL, порядок проверок, коды и тексты (ошибки
+  кабинета (раздел 7); уведомления «к закрытию» (14), `email_confirmed` (13) —
+  в Rust пока только читаются; `client_app_login_suspended` с 13.2 создаёт оплата входа в кабинет. Отличий в поведении от Kotlin нет: SQL, порядок проверок, коды и тексты (ошибки
   задач — по-русски при любом языке, кроме `CLIENT_NOT_FOUND` при создании) перенесены 1:1.
 
 Раздел 6 «Задачи и коммуникации», задача 10.2 «Переписка и каналы» — HTTP-слой
@@ -743,7 +743,7 @@ jar Gradle-ом из репозитория и правок не требует.
   «сегодня» проекций — `TODAY_SQL` по `:now` в поясе организации.
 - **Настройки.** `CABINET_PUBLIC_URL` (ссылка в приглашении) и `CLIENT_APP_DEBT_THRESHOLD` (порог долга, рубли, точно
   до копейки и больше нуля — иначе сервер не стартует) — из того же окружения, что Kotlin. Из `VerificationBilling`
-  перенесён только расчёт «баланс выше минус порога» (`admin::solvent`), оплата входа — 13.2.
+  перенесён только расчёт «баланс выше минус порога» (`admin::solvent`); оплата входа — `clientapp::billing` (13.2).
 - **Справка из кабинета.** Как в Kotlin — две транзакции: проверка настройки, файл в хранилище, затем запись `uploads`
   с автором-аккаунтом, справка на проверке и задача (настройка, выключенная между ними, — `MEDICAL_CERTIFICATES_DISABLED`).
   Отличие от Kotlin: вторая транзакция ещё раз проверяет подключённый доступ (`CONNECTED_ACCESS_IDS`), и доступ,
@@ -756,11 +756,9 @@ jar Gradle-ом из репозитория и правок не требует.
   переключении 11.2 блоку кабинета задано `11m`, как блоку `app`; ловит e2e C14.
 - **Политика обработки данных** — [`resources/client-app/privacy-policy.md`](resources/client-app/privacy-policy.md),
   встроена `include_str!`; единственная копия, Kotlin читает её же (см. «Справка», задача 12.3).
-- **Остаётся 13.2** — `ClientAppAuthApi` целиком: вход (коды, звонок, каналы доставки, `VerificationBilling`), сеансы
-  (`/api/client-app/sessions*`) и удаление аккаунта `/api/client-app/account/delete` — это один сгенерированный трейт.
-  Сценарий удаления аккаунта уже перенесён (`connections::delete_account`, тест есть), маршрут подключит 13.2.
-  Поэтому при переключении 11.2 на Kotlin остаются не только `/api/client-app/auth/`, но и `/api/client-app/sessions`
-  и `/api/client-app/account/`.
+- **`ClientAppAuthApi`** (вход, сеансы `/api/client-app/sessions*`, удаление аккаунта `/api/client-app/account/delete`)
+  — один сгенерированный трейт, перенесён задачей 13.2 (раздел 9 ниже); при переключении 11.2 на Kotlin остались
+  `/api/client-app/auth/`, `/api/client-app/sessions` и `/api/client-app/account/` — их переключает 13.3.
 - Тесты — на примерах `ClientAppViewsTest`, `ClientAppScheduleViewTest`, `ClientAppVisitsViewTest`,
   `ClientAppMembershipsViewTest`, `ClientAppMedicalCertificateViewTest`, `DbClientAppAccessesTest`, `ClientAppAdminTest`,
   `ClientAppConnectionsTest`, `DbClientAppAbsenceNoticesTest`, загрузки из `MedicalCertificateActionsTest`; общая фикстура
@@ -807,6 +805,49 @@ jar Gradle-ом из репозитория и правок не требует.
   задача 14.2: до неё Rust в демо-режиме отвечает на `sign-up` 500 до записи, и демо-экземпляр должен регистрировать
   через Kotlin (учесть при 13.3). Прод и e2e работают без `DEMO_MODE`.
 - **nginx не переключён** — 13.3.
+
+Раздел 9, задача 13.2 — вход в кабинет клиента: HTTP-слой
+[`crates/server/src/client_app_auth.rs`](crates/server/src/client_app_auth.rs) (все 11 маршрутов `ClientAppAuthApi`:
+`auth/request-code`, `auth/request-call`, `auth/login`, `auth/mobile/login`, `auth/refresh`, `auth/mobile/refresh`,
+`auth/logout`, `sessions`, `sessions/terminate`, `sessions/terminate-others`, `account/delete`), домен
+`domain::clientapp::{codes, sign_in, sessions, billing}` (аналог `ClientAppCodes`, `ClientAppSignIn`,
+`VerificationCodeDelivery`, `ClientAppSessions`, `VerificationBilling`), проекция `read::clientapp::sessions`,
+адаптеры [`telegram_gateway.rs`](crates/server/src/telegram_gateway.rs) (Telegram Gateway, `TELEGRAM_GATEWAY_TOKEN`,
+`TELEGRAM_GATEWAY_API_URL`, прокси `TELEGRAM_PROXIES` — общие с Bot API) и [`smsru.rs`](crates/server/src/smsru.rs)
+(`callcheck`, `SMSRU_API_ID`, `SMSRU_API_URL`). Особенности:
+
+- **Те же токены.** `Jwt::client_access_token` / `client_refresh_token` побайтно совпадают с `ClientAppJwtConfig`
+  (`tests/auth.rs::rust_signed_client_tokens_equal_kotlin_tokens`), refresh токен Kotlin обновляется в Rust; cookie
+  `client_app_access_token` (`Path=/api/client-app`, 15 минут) и `client_app_refresh_token`
+  (`Path=/api/client-app/auth/refresh`, 60 дней) — запись Ktor. Нет/чужой/истёкший refresh — 401 `SESSION_REVOKED`.
+- **Коды.** 6 цифр из `OsRng`, в базе — только `sha256(id + код)`; срок 5 минут, 5 попыток, повтор не раньше 60 с,
+  не больше 5 в час и 10 в сутки на номер (коды и звонки — общий счёт), выпуск под `pg_advisory_xact_lock` номера,
+  проверка — под `FOR UPDATE` строки (одновременные входы одним кодом: успешен один). Ответ на запрос кода одинаков
+  для любого номера; доставка — фоном после ответа (`tokio::spawn`), исход (`SENT`, `NO_PAYER`, `UNDELIVERABLE`,
+  `PROVIDER_ERROR`) пишется в строку кода. Звонок: статус у sms.ru — вне транзакции и не чаще раза в 2 с, вход и
+  списание — под блокировкой строки проверки. Сроки кодов и сеансов — системное время, уведомление о долге —
+  бизнес-часы. Код, токены и полный номер в журнал не пишутся (последние 4 цифры), кроме отладочной сборки:
+  там вместо Telegram код пишется в журнал (`LoggingCodeSender`), как `LoggingVerificationCodeSender` в режиме
+  разработки Kotlin.
+- **Каналы доставки.** В Kotlin после удаления SMS канал один — Telegram Gateway; `Undeliverable` (у номера нет
+  Telegram) записывается исходом `UNDELIVERABLE` без списания, перехода к следующему каналу нет — его нет и в Kotlin.
+  Порт `VerificationCodeSender` оставлен, чтобы новый канал добавлялся без изменения `deliver`.
+- **Оплата** — `Money`: цена канала `CLIENT_APP_TELEGRAM_COST` + `_MARKUP`, `CLIENT_APP_CALL_COST` + `_MARKUP`
+  (рубли, точно до копейки, не меньше нуля — иначе сервер не стартует), списание `org_balance::charge` один раз на
+  попытку (`charged_org_id`), уведомление владельцам `ClientAppLoginSuspended` при переходе порога долга. Аудита у
+  этих операций нет — как в Kotlin. Версия условий — `2026-11-26`, как `clientApp.termsVersion` (без переменной).
+  Release-сборка без `SMSRU_API_ID` не стартует — как `Di.kt`.
+- **Отличие от Kotlin:** сетевой сбой sms.ru — причина `UNAVAILABLE` без имени Java-исключения
+  (`UNAVAILABLE ConnectException` у Kotlin, таймаут соединения — тоже `UNAVAILABLE`, таймаут ответа — `TIMEOUT`);
+  причина пишется только в `failure_reason` строки попытки.
+- **Остановка процесса:** фоновая доставка кода — `tokio::spawn` вне запроса; при остановке сервера незавершённая
+  доставка обрывается и строка кода остаётся `PENDING` без списания — как отмена `backgroundScope` в Kotlin.
+- **Известная уязвимость обеих реализаций (решение 21, не исправлено — нужно изменение API):** вход звонком не
+  привязан к тому, кто запрашивал звонок, — любой, кто знает номер и опрашивает `login` без кода, войдёт первым после
+  подтверждённого звонка владельца. Kotlin ведёт себя так же. Исправление требует секрета попытки в ответе
+  `request-call` и в `login` (спека и три клиента) — отдельное изменение.
+- **nginx не переключён** — 13.3 (вместе с лимитами `client_app_auth` / `client_app_login`); e2e входа в кабинет —
+  там же.
 
 ## Воркеры
 
@@ -922,7 +963,9 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 `jdbc:postgresql://…`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `E2E_TEST_HOOKS_TOKEN`, хранилище файлов `STORAGE_ENDPOINT`,
 `STORAGE_PUBLIC_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET`, ЮKassa `YOOKASSA_SHOP_ID`,
 `YOOKASSA_SECRET_KEY`, `YOOKASSA_RETURN_URL`, `YOOKASSA_API_URL`, проверка каналов связи `TELEGRAM_PROXIES`,
-`TELEGRAM_BOT_API_URL`, `SMSAERO_API_URL`, кабинет клиента `CABINET_PUBLIC_URL`, `CLIENT_APP_DEBT_THRESHOLD` — пока только их; переменные
+`TELEGRAM_BOT_API_URL`, `SMSAERO_API_URL`, кабинет клиента `CABINET_PUBLIC_URL`, `CLIENT_APP_DEBT_THRESHOLD`,
+`CLIENT_APP_TELEGRAM_COST`, `CLIENT_APP_TELEGRAM_MARKUP`, `CLIENT_APP_CALL_COST`, `CLIENT_APP_CALL_MARKUP`, вход в
+кабинет `TELEGRAM_GATEWAY_TOKEN`, `TELEGRAM_GATEWAY_API_URL`, `SMSRU_API_ID`, `SMSRU_API_URL` — пока только их; переменные
 остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
 Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12). Отладочная сборка — режим разработки
 (`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без

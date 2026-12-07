@@ -1036,4 +1036,19 @@ async fn client_upload_puts_certificate_on_review_with_single_open_task() {
         0
     );
     assert_no_events(&fixture).await;
+
+    let mut tx = fixture.db.pool.begin().await.unwrap();
+    medical_certificates::ensure_client_upload_enabled(&profile, &mut tx)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE client_app_access SET status = 'DISABLED' WHERE client_id = $1")
+        .bind(ivan)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let late = stored(org);
+    assert_eq!(
+        code(medical_certificates::accept_client_upload(&profile, &mut tx, &late, NOW).await),
+        "CLIENT_NOT_FOUND"
+    );
 }

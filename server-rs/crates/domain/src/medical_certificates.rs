@@ -6,9 +6,9 @@
 //! Каждое действие меняет справку и клиента в одной транзакции и пишет журнал действий.
 //! Настройка «Медицинские справки» — [`crate::org::medical_certificates_enabled`].
 
-use athletica_core::auth::{Actor, ClientProfileCtx, EmployeeCtx};
+use athletica_core::auth::{Actor, CONNECTED_ACCESS_IDS, ClientProfileCtx, EmployeeCtx};
 use athletica_core::errors::AppError;
-use athletica_core::ids::{ClientDocId, ClientId, OrgId, TaskId, UploadId};
+use athletica_core::ids::{ClientAppAccessId, ClientDocId, ClientId, OrgId, TaskId, UploadId};
 use athletica_core::time::LocalDate;
 use athletica_core::values::NonBlankName;
 use i18n::clientapp::{MEDICAL_CERTIFICATE_TASK_DESCRIPTION, MEDICAL_CERTIFICATE_TASK_TITLE};
@@ -339,13 +339,27 @@ pub async fn ensure_client_upload_enabled(
 /// файл [stored], уже лежащий в хранилище, записывается в `uploads` с автором-аккаунтом и становится справкой на
 /// проверке вместо прежней; в «Документы» и журнал действий не попадает. Если открытой задачи на подтверждение
 /// нет, система в момент [now] создаёт задачу «Подтвердите медицинскую справку». Настройку, выключенную во время
-/// загрузки, ловит повторная проверка под блокировкой — `MEDICAL_CERTIFICATES_DISABLED`.
+/// загрузки, ловит повторная проверка под блокировкой — `MEDICAL_CERTIFICATES_DISABLED`. Доступ, отключённый за время
+/// загрузки файла (или клиент в архиве, выключенный кабинет), — `CLIENT_NOT_FOUND`: подключённый доступ проверяется и
+/// в этой транзакции (в Kotlin — только до загрузки файла).
 pub async fn accept_client_upload(
     profile: &ClientProfileCtx,
     tx: &mut PgConnection,
     stored: &StoredUpload,
     now: Timestamp,
 ) -> Result<(), AppError> {
+    let connected: Option<ClientAppAccessId> =
+        sqlx::query_scalar(&format!("{CONNECTED_ACCESS_IDS} LIMIT 1"))
+            .bind(profile.account_id)
+            .bind(profile.org_id)
+            .bind(profile.client_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    athletica_core::ensure!(
+        connected.is_some(),
+        "CLIENT_NOT_FOUND",
+        i18n::clientapp::CLIENT_NOT_FOUND.get(profile.lang)
+    );
     let enabled = crate::org::medical_certificates_enabled_in(tx, profile.org_id, true).await?;
     athletica_core::ensure!(
         enabled,

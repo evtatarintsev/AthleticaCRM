@@ -149,7 +149,7 @@ mod tests {
         (status, String::from_utf8(body.to_vec()).unwrap())
     }
 
-    const NOT_FOUND: &str = r#"{"code":"NOT_FOUND","message":"Resource not found"}"#;
+    const NOT_FOUND: &str = r#"{"code":"NOT_FOUND","message":"Resource not found","fields":null}"#;
 
     #[tokio::test]
     async fn sets_business_clock_with_token() {
@@ -202,7 +202,7 @@ mod tests {
             set(&state, Some("secret"), r#"{"now":"завтра"}"#).await,
             (
                 StatusCode::BAD_REQUEST,
-                r#"{"code":"INVALID_REQUEST","message":"Invalid request"}"#.into()
+                r#"{"code":"INVALID_REQUEST","message":"Invalid request","fields":null}"#.into()
             )
         );
     }
@@ -234,7 +234,7 @@ mod tests {
             .await,
             (
                 StatusCode::BAD_REQUEST,
-                r#"{"code":"TEST_JOB_UNKNOWN","message":"Неизвестная фоновая задача: nope"}"#
+                r#"{"code":"TEST_JOB_UNKNOWN","message":"Неизвестная фоновая задача: nope","fields":null}"#
                     .into()
             )
         );
@@ -242,7 +242,7 @@ mod tests {
             post_hook(&state, "/api/test/jobs/run", Some("secret"), "{}").await,
             (
                 StatusCode::BAD_REQUEST,
-                r#"{"code":"INVALID_REQUEST","message":"Invalid request"}"#.into()
+                r#"{"code":"INVALID_REQUEST","message":"Invalid request","fields":null}"#.into()
             )
         );
     }

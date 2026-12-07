@@ -124,12 +124,14 @@ server {
         proxy_read_timeout 190s;
     }
 
+    # Раздел 9 «Аутентификация» на Rust. Публичные маршруты входа и регистрации — со своими лимитами частоты;
+    # regex-location-ы выбираются раньше общего prefix-блока /api/auth/ ниже.
     location ~ ^/api/auth/(login|branches)$ {
         limit_req          zone=crm_login burst=20 nodelay;
         limit_req_status   429;
         resolver           127.0.0.11 valid=10s;
-        set $upstream      http://server:8080;
-        proxy_pass         $upstream;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -140,8 +142,8 @@ server {
         limit_req          zone=crm_auth burst=10 nodelay;
         limit_req_status   429;
         resolver           127.0.0.11 valid=10s;
-        set $upstream      http://server:8080;
-        proxy_pass         $upstream;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -171,35 +173,9 @@ server {
         proxy_set_header   X-Forwarded-Proto $scheme;
     }
 
-    # ProfileApi раздела 2 под общим /api/auth — точными путями; остальной /api/auth с лимитами — на Kotlin.
-    location = /api/auth/me {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-    location = /api/auth/me/update {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-    location = /api/auth/me/change-password {
-        resolver           127.0.0.11 valid=10s;
-        set $upstream_rs   http://server-rs:8080;
-        proxy_pass         $upstream_rs;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-    location = /api/auth/me/resend-email-confirmation {
+    # Раздел 9 без лимитов (refresh-token, switch-branch, logout, my-branches, sessions*) и ProfileApi
+    # раздела 2 (/api/auth/me*); вход и регистрация с лимитами — regex-location-ы выше.
+    location /api/auth/ {
         resolver           127.0.0.11 valid=10s;
         set $upstream_rs   http://server-rs:8080;
         proxy_pass         $upstream_rs;
@@ -335,8 +311,8 @@ server {
         limit_req          zone=client_app_auth burst=10 nodelay;
         limit_req_status   429;
         resolver           127.0.0.11 valid=10s;
-        set $upstream      http://server:8080;
-        proxy_pass         $upstream;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -347,18 +323,6 @@ server {
         limit_req          zone=client_app_login burst=20 nodelay;
         limit_req_status   429;
         resolver           127.0.0.11 valid=10s;
-        set $upstream      http://server:8080;
-        proxy_pass         $upstream;
-        proxy_set_header   Host $host;
-        proxy_set_header   X-Real-IP $remote_addr;
-        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-    }
-
-    # Раздел 7 «Кабинет клиента» на Rust — пути ClientAppApi; вход, сеансы и удаление аккаунта
-    # (ClientAppAuthApi: auth/, sessions, account/) идут ниже на Kotlin до задачи 13.3.
-    location ~ ^/api/client-app/(absence-notices|balance|connect|home|invitations|medical-certificate|memberships|not-me|privacy-policy|profiles|schedule|visits)(/|$) {
-        resolver           127.0.0.11 valid=10s;
         set $upstream_rs   http://server-rs:8080;
         proxy_pass         $upstream_rs;
         proxy_set_header   Host $host;
@@ -367,10 +331,12 @@ server {
         proxy_set_header   X-Forwarded-Proto $scheme;
     }
 
+    # Всё клиентское API на Rust: раздел 7 «Кабинет клиента» и вход, сеансы и удаление аккаунта раздела 9;
+    # запрос кода, звонка и вход — regex-location-ы выше со своими лимитами.
     location /api/client-app/ {
         resolver           127.0.0.11 valid=10s;
-        set $upstream      http://server:8080;
-        proxy_pass         $upstream;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;

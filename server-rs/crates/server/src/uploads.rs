@@ -229,7 +229,7 @@ mod tests {
     fn error(code: &str, message: &str) -> (StatusCode, Value) {
         (
             StatusCode::BAD_REQUEST,
-            json!({ "code": code, "message": message }),
+            json!({ "code": code, "message": message, "fields": null }),
         )
     }
 

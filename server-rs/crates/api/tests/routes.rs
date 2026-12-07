@@ -157,7 +157,8 @@ fn post_json(uri: &str, body: &str) -> Request<Body> {
         .unwrap()
 }
 
-const INVALID_REQUEST: &str = r#"{"code":"INVALID_REQUEST","message":"Invalid request"}"#;
+const INVALID_REQUEST: &str =
+    r#"{"code":"INVALID_REQUEST","message":"Invalid request","fields":null}"#;
 
 #[tokio::test]
 async fn context_is_resolved_before_the_body() {
@@ -180,7 +181,7 @@ async fn body_is_parsed_with_unknown_fields_ignored() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
         body,
-        format!(r#"{{"code":"SEEN","message":"{ID} 2026-03-01 10:00"}}"#)
+        format!(r#"{{"code":"SEEN","message":"{ID} 2026-03-01 10:00","fields":null}}"#)
     );
 
     // повторённый ключ — последнее значение, как kotlinx; `id` в query не подменяет путь (`call.pathParameters`)
@@ -194,7 +195,7 @@ async fn body_is_parsed_with_unknown_fields_ignored() {
         (status, body),
         (
             StatusCode::BAD_REQUEST,
-            format!(r#"{{"code":"SEEN","message":"{ID} 2026-03-01 10:00"}}"#)
+            format!(r#"{{"code":"SEEN","message":"{ID} 2026-03-01 10:00","fields":null}}"#)
         )
     );
 
@@ -217,7 +218,10 @@ async fn body_is_parsed_with_unknown_fields_ignored() {
 #[tokio::test]
 async fn query_takes_first_value_and_rejects_bad_ids() {
     let (_, _, body) = send(get(&format!("/api/sessions/detail?id={ID}&id=garbage"))).await;
-    assert_eq!(body, format!(r#"{{"code":"SEEN","message":"{ID}"}}"#));
+    assert_eq!(
+        body,
+        format!(r#"{{"code":"SEEN","message":"{ID}","fields":null}}"#)
+    );
 
     for uri in [
         "/api/sessions/detail".to_owned(),

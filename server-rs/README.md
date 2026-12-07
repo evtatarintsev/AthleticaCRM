@@ -791,7 +791,7 @@ jar Gradle-ом из репозитория и правок не требует.
 - **Время.** Сроки токенов, сессий, окна гонки refresh (60 с), блокировки входа (10 неудач за 15 минут) и ссылок из
   писем — системное время (`system_now`), как в Kotlin; уведомление «Почта подтверждена» — бизнес-часы. Неизвестный
   логин проверяется по фиктивному хешу (`DUMMY_HASH`), неудача засчитывается отдельной транзакцией
-  (`countingFailures`). Лимиты частоты `/api/auth/…` остаются в nginx (13.3).
+  (`countingFailures`). Лимиты частоты `/api/auth/…` остаются в nginx (см. «nginx раздела 9» ниже).
 - **Outbox.** Письма сброса пароля и подтверждения почты — в `org_emails`; формат сверяет
   `tests/org.rs` с `kotlin_section2.json` (генератор дополнен письмом сброса). Доменных событий раздел не ставит.
 - **Смена филиала.** `switch-branch` (и вход) принимает только филиал из доступных сотруднику в его организации
@@ -813,7 +813,7 @@ jar Gradle-ом из репозитория и правок не требует.
   `read::profile`. Отличие от Kotlin: Kotlin-наполнение обходит декораторы аудита у кастомных полей и у отмены и
   проведения занятий (`DbCustomFieldDefinitions`, `sessions.listAll`), а агрегаты Rust пишут аудит сами — в журнале
   демо-организации есть записи `custom_field` и `session`; данные те же.
-- **nginx не переключён** — 13.3.
+- **nginx** — см. «nginx раздела 9» ниже.
 
 Раздел 9, задача 13.2 — вход в кабинет клиента: HTTP-слой
 [`crates/server/src/client_app_auth.rs`](crates/server/src/client_app_auth.rs) (все 11 маршрутов `ClientAppAuthApi`:
@@ -855,8 +855,30 @@ jar Gradle-ом из репозитория и правок не требует.
   привязан к тому, кто запрашивал звонок, — любой, кто знает номер и опрашивает `login` без кода, войдёт первым после
   подтверждённого звонка владельца. Kotlin ведёт себя так же. Исправление требует секрета попытки в ответе
   `request-call` и в `login` (спека и три клиента) — отдельное изменение.
-- **nginx не переключён** — 13.3 (вместе с лимитами `client_app_auth` / `client_app_login`); e2e входа в кабинет —
-  там же.
+- **nginx** — см. «nginx раздела 9» ниже.
+
+**nginx раздела 9.** Раздел переключён на Rust (задача 13.3). На хосте `app.${DOMAIN}` regex-`location`-ы
+`^/api/auth/(login|branches)$` (зона `crm_login`, `burst=20`) и
+`^/api/auth/(sign-up|forgot-password|reset-password|confirm-email)$` (зона `crm_auth`, `burst=10`) ведут на
+`server-rs` с прежними `limit_req` и `limit_req_status 429`; остальные пути `AuthApi` (`refresh-token`,
+`switch-branch`, `logout`, `my-branches`, `sessions*`) и `ProfileApi` раздела 2 (`/api/auth/me*`, прежде четыре
+точных `location`) — одна prefix-`location /api/auth/` без лимита (regex выбирается раньше prefix, поэтому лимиты
+входа не теряются). На хосте `clients.${DOMAIN}` regex-`location`-ы `request-code|request-call` (зона
+`client_app_auth`) и `(mobile/)?login` (зона `client_app_login`) ведут на Rust с прежними лимитами, а prefix
+`location /api/client-app/` — весь остальной кабинет (раздел 7, `refresh`, `mobile/refresh`, `logout`, `sessions*`,
+`account/delete`) — тоже на Rust; regex-`location` раздела 7 со списком путей стала не нужна. На Kotlin с хоста
+кабинета не идёт ничего; `client_max_body_size 11m` остался на уровне server-блока. Все 17 путей `/api/auth/` и 25
+путей `/api/client-app/` спеки есть в роутере Rust. В dev (`dev/nginx/dev.conf`, лимитов нет) — те же
+`location /api/auth/` и `location /api/client-app/` (оба хоста кабинета: 443 и 8090) на `:8081`. Переменные раздела
+(`JWT_SECRET`, `CRM_PUBLIC_URL`, `CABINET_PUBLIC_URL`, `DEMO_MODE`, `SMTP_*`, `TELEGRAM_GATEWAY_*`, `SMSRU_*`,
+`CLIENT_APP_*`) `server-rs` получает из якоря `&server-env`; `CRM_LOGIN_RATE` / `CRM_AUTH_RATE` — переменные nginx.
+Письма сброса пароля и подтверждения почты Rust пишет в outbox `org_emails`, отправляет их воркер Kotlin до 14.4
+(решение 20); коды входа в кабинет Rust доставляет сам (Telegram Gateway, звонок sms.ru).
+Найдено при переключении: ответ об ошибке Rust (`AppError` → `ErrorResponse`) не содержал `"fields": null`, а Kotlin
+(`encodeDefaults = true`) пишет его всегда, и zod-контракты веб-клиентов требуют поле. Кабинет не узнавал
+`CLIENT_APP_TERMS_REQUIRED` и не показывал шаг условий (e2e UI `cabinet.spec.ts`), CRM получала пустой код ошибки во
+всех переключённых раньше разделах. `error_response` в `core/src/errors.rs` пишет поле; тесты формата ошибок сверяют
+тело целиком.
 
 ## Воркеры
 

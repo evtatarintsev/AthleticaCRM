@@ -3,7 +3,7 @@
 //!
 //! Тарифы мутабельны: правка влияет только на будущие выдачи, потому что абонемент хранит собственный снимок
 //! параметров. Удаления нет — только архив: на тариф ссылаются выданные абонементы. Валюта цены — валюта
-//! организации, отдельной колонки нет. Прав на тарифы Kotlin не проверяет — достаточно токена сотрудника.
+//! организации, отдельной колонки нет. Прав на тарифы нет — достаточно токена сотрудника.
 
 use athletica_core::auth::EmployeeCtx;
 use athletica_core::enums::DurationUnit;
@@ -11,7 +11,7 @@ use athletica_core::errors::AppError;
 use athletica_core::ids::TariffPlanId;
 use athletica_core::money::Money;
 use athletica_core::values::{NonBlankName, PositiveInt};
-use i18n::finance::TARIFF_NOT_FOUND;
+use i18n::finance::{TARIFF_NOT_FOUND, TARIFF_PRICE_INVALID};
 use rust_decimal::Decimal;
 use serde_json::json;
 use sqlx::PgConnection;
@@ -121,10 +121,15 @@ impl TariffPlan {
     }
 
     /// Сохраняет параметры тарифа в организации [ctx]: INSERT нового или UPDATE существующего; архивность не
-    /// затрагивается. Пишет снимок в журнал аудита — и тогда, когда тариф с тем же id принадлежит другой
-    /// организации и не изменён, как `AuditTariffPlan.save`.
+    /// затрагивается. Цена — неотрицательная в валюте организации, иначе `TARIFF_PRICE_INVALID`; id тарифа
+    /// другой организации — `TARIFF_NOT_FOUND`. Пишет снимок в журнал аудита.
     pub async fn save(&self, ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<(), AppError> {
-        sqlx::query(
+        athletica_core::ensure!(
+            self.price.currency == ctx.currency && !self.price.is_negative(),
+            "TARIFF_PRICE_INVALID",
+            TARIFF_PRICE_INVALID.get(ctx.lang)
+        );
+        let saved = sqlx::query(
             "INSERT INTO subscription_tariffs
                  (id, org_id, name, sessions_count, duration_value, duration_unit, price)
              VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -145,6 +150,11 @@ impl TariffPlan {
         .bind(self.price.to_db())
         .execute(&mut *tx)
         .await?;
+        athletica_core::ensure!(
+            saved.rows_affected() == 1,
+            "TARIFF_NOT_FOUND",
+            TARIFF_NOT_FOUND.get(ctx.lang)
+        );
         let data = json!({
             "name": self.name,
             "sessions": self.sessions,
@@ -403,7 +413,7 @@ mod tests {
         assert_eq!(error.code(), "TARIFF_NOT_FOUND");
         assert!(by_ids(&ctx, &mut tx, &[]).await.unwrap().is_empty());
 
-        unlimited(id)
+        let error = unlimited(id)
             .with_new(
                 name("Чужой"),
                 None,
@@ -413,8 +423,53 @@ mod tests {
             )
             .save(&ctx, &mut tx)
             .await
-            .unwrap();
+            .unwrap_err();
+        assert_eq!(error.code(), "TARIFF_NOT_FOUND");
         let tariff = by_id(&other, &mut tx, id).await.unwrap();
         assert_eq!(tariff.name(), "Безлимит");
+        let audits: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_logs WHERE entity_id = $1 AND org_id = $2",
+        )
+        .bind(id)
+        .bind(ctx.org_id)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(audits, 0);
+    }
+
+    #[tokio::test]
+    async fn price_must_be_non_negative_in_org_currency() {
+        let db = TestDb::new().await.unwrap();
+        let ctx = db.ctx().await.unwrap();
+        let mut tx = db.pool.begin().await.unwrap();
+        let priced = |price| {
+            TariffPlan::new(
+                TariffPlanId::generate(),
+                name("Тариф"),
+                None,
+                positive(1),
+                DurationUnit::Months,
+                price,
+            )
+        };
+
+        let errors = [
+            Money::new(-1, Currency::Rub),
+            Money::new(100, Currency::Usd),
+        ];
+        for price in errors {
+            let error = priced(price).save(&ctx, &mut tx).await.unwrap_err();
+            assert_eq!(error.code(), "TARIFF_PRICE_INVALID");
+        }
+        let free = priced(Money::new(0, Currency::Rub));
+        free.save(&ctx, &mut tx).await.unwrap();
+        assert!(
+            by_id(&ctx, &mut tx, free.id())
+                .await
+                .unwrap()
+                .price()
+                .is_zero()
+        );
     }
 }

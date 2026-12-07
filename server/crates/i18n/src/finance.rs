@@ -14,10 +14,16 @@ pub const LEDGER_VALIDATION: Text = Text {
     en: "The operation violates ledger rules",
 };
 
-/// `TARIFF_NOT_FOUND` из `DbTariffPlans`: Kotlin отвечает по-русски при любом языке, перевода нет.
+/// `TARIFF_NOT_FOUND` — тарифа нет в организации.
 pub const TARIFF_NOT_FOUND: Text = Text {
     ru: "Тарифный план не найден",
-    en: "Тарифный план не найден",
+    en: "Tariff plan not found",
+};
+
+/// `TARIFF_PRICE_INVALID` — цена тарифа отрицательная или не в валюте организации.
+pub const TARIFF_PRICE_INVALID: Text = Text {
+    ru: "Цена тарифа должна быть неотрицательной и в валюте организации",
+    en: "The tariff price must be non-negative and in the organization's currency",
 };
 
 /// `PaymentHasReturn` — оплату продажи с возвратом отдельно не отменить (`ClientPayments.reverse`).

@@ -111,11 +111,12 @@ server {
     # (e2e/stand/nginx/); в проде каталога нет, include по маске без совпадений ничего не добавляет.
     include /etc/nginx/snippets/app.d/*.conf;
 
-    # Ход помощника с вложениями длится до 180 с (распознавание фото и подготовка импорта)
+    # Раздел 8 «Ассистент и справка» на Rust. Ход помощника с вложениями длится до 180 с
+    # (распознавание фото и подготовка импорта).
     location /api/assistant/ {
         resolver           127.0.0.11 valid=10s;
-        set $upstream      http://server:8080;
-        proxy_pass         $upstream;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -254,6 +255,17 @@ server {
 
     # Раздел 7 «Кабинет клиента»: управление кабинетом из CRM; данные кабинета — в server-блоке clients.
     location ~ ^/api/client-app-admin/ {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    # Раздел 8 «Ассистент и справка»: справка сотрудника; /api/assistant/ — выше, со своим таймаутом.
+    location ~ ^/api/help/ {
         resolver           127.0.0.11 valid=10s;
         set $upstream_rs   http://server-rs:8080;
         proxy_pass         $upstream_rs;

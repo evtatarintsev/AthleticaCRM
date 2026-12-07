@@ -707,6 +707,13 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
 совпадают по разделам и порядку статей, а не только по набору. Новый файл без правки `index.json` попадает в
 бинарник лишь после пересборки крейта (include_dir отслеживает только встроенные файлы).
 
+**nginx раздела 8.** Раздел переключён на Rust (задача 12.4): прежняя prefix-`location /api/assistant/` теперь ведёт
+на `server-rs` с тем же `proxy_read_timeout 190s` (ход с вложениями — до 180 с, см. «Таймауты» выше; тело — общий
+`client_max_body_size 11m` блока `app`), справка — regex-`location` `^/api/help/`. Все 10 путей спеки
+(8 `AssistantApi`, 2 `HelpApi`) есть в роутере с теми же методами, путей других разделов под префиксами нет. Фоновых
+задач у раздела нет. Переменные `AI_*` и `AI_RECOGNITION_*` `server-rs` получает из общего якоря `&server-env`
+прод-compose; на стенде e2e обе реализации ходят в одну заглушку LLM WireMock (`AI_BASE_URL` из `e2e.env`).
+
 **Ресурсы Kotlin до 14.5.** `help/` и `client-app/` перенесены из `server/src/main/resources/` (одна копия), Kotlin
 читает их из classpath по прежним путям: `server/build.gradle.kts` добавляет `../server-rs/resources` в
 `sourceSets.main.resources`. Образ Kotlin собирается с контекстом `server/`, поэтому `server/Dockerfile` берёт

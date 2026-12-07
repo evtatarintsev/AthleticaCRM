@@ -9,6 +9,7 @@ pub mod customfields;
 pub mod enums;
 pub mod errors;
 pub mod ids;
+pub mod journal_window;
 pub mod lang;
 pub mod messaging;
 pub mod money;

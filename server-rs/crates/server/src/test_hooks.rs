@@ -264,7 +264,11 @@ mod tests {
                 .unwrap();
         let mailbox = Arc::new(StubMailbox::default());
         let state = Arc::new(AppState {
-            workers: Arc::new(Workers::new(db.pool.clone(), mailbox.clone())),
+            workers: Arc::new(Workers::new(
+                db.pool.clone(),
+                crate::workers::testing::clock(),
+                mailbox.clone(),
+            )),
             ..AppState::new(&config, db.pool.clone()).unwrap()
         });
 
@@ -278,5 +282,54 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(status, "SENT");
+    }
+
+    #[tokio::test]
+    async fn every_job_runs_by_name_on_stand_clock() {
+        use domain::memberships::Membership;
+        use domain::testing::{Issue, MembershipFixture};
+        use jiff::civil::date;
+
+        let f = MembershipFixture::new().await.unwrap();
+        let issue = Issue {
+            close_mode: athletica_core::enums::CloseMode::OnExpiry,
+            issued_on: date(2099, 1, 1),
+            ..Issue::default()
+        };
+        let id = f
+            .issue(f.client().await.unwrap(), issue)
+            .await
+            .unwrap()
+            .terms()
+            .id;
+        let config =
+            Config::from_lookup(|name| (name == "E2E_TEST_HOOKS_TOKEN").then(|| "secret".into()))
+                .unwrap();
+        let state = Arc::new(AppState::new(&config, f.db.pool.clone()).unwrap());
+        let ok = (StatusCode::OK, String::new());
+        let body = |job: &str| format!(r#"{{"job":"{job}"}}"#);
+        let path = "/api/test/jobs/run";
+
+        set(&state, Some("secret"), r#"{"now":"2099-01-31T12:00:00Z"}"#).await;
+        assert_eq!(
+            post_hook(&state, path, Some("secret"), &body("memberships")).await,
+            ok
+        );
+        assert!(matches!(f.reload(id).await.unwrap(), Membership::Active(_)));
+
+        set(&state, Some("secret"), r#"{"now":"2099-02-01T12:00:00Z"}"#).await;
+        assert_eq!(
+            post_hook(&state, path, Some("secret"), &body("memberships")).await,
+            ok
+        );
+        assert!(matches!(f.reload(id).await.unwrap(), Membership::Closed(_)));
+
+        for job in ["overdue-journals", "schedule-sync"] {
+            assert_eq!(
+                post_hook(&state, path, Some("secret"), &body(job)).await,
+                ok,
+                "{job}"
+            );
+        }
     }
 }

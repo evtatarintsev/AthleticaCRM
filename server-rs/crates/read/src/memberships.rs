@@ -10,37 +10,39 @@ use api::generated::models::{
     MembershipEventSchemaRevoked, MembershipEventSchemaUnfrozen, MembershipHistoryEntrySchema,
     MembershipHistoryResponse, MembershipSaleSchema, UnpaidSessionSchema, UnpaidSessionsResponse,
 };
-use athletica_core::auth::EmployeeCtx;
+use athletica_core::auth::{Actor, EmployeeCtx};
 use athletica_core::enums::SalePaymentState;
 use athletica_core::errors::AppError;
 use athletica_core::ids::{
-    ClientId, EmployeeId, GroupId, MembershipId, RawUuid, SaleId, SessionId,
+    ClientId, EmployeeId, GroupId, MembershipId, OrgId, RawUuid, SaleId, SessionId,
 };
 use athletica_core::money::Money;
 use athletica_core::time::{Instant, LocalDate, LocalTime};
 use i18n::memberships::MEMBERSHIP_NOT_FOUND;
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use rust_decimal::Decimal;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use sqlx::PgConnection;
 use sqlx::types::Json;
 
-/// Проверяет, что абонемент [id] есть в организации [ctx]; нет — `MEMBERSHIP_NOT_FOUND`.
+/// Проверяет, что абонемент [id] есть в организации [actor]; нет — `MEMBERSHIP_NOT_FOUND`.
 async fn ensure_membership(
-    ctx: &EmployeeCtx,
+    actor: Actor<'_>,
     conn: &mut PgConnection,
     id: MembershipId,
 ) -> Result<(), AppError> {
     let found: Option<i32> =
         sqlx::query_scalar("SELECT 1 FROM memberships WHERE id = $1 AND org_id = $2")
             .bind(id)
-            .bind(ctx.org_id)
+            .bind(actor.org_id())
             .fetch_optional(conn)
             .await?;
     athletica_core::ensure!(
         found.is_some(),
         "MEMBERSHIP_NOT_FOUND",
-        MEMBERSHIP_NOT_FOUND.get(ctx.lang)
+        MEMBERSHIP_NOT_FOUND.get(actor.lang())
     );
     Ok(())
 }
@@ -62,7 +64,7 @@ pub async fn history(
     conn: &mut PgConnection,
     id: MembershipId,
 ) -> Result<MembershipHistoryResponse, AppError> {
-    ensure_membership(ctx, conn, id).await?;
+    ensure_membership(Actor::Employee(ctx), conn, id).await?;
     let rows: Vec<HistoryRow> = sqlx::query_as(
         "SELECT e.id, e.occurred_at, e.actor_id, emp.name, e.kind, e.payload
            FROM membership_events e
@@ -168,13 +170,13 @@ fn optional<T: DeserializeOwned>(
 /// Неоплаченные занятия клиента абонемента [id] в его группах, от старых к новым
 /// (`DbUnpaidSessionsView.byMembership`): проведённые с отметкой «пришёл» без действующего списания;
 /// `MEMBERSHIP_NOT_FOUND`, если абонемента нет. Филиал не ограничивается, как в Kotlin: группы абонемента
-/// задаёт его выдача.
+/// задаёт его выдача. Автор [actor] — сотрудник или система: проверка долгов после фоновой активации.
 pub async fn unpaid_sessions(
-    ctx: &EmployeeCtx,
+    actor: Actor<'_>,
     conn: &mut PgConnection,
     id: MembershipId,
 ) -> Result<UnpaidSessionsResponse, AppError> {
-    ensure_membership(ctx, conn, id).await?;
+    ensure_membership(actor, conn, id).await?;
     let rows: Vec<(SessionId, jiff_sqlx::Date, jiff_sqlx::Time, GroupId, String)> = sqlx::query_as(
         "SELECT s.id, s.date, s.start_time, g.id, g.name
            FROM memberships m
@@ -189,7 +191,7 @@ pub async fn unpaid_sessions(
           ORDER BY s.date, s.start_time, s.id",
     )
     .bind(id)
-    .bind(ctx.org_id)
+    .bind(actor.org_id())
     .fetch_all(conn)
     .await?;
     let sessions = rows
@@ -205,6 +207,38 @@ pub async fn unpaid_sessions(
         )
         .collect();
     Ok(UnpaidSessionsResponse { sessions })
+}
+
+/// Абонементы всех организаций, которым по местной дате организации на момент [now] положено действие
+/// фонового прохода (`dueMemberships`): активация «с даты» и по крайней дате, снятие закончившейся заморозки,
+/// закрытие по сроку и уведомление «к закрытию» выдавшему, если он может работать. Правило по свежему
+/// состоянию абонемента перепроверяет планировщик.
+pub async fn due_memberships(
+    conn: &mut PgConnection,
+    now: Timestamp,
+) -> Result<Vec<(OrgId, MembershipId)>, AppError> {
+    Ok(sqlx::query_as(
+        "WITH local AS (
+             SELECT m.*, ($1::timestamptz AT TIME ZONE o.timezone)::date AS today
+               FROM memberships m
+               JOIN organizations o ON o.id = m.org_id
+              WHERE m.state IN ('INACTIVE', 'ACTIVE')
+         )
+         SELECT org_id, id FROM local
+          WHERE (state = 'INACTIVE' AND activation_mode = 'ON_DATE' AND activate_on <= today)
+             OR (state = 'INACTIVE' AND activation_mode = 'ON_FIRST_VISIT' AND activation_deadline <= today)
+             OR (state = 'ACTIVE' AND freeze_end < today)
+             OR (state = 'ACTIVE' AND close_mode = 'ON_EXPIRY' AND end_date < today)
+             OR (state = 'ACTIVE' AND close_notified_at IS NULL
+                 AND EXISTS (SELECT 1 FROM employees e
+                              WHERE e.id = issued_by AND e.user_id IS NOT NULL AND e.blocked_at IS NULL)
+                 AND ((close_mode = 'MANUAL' AND (end_date < today OR sessions_remaining = 0))
+                   OR (close_mode = 'ON_LAST_SESSION' AND end_date < today AND sessions_remaining > 0)))
+          ORDER BY org_id, id",
+    )
+    .bind(now.to_sqlx())
+    .fetch_all(conn)
+    .await?)
 }
 
 /// Продажа, оплата и долг каждого абонемента клиента [client_id] по идентификатору абонемента

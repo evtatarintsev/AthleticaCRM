@@ -82,6 +82,7 @@ impl AppState {
         )?);
         let workers = Arc::new(Workers::new(
             db.clone(),
+            clock.clone(),
             Arc::new(SmtpMailbox::new(config.smtp.clone())),
         ));
         Ok(Self {

@@ -189,7 +189,7 @@ impl Group {
             .await?;
         insert_employees(tx, self.id, &employee_ids).await?;
         if self.employees_changed {
-            schedule_sync::sync(ctx, tx, today).await?;
+            schedule_sync::sync(ctx.org_id, tx, today).await?;
         }
         let data = json!({
             "name": self.name,
@@ -473,7 +473,7 @@ pub async fn set_schedule_from(
         .execute(&mut *tx)
         .await?;
     }
-    schedule_sync::sync(ctx, tx, today).await?;
+    schedule_sync::sync(ctx.org_id, tx, today).await?;
     Ok(from)
 }
 

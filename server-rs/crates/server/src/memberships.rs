@@ -225,7 +225,7 @@ impl MembershipsApi for AppState {
         body: UnpaidSessionsRequest,
     ) -> Result<UnpaidSessionsResponse, AppError> {
         let mut conn = self.db.acquire().await?;
-        read::memberships::unpaid_sessions(&ctx, &mut conn, body.membership_id).await
+        read::memberships::unpaid_sessions((&ctx).into(), &mut conn, body.membership_id).await
     }
 }
 

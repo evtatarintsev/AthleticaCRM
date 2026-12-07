@@ -1,7 +1,7 @@
 //! Тексты задач. Ошибки агрегата задач Kotlin пишет по-русски при любом языке, перевода нет; клиент другой
 //! организации при создании — [`crate::clients::CLIENT_NOT_FOUND`] на языке запроса.
 
-use crate::Text;
+use crate::{Lang, Text};
 
 /// `TASK_NOT_FOUND` из `DbTasks` и карточки задачи.
 pub const TASK_NOT_FOUND: Text = Text {
@@ -35,4 +35,43 @@ pub fn task_permission_denied(id: impl std::fmt::Display) -> String {
 /// `TASK_ALREADY_ASSIGNED` из `DbTask.save`: задачу [id] успели взять.
 pub fn task_already_assigned(id: impl std::fmt::Display) -> String {
     format!("Задача {id} уже назначена другому сотруднику")
+}
+
+/// `Messages.CheckClientTaskTitle`: задача после активации абонемента без участия сотрудника.
+pub const CHECK_CLIENT_TASK_TITLE: Text = Text {
+    ru: "Проверить клиента",
+    en: "Check the client",
+};
+
+/// `Messages.CheckClientTaskDescription`: абонемент [membership] активирован системой, долгов в его группах —
+/// [count].
+pub fn check_client_task_description(lang: Lang, membership: &str, count: usize) -> String {
+    match lang {
+        Lang::Ru => format!(
+            "Абонемент «{membership}» активирован без участия сотрудника. Неоплаченных занятий в группах абонемента: {count}. Погасите долг с абонемента или свяжитесь с клиентом."
+        ),
+        Lang::En => format!(
+            "Membership “{membership}” was activated automatically. Unpaid sessions in its groups: {count}. Repay the debt from the membership or contact the client."
+        ),
+    }
+}
+
+/// `Messages.OverdueJournalTaskTitle`: закрыть журнал занятия группы [group].
+pub fn overdue_journal_task_title(lang: Lang, group: &str) -> String {
+    match lang {
+        Lang::Ru => format!("Закрыть журнал: {group}"),
+        Lang::En => format!("Close the journal: {group}"),
+    }
+}
+
+/// `Messages.OverdueJournalTaskDescription`: занятие группы [group] в [time] прошло, журнал не закрыт.
+pub fn overdue_journal_task_description(lang: Lang, group: &str, time: &str) -> String {
+    match lang {
+        Lang::Ru => format!(
+            "Занятие группы «{group}» {time} прошло, но журнал посещаемости не закрыт. Отметьте посещаемость и проведите занятие."
+        ),
+        Lang::En => format!(
+            "The “{group}” session on {time} is over, but its attendance journal is not closed. Mark attendance and complete the session."
+        ),
+    }
 }

@@ -92,6 +92,8 @@ pub enum ToolError {
     InvalidArgs(String),
     /// Ошибка выполнения: [`AppError::Internal`] — сбой инструмента; прочие (бизнес-ошибки, нарушения
     /// ограничений) модель получает JSON `{"error": код}`, как `catch (e: AppError)` инструментов Kotlin.
+    /// Инструмент с иным ответом на ошибку (`prepare_client` Kotlin добавляет `"field"` — сообщение ошибки)
+    /// собирает его сам и возвращает успехом.
     Failed(AppError),
 }
 

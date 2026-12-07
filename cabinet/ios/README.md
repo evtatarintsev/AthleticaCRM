@@ -14,11 +14,13 @@
 ## Адрес API
 
 Ключ `ApiURL` в `Info.plist` берётся из build setting `ATHLETICA_API_URL` (`Config/Cabinet.xcconfig`):
-по умолчанию прод `https://clients.athletictools.ru/api/`, как у Android. Локальный сервер
-(`mise run server`) — файл `Config/Local.xcconfig` (не коммитится):
+по умолчанию прод `https://clients.athletictools.ru/api/`, как у Android. Локальные серверы — файл
+`Config/Local.xcconfig` (не коммитится) с адресом dev-nginx (`mise run compose`, `mise run server` и
+`mise run server-rs`): его порт 8090 без TLS делит API кабинета между Kotlin и Rust, как
+`clients.athletica.crm` (`dev/nginx/dev.conf`):
 
 ```
-ATHLETICA_API_URL = http:/$()/localhost:8080/api/
+ATHLETICA_API_URL = http:/$()/localhost:8090/api/
 ```
 
 `$()` не даёт `//` стать комментарием xcconfig. Симулятор видит `localhost` машины разработчика;

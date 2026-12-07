@@ -56,6 +56,26 @@ scenario("R06 клиенты: создание, правка, архив, вос
     }),
   );
   const stranger = await otherOrganization();
+  const source = uuidv7();
+  await call(request, "lead-sources/create", { id: source, name: "Сарафан" });
+  const strangerClient = await createClient(stranger.api, "Чужой клиент");
+  snap("источник другой организации", {
+    create: await callError(stranger.api, "clients/create", {
+      id: uuidv7(),
+      name: "Чужой",
+      gender: "MALE",
+      leadSourceId: source,
+    }),
+    edit: await callError(stranger.api, "clients/edit", {
+      id: strangerClient,
+      name: "Чужой клиент",
+      gender: "MALE",
+      leadSourceId: source,
+    }),
+  });
+  expect(
+    (await call(stranger.api, "clients/detail", { id: strangerClient })).leadSourceId,
+  ).toBeNull();
   snap(
     "карточка клиента другой организации",
     await callError(stranger.api, "clients/detail", { id }),
@@ -87,6 +107,17 @@ scenario("R07 клиент в группах: добавить и убрать",
       clientIds: [clientId],
       groupId: foreignGroup,
     }),
+  );
+  snap(
+    "клиент другой организации в группу",
+    await callError(stranger.api, "clients/add-to-group", {
+      clientIds: [clientId],
+      groupId: foreignGroup,
+    }),
+  );
+  snap(
+    "клиент другой организации в группы",
+    await callError(stranger.api, "clients/add-to-groups", { clientId, groupIds: [foreignGroup] }),
   );
   expect((await call(request, "clients/detail", { id: clientId })).groups).toHaveLength(1);
 });
@@ -174,6 +205,12 @@ scenario("R10 заметки клиента", async ({ owner, request }) => {
     await callError(coach.api, "clients/notes/edit", { noteId, text: "Исправил" }),
   );
   snap("удаление чужой заметки", await callError(coach.api, "clients/notes/delete", { noteId }));
+  const stranger = await otherOrganization();
+  snap(
+    "заметка клиенту другой организации",
+    await callError(stranger.api, "clients/notes/add", { clientId, text: "Чужая" }),
+  );
+  expect((await call(stranger.api, "clients/notes/list", { clientId })).notes).toHaveLength(0);
 
   snap("после удаления", await call(request, "clients/notes/delete", { noteId }));
 });
@@ -247,4 +284,64 @@ scenario("R12 загрузка файла отдаётся по выданной
   expect(large.status()).toBe(413);
   const stranger = await otherOrganization();
   snap("файл другой организации", await callError(stranger.api, "upload/info", { id }));
+
+  const client = await createClient(stranger.api, "Чужой клиент");
+  const coach = uuidv7();
+  await call(stranger.api, "employees/create", { id: coach, name: "Чужой тренер" });
+  const task = uuidv7();
+  await call(stranger.api, "tasks/create", {
+    id: task,
+    title: "Чужая задача",
+    description: "",
+    clientId: null,
+    dueDate: null,
+    dueDateEnd: null,
+  });
+  await call(stranger.api, "org/medical-certificates/update", { enabled: true });
+  snap("файл другой организации в командах", {
+    clientCreate: await callError(stranger.api, "clients/create", {
+      id: uuidv7(),
+      name: "С чужим аватаром",
+      gender: "MALE",
+      avatarId: id,
+    }),
+    clientEdit: await callError(stranger.api, "clients/edit", {
+      id: client,
+      name: "Чужой клиент",
+      gender: "MALE",
+      avatarId: id,
+    }),
+    docAttach: await callError(stranger.api, "clients/docs/attach", {
+      docId: uuidv7(),
+      clientId: client,
+      uploadId: id,
+      name: "Договор",
+    }),
+    medicalCertificate: await callError(stranger.api, "clients/medical-certificate/set", {
+      clientId: client,
+      validUntil: tomorrowInOrg(),
+      uploadId: id,
+    }),
+    employeeCreate: await callError(stranger.api, "employees/create", {
+      id: uuidv7(),
+      name: "С чужим аватаром",
+      avatarId: id,
+    }),
+    employeeUpdate: await callError(stranger.api, "employees/update", {
+      id: coach,
+      name: "Чужой тренер",
+      avatarId: id,
+    }),
+    profile: await callError(stranger.api, "auth/me/update", {
+      name: "Чужой владелец",
+      avatarId: id,
+    }),
+    taskAttach: await callError(stranger.api, "tasks/attach", { taskId: task, uploadId: id }),
+  });
+  const detail = await call(stranger.api, "clients/detail", { id: client });
+  expect([detail.avatarId, detail.docs, detail.medicalCertificate?.state]).toEqual([
+    null,
+    [],
+    { type: "missing" },
+  ]);
 });

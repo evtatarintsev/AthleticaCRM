@@ -215,21 +215,24 @@ rooms (id, org_id, name, capacity)
 ```
 
 ### Enum Status
-```kotlin
-enum class MembershipStatus { PENDING_PAYMENT, ACTIVE, EXPIRED, EXHAUSTED, CANCELLED }
-enum class AttendanceStatus { ATTENDED, NO_SHOW, CANCELLED }
-enum class SessionStatus { SCHEDULED, COMPLETED, CANCELLED }
-enum class MembershipPlanType { CLASSIC, UNLIMITED, DROPIN, PACKAGE }
+```rust
+enum MembershipStatus { PendingPayment, Active, Expired, Exhausted, Cancelled }
+enum AttendanceStatus { Attended, NoShow, Cancelled }
+enum SessionStatus { Scheduled, Completed, Cancelled }
+enum MembershipPlanType { Classic, Unlimited, Dropin, Package }
 ```
 
 ### Фоновые процессы (Schedulers)
-```kotlin
+```text
 // Каждый день 00:00 UTC
 ExpireMembershipsScheduler
 
 // Каждый день (генерирование на неделю вперед)
 GenerateSessionsScheduler
 ```
+
+Реализованные периодические задачи — `server/crates/server/src/workers/` (`memberships`, `overdue-journals`,
+`schedule-sync`; см. `server/README.md`, «Воркеры»).
 
 ### API Endpoints (примеры)
 ```
@@ -256,14 +259,14 @@ POST   /api/groups/{groupId}/instances/generate
 ## ✅ Checklist перед началом разработки
 
 - [ ] Обсудить 5 вопросов для обсуждения (в PLANNING_SUMMARY.md)
-- [ ] Создать миграции БД (Flyway scripts)
-- [ ] Создать Kotlin data classes для Request/Response
+- [ ] Создать миграции БД (`server/migrations/NNNN_*.sql`)
+- [ ] Описать модели запросов и ответов в спеке `typespec/main.tsp`
 - [ ] Создать Enum для Status полей
 - [ ] Создать Error codes (e.g., PLAN_*, MEMBERSHIP_*)
 - [ ] Создать контрактные тесты для API
 - [ ] Настроить fixtures для интеграционных тестов
 - [ ] Создать OpenAPI спецификацию
-- [ ] Выбрать инструмент для Background Jobs (e.g., Quartz, Spring Scheduler)
+- [ ] Зарегистрировать периодическую задачу в `Workers` (`server/crates/server/src/workers/`)
 - [ ] Выбрать инструмент для Notifications (e.g., WebSocket, Firebase, Kafka)
 
 ---

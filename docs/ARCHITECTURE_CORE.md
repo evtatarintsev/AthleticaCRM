@@ -232,7 +232,11 @@ CREATE INDEX idx_attendance_client_date ON attendance(client_id, attended_at);
 - **Или:** Использовать версионирование (version field) и optimistic locking
 
 ### Фоновые процессы (scheduler)
-```kotlin
+
+Псевдокод первоначального плана; реализованные задачи — `server/crates/server/src/workers/` (см. `server/README.md`,
+«Воркеры»).
+
+```text
 // Каждый день в 00:00 UTC
 ExpireMembershipsScheduler {
     UPDATE memberships
@@ -391,51 +395,50 @@ Response:
 ## 10. Клиентский контур (кабинет клиента)
 
 Кабинет клиента (`cabinet/web/`, хост `clients.<домен>`) — отдельный от сотрудников контур со своими
-токенами, контекстами и маршрутами `/api/client-app/*`. Требования — `openspec/changes/client-cabinet-web`.
+токенами, контекстами и маршрутами `/api/client-app/*`. Требования — `openspec/changes/archive/2026-11-27-client-cabinet-web`.
 
-### Контексты вне `RequestContext`
+### Контексты кабинета (`athletica_core::auth`)
 
-- `ClientAccountContext(accountId, sessionId, lang)` (`core/ClientAccountContext.kt`) — из клиентского
-  токена. У аккаунта нет организации, поэтому это **не** вариант `sealed interface RequestContext`:
-  функции с `context(ctx: RequestContext)` по типам не вызываются из клиентских маршрутов, и клиент не
-  попадает в аудит под видом сотрудника или системы.
-- `ClientProfileContext(accountId, sessionId, orgId, clientId, currency, lang)` (`core/ClientProfileContext.kt`) —
-  для запросов по конкретному клиенту; routes строят его только через `ClientProfileContexts.profile`, который
-  проверяет подключённый доступ (иначе `CLIENT_NOT_FOUND`). Проекции данных клиента в `read/clientapp/`
-  принимают его и повторяют ту же проверку в своём SQL предикатом `ClientProfileContexts.CONNECTED_ACCESS_IDS`
-  (статус `CONNECTED`, номер аккаунта, кабинет включён, клиент не в архиве); его же используют команды от имени
-  клиента — например, `touch` времени последней активности доступа. Приглашения и список профилей аккаунта
-  принимают `ClientAccountContext`.
-- Записи в другие домены (задачи и т. п.) клиентский контур делает в `SystemRequestContext`
-  организации через `SystemContexts.forOrg`, с аккаунтом клиента в данных события аудита.
+- `ClientAccountCtx { account_id, session_id, lang }` — из клиентского токена. У аккаунта нет организации,
+  поэтому это **не** `EmployeeCtx` и не вариант `Actor`: функции домена, принимающие контекст сотрудника, по
+  типам не вызываются из маршрутов кабинета, и клиент не попадает в аудит под видом сотрудника или системы.
+- `ClientProfileCtx { account_id, session_id, org_id, client_id, currency, lang }` — для запросов по конкретному
+  клиенту; реализации `XxxApi` строят его только через `server::auth::client_profile`, которая проверяет
+  подключённый доступ (иначе `CLIENT_NOT_FOUND`). Проекции данных клиента в `read::clientapp` принимают его и
+  повторяют ту же проверку в своём SQL подзапросом `CONNECTED_ACCESS_IDS` (статус `CONNECTED`, номер аккаунта,
+  кабинет включён, клиент не в архиве); его же используют команды от имени клиента — например, отметка времени
+  последней активности доступа. Приглашения и список профилей аккаунта принимают `ClientAccountCtx`.
+- Записи в другие домены (задачи и т. п.) кабинет делает от имени системы организации — `SystemCtx` из
+  `domain::org::system_ctx` (`Actor::System`), с аккаунтом клиента в данных записи аудита.
 
 ### Токены и cookie
 
-- `ClientAppJwtConfig` (`security/`): тот же ключ `jwt.secret`, но аудитория `athletica-client-app`
-  вместо `athletica-crm-users` — верификатор CRM не принимает клиентский токен, и наоборот.
-  Access — 15 минут, refresh — 60 дней (`clientApp` в `application.conf`).
-- Провайдер `client-jwt` (`Application.kt`) читает только cookie `client_app_access_token`
-  (заголовок `Authorization` добавят мобильные приложения) и пропускает запрос, только пока жив сеанс
+- Токены кабинета подписывает тот же `JWT_SECRET`, что токены сотрудников, но с аудиторией
+  `athletica-client-app` вместо `athletica-crm-users` (`server/crates/server/src/auth/jwt.rs`) — проверка CRM не
+  принимает клиентский токен, и наоборот. Access — 15 минут, refresh — 60 дней (`CLIENT_ACCESS_TOKEN_TTL`,
+  `CLIENT_REFRESH_TOKEN_TTL` в `server/crates/server/src/auth/mod.rs`).
+- Схема `ClientJwt` (`AuthResolver::client_account`) читает cookie `client_app_access_token`, затем заголовок
+  `Authorization: Bearer` мобильных приложений, и пропускает запрос, только пока жив сеанс
   `client_app_sessions` из claim `sid`; иначе 401.
 - Cookie HttpOnly, `SameSite=Strict`, без `Domain`, `Secure` вне режима разработки: access — на путь
   `/api/client-app`, refresh (`client_app_refresh_token`) — только на `/api/client-app/auth/refresh`.
   Имена отличаются от cookie CRM, поэтому сеансы CRM и кабинета в одном браузере независимы.
-- Сеансы `DbClientAppSessions` устроены как `DbAuthSessions`: ротация refresh с окном 60 с, повторное
-  предъявление заменённого токена позже окна удаляет сеанс.
+- Сеансы `domain::clientapp::sessions` устроены как сеансы сотрудников `domain::auth::sessions`: ротация refresh
+  с окном 60 с, повторное предъявление заменённого токена позже окна удаляет сеанс.
 
 ### Вход кодом в Telegram и звонком
 
-- `usecases/clientapp/ClientAppSignIn`: запрос кода и звонка, вход, обновление, выход. Попытки — строки
-  `DbClientAppCodes` со способом (`TELEGRAM` или `CALL`) и исходом отправки: код хранится хэшем SHA-256 от
-  `id` строки и кода, проверка действует 5 минут, у кода 5 попыток, лимиты 60 с / 5 в час / 10 в сутки
-  на номер общие для кодов и звонков. Ответы одинаковы для любого номера.
-- Код в Telegram доставляет `VerificationCodeDelivery` в фоне (`Di.backgroundScope`) после ответа через
-  `TelegramVerificationCodeSender` и Telegram Gateway платформы (токен из конфигурации). В режиме
-  разработки вместо него `LoggingVerificationCodeSender` пишет код в лог.
-- Звонок: `request-call` синхронно запускает проверку `CallCheck` (`infra/smsru`, sms.ru `callcheck`; на стенде
-  e2e — заглушка sms.ru в WireMock), а `login` без кода опрашивает её статус не чаще раза в 2 с и входит
-  под блокировкой строки попытки.
-- Оплата — `VerificationBilling`: плательщик — организация в рублях с включённым кабинетом, доступом номера
-  и балансом выше минус порога долга, с самым свежим приглашением. Списание — `OrgBalance.charge`
+- `domain::clientapp::sign_in` (`SignIn`): запрос кода и звонка, вход, обновление, выход. Попытки — строки
+  `client_app_codes` (`domain::clientapp::codes`) со способом (`TELEGRAM` или `CALL`) и исходом отправки: код
+  хранится хэшем SHA-256 от `id` строки и кода, проверка действует 5 минут, у кода 5 попыток, лимиты 60 с / 5 в час
+  / 10 в сутки на номер общие для кодов и звонков. Ответы одинаковы для любого номера.
+- Код в Telegram доставляет `sign_in::deliver` в фоновой задаче после ответа через трейт
+  `VerificationCodeSender` — `TelegramGatewaySender`, Telegram Gateway платформы (`server/crates/server/src/telegram_gateway.rs`,
+  токен из конфигурации). В отладочной сборке вместо него `LoggingCodeSender` пишет код в лог.
+- Звонок: `request-call` синхронно запускает проверку через трейт `CallCheck` (`SmsRuCallCheck` в
+  `server/crates/server/src/smsru.rs`, sms.ru `callcheck`; на стенде e2e — заглушка sms.ru в WireMock), а `login`
+  без кода опрашивает её статус не чаще раза в 2 с и входит под блокировкой строки попытки.
+- Оплата — `domain::clientapp::billing`: плательщик — организация в рублях с включённым кабинетом, доступом номера
+  и балансом выше минус порога долга, с самым свежим приглашением. Списание — `domain::org_balance::charge`
   (тип `login_verification`) за отправленный код и подтверждённый звонок; переход через порог шлёт
-  владельцу `ClientAppLoginSuspended`.
+  владельцу уведомление `ClientAppLoginSuspended`.

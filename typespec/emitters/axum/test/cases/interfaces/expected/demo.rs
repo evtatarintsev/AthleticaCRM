@@ -1,0 +1,32 @@
+// Сгенерировано эмиттером typespec-axum-emitter из спеки TypeSpec; не редактировать.
+//! Операции `Demo`.
+
+use athletica_core::errors::AppError;
+use axum::Router;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::response::Response;
+use axum::routing::{get};
+use crate::support::{self, Call};
+use std::sync::Arc;
+use super::models::*;
+
+pub trait DemoApi: Send + Sync + 'static {
+    fn health(&self, call: &mut Call) -> impl Future<Output = Result<String, AppError>> + Send;
+}
+
+/// Маршруты [`DemoApi`]: контекст по схеме аутентификации — до разбора запроса, ошибки — ответы [`AppError`].
+pub fn demo_routes<S: DemoApi>(api: Arc<S>) -> Router {
+    Router::new()
+        .route(
+            "/health",
+            get({
+                let api = Arc::clone(&api);
+                move |request: Request| async move {
+                    let (mut call, _) = Call::new(request);
+                    let result = api.health(&mut call).await?;
+                    Ok::<Response, AppError>(support::text_response(call, StatusCode::OK, result))
+                }
+            }),
+        )
+}

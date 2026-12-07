@@ -1,0 +1,8 @@
+{
+  "output-dir": "out",
+  "auth-resolver": "example::auth::Resolver",
+  "auth-contexts": {
+    "ClientJwt": { "context": "example::auth::ClientContext", "resolve": "client" },
+    "StaffJwt": { "context": "example::auth::StaffContext", "resolve": "staff" }
+  }
+}

@@ -1,17 +1,17 @@
 # Спека API и эмиттеры
 
 Спека HTTP API на [TypeSpec](https://typespec.io) и собственные эмиттеры, которые генерируют
-по ней код сервера и клиентов. Цель — spec-first: роуты и схемы описываются здесь, а не в Kotlin.
+по ней код сервера и клиентов. Цель — spec-first: роуты и схемы описываются здесь, а не в коде сервера.
 
 Из спеки генерируются zod-контракты `crm/web/` и `cabinet/web/`, клиенты API Android-кабинета
-(`cabinet/android/.../api/generated`) и iOS-кабинета (`cabinet/ios/Cabinet/API/Generated`), Kotlin-модели сервера
-(`server/src/main/kotlin/org/athletica/crm/api/generated/models`) и роуты Ktor: на каждый `interface`
-спеки — `XxxApi.kt` с интерфейсом и функцией `Route.xxxRoutes(api, …)` в `server/.../api/generated`.
-Сервер только реализует интерфейсы (`routes/*Routes.kt`) и подключает роуты в `Application.kt`.
-Вне спеки — только вебхук ЮKassa: его подпись проверяется по сырому телу до разбора.
+(`cabinet/android/.../api/generated`) и iOS-кабинета (`cabinet/ios/Cabinet/API/Generated`) и код сервера:
+модели serde, трейты `XxxApi` и роутеры axum в `server/crates/api/src/generated`.
+Сервер только реализует трейты (`server/crates/server/src/*.rs`) и подключает роутеры.
+Вне спеки — вебхук ЮKassa `POST /api/checkout/yookassa` (телу не доверяет: платёж перепроверяется у шлюза) и
+тестовые хуки стенда e2e `/api/test/…` (`server/crates/server/src/test_hooks.rs`).
 
 Сгенерированный код хранится в репозитории для всех целей: изменение спеки видно в диффе PR
-вместе с его последствиями, а Gradle, Docker и фронтенды собираются без Node и TypeSpec. CI
+вместе с его последствиями, а сервер, Docker и фронтенды собираются без Node и TypeSpec. CI
 (job `contracts`) перегенерирует код и падает, если он отличается от закоммиченного.
 
 ## Структура
@@ -19,9 +19,9 @@
 | Путь | Что это |
 |---|---|
 | `main.tsp` | Спека: модели, scalar'ы и операции, сгруппированные в `interface` по сущностям |
-| `bindings/kotlin.tsp` | Привязки `@@kotlinType`: типы спеки, которые уже есть в Kotlin (`server/.../core`), не генерируются |
+| `bindings/rust.tsp` | Привязки `@@rustType`: типы спеки, которые уже есть в крейте `athletica-core` (`server/crates/core`), не генерируются |
 | `tspconfig.yaml` | Опции эмиттеров; какой эмиттер запускать, выбирает команда (`--emit`) |
-| `emitters/ktor/` | Эмиттер Kotlin/Ktor: модели, интерфейсы `<Сущность>Api` и `Route.<сущность>Routes()` на каждый `interface` |
+| `emitters/axum/` | Эмиттер Rust/axum: `models.rs`, на каждый `interface` — трейт `XxxApi` и `xxx_routes()` |
 | `emitters/zod/` | Эмиттер TypeScript: zod-схемы и манифест `endpoints` — `contracts.ts` веб-клиента и кабинета |
 | `emitters/kotlin-client/` | Эмиттер Kotlin-клиента: модели и `CabinetApi` на Ktor client для `cabinet/android/` |
 | `emitters/swift-client/` | Эмиттер Swift-клиента: модели и `CabinetApi` поверх транспорта приложения для `cabinet/ios/` |
@@ -32,7 +32,7 @@
 ## Команды
 
 ```bash
-mise run generate:server   # Kotlin: модели, интерфейсы и роуты (server/.../api/generated)
+mise run generate:server   # Rust: модели, трейты и роутеры axum (server/crates/api/src/generated)
 mise run generate:clients  # zod: crm/web/ и cabinet/web/src/api/generated/contracts.ts (= npm run contracts)
 mise run generate:fuzz     # OpenAPI для фаззера: e2e/openapi/openapi.json
 mise run generate:android  # Kotlin-клиент: cabinet/android/app/src/main/kotlin/org/athletica/cabinet/api/generated
@@ -46,6 +46,36 @@ mise run typespec-test     # golden-тесты эмиттеров
 ```bash
 cd typespec/emitters/<эмиттер> && npm run build && UPDATE=1 node --test dist/test/*.test.js
 ```
+
+## Сервер (axum)
+
+Эмиттер `typespec-axum-emitter` компилирует `bindings/rust.tsp` (спека плюс привязки) и пишет в
+`server/crates/api/src/generated` (опции — `typespec-axum-emitter` в `tspconfig.yaml`):
+
+- `mod.rs` и `models.rs` — модели всех схем спеки: `struct` с `Serialize`/`Deserialize` на model, `enum` с
+  `#[serde(rename)]` на enum, `enum` с `#[serde(tag = …)]` на `@discriminated` union (дискриминатор пишет
+  union; у варианта своего поля-дискриминатора нет), `#[serde(untagged)]` на union scalar'ов. JSON — как
+  `serverJson`: в ответе все поля, пустые — `null`; `x?: T = v` — поле со значением по умолчанию, `x?: T` —
+  `Option` с `None` по умолчанию, обязательное `T | null` — `Option`, которое нельзя пропустить;
+  `Record<T>` — `IndexMap`. Модель с дефолтом `#{}` получает `Default`.
+- `<группа>.rs` на каждый `interface` (или namespace операций вне interface) — `pub trait <Группа>Api` и
+  `pub fn <группа>_routes(api, auth) -> Router`. Метод получает `&mut Call` (запрос и заголовки ответа), контекст схемы аутентификации и параметры: query, path и заголовки — по отдельности
+  (`@query x?: T = v` уже с дефолтом), тело — моделью, multipart — `axum::extract::Multipart`. Роутер
+  строит контекст резолвером (`auth-resolver`, метод из `auth-contexts`) до разбора запроса и отвечает
+  `void` — `void-status` с `{}` (`void-body: unit`), байтами — `Vec<u8>`, остальным — JSON.
+
+Тип, который уже есть в `core`, привязывается в `bindings/rust.tsp`:
+
+```tsp
+@@rustType(Athletica.ClientId, "athletica_core::ids::ClientId");
+```
+
+Непривязанный тип эмиттер генерирует сам — вместо типа `core`; полный список привязок проверяет golden-тест
+`emitters/axum/test/bindings.test.ts` (обновить: `UPDATE=1`, как остальные golden-файлы). `LocalDate`,
+`LocalTime` и `Instant` привязаны к строгим типам `athletica_core::time` (форматы kotlinx-datetime прежнего
+Kotlin-сервера; serde jiff принимает больше). Привязанный тип не генерируется: код ссылается на указанный тип,
+query/path/header-параметры разбираются им же; у привязанного union не генерируются и варианты. Сгенерированный
+код — `server/README.md`, «Сгенерированный код».
 
 ## Контракты фронтендов (zod)
 
@@ -110,22 +140,10 @@ query-параметр не scalar), — ошибка эмиттера, а не 
 
 ## Дефолты полей
 
-`x?: T = v` — поле со значением по умолчанию: в Kotlin `val x: T = v` (непустое), в zod-запросе
+`x?: T = v` — поле со значением по умолчанию: в Rust и Kotlin-клиенте — значение по умолчанию, в zod-запросе
 необязательное, в ответе обязательное. `x?: T` без значения — `T? = null`. Дефолт-объект пишется
 только как `#{}` (модель со своими дефолтами), значение привязанного scalar'а строится его
 smart constructor'ом: `horizon?: WidgetHorizon = 30` → `WidgetHorizon.from(30)`.
-
-## Привязка к существующим типам
-
-Тип спеки, у которого в Kotlin уже есть класс (id, `Money`, value-класс с инвариантом, доменный enum,
-дискриминированный union), привязывается в `bindings/kotlin.tsp`:
-
-```tsp
-@@kotlinType(Athletica.ClientId, "org.athletica.crm.core.entityids.ClientId");
-```
-
-Такой тип не генерируется; код ссылается на указанный класс, а query/path/header-параметры
-разбираются его сериализатором. У привязанного union не генерируются и варианты.
 
 ## Документ для фаззера
 
@@ -149,17 +167,17 @@ using TypeSpec.Fuzz;
 
 ## Аутентификация
 
-`@useAuth(Схема)` на операции, interface или namespace оборачивает сгенерированный роут в
-`authenticate("Схема")`: имя модели схемы (`model ClientJwt is BearerAuth`) — имя провайдера Ktor.
+`@useAuth(Схема)` на операции, interface или namespace закрывает сгенерированный роут схемой: имя модели
+схемы (`model ClientJwt is BearerAuth`) — ключ опции `auth-contexts`.
 Namespace `Crm` и `Cabinet` закрыты по умолчанию (`EmployeeJwt`, `ClientJwt`), публичные операции
 помечены `@useAuth(NoAuth)`. Необязательная аутентификация (`A | NoAuth`) пока не поддерживается.
 
-Опция `auth-contexts` в `tspconfig.yaml` сопоставляет схеме тип контекста: методы её операций получают
-`context(ctx: EmployeeRequestContext)` (или `ClientAccountContext`), а `Route.xxxRoutes(api, employeeJwt)`
-принимает функцию, которая строит контекст из запроса.
+Опция `auth-contexts` в `tspconfig.yaml` сопоставляет схеме тип контекста и метод резолвера: методы её операций
+получают `EmployeeCtx` (или `ClientAccountCtx`), а роутер строит его резолвером (`auth-resolver`) до разбора запроса.
 
 ## Известные ограничения
 
-- Реализация интерфейса, которую забыли подключить в `Application.kt`, компилятором не ловится:
-  маршрут просто отвечает 404.
+- Роутер, который забыли подключить в сервере, компилятором не ловится: маршрут просто отвечает 404.
 - Mobile пока не собирается: ему нужны свои модели из спеки (namespace `Cabinet`).
+- Эмиттер axum не поддерживает cookie-параметры и схему аутентификации без записи в `auth-contexts` —
+  это ошибка эмиттера, а не молчаливый пропуск.

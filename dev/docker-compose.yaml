@@ -4,6 +4,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      # кабинет клиента по HTTP для мобильных кабинетов (dev/nginx/dev.conf)
+      - "8090:8090"
     volumes:
       - ./nginx/dev.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/certs:/etc/nginx/certs:ro

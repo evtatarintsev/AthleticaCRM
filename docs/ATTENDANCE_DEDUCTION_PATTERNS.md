@@ -4,6 +4,10 @@
 **Статус:** Анализ и рекомендация  
 **Дата:** 2026-04-11
 
+Код в блоках ниже — псевдокод анализа, а не код сервера. Реализовано списание по варианту B: сверка
+`domain::memberships::reconcile_debit` (`server/crates/domain/src/memberships/`) по событиям проведения и отметок,
+воркер — `server/crates/server/src/workers/memberships.rs`.
+
 ---
 
 ## 📌 Проблема
@@ -42,7 +46,7 @@
 ### Проблемы этого подхода
 
 #### Проблема 1: Каскадные откаты
-```kotlin
+```text
 // Сценарий: У клиента последнее занятие
 CheckinClient("ivanov") // balance было 1
   → balance = 0
@@ -63,7 +67,7 @@ CancelCheckin(attendanceId)
 **Результат:** Асинхронные эффекты (notifications, tasks) создают рассогласованность. Нужен механизм отката.
 
 #### Проблема 2: Race condition при последнем занятии
-```kotlin
+```text
 // Два тренера одновременно отмечают одно и то же занятие
 Thread 1: CheckinClient("ivanov")  // balance 1 → 0, exhausted ✓
 Thread 2: CheckinClient("ivanov")  // balance 0 → -1 ✗ NEGATIVE BALANCE!
@@ -118,7 +122,7 @@ Thread 2: CheckinClient("ivanov")  // balance 0 → -1 ✗ NEGATIVE BALANCE!
 ### Преимущества этого подхода
 
 ✅ **Отсутствие каскадных откатов**
-```kotlin
+```text
 // Клиент отметил не того? Просто удалите Attendance из черновика
 RemoveAttendance(attendanceId)  // No side effects!
 
@@ -126,7 +130,7 @@ RemoveAttendance(attendanceId)  // No side effects!
 ```
 
 ✅ **Транзакция "всё или ничего"**
-```kotlin
+```text
 // CompleteSession выполняется одной транзакцией
 transaction {
     instanceRepo.updateStatus(COMPLETED)
@@ -142,7 +146,7 @@ transaction {
 ```
 
 ✅ **Избавление от race conditions**
-```kotlin
+```text
 // Список зарегистрированных клиентов создан на МОМЕНТ CheckinClient
 // Даже если кто-то случайно нажмет дважды:
 CheckinClient("ivanov")  // Attendance #1 created
@@ -168,7 +172,7 @@ Membership.balance всегда отражает ИСТИНУ только в mo
 ```
 
 ✅ **Легче откатить целое занятие**
-```kotlin
+```text
 // Тренер заболел, нужно отменить все занятие:
 CancelSession(sessionId)
   ├─ Session.status = CANCELLED
@@ -228,7 +232,7 @@ for (attendance in attendances) {
 
 ### Примерная реализация
 
-```kotlin
+```text
 // Поток B (отложенное списание)
 
 // ============================================
@@ -462,7 +466,7 @@ const instance = {
 ## ⚠️ Edge cases Варианта B
 
 ### Case 1: Абонемент истекает между CheckIn и CompleteSession
-```kotlin
+```text
 // 10:00 CheckinClient("ivanov")
 //   ✓ Membership.status = ACTIVE
 //   ✓ Attendance.status = REGISTERED
@@ -481,7 +485,7 @@ const instance = {
 ```
 
 ### Case 2: Удаление клиента из Session между CheckIn и Complete
-```kotlin
+```text
 // Тренер отметил Ивана
 // Админ удалил Ивана из группы
 // При CompleteSession пытаемся списать с удалённого membership
@@ -492,7 +496,7 @@ const instance = {
 ```
 
 ### Case 3: Баланс стал отрицательным (двойная ошибка)
-```kotlin
+```text
 // Теоретически невозможно в Варианте B (single transaction)
 // Но если всё равно:
 if (membership.balance < 0) {

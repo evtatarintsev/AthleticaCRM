@@ -12,6 +12,8 @@
 - ⚡ [`docs/QUICK_REFERENCE.md`](./docs/QUICK_REFERENCE.md) — быстрая справка для разработчиков
 
 **Другие документы**:
+- [`server/README.md`](./server/README.md) — сервер API на Rust: крейты, команды, тесты, воркеры, схема базы
+- [`docs/cli.md`](./docs/cli.md) — командная строка сервера (`serve`, `admin …`)
 - [`docs/ledger.md`](./docs/ledger.md) — главная книга, кассы, продажи и баланс клиентов
 - [`docs/employee-access-flow.md`](./docs/employee-access-flow.md) — доступы сотрудников
 
@@ -21,10 +23,10 @@
 
 Dev-окружение лежит в `dev/`: compose (`dev/docker-compose.yaml`), конфиг dev-nginx и сертификаты.
 Dev-nginx отдаёт лендинг на `athletica.crm` и проксирует CRM на
-`app.athletica.crm` — фронт (Vite, :5173) и API (Ktor, :8080), — а также RustFS по HTTPS на самоподписанном сертификате. HTTPS нужен, чтобы страница была secure context
+`app.athletica.crm` — фронт (Vite, :5173) и API (сервер на Rust, :8081), — а также RustFS по HTTPS на самоподписанном сертификате. HTTPS нужен, чтобы страница была secure context
 (без него в браузере нет `crypto.randomUUID`, `navigator.clipboard` и т.п.).
 
-0. Java и Node ставит [mise](https://mise.jdx.dev): `mise trust && mise install`
+0. Rust, Node и Java (для Android-кабинета) ставит [mise](https://mise.jdx.dev): `mise trust && mise install`
    (список задач — `mise tasks`).
 1. Переменные окружения — в `[env]` файла `mise.local.toml` в корне (в git не попадает). mise
    передаёт их в `mise run compose` и `mise run server`, а в обычном шелле — после `mise activate`.
@@ -33,10 +35,11 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
    ```bash
    cp mise.local.toml.example mise.local.toml
    ```
-   Полный список переменных сервера с умолчаниями — `server/src/main/resources/application.conf`.
+   Полный список переменных сервера с умолчаниями — `server/crates/server/src/config.rs`
+   (перечень — `server/README.md`, «Запуск»).
 2. Хосты в `/etc/hosts`:
    ```
-   127.0.0.1 athletica.crm app.athletica.crm minio.athletica.crm console.minio.athletica.crm
+   127.0.0.1 athletica.crm app.athletica.crm clients.athletica.crm minio.athletica.crm console.minio.athletica.crm
    ```
 3. Сертификат (кладётся в `dev/nginx/certs/`, в git не попадает; перевыпустить, если в нём нет
    `app.athletica.crm`):
@@ -44,7 +47,7 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
    ./dev/nginx/gen-dev-cert.sh
    ```
 4. Добавить сертификат в доверенные (macOS) — без этого браузер покажет предупреждение,
-   а Ktor не сможет подписывать ссылки на файлы через `https://minio.athletica.crm`:
+   а сервер не сможет подписывать ссылки на файлы через `https://minio.athletica.crm`:
    ```bash
    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain dev/nginx/certs/dev.crt
    ```
@@ -60,6 +63,8 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
    ```bash
    mise run server
    ```
+   Сервер (`server/`, порт 8081) на старте применяет миграции базы; dev-nginx отправляет на него всё `/api/`
+   (`dev/nginx/dev.conf`). Сервер, фронтенд и кабинет разом — `mise run all`.
    Ссылки в письмах подтверждения email и сброса пароля берутся из `CRM_PUBLIC_URL`.
    По умолчанию это `https://app.athletica.crm` (dev-nginx). Для другого адреса CRM задайте
    переменную перед запуском сервера; в production Compose по умолчанию использует `https://app.${DOMAIN}`.
@@ -72,7 +77,7 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
 #### Переход со старой раскладки
 
 Каталоги переехали: `web/` → `crm/web/`, `cabinet/` → `cabinet/web/`, dev-окружение → `dev/`,
-файлы деплоя → `deploy/`, Gradle → `server/`. Неотслеживаемые артефакты остаются по старым путям,
+файлы деплоя → `deploy/`. Неотслеживаемые артефакты остаются по старым путям,
 их нужно удалить один раз (проверить список — `git clean -ndX`):
 ```bash
 git clean -fdX web cabinet/node_modules cabinet/dist nginx bin mobile .gradle build .kotlin
@@ -81,6 +86,9 @@ Compose-проект по-прежнему называется по катал�
 `mise.toml`), поэтому тома и данные сохраняются, а у каждого worktree своё окружение. Запускать
 compose нужно через `mise run compose` (или в шелле с `mise activate`): голый `docker compose` в `dev/`
 назовёт проект `dev`. Сертификат перевыпускается командой из шага 3.
+
+Dev-базу, созданную прежним сервером на Kotlin, сервер на Rust не примет (нет журнала миграций
+`_sqlx_migrations`): её один раз пересоздают или помечают — `deploy/DEPLOY.md`, раздел 9.
 
 ---
 

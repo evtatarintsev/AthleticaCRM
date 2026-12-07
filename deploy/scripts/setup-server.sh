@@ -265,9 +265,6 @@ if [ "$REUSE_ENV" = "no" ]; then
     if confirm "Тестовый режим ЮKassa?" y; then YOOKASSA_TEST_MODE=true; else YOOKASSA_TEST_MODE=false; fi
     YOOKASSA_RETURN_URL="https://app.$DOMAIN/settings/org-balance/complete"
 
-    printf '\n'
-    hint "Sentry/GlitchTip DSN — сбор ошибок сервера. Необязательно, можно оставить пустым."
-    SENTRY_DSN=$(ask "Sentry DSN" "")
 
     mkdir -p "$ENV_BACKUP_DIR"
     chmod 700 "$ENV_BACKUP_DIR"
@@ -296,7 +293,6 @@ SMTP_HOST=$SMTP_HOST
 SMTP_USERNAME=$SMTP_USERNAME
 SMTP_PASSWORD=$SMTP_PASSWORD
 SMTP_FROM_ADDRESS=$SMTP_FROM_ADDRESS
-SENTRY_DSN=$SENTRY_DSN
 
 YOOKASSA_SHOP_ID=$YOOKASSA_SHOP_ID
 YOOKASSA_SECRET_KEY=$YOOKASSA_SECRET_KEY

@@ -1,0 +1,1 @@
+{ "output-dir": "server/generated", "support": "crate::http" }

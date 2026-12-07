@@ -107,7 +107,7 @@ server {
     # Страницы CRM нельзя встраивать в чужие сайты; исключение — виджет расписания ниже
     add_header Content-Security-Policy "frame-ancestors 'none'" always;
 
-    # Ход помощника с вложениями длится до 180 с (распознавание фото и подготовка импорта)
+    # Ход помощника с вложениями длится до 180 с (распознавание фото и подготовка импорта).
     location /api/assistant/ {
         resolver           127.0.0.11 valid=10s;
         set $upstream      http://server:8080;
@@ -119,6 +119,8 @@ server {
         proxy_read_timeout 190s;
     }
 
+    # Публичные маршруты входа и регистрации — со своими лимитами частоты; regex-location-ы выбираются раньше
+    # общего prefix-блока /api/ ниже.
     location ~ ^/api/auth/(login|branches)$ {
         limit_req          zone=crm_login burst=20 nodelay;
         limit_req_status   429;
@@ -143,6 +145,13 @@ server {
         proxy_set_header   X-Forwarded-Proto $scheme;
     }
 
+    # API кабинета клиента — только с хоста clients. с его лимитами запроса кода, звонка и входа (решение 22
+    # изменения rust-server-migration): CRM его не вызывает, а здесь лимиты обходились бы.
+    location /api/client-app/ {
+        return 404;
+    }
+
+    # Всё остальное API, включая публичное расписание виджета и вебхук ЮKassa (без JWT)
     location /api/ {
         resolver           127.0.0.11 valid=10s;
         set $upstream      http://server:8080;
@@ -186,6 +195,9 @@ server {
     listen 443 ssl;
     server_name clients.${DOMAIN};
 
+    # Загрузка фото или PDF медсправки до 10 МБ (openspec medical-certificates)
+    client_max_body_size 11m;
+
     ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
     include             /etc/letsencrypt/options-ssl-nginx.conf;
@@ -220,6 +232,7 @@ server {
         proxy_set_header   X-Forwarded-Proto $scheme;
     }
 
+    # Клиентское API; запрос кода, звонка и вход — regex-location-ы выше со своими лимитами.
     location /api/client-app/ {
         resolver           127.0.0.11 valid=10s;
         set $upstream      http://server:8080;

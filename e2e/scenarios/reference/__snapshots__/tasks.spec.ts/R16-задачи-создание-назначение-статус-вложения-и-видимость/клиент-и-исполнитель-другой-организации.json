@@ -1,0 +1,17 @@
+{
+  "create": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "CLIENT_NOT_FOUND"
+  },
+  "update": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "CLIENT_NOT_FOUND"
+  },
+  "assignee": {
+    "status": 400,
+    "contentType": "application/json",
+    "code": "EMPLOYEE_NOT_FOUND"
+  }
+}

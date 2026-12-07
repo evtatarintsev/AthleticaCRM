@@ -16,6 +16,7 @@
 6. [Обслуживание](#6-обслуживание)
 7. [Диагностика](#7-диагностика)
 8. [Ручная установка без скрипта](#8-ручная-установка-без-скрипта)
+9. [Схема базы и миграции](#9-схема-базы-и-миграции)
 
 ---
 
@@ -127,7 +128,7 @@ cd deploy
 | 1 | Проверка SSH-доступа к серверу под root |
 | 2 | Основной домен, e-mail для Let's Encrypt, репозиторий, пользователь и каталог деплоя |
 | 3 | Проверка A-записей через `dig` |
-| 4 | Генерация паролей, вопросы про SMTP/ЮKassa/Sentry, GitHub PAT |
+| 4 | Генерация паролей, вопросы про SMTP/ЮKassa, GitHub PAT |
 | 5 | Создание `~/.ssh/athletica_deploy` и алиаса в `~/.ssh/config` |
 | 6 | Установка Docker, пользователь `deploy`, каталоги, порты в ufw; после проверки входа ключом деплоя — запрет входа по SSH с паролем |
 | 7 | Копирование `docker-compose.prod.yaml`, `nginx/prod.conf.template`, `nginx/security-headers.conf`, `postgres/init/`, `.env` |
@@ -162,7 +163,8 @@ cd deploy
 | `athletica-crm_letsencrypt` | сертификаты, `options-ssl-nginx.conf`, `ssl-dhparams.pem` |
 | `athletica-crm_certbot_www` | ACME-challenge для продления |
 
-Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server`, `frontend` (React-клиент, `/`), `nginx`.
+Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server` (сервер API на Rust, `server/`;
+на старте применяет миграции базы и запускает фоновые воркеры), `frontend` (React-клиент, `/`), `cabinet`, `nginx`.
 
 Хранилище: root-ключи RustFS (`RUSTFS_ROOT_ACCESS_KEY/SECRET_KEY`) знает только одноразовый сервис
 `storage-init`. При каждом `up` он идемпотентно создаёт бакет `STORAGE_BUCKET` и пользователя
@@ -191,11 +193,14 @@ Workflow [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) на 
 
 1. `server` — собирает `server/Dockerfile`, пушит в `ghcr.io/<repo>/server:latest`
 2. `frontend` — собирает `crm/web/Dockerfile` (проверки + сборка Vite), пушит в `ghcr.io/<repo>/frontend:latest`
-3. `deploy` — после обоих: копирует compose, nginx-шаблон и скрипт автопродления на сервер,
-   делает `pull`, `up -d`, перезапускает nginx, устанавливает cron и проверяет сертификат
+3. `deploy` — после сборки всех образов (`server`, `frontend`, `cabinet`): копирует compose, nginx-шаблон и скрипт автопродления на сервер,
+   делает `pull`, `up -d --remove-orphans` (снимает контейнеры убранных сервисов), перезапускает nginx, устанавливает cron и проверяет сертификат
    (при необходимости добавляет `app.`). То же делает `deploy/deploy_to_stand.sh`.
 
 Push образов идёт под встроенным `secrets.GITHUB_TOKEN`, отдельный токен для этого не нужен.
+`deploy` тянет образы анонимно (`docker logout ghcr.io`), поэтому новый пакет ghcr.io — например
+`server` после первой публикации — нужно сделать публичным (страница пакета → Package settings →
+Change visibility), иначе `pull` получит `denied` и деплой упадёт.
 
 Секреты репозитория (Settings → Secrets and variables → Actions):
 
@@ -405,3 +410,54 @@ bash scripts/renew-certificates.sh --install-cron
 
 Содержимое `ssl/options-ssl-nginx.conf` берётся из `scripts/setup-server.sh`
 (секция `SSL_OPTIONS`), полный список переменных `.env` — из [`.env.prod.example`](.env.prod.example).
+
+---
+
+## 9. Схема базы и миграции
+
+Схемой владеет `server`: на каждом старте он применяет миграции sqlx из `server/migrations` (встроены в бинарник) и
+пишет их в журнал `_sqlx_migrations`. Пустую базу (новый сервер, стенд e2e) он создаёт сам. Первая миграция,
+`0001_baseline.sql`, заморожена: её контрольная сумма записана в журналах развёрнутых баз, изменённый файл `server`
+отвергнет. Изменение схемы — следующий файл `server/migrations/NNNN_*.sql`, выкатывается обычным деплоем.
+
+### Одноразово: база, созданная до перехода сервера на Rust
+
+Этот раздел нужен только базе, которую создавал прежний сервер на Kotlin (его миграции вёл Liquibase, журнал —
+таблицы `databasechangelog*`): baseline на ней не применится — таблицы уже есть, а журнала sqlx нет, и `server`
+упадёт на старте с ошибкой миграции (API отвечает 502). Такие базы остались только от выкаток до задачи 14.4
+изменения `openspec/changes/rust-server-migration/`; продакшна тогда не было, поэтому базу проще пересоздать пустой
+(данные теряются):
+
+```bash
+cd /opt/athletica-crm
+docker compose -f docker-compose.prod.yaml stop server
+docker compose -f docker-compose.prod.yaml exec postgres sh -c \
+  'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose -f docker-compose.prod.yaml up -d server
+```
+
+Если данные нужно сохранить, базу можно пометить мигрированной вместо пересоздания — только когда на ней
+применены все миграции прежнего сервера той версии, с которой снят baseline (его последний деплой): при
+остановленном `server` удалить таблицы журнала прежнего сервера и записать baseline в журнал sqlx.
+`<sha384>` — контрольная сумма файла той же ревизии, что образ `server`: `shasum -a 384 server/migrations/0001_baseline.sql` в checkout репозитория.
+
+```bash
+docker compose -f docker-compose.prod.yaml exec -T postgres psql -v ON_ERROR_STOP=1 -U athletica athletica <<'SQL'
+BEGIN;
+DROP TABLE databasechangelog, databasechangeloglock;
+CREATE TABLE IF NOT EXISTS _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL,
+  installed_on TIMESTAMPTZ NOT NULL DEFAULT now(), success BOOLEAN NOT NULL, checksum BYTEA NOT NULL,
+  execution_time BIGINT NOT NULL);
+INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+VALUES (1, 'baseline', true, decode('<sha384>', 'hex'), 0);
+COMMIT;
+SQL
+```
+
+`IF NOT EXISTS`: неудачный старт `server` на такой базе оставляет пустую `_sqlx_migrations` (сама baseline
+откатывается целиком).
+
+Локально то же касается dev-базы из `dev/docker-compose.yaml`, созданной прежним сервером: до первого
+`mise run server` её пересоздают или помечают тем же SQL. В dev API обслуживает `mise run server` (:8081),
+dev-nginx отправляет на него всё `/api/` (`dev/nginx/dev.conf`); мобильные кабинеты ходят через dev-nginx на порт
+8090 без TLS (`http://10.0.2.2:8090/api/` из эмулятора Android, `http://localhost:8090/api/` из симулятора iOS).

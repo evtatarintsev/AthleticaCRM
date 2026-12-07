@@ -57,6 +57,7 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Сервер API (Rust, server/): на старте применяет миграции базы и запускает фоновые воркеры.
   server:
     image: ghcr.io/${GITHUB_REPOSITORY}/server:latest
     environment:

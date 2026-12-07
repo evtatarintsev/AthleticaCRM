@@ -42,7 +42,7 @@ mise run e2e -- --only-fuzz --explore # фаззер со случайным see
 
 Если прогон упал:
 
-- скрипт печатает последние строки логов `server`, `nginx`, `mailpit`;
+- скрипт печатает последние строки логов `server`, `nginx`, `mailpit`, `wiremock`;
 - HTML-отчёт с трассами лежит в `e2e/playwright-report/index.html`. Открыть его: `cd e2e && npx playwright show-report`;
 - отчёты фаззера — `e2e/fuzz-report/crm/index.html` и `e2e/fuzz-report/cabinet/index.html`: падения по
   операциям с `curl` для воспроизведения. Рядом JUnit и VCR-кассета со всеми запросами и ответами.
@@ -60,15 +60,15 @@ E2E_STAND=athleticacrm docker compose -p athletica-e2e-athleticacrm -f deploy/do
 
 Стенд — это `deploy/docker-compose.prod.yaml` с наложенным `stand/docker-compose.e2e.yaml`. Оверлей меняет только следующее:
 
-| Что                  | Как                                                                                                                                                                                      |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `server`, `frontend` | образы `athletica-*:e2e` собираются из рабочей копии теми же Dockerfile                                                                                                                  |
-| `nginx`              | боевой шаблон без изменений; сертификат самоподписанный для `e2e.test` (`stand/certs.sh`); порты наружу не публикуются; хосты `app.e2e.test`, `minio.e2e.test` и другие — сетевые алиасы |
-| почта                | Mailpit (`mailpit:587`); тесты читают письма через его API                                                                                                                               |
-| провайдеры           | WireMock (`wiremock:8080`, маппинги в `stand/wiremock/`) вместо Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru, API ЮKassa и LLM; тесты читают вызовы через `support/providers.ts` |
-| переменные           | `stand/e2e.env`, только тестовые значения; адреса провайдеров, ЮKassa и AI (`openai`) ведут в WireMock, прокси Telegram выключены                                                        |
-| раннер               | контейнер `mcr.microsoft.com/playwright` в той же сети, профиль `test`                                                                                                                   |
-| фаззер               | контейнер `schemathesis/schemathesis` в той же сети, профиль `test` (раздел «Фаззер»)                                                                                                    |
+| Что                             | Как                                                                                                                                                                                      |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server`, `frontend`, `cabinet` | образы `athletica-*:e2e` собираются из рабочей копии теми же Dockerfile; сервер применяет миграции на пустой базе стенда                                                                 |
+| `nginx`                         | боевой шаблон без изменений; сертификат самоподписанный для `e2e.test` (`stand/certs.sh`); порты наружу не публикуются; хосты `app.e2e.test`, `minio.e2e.test` и другие — сетевые алиасы |
+| почта                           | Mailpit (`mailpit:587`); тесты читают письма через его API                                                                                                                               |
+| провайдеры                      | WireMock (`wiremock:8080`, маппинги в `stand/wiremock/`) вместо Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru, API ЮKassa и LLM; тесты читают вызовы через `support/providers.ts` |
+| переменные                      | `stand/e2e.env`, только тестовые значения; адреса провайдеров, ЮKassa и AI (`openai`) ведут в WireMock, прокси Telegram выключены                                                        |
+| раннер                          | контейнер `mcr.microsoft.com/playwright` в той же сети, профиль `test`                                                                                                                   |
+| фаззер                          | контейнер `schemathesis/schemathesis` в той же сети, профиль `test` (раздел «Фаззер»)                                                                                                    |
 
 Раннер и фаззер работают внутри сети compose, поэтому:
 
@@ -135,7 +135,7 @@ E2E_STAND=athleticacrm docker compose -p athletica-e2e-athleticacrm -f deploy/do
 Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru (`callcheck`) и OpenAI-совместимый
 `/v1/chat/completions` отвечает WireMock стенда: адреса заданы в `stand/e2e.env` (`*_API_URL`,
 `AI_BASE_URL`), ответы по умолчанию — в `stand/wiremock/mappings/` (форма ответов — из документации
-провайдеров и Kotlin-тестов адаптеров). SMSC пока заглушка в самом сервере и наружу не ходит. Хелперы —
+провайдеров и тестов адаптеров сервера). SMSC пока заглушка в самом сервере и наружу не ходит. Хелперы —
 `support/providers.ts`:
 
 - `providerCalls(request, регулярка пути)` — принятые вызовы провайдера в порядке поступления; журнал общий

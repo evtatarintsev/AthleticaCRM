@@ -135,6 +135,24 @@ scenario("R04 тарифы: создание, правка, архив", async (
       price: rub(100),
     }),
   );
+  const tariff = (price: { minorUnits: number; currency: "RUB" | "USD" }) => ({
+    id: uuidv7(),
+    name: "Цена",
+    sessions: 1,
+    durationValue: 1,
+    durationUnit: "MONTHS" as const,
+    price,
+  });
+  snap("отрицательная цена", await callError(request, "tariffs/create", tariff(rub(-100))));
+  snap(
+    "цена в чужой валюте",
+    await callError(request, "tariffs/create", tariff({ minorUnits: 10_000, currency: "USD" })),
+  );
+  const stranger = await otherOrganization();
+  snap(
+    "создание с id тарифа другой организации",
+    await callError(stranger.api, "tariffs/create", { ...tariff(rub(100)), id }),
+  );
 });
 
 scenario("R05 кастомные поля и их значения в карточке клиента", async ({ request }) => {

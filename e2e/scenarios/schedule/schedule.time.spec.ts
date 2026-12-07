@@ -1,6 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 import { uuidv7 } from "../../../crm/web/src/lib/uuid";
-import { employee, otherOrganization } from "../../support/actors";
+import { anonymous, employee, otherOrganization } from "../../support/actors";
 import { call, callError } from "../../support/api";
 import { createDiscipline, createEmployee, createGroup } from "../../support/data";
 import { expect, scenario, uniqueEmail } from "../../support/fixtures";
@@ -365,6 +365,19 @@ scenario("S10 публичное расписание по ключу видже
   expect(page.sessions.map((s) => [s.date, s.groupName, s.cancelled])).toEqual([
     ["2036-01-09", "Утро", true],
   ]);
+  const visitor = await anonymous();
+  const params = { key: widget.publicKey };
+  const visit = await visitor.get("/api/public/schedule-widget", { params });
+  expect(visit.status()).toBe(200);
+  expect(visit.headers()["cache-control"]).toBe("public, max-age=60");
+  const signedIn = await request.get("/api/public/schedule-widget", { params });
+  expect(await visit.json()).toEqual(await signedIn.json());
+  expect(await callError(visitor, "public/schedule-widget", { key: "nope" })).toEqual({
+    status: 400,
+    contentType: "application/json",
+    code: "WIDGET_UNAVAILABLE",
+  });
+  await visitor.dispose();
   const beyond = await call(request, "public/schedule-widget", {
     key: widget.publicKey,
     from: "2036-01-14",

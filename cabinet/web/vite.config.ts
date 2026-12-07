@@ -5,8 +5,8 @@ import { defineConfig } from "vite";
 
 /**
  * Кабинет клиента отдаётся с корня хоста `clients.<домен>`.
- * В dev-режиме /api проксируется на локальный Ktor: по умолчанию порт 8080,
- * другой адрес задаётся переменной окружения API_PROXY.
+ * В dev-режиме /api проксируется через dev-nginx (`https://clients.athletica.crm`), который отправляет API
+ * на сервер (`mise run server`, порт 8081); другой адрес задаётся переменной окружения API_PROXY (например, http://localhost:8081).
  */
 export default defineConfig({
   base: "/",
@@ -19,7 +19,12 @@ export default defineConfig({
     host: true,
     allowedHosts: ["clients.athletica.crm"],
     proxy: {
-      "/api": process.env["API_PROXY"] ?? "http://localhost:8080",
+      // через dev-nginx: он отправляет /api на сервер (dev/nginx/dev.conf); сертификат самоподписанный
+      "/api": {
+        target: process.env["API_PROXY"] ?? "https://clients.athletica.crm",
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
   test: {

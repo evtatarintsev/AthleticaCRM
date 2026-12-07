@@ -1,33 +1,36 @@
 # Окружение разработки: `mise trust && mise install`, дальше `mise run <задача>` (список — `mise tasks`).
 
 [tools]
+# Java — для Gradle Android-кабинета (cabinet/android/)
 java = "temurin-25"
 node = "24"
+# сервер (server/): версия совпадает с server/rust-toolchain.toml
+rust = { version = "1.100.0", components = "rustfmt,clippy" }
+"github:nextest-rs/nextest" = { version = "0.9.152", version_prefix = "cargo-nextest-" }
 
 [env]
-_.path = ["{{config_root}}/server/bin"]
 # dev-окружение (dev/docker-compose.yaml) — отдельный compose-проект на каждый чекаут и worktree
 COMPOSE_PROJECT_NAME = "{{ config_root | basename | lower }}"
 
 [tasks.build]
 description = "Сборка и проверки сервера, веб-клиента и кабинета клиента"
-run = ["cd server && ./gradlew build", "cd crm/web && npm ci && npm run check", "cd cabinet/web && npm ci && npm run check"]
+run = [{ task = "check" }, "cd crm/web && npm ci && npm run check", "cd cabinet/web && npm ci && npm run check"]
 
 [tasks.test]
 description = "Тесты сервера"
 dir = "server"
-run = "./gradlew test"
+run = "cargo nextest run --workspace"
 
 [tasks.format]
-description = "Форматирование Kotlin и TypeScript"
-run = ["cd server && ./gradlew ktlintFormat", "cd crm/web && npm run format", "cd cabinet/web && npm run format", "cd e2e && npm run format"]
+description = "Форматирование Rust и TypeScript"
+run = ["cd server && cargo fmt --all", "cd crm/web && npm run format", "cd cabinet/web && npm run format", "cd e2e && npm run format"]
 
 [tasks.contracts]
 description = "Перегенерировать контракты API веб-клиента и кабинета из спеки typespec/"
 depends = ["generate:clients"]
 
 [tasks."generate:server"]
-description = "Сгенерировать Kotlin из спеки typespec/: модели, интерфейсы и роуты сервера (server/.../api/generated)"
+description = "Сгенерировать Rust из спеки typespec/: модели, трейты XxxApi и роутеры axum (server/crates/api/src/generated)"
 dir = "typespec"
 run = ["npm ci", "npm run generate:server"]
 
@@ -62,14 +65,15 @@ dir = "typespec"
 run = ["npm ci", "npm test"]
 
 [tasks.server]
-description = "Запустить веб-сервер в режиме разработки Ktor (коды входа в кабинет пишутся в лог)"
-run = "athletica serve"
-env = { JAVA_OPTS = "-Dio.ktor.development=true" }
-quiet = true
+description = "Запустить сервер (server/) на порту 8081: dev-nginx отправляет на него всё /api/"
+dir = "server"
+run = "cargo run --bin athletica -- serve"
+env = { PORT = "8081" }
 
 [tasks.admin]
-description = "Административные команды: mise run admin org find ЦР (для --help: mise run admin -- --help)"
-run = "athletica admin"
+description = "Административные команды сервера: mise run admin org find ЦР (для --help: mise run admin -- --help)"
+dir = "server"
+run = "cargo run -q --bin athletica -- admin"
 quiet = true
 
 [tasks.web]
@@ -112,25 +116,37 @@ depends = ["server", "web", "cabinet"]
 
 [tasks.loc]
 description = "Подсчёт строк кода (cloc): сервер, веб-клиент, кабинет клиента"
-run = "cloc server/src crm/web/src cabinet/web/src"
+run = "cloc server/crates crm/web/src cabinet/web/src"
 
 [tasks.e2e]
 description = "E2E на полном стенде (Playwright и фаззер API): mise run e2e [-- --keep] [--only-ui|--only-fuzz] [--explore] [аргументы playwright]"
 run = "e2e/stand/run.sh"
 
+[tasks.check]
+description = "Проверки сервера (server/): форматирование, clippy без предупреждений, тесты nextest и check-clock"
+dir = "server"
+depends = ["check-clock"]
+run = [
+  "cargo fmt --all --check",
+  "cargo clippy --workspace --all-targets -- -D warnings",
+  "cargo nextest run --workspace",
+]
+
 [tasks.check-clock]
-description = "Бизнес-время только через Di.clock: нет Clock.System вне разрешённых мест и now()/CURRENT_DATE в SQL domain/, read/, usecases/"
-dir = "server/src/main/kotlin/org/athletica/crm"
+description = "Бизнес-время сервера только через Clock: нет Timestamp/Zoned/SystemTime::now() вне разрешённых мест и now()/CURRENT_DATE/*_timestamp() в SQL domain и read"
+dir = "server/crates"
 run = '''
 fail=0
-# Clock.System — только корни сборки, TestClock, безопасность (токены, сессии, коды входа) и метаданные сообщений LLM
-if grep -rn --include='*.kt' 'Clock\.System' . | grep -vE '^\./(Di\.kt:|admin/AdminDi\.kt:|core/time/TestClock\.kt:|security/|domain/auth/|domain/clientapp/codes/|assistant/provider/AssistantRunner\.kt:|assistant/imports/PhotoRecognizer\.kt:)'; then
-  echo "Clock.System вне разрешённых мест: передайте Di.clock"
+# системное время — корень сборки (main.rs), реализации Clock, безопасность (токены, сессии, коды входа кабинета) и метаданные сообщений LLM
+if grep -rnE --include='*.rs' '(Timestamp|Zoned|SystemTime)::now\(' */src | grep -vE '^server/src/main\.rs:|^core/src/clock(\.rs|/)|/(security|auth)/|/clientapp/codes/|/assistant/provider/'; then
+  echo "Системное время вне разрешённых мест: передайте Clock из AppState"
   fail=1
 fi
-# SQL-время — привязанные :now / :today от Di.clock; исключение — очереди outbox (повторы и аренда по системному времени)
-if grep -rniE --include='*.kt' '(^|[^.[:alnum:]_])now\(\)|current_date|current_timestamp' domain read usecases | grep -vE '^domain/(events|mail)/'; then
-  echo "now()/CURRENT_DATE/CURRENT_TIMESTAMP в SQL: привяжите :now / :today от Di.clock"
+# SQL-время — привязанные $now / $today от Clock; исключения — очереди outbox событий и почты (повторы и аренда по системному времени)
+# и служебная отметка channel_bindings.last_inbound_at (порядок «последний писавший»).
+# CURRENT_DATE/CURRENT_TIMESTAMP ищутся заглавными, как пишется SQL: строчные current_date — обычное имя переменной в Rust
+if grep -rnE --include='*.rs' '(^|[^.:[:alnum:]_])(now|NOW)\(\)|CURRENT_(DATE|TIMESTAMP)|(clock|statement|transaction)_timestamp\(\)' domain/src read/src | grep -vE '^domain/src/(events|mail)/outbox\.rs:|^domain/src/channels\.rs:[0-9]+: +SET last_inbound_at = clock_timestamp\(\)$'; then
+  echo "now()/CURRENT_DATE/CURRENT_TIMESTAMP/*_timestamp() в SQL: привяжите время от Clock параметром запроса"
   fail=1
 fi
 exit $fail

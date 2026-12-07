@@ -2,12 +2,12 @@
 
 Веб-кабинет клиента на `clients.<домен>`: TypeScript + React + Vite. Отдельный проект со своим
 образом `cabinet`; к CRM (`crm/web/`) не относится и выпускается отдельно
-(изменение `openspec/changes/client-cabinet-web`, design §2).
+(изменение `openspec/changes/archive/2026-11-27-client-cabinet-web`, design §2).
 
 ## Команды
 
 ```bash
-npm run dev        # dev-сервер на http://localhost:5174, /api → локальный Ktor (API_PROXY)
+npm run dev        # dev-сервер на http://localhost:5174, /api → dev-nginx https://clients.athletica.crm (API_PROXY)
 npm run format
 npm run check      # typecheck + eslint + type-coverage + prettier --check + vitest
 npm run contracts  # перегенерировать src/api/generated/ из спеки typespec/ (namespace Cabinet)

@@ -70,6 +70,25 @@
             ]
         }
     },
+    "passwordResetEmail": {
+        "link": "https://app.e2e.test/reset-password#token=Ab-_09xyz",
+        "ru": {
+            "subject": "Сброс пароля AthleticaCRM",
+            "text": "Сброс пароля AthleticaCRM\n\nЗдравствуйте, Анна <O'Neil> & \"Ко\"!\n\nМы получили запрос на сброс пароля вашего аккаунта. Чтобы задать новый пароль, нажмите кнопку ниже. После сброса все открытые сеансы будут завершены.\n\nСсылка действует 1 час и сработает один раз. Если кнопка не работает, откройте ссылку ниже.\n\nЗадать новый пароль: https://app.e2e.test/reset-password#token=Ab-_09xyz\n\nВы получили письмо, потому что для этого адреса запросили сброс пароля в AthleticaCRM. Если это были не вы, просто проигнорируйте письмо — пароль не изменится.",
+            "html": "<!doctype html><html lang=\"ru\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>\n<body style=\"margin:0;background:#f4f6f8;color:#182230;font-family:Arial,sans-serif;line-height:1.6\">\n<div style=\"max-width:560px;margin:24px auto;padding:24px;background:#ffffff;overflow-wrap:anywhere;word-break:break-word\">\n<p style=\"font-size:20px;font-weight:bold;color:#176b55\">AthleticaCRM</p><h1 style=\"font-size:24px\">Сброс пароля AthleticaCRM</h1>\n<p>Здравствуйте, Анна &lt;O&#39;Neil&gt; &amp; &quot;Ко&quot;!</p>\n<p>Мы получили запрос на сброс пароля вашего аккаунта. Чтобы задать новый пароль, нажмите кнопку ниже. После сброса все открытые сеансы будут завершены.</p><p>Ссылка действует 1 час и сработает один раз. Если кнопка не работает, откройте ссылку ниже.</p>\n<p><a href=\"https://app.e2e.test/reset-password#token=Ab-_09xyz\" style=\"display:inline-block;max-width:100%;box-sizing:border-box;padding:12px 20px;background:#176b55;color:#ffffff;border-radius:6px;text-decoration:none\">Задать новый пароль</a></p><p><a href=\"https://app.e2e.test/reset-password#token=Ab-_09xyz\" style=\"color:#176b55;word-break:break-all\">https://app.e2e.test/reset-password#token=Ab-_09xyz</a></p>\n<hr style=\"border:0;border-top:1px solid #e1e5ea\"><p style=\"font-size:13px;color:#52606d\">Вы получили письмо, потому что для этого адреса запросили сброс пароля в AthleticaCRM. Если это были не вы, просто проигнорируйте письмо — пароль не изменится.</p>\n</div></body></html>",
+            "to": [
+                "anna+crm@example.com"
+            ]
+        },
+        "en": {
+            "subject": "AthleticaCRM password reset",
+            "text": "AthleticaCRM password reset\n\nHello, Анна <O'Neil> & \"Ко\"!\n\nWe received a request to reset the password for your account. To set a new password, press the button below. All open sessions will be signed out after the reset.\n\nThe link expires in 1 hour and works once. If the button does not work, open the link below.\n\nSet a new password: https://app.e2e.test/reset-password#token=Ab-_09xyz\n\nYou received this email because a password reset was requested for this address in AthleticaCRM. If this was not you, simply ignore this email: your password will not change.",
+            "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>\n<body style=\"margin:0;background:#f4f6f8;color:#182230;font-family:Arial,sans-serif;line-height:1.6\">\n<div style=\"max-width:560px;margin:24px auto;padding:24px;background:#ffffff;overflow-wrap:anywhere;word-break:break-word\">\n<p style=\"font-size:20px;font-weight:bold;color:#176b55\">AthleticaCRM</p><h1 style=\"font-size:24px\">AthleticaCRM password reset</h1>\n<p>Hello, Анна &lt;O&#39;Neil&gt; &amp; &quot;Ко&quot;!</p>\n<p>We received a request to reset the password for your account. To set a new password, press the button below. All open sessions will be signed out after the reset.</p><p>The link expires in 1 hour and works once. If the button does not work, open the link below.</p>\n<p><a href=\"https://app.e2e.test/reset-password#token=Ab-_09xyz\" style=\"display:inline-block;max-width:100%;box-sizing:border-box;padding:12px 20px;background:#176b55;color:#ffffff;border-radius:6px;text-decoration:none\">Set a new password</a></p><p><a href=\"https://app.e2e.test/reset-password#token=Ab-_09xyz\" style=\"color:#176b55;word-break:break-all\">https://app.e2e.test/reset-password#token=Ab-_09xyz</a></p>\n<hr style=\"border:0;border-top:1px solid #e1e5ea\"><p style=\"font-size:13px;color:#52606d\">You received this email because a password reset was requested for this address in AthleticaCRM. If this was not you, simply ignore this email: your password will not change.</p>\n</div></body></html>",
+            "to": [
+                "anna+crm@example.com"
+            ]
+        }
+    },
     "updateAuditData": "{}",
     "displaySettings": [
         {

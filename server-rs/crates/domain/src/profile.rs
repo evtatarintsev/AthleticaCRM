@@ -6,17 +6,16 @@ use athletica_core::auth::EmployeeCtx;
 use athletica_core::errors::{AppError, OnViolation};
 use athletica_core::ids::{OrgId, UploadId};
 use athletica_core::values::NonBlankName;
-use base64ct::{Base64UrlUnpadded, Encoding};
 use i18n::org::{EMAIL_VERIFICATION_UNAVAILABLE, INVALID_EMAIL_CONFIRMATION, WRONG_PASSWORD};
 use i18n::uploads::UPLOAD_NOT_FOUND;
 use jiff::{SignedDuration, Timestamp};
 use jiff_sqlx::ToSqlx;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use sqlx::types::Json;
 
 use crate::audit::{self, AuditAction};
+use crate::auth::{email_link, one_time_token, one_time_token_hash};
 use crate::mail::registration_email;
 use crate::passwords::{password_hash, password_matches};
 use crate::uploads;
@@ -164,7 +163,7 @@ pub async fn resend_email_confirmation(
     .bind(ctx.user_id)
     .execute(&mut *tx)
     .await?;
-    let link = format!("{crm_public_url}/confirm-email#token={token}");
+    let link = email_link(crm_public_url, "confirm-email", &token);
     registration_email(&row.email, &row.name, ctx.lang, &link)
         .schedule(tx, row.org_id)
         .await?;
@@ -175,22 +174,6 @@ pub async fn resend_email_confirmation(
 fn retry_after_seconds(now: Timestamp, last_sent_at: Timestamp) -> i32 {
     let elapsed_ms = now.duration_since(last_sent_at).as_millis() as f64;
     (60.0 - elapsed_ms / 1000.0).ceil().clamp(0.0, 60.0) as i32
-}
-
-/// Новый непредсказуемый одноразовый токен для ссылки из письма: 32 случайных байта в base64url без выравнивания.
-fn one_time_token() -> String {
-    use argon2::password_hash::rand_core::{OsRng, RngCore};
-    let mut bytes = [0u8; 32];
-    OsRng.fill_bytes(&mut bytes);
-    Base64UrlUnpadded::encode_string(&bytes)
-}
-
-/// SHA-256 токена [token] в шестнадцатеричном виде — так токен хранится в БД.
-fn one_time_token_hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 /// Сохранённый JSON-документ настроек отображения пользователя [ctx]; `None` — ещё не сохранялись.

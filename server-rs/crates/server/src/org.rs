@@ -656,10 +656,6 @@ mod tests {
                 "{path}"
             );
         }
-        assert_eq!(
-            status(Method::POST, "/api/auth/login").await,
-            StatusCode::NOT_FOUND
-        );
     }
 
     #[test]

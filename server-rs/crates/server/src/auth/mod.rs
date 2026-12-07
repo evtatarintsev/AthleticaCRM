@@ -2,6 +2,7 @@
 //! загрузка сотрудника, блокировка и отзыв по таблицам сессий, хеши паролей — аналог `Application.kt`
 //! (`install(Authentication)`), `routes/EmployeeContexts.kt` и `routes/ClientAppAuthRoutes.kt`.
 
+pub mod api;
 pub mod jwt;
 
 /// Хеши паролей — `domain::passwords` (их пишут команды домена: смена пароля, выдача доступа).
@@ -20,6 +21,7 @@ use athletica_core::ids::{
     AuthSessionId, BranchId, ClientAppAccountId, ClientAppSessionId, ClientId, EmployeeId, OrgId,
     UserId,
 };
+use athletica_core::lang::Lang;
 use athletica_core::money::Currency;
 use athletica_core::permissions::UserPermission;
 use athletica_core::values::kotlin_trim;
@@ -33,9 +35,14 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
+use domain::auth::AuthUser;
+
 use crate::lang::lang_from_headers;
 use crate::state::AppState;
 use jwt::{CLAIM_SESSION_ID, CLAIM_TYPE, Claims, TYPE_ACCESS};
+
+/// Срок жизни access-токена сотрудника и его cookie — `jwt.accessTokenTtlMinutes` (15 минут).
+pub const ACCESS_TOKEN_TTL: SignedDuration = SignedDuration::from_mins(15);
 
 /// Срок жизни refresh-токена сотрудника — `jwt.refreshTokenTtlDays` (30 дней): сессии старше по активности в
 /// список сеансов не попадают.
@@ -142,11 +149,7 @@ async fn active_employee(
     presence: &EmployeePresence,
     now: Timestamp,
 ) -> Result<(Currency, EmployeeActor), AppError> {
-    let row: Option<EmployeeRow> = sqlx::query_as(EMPLOYEE_SQL)
-        .bind(employee_id)
-        .bind(org_id)
-        .fetch_optional(&mut *conn)
-        .await?;
+    let row = employee_row(conn, org_id, employee_id).await?;
     let row = athletica_core::ensure_some!(row, AppError::SessionRevoked);
     athletica_core::ensure!(!row.blocked, AppError::EmployeeBlocked);
 
@@ -160,20 +163,49 @@ async fn active_employee(
     athletica_core::ensure!(session_active, AppError::SessionRevoked);
 
     presence.touch(conn, employee_id, now).await?;
-    let currency: Option<String> =
-        sqlx::query_scalar("SELECT currency FROM organizations WHERE id = $1")
-            .bind(org_id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    let currency = athletica_core::ensure_some!(
-        currency,
-        "ORG_NOT_FOUND",
-        format!("Organization {org_id} not found")
+    let currency = domain::org::system_ctx(conn, org_id).await?.currency;
+    Ok((currency, row.into_actor(employee_id)))
+}
+
+/// Строка сотрудника [employee_id] организации [org_id] по [`EMPLOYEE_SQL`]; `None` — нет такого.
+async fn employee_row(
+    conn: &mut PgConnection,
+    org_id: OrgId,
+    employee_id: EmployeeId,
+) -> Result<Option<EmployeeRow>, AppError> {
+    Ok(sqlx::query_as(EMPLOYEE_SQL)
+        .bind(employee_id)
+        .bind(org_id)
+        .fetch_optional(conn)
+        .await?)
+}
+
+/// Служебный контекст проверки пароля — `bootstrapContext` в `DbAuth`: сотрудник [user] (с правами и филиалами)
+/// на языке [lang] с IP [client_ip], без сессии. По нему вход проверяет и перечисляет доступные филиалы.
+pub async fn bootstrap_ctx(
+    conn: &mut PgConnection,
+    user: &AuthUser,
+    lang: Lang,
+    client_ip: Option<String>,
+) -> Result<EmployeeCtx, AppError> {
+    let currency = domain::org::system_ctx(conn, user.org_id).await?.currency;
+    let row = employee_row(conn, user.org_id, user.employee_id).await?;
+    let row = athletica_core::ensure_some!(
+        row,
+        "EMPLOYEE_NOT_FOUND",
+        i18n::org::EMPLOYEE_NOT_FOUND.get(lang)
     );
-    Ok((
-        Currency::from_code(kotlin_trim(&currency))?,
-        row.into_actor(employee_id),
-    ))
+    Ok(EmployeeCtx {
+        lang,
+        org_id: user.org_id,
+        currency,
+        user_id: user.id,
+        branch_id: user.branch_id,
+        username: user.username.clone(),
+        client_ip,
+        employee: row.into_actor(user.employee_id),
+        session_id: None,
+    })
 }
 
 /// Актор сотрудника [employee_id] организации [org_id], перечитанный из базы без проверок сессии — как
@@ -360,7 +392,7 @@ pub async fn client_profile(
 
 /// IP клиента: последний адрес `X-Forwarded-For` — его дописывает наш nginx, а начало заголовка клиент может
 /// подделать; без заголовка — адрес соединения.
-fn client_ip(parts: &Parts) -> Option<String> {
+pub fn client_ip(parts: &Parts) -> Option<String> {
     parts
         .headers
         .get("x-forwarded-for")
@@ -378,7 +410,7 @@ fn client_ip(parts: &Parts) -> Option<String> {
 }
 
 /// UUID в формате Kotlin `Uuid.parse`: 36 символов с дефисами или 32 шестнадцатеричных, без скобок и `urn:`.
-fn kotlin_uuid(value: &str) -> Option<Uuid> {
+pub(crate) fn kotlin_uuid(value: &str) -> Option<Uuid> {
     matches!(value.len(), 32 | 36)
         .then(|| Uuid::try_parse(value).ok())
         .flatten()
@@ -386,7 +418,7 @@ fn kotlin_uuid(value: &str) -> Option<Uuid> {
 
 /// UUID из claim [name] токена сотрудника. Claim пройденного проверку токена отсутствует или не UUID —
 /// у Kotlin исключение и 500, так же и здесь: такой токен выдать мог только сервер с ошибкой.
-fn uuid_claim(claims: &Claims, name: &str) -> Result<Uuid, AppError> {
+pub(crate) fn uuid_claim(claims: &Claims, name: &str) -> Result<Uuid, AppError> {
     let value = string_claim(claims, name)?;
     kotlin_uuid(&value).ok_or_else(|| anyhow::anyhow!("claim {name} is not a UUID").into())
 }

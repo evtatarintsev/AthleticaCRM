@@ -55,6 +55,8 @@ pub struct Config {
     /// Модель распознавания фото (`assistant.recognition`): `AI_RECOGNITION_PROVIDER`, `AI_RECOGNITION_MODEL`,
     /// `AI_RECOGNITION_API_KEY`; адреса у неё, как в Kotlin, нет.
     pub recognition: AiConfig,
+    /// SMTP почтового воркера.
+    pub smtp: SmtpConfig,
     /// Кабинет клиента (`clientApp` в `application.conf`): адрес для ссылок в приглашениях — `CABINET_PUBLIC_URL`
     /// (по умолчанию `https://clients.athletica.crm`, без проверки, как в Kotlin), порог долга —
     /// `CLIENT_APP_DEBT_THRESHOLD` (рубли, по умолчанию `500`, строго больше нуля).
@@ -95,6 +97,23 @@ pub struct YookassaConfig {
     pub return_url: String,
     /// Базовый адрес API — `YOOKASSA_API_URL`, по умолчанию `https://api.yookassa.ru/v3`; на стенде e2e — заглушка.
     pub api_url: String,
+}
+
+/// Настройки SMTP (`smtp` в `application.conf`); порт и имя отправителя, как у Kotlin, не настраиваются.
+#[derive(Debug, Clone)]
+pub struct SmtpConfig {
+    /// Сервер — `SMTP_HOST`, по умолчанию `smtp.go1.unisender.ru`.
+    pub host: String,
+    /// Порт — 587.
+    pub port: u16,
+    /// Логин — `SMTP_USERNAME`.
+    pub username: String,
+    /// Пароль — `SMTP_PASSWORD`.
+    pub password: String,
+    /// Адрес отправителя — `SMTP_FROM_ADDRESS`, по умолчанию `robot@tronline.ru`.
+    pub from_address: String,
+    /// Имя отправителя — `AthleticaCRM`.
+    pub from_name: String,
 }
 
 /// Настройки S3-хранилища файлов; регион, как у Kotlin, всегда `us-east-1`.
@@ -166,6 +185,14 @@ impl Config {
                 model: var("AI_RECOGNITION_MODEL", ""),
                 api_key: var("AI_RECOGNITION_API_KEY", ""),
                 base_url: String::new(),
+            },
+            smtp: SmtpConfig {
+                host: var("SMTP_HOST", "smtp.go1.unisender.ru"),
+                port: 587,
+                username: var("SMTP_USERNAME", "dev"),
+                password: var("SMTP_PASSWORD", "dev"),
+                from_address: var("SMTP_FROM_ADDRESS", "robot@tronline.ru"),
+                from_name: "AthleticaCRM".to_owned(),
             },
             client_app: ClientAppConfig {
                 public_url: var("CABINET_PUBLIC_URL", "https://clients.athletica.crm"),

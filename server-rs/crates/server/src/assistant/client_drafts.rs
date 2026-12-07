@@ -76,9 +76,13 @@ pub async fn prepare(
         values.push(match field {
             CustomFieldDefinition::Number { .. } => CustomFieldValue::Number {
                 field_key,
+                // пробелы по краям — как `toDoubleOrNull`; NaN и бесконечность JSON карточки не хранит
                 value: raw
+                    .trim_matches(|c: char| c <= ' ')
                     .parse::<f64>()
-                    .map_err(|_| assistant_error("VALIDATION"))?,
+                    .ok()
+                    .filter(|it| it.is_finite())
+                    .ok_or_else(|| assistant_error("VALIDATION"))?,
             },
             CustomFieldDefinition::Bool { .. } => CustomFieldValue::Bool {
                 field_key,

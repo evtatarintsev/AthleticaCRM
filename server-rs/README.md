@@ -647,14 +647,20 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
   (`auth::employee_actor`): активность и `CAN_USE_ASSISTANT` (`ASSISTANT_FORBIDDEN`), подключение
   (`ASSISTANT_UNAVAILABLE`), включённость (`ASSISTANT_DISABLED`); настройки — только актуальному активному владельцу.
   Диалог и карточки ищутся по организации и сотруднику в том же SQL (`ASSISTANT_DIALOG_UNAVAILABLE`), вложения — только
-  загрузки этого пользователя, не привязанные к клиенту, сотруднику, документу или задаче. Утечек в Kotlin проверка
-  не нашла.
+  загрузки этого пользователя, не привязанные к клиенту, сотруднику, документу или задаче. Дубли импорта ищутся только
+  среди клиентов своей организации (тест с клиентом другой организации с тем же телефоном и ФИО). Утечек в Kotlin
+  проверка не нашла.
 - **Инструменты** (`tools.rs`): `help_article`, `prepare_client`, `save_client`, `prepare_import`, `save_import`.
   Имена, описания и JSON Schema аргументов сняты с Koog в [`tools.json`](crates/server/src/assistant/tools.json)
   (генератор [`tests/fixtures/GenerateRustToolsFixture.kt`](crates/server/tests/fixtures/GenerateRustToolsFixture.kt),
   фикстура `kotlin_assistant_tools.json`, тест `tools::tests::descriptors_match_kotlin`). Ошибка `prepare_client` —
   `{"error": код, "field": сообщение}`, прочих — `{"error": код}`; карточка для модели — без значений по умолчанию,
   как `Json.encodeToString` Kotlin. Сохранить карточку можно только из завершённого прежнего обмена.
+  Обоим провайдерам уходит одна схема — OpenAI-форма Koog (`anyOf` с `null`, без `required` вложенных объектов).
+  Anthropic принимает её: `input_schema` — произвольная JSON Schema с `"type": "object"` на верхнем уровне, ограничения
+  на `anyOf` есть только у strict-инструментов, а их ассистент не объявляет. Koog шлёт Anthropic свою форму
+  (`"type": ["string", "null"]` и `required` у контактов и колонок); разница — только в подсказке модели: аргумент
+  без обязательного поля всё равно отклоняет разбор.
 - **Импорт** (`imports/`): тип вложения по сигнатуре, набор (одна таблица или до 10 фото), CSV — лексер импорта
   клиентов (`read::client_import::csv_records`), XLSX — `calamine`, фото — `PhotoRecognizer` (запрос Koog, у Anthropic
   8192 токена); строки применяются ко всем строкам источника без модели (`rows.rs`: ФИО по частям, пол по колонке, имени
@@ -670,10 +676,20 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
   это меньше `proxy_read_timeout 190s` у `/api/assistant/`.
 - **Отличия от Kotlin.**
   - Ход после приёма идёт отдельной задачей (`tokio::spawn`): обрыв соединения не прерывает его, ответ сохраняется
-    в диалоге. Kotlin при отмене запроса завершает ход кодом `ASSISTANT_INTERRUPTED`.
+    в диалоге и виден в `dialogs/current`. Kotlin при отмене запроса завершает ход кодом `ASSISTANT_INTERRUPTED`. Ход,
+    прерванный остановкой процесса, остаётся `processing` до срока и при следующей блокировке диалога получает
+    `ASSISTANT_TIMEOUT` (не дольше 45 / 180 с).
   - ID диалогов, сообщений, источников и черновиков импорта — UUIDv7 (Kotlin — v4).
-  - XLSX читает `calamine`, а не fastexcel: книга загружается целиком (файл не больше 10 МиБ), логические значения —
-    `true`/`false`, дата определяется форматом ячейки по правилам `calamine`.
+  - XLSX читает `calamine`, а не fastexcel: книга загружается целиком (файл не больше 10 МиБ), предел строк
+    проверяется после чтения листа. Строки совпадают с Kotlin на книгах fastexcel из тестов Kotlin и на типовых ячейках
+    (логические, дробные и отрицательные числа, проценты, разделители разрядов, даты встроенным и пользовательскими
+    форматами, дата со временем, время, число-текст) — фикстура `tests/fixtures/kotlin_assistant_xlsx/` (генератор
+    `GenerateRustXlsxFixture.kt`), тест `imports::files::tests::reads_kotlin_xlsx_fixtures_like_kotlin`. Дату по
+    формату ячейки `calamine` определяет своими правилами: на экзотических пользовательских форматах результат может
+    разойтись. Число больше 2⁵³ читается через `f64` (Kotlin — `BigDecimal`), телефоны короче.
+  - Число доп. поля в `prepare_client` — конечное `f64` с пробелами по краям: `NaN`, бесконечность, суффиксы `d`/`f` и
+    шестнадцатеричная запись — `ASSISTANT_VALIDATION`. Kotlin (`toDoubleOrNull`) принимает их, а `NaN` и бесконечность
+    роняют запись карточки kotlinx — сбой хода.
   - Внутренний сбой во время хода (база, хранилище) — `ASSISTANT_PROVIDER_FAILURE`, как любое исключение не-`AppError`
     в Kotlin; в журнал пишется вид сбоя (`internal`, `status 500`, `timeout`, `ASSISTANT_STEPS`,
     `recognition_format`), а не имя класса.

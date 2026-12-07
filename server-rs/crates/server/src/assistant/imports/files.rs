@@ -306,6 +306,26 @@ mod tests {
         );
     }
 
+    /// Книги fastexcel из тестов Kotlin и типовые ячейки (логические, числа, проценты, даты разными форматами, время)
+    /// читаются так же, как `ImportFiles.table` Kotlin; генератор — `tests/fixtures/GenerateRustXlsxFixture.kt`.
+    #[test]
+    fn reads_kotlin_xlsx_fixtures_like_kotlin() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kotlin_assistant_xlsx");
+        let expected: Vec<serde_json::Value> =
+            serde_json::from_slice(&std::fs::read(dir.join("expected.json")).unwrap()).unwrap();
+        assert_eq!(expected.len(), 3);
+        expected.iter().for_each(|book| {
+            let file = book["file"].as_str().unwrap();
+            let source = table(&attachment(std::fs::read(dir.join(file)).unwrap())).unwrap();
+            assert_eq!(
+                serde_json::to_value(&source).unwrap(),
+                book["source"],
+                "{file}"
+            );
+        });
+    }
+
     #[test]
     fn reads_csv_records_and_rejects_broken_files() {
         let source = table(&attachment(

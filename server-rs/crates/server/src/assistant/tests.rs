@@ -455,6 +455,46 @@ async fn client_card_is_prepared_corrected_and_confirmed_later() {
     assert_eq!(f.clients().await.len(), 1);
 }
 
+/// Число доп. поля — конечное, пробелы по краям допустимы (`toDoubleOrNull`): NaN не попадает в JSON карточки.
+#[tokio::test]
+async fn card_number_field_must_be_finite() {
+    let f = Fixture::new().await;
+    sqlx::query(
+        "INSERT INTO custom_field_definitions
+             (org_id, entity_type, field_key, label, field_type, config, is_required, is_searchable, is_sortable, display_order)
+         VALUES ($1, 'CLIENT', 'weight', 'Вес', 'number'::custom_field_type, '{}'::jsonb, false, false, false, 0)",
+    )
+    .bind(f.owner.org_id)
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    for (raw, expected) in [
+        ("NaN", Some("ASSISTANT_VALIDATION")),
+        ("inf", Some("ASSISTANT_VALIDATION")),
+        (" 31.5 ", None),
+    ] {
+        let model = Arc::new(FnModel::new(move |messages: &[Message]| {
+            if tool_rounds(messages) == 0 {
+                tool_call(
+                    "prepare_client",
+                    json!({"name": "Иванов Иван", "gender": "MALE", "customFields": {"weight": raw}}),
+                )
+            } else {
+                vec![Part::text(last_result(messages))]
+            }
+        }));
+        let service = f.service(Some(model));
+        let dialog = service.create(&f.owner).await.unwrap();
+        let answered = service
+            .clone()
+            .send(f.owner.clone(), message(dialog.id, "Добавь", vec![]))
+            .await
+            .unwrap();
+        let result: Value = serde_json::from_str(&last(&answered).text).unwrap();
+        assert_eq!(result["error"].as_str(), expected, "{raw}");
+    }
+}
+
 #[tokio::test]
 async fn direct_confirm_waits_for_turn_and_rechecks_access() {
     let f = Fixture::new().await;
@@ -715,6 +755,25 @@ async fn table_import_prepares_card_and_creates_ready_rows() {
     )
     .bind(f.owner.org_id)
     .bind(existing)
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    let other = f.db.ctx().await.unwrap();
+    let foreign = ClientId::generate();
+    sqlx::query(
+        "INSERT INTO clients (id, org_id, name, gender) VALUES ($1, $2, 'Петров Пётр', 'MALE')",
+    )
+    .bind(foreign)
+    .bind(other.org_id)
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO client_contacts (id, org_id, client_id, type, value, is_primary, position)
+         VALUES (uuidv7(), $1, $2, 'PHONE', '89091302212', true, 0)",
+    )
+    .bind(other.org_id)
+    .bind(foreign)
     .execute(&f.db.pool)
     .await
     .unwrap();

@@ -97,7 +97,6 @@ impl AppState {
             recognizer,
             storage.clone(),
         )?);
-        let telegram_proxies = TelegramProxy::parse_list(&config.telegram_proxies)?;
         let workers = Arc::new(
             Workers::new(db.clone(), Arc::new(SmtpMailbox::new(config.smtp.clone())))
                 .with_messaging(

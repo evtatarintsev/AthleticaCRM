@@ -19,6 +19,7 @@ use athletica_core::auth::{Actor, SystemCtx};
 use athletica_core::clock::Clock;
 use athletica_core::errors::AppError;
 use athletica_core::ids::{ChannelIntegrationId, OrgId};
+use athletica_core::values::is_kotlin_whitespace;
 use domain::channels::{self, ChannelChat};
 use domain::inbound::{self, PhoneLinkResult};
 use i18n::Lang;
@@ -494,7 +495,7 @@ impl InboundEvent {
             display_name: [Some(from.first_name.as_str()), from.last_name.as_deref()]
                 .into_iter()
                 .flatten()
-                .filter(|it| !it.trim().is_empty())
+                .filter(|it| !it.chars().all(is_kotlin_whitespace))
                 .collect::<Vec<_>>()
                 .join(" "),
             username: from.username.clone(),
@@ -536,7 +537,7 @@ fn attachment_body(message: &TgMessage, lang: Lang) -> String {
     match message
         .caption
         .as_deref()
-        .filter(|it| !it.trim().is_empty())
+        .filter(|it| !it.chars().all(is_kotlin_whitespace))
     {
         Some(caption) => format!("{stub} {caption}"),
         None => stub,
@@ -838,7 +839,7 @@ mod tests {
                 json!({"contact": {"phone_number": "+70000000000", "first_name": "Чужой", "user_id": 999}}),
             ),
             private_update(2, json!({"photo": [{"file_id": "f"}], "caption": "смотрите"})),
-            private_update(3, json!({"sticker": {"file_id": "s"}, "caption": "  "})),
+            private_update(3, json!({"sticker": {"file_id": "s"}, "caption": " \u{1F}"})),
             private_update(4, json!({"poll": {}})),
         ])
         .await;
@@ -1130,5 +1131,43 @@ mod tests {
             .unwrap();
         supervisor.reconcile().await.unwrap();
         assert!(tokens(&supervisor).is_empty());
+    }
+
+    /// Упавшая задача опроса (паника) при следующей сверке запускается заново.
+    #[tokio::test]
+    async fn supervisor_restarts_crashed_poller() {
+        let db = TestDb::new().await.unwrap();
+        let org_id = db.ctx().await.unwrap().org_id;
+        let id = MessagingFixture::new(&db.pool)
+            .integration(org_id, &MessagingFixture::telegram("1:a"), true)
+            .await;
+        let supervisor = Supervisor::new(Arc::new(TelegramPolling::new(
+            db.pool.clone(),
+            Arc::new(TestClock::new()),
+            Arc::new(TelegramBotApi::new(&[], &closed_address().await).unwrap()),
+        )));
+        supervisor.reconcile().await.unwrap();
+        {
+            let mut running = supervisor.running.lock().unwrap();
+            let crashed = running.tasks.spawn(async { panic!("опрос упал") });
+            let poller = running.pollers.get_mut(&id).unwrap();
+            poller.1.abort();
+            poller.1 = crashed;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(
+            supervisor.running.lock().unwrap().pollers[&id]
+                .1
+                .is_finished()
+        );
+
+        supervisor.reconcile().await.unwrap();
+
+        assert!(
+            !supervisor.running.lock().unwrap().pollers[&id]
+                .1
+                .is_finished()
+        );
+        assert_eq!(supervisor.polled().len(), 1);
     }
 }

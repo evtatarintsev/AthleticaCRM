@@ -69,7 +69,7 @@ data class TelegramProxy(
         /** Декодирует percent-encoding в логине или пароле. */
         private fun String.decoded(): String = java.net.URLDecoder.decode(this, Charsets.UTF_8)
 
-        /** Запись прокси без пароля — для сообщений об ошибке. */
-        private fun String.masked(): String = replace(Regex("//([^:/@]*):[^@]*@"), "//$1:***@")
+        /** Запись прокси без пароля (до последней `@`: в пароле может быть `@`) — для сообщений об ошибке. */
+        private fun String.masked(): String = replace(Regex("//([^:/@]*):.*@"), "//$1:***@")
     }
 }

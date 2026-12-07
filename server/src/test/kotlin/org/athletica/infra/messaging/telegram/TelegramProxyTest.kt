@@ -36,7 +36,7 @@ class TelegramProxyTest {
 
     @Test
     fun `мусор, неизвестная схема и запись без порта — ошибка без пароля в тексте`() {
-        listOf("garbage", "ftp://h:21", "http://host", "socks5://u:secret@:1080").forEach { raw ->
+        listOf("garbage", "ftp://h:21", "http://host", "socks5://u:secret@:1080", "socks5://u:top@secret@host").forEach { raw ->
             val error = assertFailsWith<IllegalArgumentException> { TelegramProxy.parseList(raw) }.message.orEmpty()
             assertTrue(error.isNotBlank())
             assertFalse(error.contains("secret"), error)

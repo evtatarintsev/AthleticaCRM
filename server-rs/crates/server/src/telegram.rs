@@ -120,12 +120,12 @@ fn decoded(value: &str) -> String {
         .into_owned()
 }
 
-/// Запись прокси [entry] без пароля — для сообщений об ошибке.
+/// Запись прокси [entry] без пароля (до последней `@`: в пароле может быть `@`) — для сообщений об ошибке.
 fn masked(entry: &str) -> String {
     let Some(start) = entry.find("//").map(|it| it + 2) else {
         return entry.to_owned();
     };
-    let Some(at) = entry[start..].find('@').map(|it| it + start) else {
+    let Some(at) = entry[start..].rfind('@').map(|it| it + start) else {
         return entry.to_owned();
     };
     match entry[start..at].find(':') {
@@ -368,6 +368,7 @@ pub(crate) mod tests {
             "http://host",
             "socks5://u:secret@:1080",
             "socks5://u:secret@host",
+            "socks5://u:top@secret@host",
         ] {
             let error = TelegramProxy::parse_list(raw).unwrap_err().to_string();
             assert!(!error.trim().is_empty());

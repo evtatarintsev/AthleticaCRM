@@ -172,7 +172,7 @@ if grep -rnE --include='*.rs' '(Timestamp|Zoned|SystemTime)::now\(' */src | grep
 fi
 # SQL-время — привязанные $now / $today от Clock; исключение — очереди outbox событий и почты (повторы и аренда по системному времени).
 # CURRENT_DATE/CURRENT_TIMESTAMP ищутся заглавными, как пишется SQL: строчные current_date — обычное имя переменной в Rust
-if grep -rnE --include='*.rs' '(^|[^.:[:alnum:]_])(now|NOW)\(\)|CURRENT_(DATE|TIMESTAMP)' domain/src read/src | grep -vE '^domain/src/(events|mail)/'; then
+if grep -rnE --include='*.rs' '(^|[^.:[:alnum:]_])(now|NOW)\(\)|CURRENT_(DATE|TIMESTAMP)' domain/src read/src | grep -vE '^domain/src/(events|mail)/outbox\.rs:'; then
   echo "now()/CURRENT_DATE/CURRENT_TIMESTAMP в SQL: привяжите время от Clock параметром запроса"
   fail=1
 fi

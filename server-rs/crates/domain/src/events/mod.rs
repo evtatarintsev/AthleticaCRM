@@ -1,7 +1,7 @@
 //! Доменные события — outbox `domain_events` (аналог `DomainEvent` и `DomainEventBus.publish`).
 //!
-//! Событие пишется в транзакции изменения; обрабатывает его воркер Kotlin (`DomainEventWorker`), пока воркеры
-//! не переведены (design.md, D12). Поэтому формат — как у kotlinx: `payload` с дискриминатором `type`
+//! Событие пишется в транзакции изменения; обрабатывает его воркер Kotlin (`DomainEventWorker`), пока Rust-воркеры
+//! не включены (design.md, D12; очередь — [`outbox`], воркер — `server::workers`). Поэтому формат — как у kotlinx: `payload` с дискриминатором `type`
 //! (`@SerialName`) и полями в camelCase, `event_type` — простое имя класса, по которому `DomainEventBus`
 //! находит обработчики; организация — в колонке `org_id`, а не в `payload`.
 
@@ -10,13 +10,15 @@ use athletica_core::enums::{AttendancePresence, ParticipationKind};
 use athletica_core::errors::AppError;
 use athletica_core::ids::{AttendanceLabelId, ClientId, EmployeeId, GroupId, SessionId};
 use athletica_core::time::LocalDate;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
+pub mod outbox;
+
 /// Доменное событие (`sealed interface DomainEvent`); вариант — подтип Kotlin с тем же именем.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum DomainEvent {
     /// Занятие отменено; его отметки перестают учитываться (`SessionCancelled`).
@@ -75,7 +77,7 @@ pub enum DomainEvent {
 
 /// Отметка участника в событии (`AttendanceMarkSnapshot`): присутствие (`None` — не отмечен, в JSON — `null`)
 /// и метки по возрастанию идентификатора.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarkSnapshot {
     /// Присутствие.
@@ -85,7 +87,7 @@ pub struct MarkSnapshot {
 }
 
 /// Участник проведённого занятия с итоговой отметкой (`CompletedParticipant`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompletedParticipant {
     /// Клиент.

@@ -29,6 +29,7 @@ pub mod reports;
 pub mod sales;
 pub mod sessions;
 pub mod smsaero;
+pub mod smtp;
 pub mod state;
 pub mod storage;
 pub mod tariffs;
@@ -37,6 +38,7 @@ pub mod telegram;
 pub mod test_hooks;
 pub mod uploads;
 pub mod widgets;
+pub mod workers;
 pub mod yookassa;
 
 use std::sync::Arc;

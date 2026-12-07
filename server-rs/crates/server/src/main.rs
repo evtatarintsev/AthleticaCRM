@@ -27,6 +27,7 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// Сервер на порту `PORT`; в отладочной сборке — режим разработки (слабый `JWT_SECRET` допустим).
+/// Фоновые воркеры (`state.workers.start`) не запускаются до задачи 14.4: очереди пока обрабатывает Kotlin.
 async fn serve() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     config.check_secrets(cfg!(debug_assertions))?;

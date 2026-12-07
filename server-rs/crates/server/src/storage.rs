@@ -130,6 +130,15 @@ impl FileStorage for S3Storage {
         })
     }
 
+    fn delete_object<'a>(&'a self, key: &'a str) -> StorageFuture<'a, ()> {
+        Box::pin(async move {
+            self.internal
+                .delete(&object_path(key)?)
+                .await
+                .map_err(internal)
+        })
+    }
+
     fn presigned_get_url<'a>(&'a self, key: &'a str) -> StorageFuture<'a, String> {
         Box::pin(async move {
             let url = self

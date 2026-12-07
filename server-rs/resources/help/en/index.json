@@ -1,0 +1,7 @@
+[
+  {"title": "Clients", "articles": ["client-create", "client-extra-info", "client-import"]},
+  {"title": "Groups and sessions", "articles": ["groups-schedule"]},
+  {"title": "Subscriptions and payments", "articles": ["memberships", "payments"]},
+  {"title": "Employees", "articles": ["employees-roles"]},
+  {"title": "Reports", "articles": ["reports"]}
+]

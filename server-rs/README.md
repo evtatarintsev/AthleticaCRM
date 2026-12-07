@@ -183,8 +183,8 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   хранилища (`FileStorage::get_object`). Тексты ошибок маппинга и строк — русские при любом языке, как в Kotlin.
   Отличия от Kotlin:
   - CSV разбирает свой лексер по правилам commons-csv 1.14, а не крейт `csv`: тот молча принимает незакрытую
-    кавычку и символы после закрывающей, Kotlin отвечает на них `CSV_PARSE_FAILED`. `calamine` не нужен: импорт
-    клиентов в Kotlin принимает только CSV (XLSX читает импорт ассистента, задача 12.2).
+    кавычку и символы после закрывающей, Kotlin отвечает на них `CSV_PARSE_FAILED`. Импорт клиентов принимает только
+    CSV, как в Kotlin; XLSX (`calamine`) читает только импорт ассистента (задача 12.2).
   - Источник `use_existing` сверяется со списком источников организации: чужой или несуществующий — ошибка
     строки «Источник не найден». В Kotlin внешний ключ пропускает источник другой организации.
   - Строка пишется в своей точке сохранения: доменная ошибка после записи клиента (`FINANCE_AMOUNT_TOO_LARGE`
@@ -596,8 +596,8 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 
 Раздел 8 «Ассистент и справка», задача 12.1 «Клиент LLM» —
 [`crates/server/src/assistant/provider/`](crates/server/src/assistant/provider/) (аналог `assistant/provider/` Kotlin
-поверх Koog 1.3, design.md: свой клиент на reqwest). Маршрутов пока нет: ассистент, его инструменты, хранилище и
-импорт — задача 12.2. Состав:
+поверх Koog 1.3, design.md: свой клиент на reqwest). Ассистент, его инструменты, хранилище и импорт — задача 12.2
+(ниже). Состав:
 
 - **Модель** — трейт `ChatModel` (запрос — сообщения, инструменты, предел токенов). Реализации: `openai::OpenAiModel`
   (Chat Completions; варианты OpenAI, OpenRouter, DeepSeek — адрес, путь, поле предела `max_completion_tokens` или
@@ -632,6 +632,56 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   `modelVersionsMap`, и Koog отвечает «Unsupported model» — ход с вложениями (4096 токенов) и распознавание фото
   с провайдером `anthropic` в Kotlin не работают, в Rust работают.
 
+
+Задача 12.2 «Ассистент» — [`crates/server/src/assistant/`](crates/server/src/assistant/) (аналог пакета `assistant`
+Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantService` в `AppState::assistant`; модель хода и
+распознавания подключаются по `AI_*` и `AI_RECOGNITION_*` (`provider::connect`). Состав:
+
+- **Хранилище** (`storage.rs`, `AssistantStorage`) — SQL Kotlin запрос в запрос: настройки и квота (блокировка строки
+  настроек), личные диалоги, приём хода с резервом квоты, история восьми обменов, сроки хода (45 с, с вложениями —
+  180 с) с просрочкой при каждой блокировке диалога, одна ожидающая карточка на обе таблицы черновиков. «Сейчас» и
+  «сегодня» — часы `AppState`. JSON-колонки (`blocks`, `attachments`, `provider_history`, `payload`, `receipt`,
+  `assistant_import_sources.data`) совместимы в обе стороны: Rust читает записи kotlinx без значений по умолчанию,
+  Kotlin — записи Rust с `null` и пустыми списками.
+- **Доступ.** Каждая команда и каждый инструмент — своя короткая транзакция с перечитанным сотрудником
+  (`auth::employee_actor`): активность и `CAN_USE_ASSISTANT` (`ASSISTANT_FORBIDDEN`), подключение
+  (`ASSISTANT_UNAVAILABLE`), включённость (`ASSISTANT_DISABLED`); настройки — только актуальному активному владельцу.
+  Диалог и карточки ищутся по организации и сотруднику в том же SQL (`ASSISTANT_DIALOG_UNAVAILABLE`), вложения — только
+  загрузки этого пользователя, не привязанные к клиенту, сотруднику, документу или задаче. Утечек в Kotlin проверка
+  не нашла.
+- **Инструменты** (`tools.rs`): `help_article`, `prepare_client`, `save_client`, `prepare_import`, `save_import`.
+  Имена, описания и JSON Schema аргументов сняты с Koog в [`tools.json`](crates/server/src/assistant/tools.json)
+  (генератор [`tests/fixtures/GenerateRustToolsFixture.kt`](crates/server/tests/fixtures/GenerateRustToolsFixture.kt),
+  фикстура `kotlin_assistant_tools.json`, тест `tools::tests::descriptors_match_kotlin`). Ошибка `prepare_client` —
+  `{"error": код, "field": сообщение}`, прочих — `{"error": код}`; карточка для модели — без значений по умолчанию,
+  как `Json.encodeToString` Kotlin. Сохранить карточку можно только из завершённого прежнего обмена.
+- **Импорт** (`imports/`): тип вложения по сигнатуре, набор (одна таблица или до 10 фото), CSV — лексер импорта
+  клиентов (`read::client_import::csv_records`), XLSX — `calamine`, фото — `PhotoRecognizer` (запрос Koog, у Anthropic
+  8192 токена); строки применяются ко всем строкам источника без модели (`rows.rs`: ФИО по частям, пол по колонке, имени
+  и умолчанию, контакты с подписями, доп. поля, исправления и исключения строк, дубли по телефону и ФИО), карточка и
+  сводка для модели — `drafts.rs`; перед записью дубли проверяются заново (`ASSISTANT_IMPORT_DRAFT_STALE`).
+- **Справка** перенесена вперёд задачи 12.3, потому что её читает инструмент `help_article`: статьи
+  [`resources/help/`](resources/help/) вшиты `include_dir` ([`crates/server/src/help.rs`](crates/server/src/help.rs)),
+  тест сверяет набор с `server/src/main/resources/help`. Маршрутов `HelpApi` и ссылки в `openspec/config.yaml` пока
+  нет — задача 12.3.
+- **Тесты** — `assistant::tests` (DB, сценарная модель, хранилище файлов в памяти: настройки и права, перечитывание
+  сотрудника, карточка клиента с исправлением и подтверждением в следующем обмене, занятость и просрочка хода, квота и
+  сбой провайдера, чужие диалог, карточка и загрузка, импорт CSV до создания клиентов, фото и негодные вложения без
+  расхода квоты, справка вне истории, 401 без токена) и модульные тесты `imports/*`, `client_drafts`, `tools`.
+- **Таймауты.** Своих таймаутов запроса у сервера нет; ход ограничен сроком хода минус 5 с (с вложениями — 175 с),
+  это меньше `proxy_read_timeout 190s` у `/api/assistant/`.
+- **Отличия от Kotlin.**
+  - Ход после приёма идёт отдельной задачей (`tokio::spawn`): обрыв соединения не прерывает его, ответ сохраняется
+    в диалоге. Kotlin при отмене запроса завершает ход кодом `ASSISTANT_INTERRUPTED`.
+  - ID диалогов, сообщений, источников и черновиков импорта — UUIDv7 (Kotlin — v4).
+  - XLSX читает `calamine`, а не fastexcel: книга загружается целиком (файл не больше 10 МиБ), логические значения —
+    `true`/`false`, дата определяется форматом ячейки по правилам `calamine`.
+  - Внутренний сбой во время хода (база, хранилище) — `ASSISTANT_PROVIDER_FAILURE`, как любое исключение не-`AppError`
+    в Kotlin; в журнал пишется вид сбоя (`internal`, `status 500`, `timeout`, `ASSISTANT_STEPS`,
+    `recognition_format`), а не имя класса.
+  - Определения доп. полей в инструкции модели — `CustomFieldDefinition::compact_json`; порядок ключей может
+    отличаться от kotlinx.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),
@@ -661,7 +711,8 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 
 Отличия от Kotlin: лимит тела загрузки 50 МиБ (`formFieldLimit` Ktor по умолчанию) Rust применяет ко всему телу,
 Kotlin — к каждой части формы; превышение в обоих — 400 `INVALID_REQUEST`, а nginx всё равно режет тело на 11 МБ.
-`downloadObject` — `FileStorage::get_object` (импорт клиентов); `deleteObject` (ассистент) переносится с разделом, которому нужен.
+`downloadObject` — `FileStorage::get_object` (импорт клиентов, вложения ассистента); `deleteObject` —
+`FileStorage::delete_object` (ассистент удаляет вложения, строки которых уже прочитаны).
 
 ## Запуск
 

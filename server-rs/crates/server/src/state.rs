@@ -9,10 +9,14 @@ use domain::payments::PaymentGateway;
 use domain::storage::FileStorage;
 use sqlx::PgPool;
 
+use crate::assistant::AssistantService;
+use crate::assistant::imports::recognizer::PhotoRecognizer;
+use crate::assistant::provider;
 use crate::auth::EmployeePresence;
 use crate::auth::jwt::JwtVerifier;
 use crate::channels::ProviderChannelConfigVerifier;
 use crate::config::Config;
+use crate::help::HelpArticles;
 use crate::smsaero::SmsAeroApi;
 use crate::storage::S3Storage;
 use crate::telegram::{TelegramBotApi, TelegramProxy};
@@ -42,6 +46,8 @@ pub struct AppState {
     pub payment_gateway: Arc<dyn PaymentGateway>,
     /// Проверка настроек каналов связи у провайдеров (Telegram Bot API, SMS Aero).
     pub channel_verifier: Arc<dyn ChannelConfigVerifier>,
+    /// LLM-ассистент: модель `AI_*`, распознавание фото `AI_RECOGNITION_*`, справка.
+    pub assistant: Arc<AssistantService>,
 }
 
 impl AppState {
@@ -55,6 +61,17 @@ impl AppState {
             Some(clock) => clock.clone(),
             None => Arc::new(SystemClock),
         };
+        let storage: Arc<dyn FileStorage> = Arc::new(S3Storage::new(&config.storage)?);
+        let recognizer = provider::connect(&config.recognition, "assistant.recognition")?
+            .map(|model| PhotoRecognizer::new(model, &config.recognition.provider));
+        let assistant = Arc::new(AssistantService::new(
+            db.clone(),
+            clock.clone(),
+            provider::connect(&config.assistant, "assistant")?,
+            recognizer,
+            storage.clone(),
+            Arc::new(HelpArticles::load()?),
+        )?);
         Ok(Self {
             db,
             clock,
@@ -64,7 +81,7 @@ impl AppState {
             test_clock,
             jwt: JwtVerifier::new(&config.jwt_secret),
             presence: EmployeePresence::default(),
-            storage: Arc::new(S3Storage::new(&config.storage)?),
+            storage,
             crm_public_url: config.crm_public_url.clone(),
             demo: config.demo,
             payment_gateway: Arc::new(YookassaGateway::new(&config.yookassa)?),
@@ -75,6 +92,7 @@ impl AppState {
                 )?,
                 sms_aero: SmsAeroApi::new(&config.smsaero_api_url)?,
             }),
+            assistant,
         })
     }
 }

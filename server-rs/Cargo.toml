@@ -24,8 +24,10 @@ jiff = { version = "0.2", features = ["serde"] }
 encoding_rs = "0.8"
 form_urlencoded = "1"
 hmac = "0.12"
-# чтение xlsx (D4): пока только тесты выгрузок разбирают книгу, импорт ассистента — задача 12.2
+# чтение xlsx (D4): импорт клиентов ассистентом и тесты выгрузок
 calamine = { version = "0.39", default-features = false }
+# справка в бинарнике (D4, D14)
+include_dir = "0.7"
 # порядок ключей Record<T> спеки — как у Kotlin LinkedHashMap
 indexmap = { version = "2", features = ["serde"] }
 jiff-sqlx = { version = "0.1", features = ["postgres"] }

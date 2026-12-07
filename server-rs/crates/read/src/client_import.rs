@@ -63,6 +63,27 @@ pub fn parse_csv(bytes: &[u8]) -> Result<CsvTable, AppError> {
     Ok(CsvTable { headers, rows })
 }
 
+/// Все непустые записи [bytes] без выделения заголовка — `CsvReader.records` (импорт ассистента): строку
+/// заголовка выбирает вызывающий код, потому что над ней бывают название и пустые строки. Пустые значения — `None`;
+/// битая структура — `CSV_PARSE_FAILED`.
+pub fn csv_records(bytes: &[u8]) -> Result<Vec<Vec<Option<String>>>, AppError> {
+    let text = decode(bytes);
+    let mut lexer = Lexer {
+        chars: text.chars().peekable(),
+        delimiter: detect_delimiter(&text),
+    };
+    let mut records = Vec::new();
+    while let Some(record) = lexer.next_record()? {
+        records.push(
+            record
+                .into_iter()
+                .map(|value| (!value.is_empty()).then_some(value))
+                .collect(),
+        );
+    }
+    Ok(records)
+}
+
 /// Превью файла [original_name] по разобранной таблице [table] — `importClientsParse`: заголовки, первые строки и
 /// уникальные непустые значения каждой колонки. Файл без заголовков — `CSV_EMPTY_HEADER`.
 pub fn preview(

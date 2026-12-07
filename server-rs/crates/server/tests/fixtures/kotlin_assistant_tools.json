@@ -1,0 +1,762 @@
+{
+    "openai": [
+        {
+            "function": {
+                "name": "help_article",
+                "description": "Read a help article by its id from <help_contents>; returns the article markdown. Read-only.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "description": "",
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "id"
+                    ]
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "name": "prepare_client",
+                "description": "Validate all data and display a NEW client confirmation card; never writes a client. Custom field values are strings keyed by field key; ask for missing required fields.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "description": "",
+                            "anyOf": [
+                                {
+                                    "description": "",
+                                    "type": "null"
+                                },
+                                {
+                                    "description": "",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "gender": {
+                            "description": "",
+                            "anyOf": [
+                                {
+                                    "description": "",
+                                    "type": "null"
+                                },
+                                {
+                                    "description": "",
+                                    "type": "string",
+                                    "enum": [
+                                        "MALE",
+                                        "FEMALE"
+                                    ]
+                                }
+                            ]
+                        },
+                        "birthday": {
+                            "description": "",
+                            "anyOf": [
+                                {
+                                    "description": "",
+                                    "type": "null"
+                                },
+                                {
+                                    "description": "",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "contacts": {
+                            "description": "",
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "type": {
+                                        "type": "string",
+                                        "enum": [
+                                            "PHONE",
+                                            "EMAIL",
+                                            "TELEGRAM",
+                                            "VK",
+                                            "FACEBOOK"
+                                        ],
+                                        "description": ""
+                                    },
+                                    "value": {
+                                        "type": "string",
+                                        "description": ""
+                                    },
+                                    "label": {
+                                        "anyOf": [
+                                            {
+                                                "description": "",
+                                                "type": "null"
+                                            },
+                                            {
+                                                "description": "",
+                                                "type": "string"
+                                            }
+                                        ],
+                                        "description": ""
+                                    },
+                                    "isPrimary": {
+                                        "type": "boolean",
+                                        "description": ""
+                                    }
+                                }
+                            }
+                        },
+                        "customFields": {
+                            "description": "",
+                            "type": "object",
+                            "additionalProperties": true,
+                            "properties": {}
+                        }
+                    },
+                    "required": []
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "name": "save_client",
+                "description": "Save the last pending client card ONLY after explicit user confirmation in a later exchange. Use clientId returned by prepare_client.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "clientId": {
+                            "description": "",
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "clientId"
+                    ]
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "name": "prepare_import",
+                "description": "Map columns of an attached import source to client fields and display a NEW import card; never writes clients. Returns only a summary: counts, error codes with row numbers, possible duplicate rows and first names without gender.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "sourceId": {
+                            "description": "",
+                            "type": "string"
+                        },
+                        "headerRow": {
+                            "description": "",
+                            "type": "integer"
+                        },
+                        "columns": {
+                            "description": "",
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "index": {
+                                        "type": "integer",
+                                        "description": ""
+                                    },
+                                    "target": {
+                                        "type": "string",
+                                        "enum": [
+                                            "name",
+                                            "last_name",
+                                            "first_name",
+                                            "middle_name",
+                                            "birthday",
+                                            "gender",
+                                            "contact",
+                                            "custom_field",
+                                            "skip"
+                                        ],
+                                        "description": ""
+                                    },
+                                    "contactType": {
+                                        "anyOf": [
+                                            {
+                                                "description": "",
+                                                "type": "null"
+                                            },
+                                            {
+                                                "description": "",
+                                                "type": "string",
+                                                "enum": [
+                                                    "PHONE",
+                                                    "EMAIL",
+                                                    "TELEGRAM",
+                                                    "VK",
+                                                    "FACEBOOK"
+                                                ]
+                                            }
+                                        ],
+                                        "description": ""
+                                    },
+                                    "contactLabel": {
+                                        "anyOf": [
+                                            {
+                                                "description": "",
+                                                "type": "null"
+                                            },
+                                            {
+                                                "description": "",
+                                                "type": "string"
+                                            }
+                                        ],
+                                        "description": ""
+                                    },
+                                    "fieldKey": {
+                                        "anyOf": [
+                                            {
+                                                "description": "",
+                                                "type": "null"
+                                            },
+                                            {
+                                                "description": "",
+                                                "type": "string"
+                                            }
+                                        ],
+                                        "description": ""
+                                    }
+                                }
+                            }
+                        },
+                        "sheet": {
+                            "description": "",
+                            "anyOf": [
+                                {
+                                    "description": "",
+                                    "type": "null"
+                                },
+                                {
+                                    "description": "",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "dateFormat": {
+                            "description": "",
+                            "anyOf": [
+                                {
+                                    "description": "",
+                                    "type": "null"
+                                },
+                                {
+                                    "description": "",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "genderValues": {
+                            "description": "",
+                            "type": "object",
+                            "additionalProperties": true,
+                            "properties": {}
+                        },
+                        "genderByFirstName": {
+                            "description": "",
+                            "type": "object",
+                            "additionalProperties": true,
+                            "properties": {}
+                        },
+                        "defaultGender": {
+                            "description": "",
+                            "anyOf": [
+                                {
+                                    "description": "",
+                                    "type": "null"
+                                },
+                                {
+                                    "description": "",
+                                    "type": "string",
+                                    "enum": [
+                                        "MALE",
+                                        "FEMALE"
+                                    ]
+                                }
+                            ]
+                        },
+                        "rowFixes": {
+                            "description": "",
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "row": {
+                                        "type": "integer",
+                                        "description": ""
+                                    },
+                                    "target": {
+                                        "type": "string",
+                                        "enum": [
+                                            "name",
+                                            "last_name",
+                                            "first_name",
+                                            "middle_name",
+                                            "birthday",
+                                            "gender",
+                                            "contact",
+                                            "custom_field",
+                                            "skip"
+                                        ],
+                                        "description": ""
+                                    },
+                                    "value": {
+                                        "type": "string",
+                                        "description": ""
+                                    },
+                                    "contactType": {
+                                        "anyOf": [
+                                            {
+                                                "description": "",
+                                                "type": "null"
+                                            },
+                                            {
+                                                "description": "",
+                                                "type": "string",
+                                                "enum": [
+                                                    "PHONE",
+                                                    "EMAIL",
+                                                    "TELEGRAM",
+                                                    "VK",
+                                                    "FACEBOOK"
+                                                ]
+                                            }
+                                        ],
+                                        "description": ""
+                                    },
+                                    "fieldKey": {
+                                        "anyOf": [
+                                            {
+                                                "description": "",
+                                                "type": "null"
+                                            },
+                                            {
+                                                "description": "",
+                                                "type": "string"
+                                            }
+                                        ],
+                                        "description": ""
+                                    },
+                                    "index": {
+                                        "anyOf": [
+                                            {
+                                                "description": "",
+                                                "type": "null"
+                                            },
+                                            {
+                                                "description": "",
+                                                "type": "integer"
+                                            }
+                                        ],
+                                        "description": ""
+                                    }
+                                }
+                            }
+                        },
+                        "excludeRows": {
+                            "description": "",
+                            "type": "array",
+                            "items": {
+                                "type": "integer"
+                            }
+                        },
+                        "possibleDuplicates": {
+                            "description": "",
+                            "type": "string",
+                            "enum": [
+                                "skip",
+                                "include",
+                                "rows"
+                            ]
+                        },
+                        "includeDuplicateRows": {
+                            "description": "",
+                            "type": "array",
+                            "items": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "required": [
+                        "sourceId",
+                        "headerRow",
+                        "columns"
+                    ]
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "name": "save_import",
+                "description": "Create all ready clients of the last pending import card ONLY after explicit user confirmation in a later exchange. Use draftId returned by prepare_import.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "draftId": {
+                            "description": "",
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "draftId"
+                    ]
+                }
+            },
+            "type": "function"
+        }
+    ],
+    "anthropic": [
+        {
+            "name": "help_article",
+            "description": "Read a help article by its id from <help_contents>; returns the article markdown. Read-only.",
+            "input_schema": {
+                "properties": {
+                    "id": {
+                        "description": "",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id"
+                ],
+                "type": "object"
+            }
+        },
+        {
+            "name": "prepare_client",
+            "description": "Validate all data and display a NEW client confirmation card; never writes a client. Custom field values are strings keyed by field key; ask for missing required fields.",
+            "input_schema": {
+                "properties": {
+                    "name": {
+                        "description": "",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "gender": {
+                        "description": "",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "MALE",
+                            "FEMALE"
+                        ]
+                    },
+                    "birthday": {
+                        "description": "",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "contacts": {
+                        "description": "",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "type": {
+                                    "type": "string",
+                                    "enum": [
+                                        "PHONE",
+                                        "EMAIL",
+                                        "TELEGRAM",
+                                        "VK",
+                                        "FACEBOOK"
+                                    ],
+                                    "description": ""
+                                },
+                                "value": {
+                                    "type": "string",
+                                    "description": ""
+                                },
+                                "label": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": ""
+                                },
+                                "isPrimary": {
+                                    "type": "boolean",
+                                    "description": ""
+                                }
+                            },
+                            "required": [
+                                "type",
+                                "value"
+                            ],
+                            "additionalProperties": false
+                        }
+                    },
+                    "customFields": {
+                        "description": "",
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": true
+                    }
+                },
+                "required": [],
+                "type": "object"
+            }
+        },
+        {
+            "name": "save_client",
+            "description": "Save the last pending client card ONLY after explicit user confirmation in a later exchange. Use clientId returned by prepare_client.",
+            "input_schema": {
+                "properties": {
+                    "clientId": {
+                        "description": "",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "clientId"
+                ],
+                "type": "object"
+            }
+        },
+        {
+            "name": "prepare_import",
+            "description": "Map columns of an attached import source to client fields and display a NEW import card; never writes clients. Returns only a summary: counts, error codes with row numbers, possible duplicate rows and first names without gender.",
+            "input_schema": {
+                "properties": {
+                    "sourceId": {
+                        "description": "",
+                        "type": "string"
+                    },
+                    "headerRow": {
+                        "description": "",
+                        "type": "integer"
+                    },
+                    "columns": {
+                        "description": "",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "index": {
+                                    "type": "integer",
+                                    "description": ""
+                                },
+                                "target": {
+                                    "type": "string",
+                                    "enum": [
+                                        "name",
+                                        "last_name",
+                                        "first_name",
+                                        "middle_name",
+                                        "birthday",
+                                        "gender",
+                                        "contact",
+                                        "custom_field",
+                                        "skip"
+                                    ],
+                                    "description": ""
+                                },
+                                "contactType": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "enum": [
+                                        "PHONE",
+                                        "EMAIL",
+                                        "TELEGRAM",
+                                        "VK",
+                                        "FACEBOOK"
+                                    ],
+                                    "description": ""
+                                },
+                                "contactLabel": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": ""
+                                },
+                                "fieldKey": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": ""
+                                }
+                            },
+                            "required": [
+                                "index",
+                                "target"
+                            ],
+                            "additionalProperties": false
+                        }
+                    },
+                    "sheet": {
+                        "description": "",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dateFormat": {
+                        "description": "",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "genderValues": {
+                        "description": "",
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": true
+                    },
+                    "genderByFirstName": {
+                        "description": "",
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": true
+                    },
+                    "defaultGender": {
+                        "description": "",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "MALE",
+                            "FEMALE"
+                        ]
+                    },
+                    "rowFixes": {
+                        "description": "",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "row": {
+                                    "type": "integer",
+                                    "description": ""
+                                },
+                                "target": {
+                                    "type": "string",
+                                    "enum": [
+                                        "name",
+                                        "last_name",
+                                        "first_name",
+                                        "middle_name",
+                                        "birthday",
+                                        "gender",
+                                        "contact",
+                                        "custom_field",
+                                        "skip"
+                                    ],
+                                    "description": ""
+                                },
+                                "value": {
+                                    "type": "string",
+                                    "description": ""
+                                },
+                                "contactType": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "enum": [
+                                        "PHONE",
+                                        "EMAIL",
+                                        "TELEGRAM",
+                                        "VK",
+                                        "FACEBOOK"
+                                    ],
+                                    "description": ""
+                                },
+                                "fieldKey": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": ""
+                                },
+                                "index": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ],
+                                    "description": ""
+                                }
+                            },
+                            "required": [
+                                "row",
+                                "target",
+                                "value"
+                            ],
+                            "additionalProperties": false
+                        }
+                    },
+                    "excludeRows": {
+                        "description": "",
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "possibleDuplicates": {
+                        "description": "",
+                        "type": "string",
+                        "enum": [
+                            "skip",
+                            "include",
+                            "rows"
+                        ]
+                    },
+                    "includeDuplicateRows": {
+                        "description": "",
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "required": [
+                    "sourceId",
+                    "headerRow",
+                    "columns"
+                ],
+                "type": "object"
+            }
+        },
+        {
+            "name": "save_import",
+            "description": "Create all ready clients of the last pending import card ONLY after explicit user confirmation in a later exchange. Use draftId returned by prepare_import.",
+            "input_schema": {
+                "properties": {
+                    "draftId": {
+                        "description": "",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "draftId"
+                ],
+                "type": "object"
+            }
+        }
+    ]
+}

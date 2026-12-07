@@ -427,7 +427,8 @@ bash scripts/renew-certificates.sh --install-cron
   `&server-env` в `docker-compose.prod.yaml`): новая переменная добавляется один раз и попадает в оба.
 - **Схемой владеет Kotlin.** Liquibase-миграции применяет `server` на старте; `server-rs` миграций не
   запускает и стартует после того, как `server` стал здоровым (порт открывается после миграций).
-  Новые миграции пишутся в `server/src/main/resources/db/changelog/`.
+  Новые миграции пишутся в `server/src/main/resources/db/changelog/`; копия схемы для Rust —
+  `server-rs/migrations/0001_baseline.sql` (`mise run schema-baseline`, CI сверяет её с Liquibase).
 - **Фоновые задачи — у Kotlin**: доменные события, письма, сообщения в каналы и периодические задачи
   обрабатывает только `server`, Rust лишь ставит их в очередь. CLI `athletica admin` — тоже Kotlin.
 - **Маршруты делит nginx.** В `nginx/prod.conf.template` `location`-ы переведённого раздела указывают на
@@ -451,6 +452,42 @@ location ~ ^/api/(<префикс>|<префикс>)/ {
     proxy_set_header   X-Forwarded-Proto $scheme;
 }
 ```
+
+### Схема при выключении Kotlin
+
+С задачей 14.4 `server-rs` сам применяет миграции sqlx (`server-rs/migrations`, первая — baseline, копия схемы
+Liquibase). Пустую базу (новый сервер, стенд e2e) он создаёт сам. На базе, которую мигрировал Liquibase, baseline
+не применится: таблицы уже есть, а журнала sqlx `_sqlx_migrations` нет — `server-rs` упадёт на старте. Продакшна
+нет, поэтому база сервера или демо при выкатке 14.4 пересоздаётся пустой (данные теряются), до старта `server-rs`:
+
+```bash
+cd /opt/athletica-crm
+docker compose -f docker-compose.prod.yaml stop server-rs
+docker compose -f docker-compose.prod.yaml exec postgres sh -c \
+  'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose -f docker-compose.prod.yaml up -d server-rs
+```
+
+Если данные нужно сохранить, базу можно пометить мигрированной вместо пересоздания — только когда на ней
+применён весь Liquibase той версии, с которой снят baseline (последний деплой Kotlin): при остановленном
+`server-rs` удалить таблицы Liquibase и записать baseline в журнал sqlx. `<sha384>` — контрольная сумма файла
+той же ревизии, что образ `server-rs`: `shasum -a 384 server-rs/migrations/0001_baseline.sql` в checkout репозитория.
+
+```bash
+docker compose -f docker-compose.prod.yaml exec -T postgres psql -v ON_ERROR_STOP=1 -U athletica athletica <<'SQL'
+BEGIN;
+DROP TABLE databasechangelog, databasechangeloglock;
+CREATE TABLE IF NOT EXISTS _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL,
+  installed_on TIMESTAMPTZ NOT NULL DEFAULT now(), success BOOLEAN NOT NULL, checksum BYTEA NOT NULL,
+  execution_time BIGINT NOT NULL);
+INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+VALUES (1, 'baseline', true, decode('<sha384>', 'hex'), 0);
+COMMIT;
+SQL
+```
+
+`IF NOT EXISTS`: неудачный старт `server-rs` на такой базе оставляет пустую `_sqlx_migrations` (сама baseline
+откатывается целиком).
 
 ### Порядок перевода раздела
 

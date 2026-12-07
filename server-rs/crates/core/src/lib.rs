@@ -15,6 +15,7 @@ pub mod messaging;
 pub mod money;
 pub mod period;
 pub mod permissions;
+pub mod schema;
 pub mod subscription;
 #[cfg(feature = "test-support")]
 pub mod testing;

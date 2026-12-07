@@ -1,7 +1,7 @@
 name: Rust Server Checks
 
 # Проверки Rust-сервера (server-rs/) на каждом PR: форматирование, clippy, тесты nextest и check-clock-rs —
-# та же задача `mise run check-rs`, что локально. DB-тесты берут Postgres из service-контейнера по TEST_DATABASE_URL,
+# та же задача `mise run check-rs`, что локально, и сверка baseline-миграции со схемой Liquibase. DB-тесты берут Postgres из service-контейнера по TEST_DATABASE_URL,
 # тесты хранилища — RustFS по TEST_STORAGE_URL.
 on:
   pull_request:
@@ -55,3 +55,6 @@ jobs:
           workspaces: server-rs
 
       - run: mise run check-rs
+
+      # пока схемой владеет Liquibase (до удаления server/, задача 14.5): baseline-миграция совпадает с ней
+      - run: mise run check-schema-baseline

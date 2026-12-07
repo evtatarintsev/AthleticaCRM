@@ -1,17 +1,23 @@
-//! Корень сборки Rust-сервера: CLI `athletica` (`server::cli`). `serve` поднимает HTTP-сервер над базой, которую
-//! мигрирует Kotlin/Liquibase — миграции здесь не запускаются (design.md, D12); команды `admin` поднимают только
-//! пул базы (D15).
+//! Корень сборки Rust-сервера: CLI `athletica` (`server::cli`). `serve` поднимает HTTP-сервер; пока работает Kotlin,
+//! схемой владеет Liquibase, а очередями — Kotlin-воркеры (design.md, D12; решение 20): см. [`OWNS_DATABASE`].
+//! Команды `admin` поднимают только пул базы (D15).
 
 use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use anyhow::Context;
+use athletica_core::schema::MIGRATOR;
 use server::cli::Command;
 use server::config::Config;
 use server::state::AppState;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
+
+/// Rust-сервер — единственный сервер базы: `serve` применяет миграции `server-rs/migrations` и запускает воркеры.
+/// Включается в задаче 14.4 вместе с выключением Kotlin-сервиса: Liquibase и `sqlx migrate` на одной базе не
+/// работают (у каждого свой журнал миграций), а очереди должен обрабатывать один процесс (решение 20).
+const OWNS_DATABASE: bool = false;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
@@ -31,7 +37,8 @@ async fn main() -> anyhow::Result<ExitCode> {
 }
 
 /// Сервер на порту `PORT`; в отладочной сборке — режим разработки (слабый `JWT_SECRET` допустим).
-/// Фоновые воркеры (`state.workers.start`) не запускаются до задачи 14.4: очереди пока обрабатывает Kotlin.
+/// Миграции и фоновые воркеры — только при [`OWNS_DATABASE`]; периодические задачи, как у Kotlin, — без тестовых
+/// хуков (со стендовыми хуками их запускает `jobs/run`).
 async fn serve() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     config.check_secrets(cfg!(debug_assertions))?;
@@ -42,7 +49,13 @@ async fn serve() -> anyhow::Result<()> {
         .connect_with(config.database_options()?)
         .await
         .context("нет соединения с базой POSTGRES_URL")?;
+    if OWNS_DATABASE {
+        tracing::info!("Применяются миграции базы данных");
+        MIGRATOR.run(&db).await.context("миграции базы данных")?;
+        tracing::info!("Миграции базы данных применены");
+    }
     let state = AppState::new(&config, db)?;
+    let _workers = OWNS_DATABASE.then(|| state.workers.start(!config.test_hooks_enabled()));
     tracing::info!(
         "Подключение к хранилищу {}, бакет {}...",
         config.storage.endpoint,

@@ -1,5 +1,8 @@
 package org.athletica.crm.domain.channels
 
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.athletica.crm.core.EmployeeRequestContext
 import org.athletica.crm.core.NonBlankName
 import org.athletica.crm.core.entityids.ChannelIntegrationId
@@ -22,7 +25,7 @@ class AuditChannelIntegrations(
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun add(id: ChannelIntegrationId, name: NonBlankName, config: ChannelConfig) {
         delegate.add(id, name, config)
-        audit.logUpdate("channel_integration", id, """{"name":"$name","kind":"${config::class.simpleName}","enabled":true}""")
+        audit.logUpdate("channel_integration", id, snapshot(name, config) { put("enabled", true) })
     }
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
@@ -32,7 +35,7 @@ class AuditChannelIntegrations(
         config: ChannelConfig,
     ) {
         delegate.update(id, name, config)
-        audit.logUpdate("channel_integration", id, """{"name":"$name","kind":"${config::class.simpleName}"}""")
+        audit.logUpdate("channel_integration", id, snapshot(name, config))
     }
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
@@ -46,4 +49,16 @@ class AuditChannelIntegrations(
         delegate.remove(id)
         audit.logDelete("channel_integration", id, "")
     }
+
+    /** Снимок для журнала: имя [name] и вид канала [config] без секретов, плюс поля [extra]. */
+    private fun snapshot(
+        name: NonBlankName,
+        config: ChannelConfig,
+        extra: JsonObjectBuilder.() -> Unit = {},
+    ): String =
+        buildJsonObject {
+            put("name", name.value)
+            put("kind", config::class.simpleName)
+            extra()
+        }.toString()
 }

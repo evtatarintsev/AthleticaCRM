@@ -502,9 +502,15 @@ mod tests {
             bot_token: "1:secret-token-x".into(),
             bot_username: "club_bot".into(),
         };
-        update(&ctx, &mut tx, id, &name("Клуб"), &named)
-            .await
-            .unwrap();
+        update(
+            &ctx,
+            &mut tx,
+            id,
+            &name(r#"Клуб "Динамо", "kind":"x"#),
+            &named,
+        )
+        .await
+        .unwrap();
         assert_eq!(config(&ctx, &mut tx, id).await.unwrap(), named);
         set_enabled(&ctx, &mut tx, id, false).await.unwrap();
         assert!(!by_id(&ctx, &mut tx, id).await.unwrap().enabled);
@@ -528,7 +534,7 @@ mod tests {
                 ),
                 (
                     "update".into(),
-                    Some(json!({"name": "Клуб", "kind": "TelegramBot"}))
+                    Some(json!({"name": r#"Клуб "Динамо", "kind":"x"#, "kind": "TelegramBot"}))
                 ),
                 ("update".into(), Some(json!({"enabled": false}))),
                 ("delete".into(), None),

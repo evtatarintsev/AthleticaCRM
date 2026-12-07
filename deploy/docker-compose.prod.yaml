@@ -57,9 +57,9 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # Сервер API (Rust, server-rs/): на старте применяет миграции базы и запускает фоновые воркеры.
-  server-rs:
-    image: ghcr.io/${GITHUB_REPOSITORY}/server-rs:latest
+  # Сервер API (Rust, server/): на старте применяет миграции базы и запускает фоновые воркеры.
+  server:
+    image: ghcr.io/${GITHUB_REPOSITORY}/server:latest
     environment:
       POSTGRES_URL: jdbc:postgresql://postgres:5432/athletica
       POSTGRES_USER: ${POSTGRES_USER}
@@ -135,7 +135,7 @@ services:
       - letsencrypt:/etc/letsencrypt:ro
       - certbot_www:/var/www/certbot:ro
     depends_on:
-      - server-rs
+      - server
       - frontend
       - cabinet
     restart: unless-stopped

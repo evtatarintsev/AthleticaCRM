@@ -50,7 +50,7 @@ compose=(docker compose -p "athletica-e2e-$E2E_STAND"
 cleanup() {
   local status=$?
   if [[ $status -ne 0 ]]; then
-    "${compose[@]}" logs --no-color --tail=200 server-rs nginx mailpit wiremock || true
+    "${compose[@]}" logs --no-color --tail=200 server nginx mailpit wiremock || true
   fi
   if [[ $keep -eq 0 ]]; then
     "${compose[@]}" down -v --remove-orphans
@@ -86,7 +86,7 @@ if [[ ! -d e2e/node_modules ]]; then
   (cd e2e && npm ci --no-audit --no-fund)
 fi
 
-"${compose[@]}" up -d --wait --build postgres rustfs mailpit server-rs frontend cabinet nginx
+"${compose[@]}" up -d --wait --build postgres rustfs mailpit server frontend cabinet nginx
 
 # Этапы независимы: упавший смоук-набор не отменяет фаззер, код выхода — ненулевой, если упал любой.
 failed=0

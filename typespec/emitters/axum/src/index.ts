@@ -39,7 +39,7 @@ export interface AxumEmitterOptions {
   "auth-resolver"?: string; // trait the routes functions take: Arc<R: AuthResolver>
   "auth-contexts"?: Record<string, AuthContext>;
   "void-status"?: number; // status of a `void` response; an explicit @statusCode in the spec wins
-  "void-body"?: "none" | "unit"; // "unit" responds `{}`, as Ktor's call.respond(Unit)
+  "void-body"?: "none" | "unit"; // "unit" responds `{}`
 }
 
 export const $lib = createTypeSpecLibrary({
@@ -108,7 +108,7 @@ const scalars: Record<string, ScalarInfo> = {
   bytes: { rs: "Vec<u8>" },
 };
 // untagged deserialization tries variants in order: a JSON string goes to the string variant,
-// narrower numbers come first, so 1 decodes as Int32 rather than Float64 (as the ktor emitter does)
+// narrower numbers come first, so 1 decodes as Int32 rather than Float64
 const unionOrder = ["string", "boolean", "int32", "int64", "float32", "float64"];
 
 const keywords = new Set(
@@ -574,7 +574,7 @@ ${emitted.flatMap((e) => e.decls).map((d) => `\n${d}`).join("")}`;
       return o.schemes[0]?.type === "noAuth" ? undefined : o.schemes[0]?.id;
     });
     if (ids.every((i) => i === undefined)) return [];
-    // shortcut: no optional auth (`A | NoAuth`), as in the ktor emitter
+    // shortcut: no optional auth (`A | NoAuth`)
     if (ids.includes(undefined)) unsupported("optional auth (a scheme together with NoAuth)", op.operation);
     return ids.filter((i): i is string => !!i);
   }
@@ -617,7 +617,7 @@ ${emitted.flatMap((e) => e.decls).map((d) => `\n${d}`).join("")}`;
       } else if (parameters.body?.property === prop) {
         bodyArg = arg;
         if (parameters.body.bodyKind === "multipart") {
-          // multipart is left to the implementation, as in the ktor emitter: it reads the fields itself
+          // multipart is left to the implementation: it reads the fields itself
           body = "multipart";
           args.push(`${arg}: ${usePath("axum::extract::Multipart")}`);
         } else {

@@ -21,7 +21,7 @@ import { getOpenAPI3 } from "@typespec/openapi3";
 
 export interface FuzzEmitterOptions {
   "output-file"?: string; // relative to the emitter output dir
-  // what the server sends for a `void` response (OpenAPI says 204, no body); same as the ktor emitter options
+  // what the server sends for a `void` response (OpenAPI says 204, no body); same as the axum emitter options
   "void-status"?: number;
   "void-body"?: "none" | "unit"; // "unit": `{}` as application/json
 }

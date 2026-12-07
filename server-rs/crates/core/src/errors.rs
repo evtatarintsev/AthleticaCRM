@@ -87,9 +87,10 @@ impl AppError {
     }
 }
 
-/// JSON-ответ со схемой `ErrorResponse` спеки (`core` не зависит от `api`) и статусом [status].
+/// JSON-ответ со схемой `ErrorResponse` спеки (`core` не зависит от `api`) и статусом [status]. `fields: null`
+/// пишется явно, как у Kotlin (`encodeDefaults`): контракты веб-клиентов требуют поле.
 fn error_response(status: StatusCode, code: &str, message: &str) -> Response {
-    let body = serde_json::json!({ "code": code, "message": message }).to_string();
+    let body = serde_json::json!({ "code": code, "message": message, "fields": null }).to_string();
     (status, [(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
@@ -284,7 +285,7 @@ mod tests {
         assert_eq!(content_type, "application/json");
         assert_eq!(
             body,
-            r#"{"code":"GROUP_NOT_FOUND","message":"Группа не найдена"}"#
+            r#"{"code":"GROUP_NOT_FOUND","message":"Группа не найдена","fields":null}"#
         );
     }
 
@@ -295,7 +296,7 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(
             body,
-            r#"{"code":"INVALID_VALUE","message":"Invalid value"}"#
+            r#"{"code":"INVALID_VALUE","message":"Invalid value","fields":null}"#
         );
     }
 
@@ -305,7 +306,7 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(
             body,
-            r#"{"code":"INVALID_REQUEST","message":"Invalid request"}"#
+            r#"{"code":"INVALID_REQUEST","message":"Invalid request","fields":null}"#
         );
     }
 
@@ -315,7 +316,7 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(
             body,
-            r#"{"code":"NOT_FOUND","message":"Resource not found"}"#
+            r#"{"code":"NOT_FOUND","message":"Resource not found","fields":null}"#
         );
     }
 
@@ -347,7 +348,7 @@ mod tests {
             assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
             assert_eq!(
                 body,
-                r#"{"code":"INTERNAL_ERROR","message":"Something went wrong"}"#
+                r#"{"code":"INTERNAL_ERROR","message":"Something went wrong","fields":null}"#
             );
         }
     }

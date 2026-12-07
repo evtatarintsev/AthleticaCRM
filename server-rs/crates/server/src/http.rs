@@ -134,7 +134,8 @@ mod tests {
         call(request).await
     }
 
-    const INVALID_REQUEST: &str = r#"{"code":"INVALID_REQUEST","message":"Invalid request"}"#;
+    const INVALID_REQUEST: &str =
+        r#"{"code":"INVALID_REQUEST","message":"Invalid request","fields":null}"#;
 
     #[tokio::test]
     async fn valid_json_passes() {
@@ -242,7 +243,7 @@ mod tests {
             get_path("/api/unknown").await,
             (
                 StatusCode::NOT_FOUND,
-                r#"{"code":"NOT_FOUND","message":"Resource not found"}"#.into()
+                r#"{"code":"NOT_FOUND","message":"Resource not found","fields":null}"#.into()
             )
         );
     }
@@ -253,14 +254,14 @@ mod tests {
             get_path("/domain").await,
             (
                 StatusCode::BAD_REQUEST,
-                r#"{"code":"GROUP_NOT_FOUND","message":"Группа не найдена"}"#.into()
+                r#"{"code":"GROUP_NOT_FOUND","message":"Группа не найдена","fields":null}"#.into()
             )
         );
         assert_eq!(
             get_path("/invalid-value").await,
             (
                 StatusCode::BAD_REQUEST,
-                r#"{"code":"INVALID_VALUE","message":"Invalid value"}"#.into()
+                r#"{"code":"INVALID_VALUE","message":"Invalid value","fields":null}"#.into()
             )
         );
     }
@@ -277,7 +278,8 @@ mod tests {
 
     #[tokio::test]
     async fn internal_error_and_panic_are_500() {
-        let internal = r#"{"code":"INTERNAL_ERROR","message":"Something went wrong"}"#;
+        let internal =
+            r#"{"code":"INTERNAL_ERROR","message":"Something went wrong","fields":null}"#;
         assert_eq!(
             get_path("/internal").await,
             (StatusCode::INTERNAL_SERVER_ERROR, internal.into())

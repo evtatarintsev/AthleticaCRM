@@ -663,8 +663,9 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   Kotlin не менялся: утечки данных нет, а он уходит.
   Тип файла — по сигнатуре (JPEG, PNG, PDF, HEIC/HEIF), больше 10 МБ — `INVALID_FILE`; тело запроса кабинета — до 50 МиБ
   (`DefaultBodyLimit`), чтобы большой файл получил `INVALID_FILE`, а не отказ разбора формы. До сервера тело режет
-  nginx: в блоке `clients.${DOMAIN}` `client_max_body_size` не задан, то есть 1 МБ по умолчанию, и фото справки больше
-  1 МБ получает 413 от nginx — и у Kotlin, и у Rust (открытый вопрос к nginx, не к переносу).
+  nginx: в блоке `clients.${DOMAIN}` `client_max_body_size` не был задан (1 МБ по умолчанию), и фото справки больше
+  1 МБ получало 413 от nginx — и у Kotlin, и у Rust. Спека `medical-certificates` обещает файл до 10 МБ, поэтому при
+  переключении 11.2 блоку кабинета задано `11m`, как блоку `app`; ловит e2e C14.
 - **Политика обработки данных** — копия Kotlin-ресурса в [`resources/client-app/privacy-policy.md`](resources/client-app/privacy-policy.md)
   (контекст Docker-сборки — `server-rs/`); совпадение сверяет тест `privacy_policy_matches_kotlin_resource`, дубль
   уберёт 12.3.
@@ -672,12 +673,23 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   (`/api/client-app/sessions*`) и удаление аккаунта `/api/client-app/account/delete` — это один сгенерированный трейт.
   Сценарий удаления аккаунта уже перенесён (`connections::delete_account`, тест есть), маршрут подключит 13.2.
   Поэтому при переключении 11.2 на Kotlin остаются не только `/api/client-app/auth/`, но и `/api/client-app/sessions`
-  и `/api/client-app/account/`. Мобильные кабинеты в dev при этом надо направить на dev-nginx (см. «Запуск»).
+  и `/api/client-app/account/`.
 - Тесты — на примерах `ClientAppViewsTest`, `ClientAppScheduleViewTest`, `ClientAppVisitsViewTest`,
   `ClientAppMembershipsViewTest`, `ClientAppMedicalCertificateViewTest`, `DbClientAppAccessesTest`, `ClientAppAdminTest`,
   `ClientAppConnectionsTest`, `DbClientAppAbsenceNoticesTest`, загрузки из `MedicalCertificateActionsTest`; общая фикстура
   SQL-вставками — `athletica_core::testing::clientapp` (ей пользуются и `read`, и `domain`).
-- **nginx** не переключён: раздел 7 переключает задача 11.2.
+- **nginx.** Раздел 7 переключён на Rust (задача 11.2) двумя regex-`location`: в server-блоке `clients.${DOMAIN}`
+  `^/api/client-app/(absence-notices|balance|connect|home|invitations|medical-certificate|memberships|not-me|privacy-policy|profiles|schedule|visits)(/|$)`
+  — все 14 путей `ClientAppApi`, в server-блоке `app.${DOMAIN}` `^/api/client-app-admin/` — все 8 путей
+  `ClientAppAdminApi` (с хоста кабинета он, как и раньше, — 404). Сверено скриптом по спеке, роутеру и правилам выбора
+  `location` в prod и dev: в Rust уходят ровно эти 22 пути с теми же методами; 11 путей `ClientAppAuthApi` —
+  `auth/` (`request-code` и `request-call` с зоной `client_app_auth`, `login` и `mobile/login` с `client_app_login`,
+  `refresh`, `mobile/refresh`, `logout`), `sessions*` и `account/delete` — остаются на Kotlin с прежними
+  `location` и лимитами до 13.3; выбор `location` у путей других разделов не изменился. Пути кабинета через хост
+  `app.${DOMAIN}` (общая `location /api/`) по-прежнему идут на Kotlin: клиенты кабинета ходят только на
+  `clients.${DOMAIN}`. Блоку кабинета задан `client_max_body_size 11m` (справка до 10 МБ, см. выше). Мобильные
+  кабинеты в dev ходят через dev-nginx (порт 8090, `deploy/DEPLOY.md`, раздел 9). Своих воркеров у раздела нет;
+  приглашения доставляет `MessageDispatcher` Kotlin по outbox, который пишет Rust.
 
 ## Хранилище файлов
 
@@ -728,8 +740,8 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 
 Рядом с Kotlin в dev — `mise run server-rs` из корня (порт 8081; dev-nginx отправляет на него переведённые разделы,
 `dev/nginx/dev.conf`), образ — `Dockerfile` (distroless, пользователь `nonroot`). Схема сосуществования, перевод и
-откат раздела — `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты в dev ходят на Kotlin `:8080` напрямую, минуя
-dev-nginx: при переводе раздела 7 их адрес API надо перевести на dev-nginx.
+откат раздела — `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты в dev ходят через dev-nginx на порт 8090
+(`cabinet/android/README.md`, `cabinet/ios/README.md`).
 
 ## DB-тесты
 

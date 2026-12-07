@@ -252,6 +252,17 @@ server {
         proxy_set_header   X-Forwarded-Proto $scheme;
     }
 
+    # Раздел 7 «Кабинет клиента»: управление кабинетом из CRM; данные кабинета — в server-блоке clients.
+    location ~ ^/api/client-app-admin/ {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
     location /api/ {
         resolver           127.0.0.11 valid=10s;
         set $upstream      http://server:8080;
@@ -326,6 +337,18 @@ server {
         resolver           127.0.0.11 valid=10s;
         set $upstream      http://server:8080;
         proxy_pass         $upstream;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    # Раздел 7 «Кабинет клиента» на Rust — пути ClientAppApi; вход, сеансы и удаление аккаунта
+    # (ClientAppAuthApi: auth/, sessions, account/) идут ниже на Kotlin до задачи 13.3.
+    location ~ ^/api/client-app/(absence-notices|balance|connect|home|invitations|medical-certificate|memberships|not-me|privacy-policy|profiles|schedule|visits)(/|$) {
+        resolver           127.0.0.11 valid=10s;
+        set $upstream_rs   http://server-rs:8080;
+        proxy_pass         $upstream_rs;
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;

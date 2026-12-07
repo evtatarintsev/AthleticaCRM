@@ -16,15 +16,17 @@
 ## Адрес API
 
 `BuildConfig.API_URL`: любая сборка ходит в прод `https://clients.athletictools.ru/api/` — новый
-функционал удобнее разрабатывать в веб-кабинете. Локальный сервер (`mise run server`) — gradle-свойство,
-из эмулятора он виден как `10.0.2.2`:
+функционал удобнее разрабатывать в веб-кабинете. Локальные серверы — gradle-свойство с адресом
+dev-nginx (`mise run compose`, `mise run server` и `mise run server-rs`): его порт 8090 без TLS делит
+API кабинета между Kotlin и Rust, как `clients.athletica.crm` (`dev/nginx/dev.conf`); из эмулятора
+компьютер виден как `10.0.2.2`:
 
 ```bash
-./gradlew installDebug -Pathletica.cabinet.apiUrl=http://10.0.2.2:8080/api/
+./gradlew installDebug -Pathletica.cabinet.apiUrl=http://10.0.2.2:8090/api/
 ```
 
-С устройства по USB локальный сервер доступен через `adb reverse tcp:8080 tcp:8080` и адрес
-`http://localhost:8080/api/`. Cleartext-HTTP разрешён только debug-сборке и только к `10.0.2.2` и
+С устройства по USB dev-nginx доступен через `adb reverse tcp:8090 tcp:8090` и адрес
+`http://localhost:8090/api/`. Cleartext-HTTP разрешён только debug-сборке и только к `10.0.2.2` и
 `localhost` (`src/debug/res/xml/network_security_config.xml`).
 
 ## Команды

@@ -8,6 +8,7 @@ pub mod password_resets;
 pub mod sessions;
 pub mod sign_up;
 
+use athletica_core::auth::EmployeeCtx;
 use athletica_core::errors::AppError;
 use athletica_core::ids::{BranchId, EmployeeId, OrgId, UserId};
 use athletica_core::lang::Lang;
@@ -162,6 +163,54 @@ pub async fn user_by_id(
         employee_id,
         username,
     })
+}
+
+/// Вход сотрудника [ctx] (служебный контекст проверки пароля) в его филиал — `DbAuth.login` после проверки
+/// пароля и `AuditAuth.login`: филиал недоступен — `BRANCH_ACCESS_DENIED`, иначе событие входа в журнал действий.
+pub async fn login(ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<(), AppError> {
+    ensure_branch_available(ctx, tx, ctx.branch_id).await?;
+    crate::audit::log_action(ctx, tx, AuditAction::AuthLogin).await
+}
+
+/// Пользователь [ctx] в филиале [branch_id] для перевыпуска токенов — `DbAuth.switchBranch`: филиал должен быть
+/// среди доступных сотруднику в его организации, иначе `BRANCH_ACCESS_DENIED`.
+pub async fn switch_branch(
+    ctx: &EmployeeCtx,
+    tx: &mut PgConnection,
+    branch_id: BranchId,
+) -> Result<AuthUser, AppError> {
+    ensure_branch_available(ctx, tx, branch_id).await?;
+    user_by_id(tx, ctx.user_id, branch_id).await
+}
+
+/// Выход: завершает сессию запроса [ctx], если она есть, и пишет событие выхода — `DbAuth.logout` с
+/// `AuditAuth.logout`.
+pub async fn logout(ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<(), AppError> {
+    if let Some(session_id) = ctx.session_id {
+        sessions::delete(tx, session_id, ctx.user_id, ctx.lang).await?;
+    }
+    crate::audit::log_action(ctx, tx, AuditAction::AuthLogout).await
+}
+
+/// Филиал [branch_id] — филиал организации [ctx], доступный её сотруднику (`Branches.list` в `DbAuth`); иначе
+/// `BRANCH_ACCESS_DENIED`.
+async fn ensure_branch_available(
+    ctx: &EmployeeCtx,
+    conn: &mut PgConnection,
+    branch_id: BranchId,
+) -> Result<(), AppError> {
+    let in_org: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM branches WHERE id = $1 AND org_id = $2)")
+            .bind(branch_id)
+            .bind(ctx.org_id)
+            .fetch_one(conn)
+            .await?;
+    athletica_core::ensure!(
+        in_org && ctx.employee.available_branches.contains(branch_id),
+        "BRANCH_ACCESS_DENIED",
+        "Access to branch denied"
+    );
+    Ok(())
 }
 
 /// Пишет в журнал действий событие [action] пользователя [user_id] организации [org_id] от имени [username] с
@@ -374,6 +423,51 @@ mod tests {
         )
         .await;
         assert_eq!(code(result), "LOGIN_TEMPORARILY_LOCKED");
+    }
+
+    #[tokio::test]
+    async fn switch_branch_refuses_foreign_org_branch_even_with_access_to_all() {
+        let db = TestDb::new().await.unwrap();
+        let ctx = db.ctx().await.unwrap();
+        db.insert_employee(&ctx).await.unwrap();
+        let foreign = db.ctx().await.unwrap();
+        for owner in [&ctx, &foreign] {
+            sqlx::query("INSERT INTO branches (id, org_id, name) VALUES ($1, $2, 'Филиал')")
+                .bind(owner.branch_id)
+                .bind(owner.org_id)
+                .execute(&db.pool)
+                .await
+                .unwrap();
+        }
+        let mut tx = db.pool.begin().await.unwrap();
+        assert_eq!(
+            code(switch_branch(&ctx, &mut tx, foreign.branch_id).await),
+            "BRANCH_ACCESS_DENIED"
+        );
+        let user = switch_branch(&ctx, &mut tx, ctx.branch_id).await.unwrap();
+        assert_eq!((user.id, user.branch_id), (ctx.user_id, ctx.branch_id));
+    }
+
+    #[tokio::test]
+    async fn logout_ends_own_session_and_audits() {
+        let db = TestDb::new().await.unwrap();
+        let mut ctx = db.ctx().await.unwrap();
+        db.insert_employee(&ctx).await.unwrap();
+        let mut tx = db.pool.begin().await.unwrap();
+        let now = Timestamp::now();
+        let session = sessions::open(&mut tx, ctx.user_id, ctx.org_id, None, None, now, now)
+            .await
+            .unwrap();
+        ctx.session_id = Some(session.id);
+        logout(&ctx, &mut tx).await.unwrap();
+        tx.commit().await.unwrap();
+        let left: (i64, String) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM auth_sessions), (SELECT action_type FROM audit_logs)",
+        )
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+        assert_eq!(left, (0, "auth_logout".into()));
     }
 
     #[tokio::test]

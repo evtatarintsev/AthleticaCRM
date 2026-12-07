@@ -19,7 +19,6 @@ use athletica_core::ids::{AuthSessionId, BranchId, UserId};
 use axum::Router;
 use axum::http::header::{SET_COOKIE, USER_AGENT};
 use axum::http::{HeaderMap, HeaderValue};
-use domain::audit::{self, AuditAction};
 use domain::auth::email_verifications::{self, ConfirmResult};
 use domain::auth::sessions::{self, IssuedSession};
 use domain::auth::sign_up::{SignUp, sign_up};
@@ -134,17 +133,7 @@ impl AuthApi for AppState {
             )
             .await?;
             let ctx = bootstrap_ctx(&mut tx, &user, lang, ip.clone()).await?;
-            ensure_branch_available(&ctx, &mut tx, body.branch_id).await?;
-            auth_domain::audit(
-                &mut tx,
-                user.org_id,
-                user.id,
-                &user.username,
-                AuditAction::AuthLogin,
-                ip.as_deref(),
-                None,
-            )
-            .await?;
+            auth_domain::login(&ctx, &mut tx).await?;
             let session = new_session(&mut tx, &call.request.headers, &user, ip.as_deref()).await?;
             tx.commit().await?;
             Ok((user, session))
@@ -156,10 +145,7 @@ impl AuthApi for AppState {
 
     async fn logout(&self, call: &mut Call, ctx: EmployeeCtx) -> Result<(), AppError> {
         let mut tx = self.db.begin().await?;
-        if let Some(session_id) = ctx.session_id {
-            sessions::delete(&mut tx, session_id, ctx.user_id, ctx.lang).await?;
-        }
-        audit::log_action(&ctx, &mut tx, AuditAction::AuthLogout).await?;
+        auth_domain::logout(&ctx, &mut tx).await?;
         tx.commit().await?;
         let secure = self.secure_cookies;
         set_cookie(call, EMPLOYEE_COOKIE, "", 0, "/", secure)?;
@@ -330,8 +316,7 @@ impl AuthApi for AppState {
     ) -> Result<LoginResponse, AppError> {
         let session_id = ctx.session_id.ok_or(AppError::SessionRevoked)?;
         let mut tx = self.db.begin().await?;
-        ensure_branch_available(&ctx, &mut tx, body.branch_id).await?;
-        let user = auth_domain::user_by_id(&mut tx, ctx.user_id, body.branch_id).await?;
+        let user = auth_domain::switch_branch(&ctx, &mut tx, body.branch_id).await?;
         let session = sessions::reissue(&mut tx, session_id, system_now()).await?;
         tx.commit().await?;
         self.tokens(call, &user, &session)
@@ -393,21 +378,6 @@ impl AppState {
             refresh_token,
         })
     }
-}
-
-/// Филиал [branch_id] — среди филиалов, доступных сотруднику [ctx] в его организации; иначе `BRANCH_ACCESS_DENIED`.
-async fn ensure_branch_available(
-    ctx: &EmployeeCtx,
-    conn: &mut sqlx::PgConnection,
-    branch_id: BranchId,
-) -> Result<(), AppError> {
-    let branches = read::refdata::branches(ctx, conn).await?.branches;
-    athletica_core::ensure!(
-        branches.iter().any(|branch| branch.id == branch_id),
-        "BRANCH_ACCESS_DENIED",
-        "Access to branch denied"
-    );
-    Ok(())
 }
 
 /// Открывает сессию пользователя [user] с User-Agent запроса [headers] и IP [ip]; заодно удаляет его сессии,

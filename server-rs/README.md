@@ -570,7 +570,9 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 - **Ошибка Kotlin, исправленная в обеих реализациях.** `AuditChannelIntegrations` собирал снимок журнала
   интерполяцией: имя канала с кавычкой ломало `jsonb` (создание и изменение падали с `INVALID_VALUE`) и позволяло
   дописать в запись свои поля, а обычное имя писалось как `NonBlankName(value=…)`. Теперь снимок — `buildJsonObject`,
-  в Rust — `json!`; тесты `AuditChannelIntegrationsTest` и `domain::channels::tests`.
+  в Rust — `json!`; тесты `AuditChannelIntegrationsTest`, `domain::channels::tests` и e2e N08 (снимок запишет
+  10.3). Старые записи с `NonBlankName(value=…)` читаются как были: журнал отдаёт `data` текстом, а имя субъекта
+  берёт из `channel_integrations`.
 - **Отличия от Kotlin.** `reqwest` вместо OkHttp: SOCKS5 — `socks5h` (имя хоста разрешает прокси, как OkHttp), логин
   и пароль прокси декодируются так же (`%XX`, `+` — пробел); для `auth` и поиска подписи SMS Aero таймаут и
   недоступность одинаково дают `SMS_AERO_UNAVAILABLE`, как в Kotlin (`NoResponse` нужен только отправке).

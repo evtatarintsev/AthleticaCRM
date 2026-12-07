@@ -1,6 +1,10 @@
-//! Исходящие письма организации — аналог `DbOrgEmails.schedule` (очередь `org_emails`, отправляет воркер
-//! Kotlin, design.md, D12) и шаблонов `SystemEmailTemplate.kt`. Формат строки очереди закрепляет тест на
-//! письмах, выданных Kotlin (`server/tests/fixtures/kotlin_section2.json`).
+//! Исходящие письма организации — аналог `DbOrgEmails.schedule` (очередь `org_emails`) и шаблонов
+//! `SystemEmailTemplate.kt`; отправку из очереди ([`outbox`]) делает воркер — пока Kotlin, Rust-воркер
+//! (`server::workers`) включается при переключении (design.md, D12). Формат строки очереди закрепляет тест
+//! на письмах, выданных Kotlin (`server/tests/fixtures/kotlin_section2.json`).
+
+use std::future::Future;
+use std::pin::Pin;
 
 use athletica_core::errors::AppError;
 use athletica_core::ids::{OrgEmailId, OrgId};
@@ -10,6 +14,18 @@ use i18n::org::{
     REGISTRATION_EMAIL_FOOTER, REGISTRATION_EMAIL_TITLE, email_greeting,
 };
 use sqlx::PgConnection;
+
+pub mod outbox;
+
+/// Результат отправки письма: трейт используется как `dyn`, поэтому future — в коробке.
+pub type MailFuture<'a> = Pin<Box<dyn Future<Output = Result<(), AppError>> + Send + 'a>>;
+
+/// Почтовый ящик отправителя (`Mailbox`); реализация SMTP — `server::smtp`. Любая ошибка отправки
+/// считается временной: воркер повторяет письмо, пока не исчерпает попытки.
+pub trait Mailbox: Send + Sync {
+    /// Отправляет письмо [email].
+    fn send<'a>(&'a self, email: &'a Email) -> MailFuture<'a>;
+}
 
 /// Письмо: тема, текст, HTML и адреса.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -26,6 +26,7 @@ indexmap.workspace = true
 jiff.workspace = true
 jiff-sqlx.workspace = true
 jsonwebtoken.workspace = true
+lettre.workspace = true
 object_store.workspace = true
 percent-encoding.workspace = true
 reqwest.workspace = true
@@ -35,7 +36,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -45,6 +46,7 @@ uuid.workspace = true
 [dev-dependencies]
 athletica-core = { workspace = true, features = ["test-support"] }
 domain = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["io-util"] }
 tower.workspace = true
 zip.workspace = true
 

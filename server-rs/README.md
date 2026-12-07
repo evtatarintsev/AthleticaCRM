@@ -780,6 +780,46 @@ jar Gradle-ом из репозитория и правок не требует.
   кабинеты в dev ходят через dev-nginx (порт 8090, `deploy/DEPLOY.md`, раздел 9). Своих воркеров у раздела нет;
   приглашения доставляет `MessageDispatcher` Kotlin по outbox, который пишет Rust.
 
+## Воркеры
+
+Задача 14.1a — [`crates/server/src/workers/`](crates/server/src/workers/mod.rs): `Workers` (в `AppState`) держит шину
+доменных событий, отправку писем и реестр периодических задач. **`serve` воркеры не запускает** (решение 20 в
+`orchestrator-decisions.md`): пока работает Kotlin-сервис, очереди обрабатывает он, иначе их обработали бы оба
+процесса. Включение — задача 14.4: `serve` вызывает `state.workers.start(state.test_hooks_token.is_none())` и держит
+возвращённый `JoinSet` до выхода (его сброс останавливает циклы); тогда же в сервис `server-rs` в
+`deploy/docker-compose.prod.yaml` добавляются `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`
+(переменные те же, что у Kotlin, сейчас передаются только ему), а nginx стенда отправляет `/api/test/jobs/run` и
+`/api/test/drain` на Rust.
+
+- **Исполнитель** — `spawn_loop`: шаг, затем пауза; шаг, выбравший полную пачку, повторяется без паузы. Ошибка и
+  паника шага пишутся в лог и не останавливают цикл — единственная граница, где ошибка не всплывает (как широкий
+  `catch` верхнего цикла Kotlin). Периодическая задача — `Job { name, interval, run }`; по таймеру они идут только
+  без тестовых хуков, на стенде их запускает `jobs/run` с тем же `name`.
+- **События** — `workers::events::EventBus` (`DomainEventBus` + `DomainEventWorker`): пачка по 10 из
+  `domain_events` (`domain::events::outbox::due`, `FOR UPDATE SKIP LOCKED`, порядок создания), обработчики по
+  `event_type`, `payload` разбирается в `DomainEvent` по `type` (лишние ключи игнорируются, как `ignoreUnknownKeys`);
+  нет обработчиков — предупреждение и отметка обработанным. Ошибка — повтор через 10 с · 2ⁿ (не больше часа), на
+  12-й — `failed_at`; `outbox::retry_failed` — `FailedDomainEvents.retry` для `admin events retry-failed` (14.2).
+  Подписчики Kotlin — только `DebitReconciliation` (`SessionCompleted`, `AttendanceChanged`, `AttendanceMarked`);
+  они подключаются в 14.1c вместе со сверкой списаний.
+- **Почта** — `workers::mail::EmailDispatcher` (`DbEmailDispatcher`) поверх трейта `domain::mail::Mailbox`: захват до
+  20 писем `org_emails` с арендой 10 минут, отправка вне транзакции, `SENT`; ошибка — повтор через минуту, на пятой —
+  `FAILED` с текстом ошибки. Других почтовых очередей нет: системные письма тоже идут через `org_emails`. SMTP —
+  [`smtp.rs`](crates/server/src/smtp.rs) на lettre: порт 587, вход по логину, STARTTLS, если сервер его предлагает
+  (как `starttls.enable` без `required` у Jakarta Mail), `multipart/alternative`, соединение на письмо.
+- **Хуки** — `POST /api/test/jobs/run` (`{"job": …}`, неизвестное имя — 400 `TEST_JOB_UNKNOWN`) и `POST
+  /api/test/drain` (события, затем письма по кругу, пока круг что-то обработал, не больше 50 кругов) в
+  [`test_hooks.rs`](crates/server/src/test_hooks.rs), токен и 404 — как у `clock`.
+- **Время** очередей — `now()` базы (исключение `check-clock-rs` для `domain/src/events/` и `domain/src/mail/`).
+- Отличия от Kotlin: `last_error` события хранит `Display` ошибки Rust — у бизнес-ошибки с кодом (`CODE: текст`), у
+  Kotlin только текст; `payload` с `type`, не совпадающим с `event_type`, — явная ошибка (в Kotlin — ошибка
+  приведения типа, итог тот же: повтор); негодный `SMTP_FROM_ADDRESS` не даёт серверу стартовать (Kotlin падает на
+  каждом письме); паника шага ловится, как исключение.
+- Тесты: `domain::events::outbox`, `domain::mail::outbox` (SQL очередей), `server::workers` (исполнитель, `drain`,
+  `jobs/run`), `server::workers::events` (каждый тип события в формате Kotlin — эталоны `domain/testdata/events`,
+  повторы, `failed_at`), `server::workers::mail` (ящик-заглушка), `server::smtp` (фейковый SMTP-сервер на
+  localhost), `server::test_hooks`.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),

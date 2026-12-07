@@ -552,12 +552,12 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
 
 - **Outbox (D12).** Отправка пишет `messages` (`OUTBOUND`, автор `EMPLOYEE`) и `message_deliveries` (`PENDING`,
   0 попыток, адрес получателя уже разрешён) в одной транзакции с моментом `Clock`; JSON-payload у outbox сообщений
-  нет — его забирает Kotlin `MessageDispatcher` (текст — из `messages.body`). Формат строк сверяют эталон
+  нет — его забирает диспетчер доставок `workers::messages` (текст — из `messages.body`). Формат строк сверяют эталон
   [`testdata/messaging/outbound.json`](crates/domain/testdata/messaging/outbound.json), тест
   `domain::messaging::tests::send_writes_outbox_rows_like_kotlin` (`to_jsonb` строк против эталона) и Kotlin
   `RustOutboxRowsTest` (эталонные строки доставляет `pollOnce`, запись Kotlin совпадает с эталоном). Конфиг канала
-  в `channel_integrations.config` — формат kotlinx `Json` (дискриминатор `type`, пустое имя бота не пишется): его
-  читают Kotlin-воркеры.
+  в `channel_integrations.config` — формат kotlinx `Json` (дискриминатор `type`, пустое имя бота не пишется): так
+  записаны уже существующие каналы.
 - **Секреты.** Список каналов отдаёт токены и ключи маской (`••••` и 4 последних символа от 12 символов), пароль SMSC
   не отдаёт; в журнал действий — только имя и вид канала; `Debug` конфига и прокси секреты маскирует; ошибки `reqwest`
   пишутся `without_url` (в адресе Bot API — токен), SMS Aero — с email без ключа. Проверка у провайдера — до
@@ -715,10 +715,9 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
 **Ресурсы Kotlin до 14.5.** `help/` и `client-app/` перенесены из `server/src/main/resources/` (одна копия), Kotlin
 читает их из classpath по прежним путям: `server/build.gradle.kts` добавляет `../server-rs/resources` в
 `sourceSets.main.resources`. Образ Kotlin собирается с контекстом `server/`, поэтому `server/Dockerfile` берёт
-ресурсы из именованного контекста `rs-resources` (`COPY --from=rs-resources`): его передают `additional_contexts`
-в `e2e/stand/docker-compose.e2e.yaml` и `build-contexts` в `.github/workflows/docker.yml`; ручная сборка —
-`docker buildx build --build-context rs-resources=server-rs/resources server`. `deploy/deploy_to_stand.sh` собирает
-jar Gradle-ом из репозитория и правок не требует.
+ресурсы из именованного контекста `rs-resources` (`COPY --from=rs-resources`); с задачи 14.4 образ Kotlin не
+собирают ни стенд e2e, ни CI, ни `deploy/deploy_to_stand.sh`, ручная сборка —
+`docker buildx build --build-context rs-resources=server-rs/resources server`.
 
 Раздел 7 «Кабинет клиента», задача 11.1 — HTTP-слой [`crates/server/src/client_app.rs`](crates/server/src/client_app.rs)
 (все маршруты `ClientAppApi` — данные кабинета, «Подключить» / «Это не я», «Не придём», загрузка справки, политика —
@@ -874,6 +873,10 @@ jar Gradle-ом из репозитория и правок не требует.
 `CLIENT_APP_*`) `server-rs` получает из якоря `&server-env`; `CRM_LOGIN_RATE` / `CRM_AUTH_RATE` — переменные nginx.
 Письма сброса пароля и подтверждения почты Rust пишет в outbox `org_emails`, отправляет их воркер Kotlin до 14.4
 (решение 20); коды входа в кабинет Rust доставляет сам (Telegram Gateway, звонок sms.ru).
+С задачи 14.4 (решение 22 в `orchestrator-decisions.md`) хост `app.${DOMAIN}` отдаёт 404 на `/api/client-app/`, как
+хост кабинета на API CRM: раньше общая `location /api/` пропускала туда запрос кода и звонка без лимита зоны
+`client_app_auth` (платная доставка кодов). CRM-веб API кабинета не вызывает, мобильные кабинеты ходят на
+`clients.${DOMAIN}`; e2e — `tests/cabinet.spec.ts`. В dev лимитов нет, и хост CRM по-прежнему проксирует всё `/api/`.
 Найдено при переключении: ответ об ошибке Rust (`AppError` → `ErrorResponse`) не содержал `"fields": null`, а Kotlin
 (`encodeDefaults = true`) пишет его всегда, и zod-контракты веб-клиентов требуют поле. Кабинет не узнавал
 `CLIENT_APP_TERMS_REQUIRED` и не показывал шаг условий (e2e UI `cabinet.spec.ts`), CRM получала пустой код ошибки во
@@ -883,12 +886,10 @@ jar Gradle-ом из репозитория и правок не требует.
 ## Воркеры
 
 Задача 14.1a — [`crates/server/src/workers/`](crates/server/src/workers/mod.rs): `Workers` (в `AppState`) держит шину
-доменных событий, отправку писем и реестр периодических задач. **`serve` воркеры не запускает** (решение 20 в
-`orchestrator-decisions.md`): пока работает Kotlin-сервис, очереди обрабатывает он, иначе их обработали бы оба
-процесса. Включение — задача 14.4: `serve` вызывает `state.workers.start(state.test_hooks_token.is_none())` и держит
-возвращённый `JoinSet` до выхода (его сброс останавливает циклы), а nginx стенда отправляет `/api/test/jobs/run` и
-`/api/test/drain` на Rust. Переменные `SMTP_*` сервис `server-rs` уже получает (общий якорь `server-env` в
-`deploy/docker-compose.prod.yaml`).
+доменных событий, отправку писем и реестр периодических задач. С задачи 14.4 Rust — единственный сервер: `serve`
+вызывает `state.workers.start(!config.test_hooks_enabled())` и держит возвращённый `JoinSet` до выхода (его сброс
+останавливает циклы); тестовые хуки `/api/test/jobs/run` и `/api/test/drain` стенд e2e получает через общий
+`location /api/`. Переменные `SMTP_*` сервис `server-rs` получает из `deploy/docker-compose.prod.yaml`.
 
 - **Исполнитель** — `spawn_loop`: шаг, затем пауза; шаг, выбравший полную пачку, повторяется без паузы. Ошибка и
   паника шага пишутся в лог и не останавливают цикл — единственная граница, где ошибка не всплывает (как широкий
@@ -1018,14 +1019,14 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 `CLIENT_APP_TELEGRAM_COST`, `CLIENT_APP_TELEGRAM_MARKUP`, `CLIENT_APP_CALL_COST`, `CLIENT_APP_CALL_MARKUP`, вход в
 кабинет `TELEGRAM_GATEWAY_TOKEN`, `TELEGRAM_GATEWAY_API_URL`, `SMSRU_API_ID`, `SMSRU_API_URL` — пока только их; переменные
 остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
-Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12) — см. «Схема базы». Отладочная сборка — режим разработки
+Перед стартом `serve` применяет миграции и запускает воркеры — см. «Схема базы» и «Воркеры». Отладочная сборка — режим разработки
 (`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без
 `-Dio.ktor.development=true`. С `E2E_TEST_HOOKS_TOKEN` часы тестовые и есть `POST /api/test/clock`.
 
-Рядом с Kotlin в dev — `mise run server-rs` из корня (порт 8081; dev-nginx отправляет на него переведённые разделы,
-`dev/nginx/dev.conf`), образ — `Dockerfile` (distroless, пользователь `nonroot`). Схема сосуществования, перевод и
-откат раздела — `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты в dev ходят через dev-nginx на порт 8090
-(`cabinet/android/README.md`, `cabinet/ios/README.md`).
+В dev — `mise run server-rs` из корня (порт 8081; dev-nginx отправляет на него всё `/api/`, `dev/nginx/dev.conf`),
+образ — `Dockerfile` (distroless, пользователь `nonroot`). Dev-базу, которую мигрировал Liquibase, `serve` не примет
+(нет журнала `_sqlx_migrations`) — её пересоздать или пометить, как в `deploy/DEPLOY.md`, раздел 9. Мобильные кабинеты
+в dev ходят через dev-nginx на порт 8090 (`cabinet/android/README.md`, `cabinet/ios/README.md`).
 
 ## CLI
 
@@ -1091,8 +1092,10 @@ advisory lock; изменение миграций даёт новый шабл�
 
 Схема — миграции sqlx в `migrations/`, встроенные в бинарник (`athletica_core::schema::MIGRATOR`). Первая —
 `0001_baseline.sql`: схема Liquibase (`server/src/main/resources/db/changelog/`), снятая `pg_dump --schema-only`
-без служебных таблиц Liquibase, владельцев и грантов (design.md, D12). Пока схемой владеет Liquibase, baseline
-руками не правится — новая миграция пишется в чейнджлог Kotlin, и baseline снимается заново:
+без служебных таблиц Liquibase, владельцев и грантов (design.md, D12). С задачи 14.4 baseline заморожен: развёрнутые
+базы записали его контрольную сумму в `_sqlx_migrations`, и изменённый файл `serve` отвергнет. Чейнджлоги Kotlin
+больше не пополняются, новая миграция — следующий файл `migrations/NNNN_*.sql`; сверка ниже лишь подтверждает, что
+baseline совпадает с чейнджлогами (до удаления Liquibase в 14.5):
 
 ```bash
 mise run schema-baseline         # = server-rs/schema-baseline.sh update
@@ -1111,9 +1114,9 @@ mise run check-schema-baseline   # baseline совпадает с Liquibase (CI,
 сравнивает дамп базы с чейнджлогами и дамп базы с baseline. Совпадение с настоящим Liquibase (Kotlin
 `runMigrations`, 123 набора изменений) проверено при снятии baseline и на ревью (Liquibase 5 из `athletica.jar`).
 
-`serve` применяет миграции (`MIGRATOR.run`) и запускает воркеры только при `OWNS_DATABASE` в `main.rs`; включение —
-задача 14.4, вместе с выключением Kotlin-сервиса: журналы миграций Liquibase (`databasechangelog`) и sqlx
-(`_sqlx_migrations`) друг о друге не знают, поэтому на одной базе работает только один из них.
+`serve` применяет миграции (`MIGRATOR.run`) при каждом старте (с задачи 14.4, когда Kotlin-сервис убран из
+развёртывания): журналы миграций Liquibase (`databasechangelog`) и sqlx (`_sqlx_migrations`) друг о друге не знают,
+поэтому базу, мигрированную Liquibase, перед первым стартом пересоздают или помечают (`deploy/DEPLOY.md`, раздел 9).
 
 ## Скорость сборки
 

@@ -16,7 +16,7 @@
 6. [Обслуживание](#6-обслуживание)
 7. [Диагностика](#7-диагностика)
 8. [Ручная установка без скрипта](#8-ручная-установка-без-скрипта)
-9. [Два сервера: Kotlin и Rust](#9-два-сервера-kotlin-и-rust)
+9. [Схема при выключении Kotlin](#9-схема-при-выключении-kotlin)
 
 ---
 
@@ -128,7 +128,7 @@ cd deploy
 | 1 | Проверка SSH-доступа к серверу под root |
 | 2 | Основной домен, e-mail для Let's Encrypt, репозиторий, пользователь и каталог деплоя |
 | 3 | Проверка A-записей через `dig` |
-| 4 | Генерация паролей, вопросы про SMTP/ЮKassa/Sentry, GitHub PAT |
+| 4 | Генерация паролей, вопросы про SMTP/ЮKassa, GitHub PAT |
 | 5 | Создание `~/.ssh/athletica_deploy` и алиаса в `~/.ssh/config` |
 | 6 | Установка Docker, пользователь `deploy`, каталоги, порты в ufw; после проверки входа ключом деплоя — запрет входа по SSH с паролем |
 | 7 | Копирование `docker-compose.prod.yaml`, `nginx/prod.conf.template`, `nginx/security-headers.conf`, `postgres/init/`, `.env` |
@@ -163,8 +163,8 @@ cd deploy
 | `athletica-crm_letsencrypt` | сертификаты, `options-ssl-nginx.conf`, `ssl-dhparams.pem` |
 | `athletica-crm_certbot_www` | ACME-challenge для продления |
 
-Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server`, `server-rs` (Rust-реализация API,
-[раздел 9](#9-два-сервера-kotlin-и-rust)), `frontend` (React-клиент, `/`), `cabinet`, `nginx`.
+Сервисы: `postgres`, `rustfs` (S3-хранилище файлов), `storage-init`, `server-rs` (сервер API на Rust, `server-rs/`;
+на старте применяет миграции базы и запускает фоновые воркеры), `frontend` (React-клиент, `/`), `cabinet`, `nginx`.
 
 Хранилище: root-ключи RustFS (`RUSTFS_ROOT_ACCESS_KEY/SECRET_KEY`) знает только одноразовый сервис
 `storage-init`. При каждом `up` он идемпотентно создаёт бакет `STORAGE_BUCKET` и пользователя
@@ -191,11 +191,10 @@ cd deploy
 
 Workflow [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) на каждый push в `master`:
 
-1. `server` — собирает `server/Dockerfile`, пушит в `ghcr.io/<repo>/server:latest`;
-   `server-rs` — то же для `server-rs/Dockerfile` (`ghcr.io/<repo>/server-rs:latest`)
+1. `server-rs` — собирает `server-rs/Dockerfile`, пушит в `ghcr.io/<repo>/server-rs:latest`
 2. `frontend` — собирает `crm/web/Dockerfile` (проверки + сборка Vite), пушит в `ghcr.io/<repo>/frontend:latest`
-3. `deploy` — после сборки всех образов (`server`, `server-rs`, `frontend`, `cabinet`): копирует compose, nginx-шаблон и скрипт автопродления на сервер,
-   делает `pull`, `up -d`, перезапускает nginx, устанавливает cron и проверяет сертификат
+3. `deploy` — после сборки всех образов (`server-rs`, `frontend`, `cabinet`): копирует compose, nginx-шаблон и скрипт автопродления на сервер,
+   делает `pull`, `up -d --remove-orphans` (снимает контейнеры убранных сервисов), перезапускает nginx, устанавливает cron и проверяет сертификат
    (при необходимости добавляет `app.`). То же делает `deploy/deploy_to_stand.sh`.
 
 Push образов идёт под встроенным `secrets.GITHUB_TOKEN`, отдельный токен для этого не нужен.
@@ -267,10 +266,9 @@ ssh athletica-crm                    # алиас, который добавил
 cd /opt/athletica-crm
 
 docker compose -f docker-compose.prod.yaml ps                    # состояние
-docker compose -f docker-compose.prod.yaml logs -f server        # логи сервера
-docker compose -f docker-compose.prod.yaml logs -f server-rs     # логи Rust-сервера (раздел 9)
+docker compose -f docker-compose.prod.yaml logs -f server-rs     # логи сервера
 docker compose -f docker-compose.prod.yaml logs --tail=50 nginx  # логи nginx
-docker compose -f docker-compose.prod.yaml restart server        # перезапуск сервиса
+docker compose -f docker-compose.prod.yaml restart server-rs     # перезапуск сервиса
 
 docker compose -f docker-compose.prod.yaml pull                  # обновить образы вручную
 docker compose -f docker-compose.prod.yaml up -d
@@ -320,7 +318,7 @@ bash scripts/renew-certificates.sh --dry-run
 ### `not found` при pull образа
 
 ```
-failed to resolve reference "ghcr.io/owner/athletica-crm/server:latest": not found
+failed to resolve reference "ghcr.io/owner/athletica-crm/server-rs:latest": not found
 ```
 
 В `.env` остался плейсхолдер `GITHUB_REPOSITORY=owner/athletica-crm`. Значение — реальный
@@ -415,50 +413,15 @@ bash scripts/renew-certificates.sh --install-cron
 
 ---
 
-## 9. Два сервера: Kotlin и Rust
+## 9. Схема при выключении Kotlin
 
-Пока сервер переводится с Kotlin на Rust (`openspec/changes/rust-server-migration/`), API обслуживают два
-контейнера: `server` (Kotlin) и `server-rs` (`server-rs/`). Раздел исчезнет вместе с Kotlin-сервисом
-(задача 14.4 изменения).
-
-### Схема
-
-- **Одна база и одни секреты.** У `server-rs` те же переменные окружения, что у `server` (якорь
-  `&server-env` в `docker-compose.prod.yaml`): новая переменная добавляется один раз и попадает в оба.
-- **Схемой владеет Kotlin.** Liquibase-миграции применяет `server` на старте; `server-rs` миграций не
-  запускает и стартует после того, как `server` стал здоровым (порт открывается после миграций).
-  Новые миграции пишутся в `server/src/main/resources/db/changelog/`; копия схемы для Rust —
-  `server-rs/migrations/0001_baseline.sql` (`mise run schema-baseline`, CI сверяет её с Liquibase).
-- **Фоновые задачи — у Kotlin**: доменные события, письма, сообщения в каналы и периодические задачи
-  обрабатывает только `server`, Rust лишь ставит их в очередь. CLI `athletica admin` — тоже Kotlin.
-- **Маршруты делит nginx.** В `nginx/prod.conf.template` `location`-ы переведённого раздела указывают на
-  `server-rs:8080`, всё остальное `/api/` — на `server:8080`. Раздел переводится целиком; разделы с общим
-  префиксом (`/api/auth`, `/api/client-app`) разводятся точными путями, а лимиты частоты и
-  `proxy_read_timeout` переезжают вместе с путями раздела.
-- **Сессии общие**: оба сервера проверяют одни токены (`JWT_SECRET`) и одну таблицу сессий; данные базы ни один
-  не держит в памяти, так что изменение через один сервер видно другому со следующего запроса.
-
-Переведённые разделы — regex-`location`-ы со списком префиксов, по одной на раздел (`$upstream_rs` — своя
-переменная, чтобы не путать с `$upstream`); список повторяется в `dev/nginx/dev.conf`:
-
-```nginx
-location ~ ^/api/(<префикс>|<префикс>)/ {
-    resolver           127.0.0.11 valid=10s;
-    set $upstream_rs   http://server-rs:8080;
-    proxy_pass         $upstream_rs;
-    proxy_set_header   Host $host;
-    proxy_set_header   X-Real-IP $remote_addr;
-    proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header   X-Forwarded-Proto $scheme;
-}
-```
-
-### Схема при выключении Kotlin
-
-С задачей 14.4 `server-rs` сам применяет миграции sqlx (`server-rs/migrations`, первая — baseline, копия схемы
+С задачей 14.4 изменения `openspec/changes/rust-server-migration/` Kotlin-сервис `server` убран из развёртывания,
+API целиком обслуживает `server-rs`, и он сам применяет миграции sqlx (`server-rs/migrations`, первая — baseline, копия схемы
 Liquibase). Пустую базу (новый сервер, стенд e2e) он создаёт сам. На базе, которую мигрировал Liquibase, baseline
 не применится: таблицы уже есть, а журнала sqlx `_sqlx_migrations` нет — `server-rs` упадёт на старте. Продакшна
-нет, поэтому база сервера или демо при выкатке 14.4 пересоздаётся пустой (данные теряются), до старта `server-rs`:
+нет, поэтому база сервера или демо при выкатке 14.4 пересоздаётся пустой (данные теряются), до старта `server-rs`.
+Merge в `master` выкатывается сам (раздел 4): до этих шагов `server-rs` перезапускается с ошибкой миграции, а API
+отвечает 502, — поэтому их выполняют сразу после автодеплоя (или до merge, остановив `server` и `server-rs`):
 
 ```bash
 cd /opt/athletica-crm
@@ -489,53 +452,7 @@ SQL
 `IF NOT EXISTS`: неудачный старт `server-rs` на такой базе оставляет пустую `_sqlx_migrations` (сама baseline
 откатывается целиком).
 
-### Порядок перевода раздела
-
-1. Раздел реализован в `server-rs/` с DB-тестами; из корня репозитория зелёные:
-   ```bash
-   mise run check-rs
-   ```
-2. `location`-ы раздела переключены на Rust в двух местах: `deploy/nginx/prod.conf.template` (его же берёт стенд
-   e2e) и `dev/nginx/dev.conf` (там Rust — `host.docker.internal:8081`).
-3. Смешанный стенд проходит без обновления снимков:
-   ```bash
-   mise run e2e
-   ```
-4. Merge в `master`: автодеплой собирает оба образа, копирует шаблон nginx и перезапускает nginx.
-
-После деплоя проверить, что раздел отвечает и `server-rs` пишет запросы раздела в журнал:
-
-```bash
-docker compose -f docker-compose.prod.yaml logs --tail=50 server-rs
-```
-
-### Откат раздела
-
-Убрать `location` раздела (или его префиксы из regex) в `nginx/prod.conf.template` и `dev/nginx/dev.conf` — пути
-уйдут в общий `location /api/` на Kotlin — и выкатить push в `master`.
-Kotlin-код раздела не удаляется до конца перехода, схема и данные общие, поэтому откат не требует миграций:
-данные, записанные Rust, Kotlin читает как свои. Править шаблон nginx на сервере нельзя (раздел 3) — только
-через репозиторий; при срочном откате без автодеплоя скопировать исправленный шаблон с локальной машины и
-перезапустить nginx:
-
-```bash
-scp nginx/prod.conf.template athletica-crm:/opt/athletica-crm/nginx/
-ssh athletica-crm 'cd /opt/athletica-crm && docker compose -f docker-compose.prod.yaml restart nginx'
-```
-
-### Локально и на стенде e2e
-
-- Dev: `mise run all` поднимает Kotlin (:8080), Rust (:8081, `mise run server-rs`), фронтенд и кабинет;
-  dev-nginx делит `/api/` между ними по `dev/nginx/dev.conf`, прокси Vite ходит через dev-nginx
-  (без dev-nginx — `API_PROXY=http://localhost:8080 npm run dev`, только Kotlin).
-- Мобильные кабинеты (`cabinet/android`, `cabinet/ios`) в dev ходят через dev-nginx на порт 8090 без TLS
-  (`http://10.0.2.2:8090/api/` из эмулятора Android, `http://localhost:8090/api/` из симулятора iOS): это тот же
-  server-блок, что `clients.athletica.crm`, — самоподписанный сертификат и имя хоста приложениям не нужны.
-- `deploy/deploy_to_stand.sh` собирает только `server` и `frontend`; `server-rs` (как и `cabinet`) стенд
-  берёт из ghcr.io.
-- Стенд e2e (`e2e/stand/`): оверлей собирает `server-rs` из рабочей копии; маршруты разделов — из прод-шаблона,
-  дополнительно только тестовый хук часов Rust `/api/test/rs/clock` (`e2e/stand/nginx/`), которым `setClock`
-  ставит время обоим серверам.
-- `server-rs` в состоянии `Created` и не стартует — `server` не стал здоровым: смотреть `logs server`
-  (миграции, база).
-
+Локально то же касается dev-базы из `dev/docker-compose.yaml`, которую мигрировал Kotlin: до первого
+`mise run server-rs` её пересоздают или помечают тем же SQL. В dev API обслуживает `mise run server-rs` (:8081),
+dev-nginx отправляет на него всё `/api/` (`dev/nginx/dev.conf`); мобильные кабинеты ходят через dev-nginx на порт
+8090 без TLS (`http://10.0.2.2:8090/api/` из эмулятора Android, `http://localhost:8090/api/` из симулятора iOS).

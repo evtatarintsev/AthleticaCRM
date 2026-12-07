@@ -2,24 +2,15 @@
 # Пути относительны каталога deploy/: это каталог первого файла в `docker compose -f`.
 # Меняется только перечисленное здесь, остальное берётся из прод-описания без изменений.
 services:
-  server:
-    image: athletica-server:e2e-${E2E_STAND:-local}
+  server-rs:
+    image: athletica-server-rs:e2e-${E2E_STAND:-local}
     build:
-      context: ../server
-      additional_contexts:
-        rs-resources: ../server-rs/resources
+      context: ../server-rs
     depends_on:
       mailpit:
         condition: service_started
       wiremock:
         condition: service_healthy
-
-  # Rust-реализация API (openspec rust-server-migration). nginx стенда отправляет на неё только переведённые
-  # разделы (их location-ы — в прод-шаблоне) и тестовый хук /api/test/rs/clock (stand/nginx/).
-  server-rs:
-    image: athletica-server-rs:e2e-${E2E_STAND:-local}
-    build:
-      context: ../server-rs
 
   frontend:
     image: athletica-frontend:e2e-${E2E_STAND:-local}
@@ -35,7 +26,6 @@ services:
     ports: !reset []
     volumes:
       - ../e2e/stand/.letsencrypt:/etc/letsencrypt:ro
-      - ../e2e/stand/nginx:/etc/nginx/snippets/app.d:ro
     networks:
       default:
         aliases:

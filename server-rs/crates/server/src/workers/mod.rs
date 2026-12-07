@@ -1,9 +1,8 @@
 //! Фоновые и периодические задачи — аналог запуска воркеров в `Application.module()` и тестовых хуков
 //! `drainOutbox` / `runJobOnce` (`TestHooksRoutes.kt`).
 //!
-//! Решение 20 (`orchestrator-decisions.md`): пока работает Kotlin-сервис, очереди обрабатывает он, поэтому
-//! `serve` [`Workers::start`] не вызывает — включение в задаче 14.4. Хуки `drain` и `jobs/run` уже работают
-//! через [`Workers`], но nginx стенда публикует их тоже только в 14.4.
+//! `serve` вызывает [`Workers::start`] (с задачи 14.4 Rust — единственный сервер, решение 20); хуки `drain` и
+//! `jobs/run` стенда e2e работают через [`Workers`].
 //!
 //! Обработчики событий подписываются в [`Workers::new`] (сверка списаний — [`memberships::subscribe`]);
 //! периодические задачи — [`Job`] в `jobs` (имя задачи — то же, что в `jobs/run`): `memberships`,

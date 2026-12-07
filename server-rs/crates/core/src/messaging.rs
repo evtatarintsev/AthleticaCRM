@@ -2,8 +2,8 @@
 //! `ChannelConfigJson`, `ChannelAddressing`) и `core/SecretMask.kt`.
 //!
 //! Конфиг хранится в `channel_integrations.config` (jsonb) записью kotlinx `Json` по умолчанию: дискриминатор
-//! `type`, поля в camelCase, значение по умолчанию (пустое имя бота) не пишется. Его читают и Kotlin-воркеры
-//! (доставка, опрос Telegram), поэтому формат — тот же.
+//! `type`, поля в camelCase, значение по умолчанию (пустое имя бота) не пишется: так записаны уже существующие
+//! каналы, поэтому формат — тот же.
 
 use std::fmt;
 

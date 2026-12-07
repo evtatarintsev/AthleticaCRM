@@ -7,6 +7,8 @@
 //! каждый тест получает свою базу `CREATE DATABASE … TEMPLATE` и удаляет её в конце.
 //! Postgres — по `TEST_DATABASE_URL` (пользователь с правом `CREATEDB`).
 
+pub mod clientapp;
+
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::str::FromStr;

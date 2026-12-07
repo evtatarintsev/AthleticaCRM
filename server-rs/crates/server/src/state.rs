@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use athletica_core::clock::{Clock, SystemClock, TestClock};
 use domain::channels::ChannelConfigVerifier;
+use domain::clientapp::admin::ClientAppConfig;
 use domain::payments::PaymentGateway;
 use domain::storage::FileStorage;
 use sqlx::PgPool;
@@ -42,6 +43,8 @@ pub struct AppState {
     pub payment_gateway: Arc<dyn PaymentGateway>,
     /// Проверка настроек каналов связи у провайдеров (Telegram Bot API, SMS Aero).
     pub channel_verifier: Arc<dyn ChannelConfigVerifier>,
+    /// Настройки кабинета клиента: адрес для приглашений и порог долга.
+    pub client_app: ClientAppConfig,
 }
 
 impl AppState {
@@ -75,6 +78,7 @@ impl AppState {
                 )?,
                 sms_aero: SmsAeroApi::new(&config.smsaero_api_url)?,
             }),
+            client_app: config.client_app.clone(),
         })
     }
 }

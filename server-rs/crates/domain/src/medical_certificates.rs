@@ -6,10 +6,12 @@
 //! Каждое действие меняет справку и клиента в одной транзакции и пишет журнал действий.
 //! Настройка «Медицинские справки» — [`crate::org::medical_certificates_enabled`].
 
-use athletica_core::auth::EmployeeCtx;
+use athletica_core::auth::{Actor, ClientProfileCtx, EmployeeCtx};
 use athletica_core::errors::AppError;
-use athletica_core::ids::{ClientDocId, ClientId, TaskId, UploadId};
+use athletica_core::ids::{ClientDocId, ClientId, OrgId, TaskId, UploadId};
 use athletica_core::time::LocalDate;
+use athletica_core::values::NonBlankName;
+use i18n::clientapp::{MEDICAL_CERTIFICATE_TASK_DESCRIPTION, MEDICAL_CERTIFICATE_TASK_TITLE};
 use i18n::clients::{
     MEDICAL_CERTIFICATE_DOC_NAME, MEDICAL_CERTIFICATES_DISABLED, NO_PENDING_MEDICAL_CERTIFICATE,
 };
@@ -21,6 +23,8 @@ use sqlx::PgConnection;
 
 use crate::audit::{self, AuditAction};
 use crate::clients::{self, ActiveClient, ClientDoc, ClientDocName};
+use crate::tasks::TaskFields;
+use crate::uploads::{StoredUpload, UploadAuthor};
 
 /// Справка клиента.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,6 +142,11 @@ impl MedicalCertificate {
 
     /// Сохраняет справку организации [ctx].
     pub async fn save(&self, ctx: &EmployeeCtx, tx: &mut PgConnection) -> Result<(), AppError> {
+        self.save_in(tx, ctx.org_id).await
+    }
+
+    /// Сохраняет справку организации [org_id].
+    async fn save_in(&self, tx: &mut PgConnection, org_id: OrgId) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO client_medical_certificates (client_id, org_id, valid_until, doc_id, pending_upload_id)
              SELECT c.id, c.org_id, $3, $4, $5
@@ -147,7 +156,7 @@ impl MedicalCertificate {
                  pending_upload_id = EXCLUDED.pending_upload_id, updated_at = EXCLUDED.updated_at",
         )
         .bind(self.client_id)
-        .bind(ctx.org_id)
+        .bind(org_id)
         .bind(self.valid_until.map(|it| it.to_sqlx()))
         .bind(self.doc_id)
         .bind(self.pending_upload_id)
@@ -186,13 +195,22 @@ pub async fn by_client(
     tx: &mut PgConnection,
     client_id: ClientId,
 ) -> Result<MedicalCertificate, AppError> {
+    by_client_in(tx, ctx.org_id, client_id).await
+}
+
+/// Справка клиента [client_id] организации [org_id] с блокировкой строки — см. [`by_client`].
+async fn by_client_in(
+    tx: &mut PgConnection,
+    org_id: OrgId,
+    client_id: ClientId,
+) -> Result<MedicalCertificate, AppError> {
     sqlx::query(
         "INSERT INTO client_medical_certificates (client_id, org_id)
          SELECT c.id, c.org_id FROM clients c WHERE c.id = $1 AND c.org_id = $2
          ON CONFLICT (client_id) DO NOTHING",
     )
     .bind(client_id)
-    .bind(ctx.org_id)
+    .bind(org_id)
     .execute(&mut *tx)
     .await?;
     type Row = (
@@ -208,7 +226,7 @@ pub async fn by_client(
          FOR UPDATE",
     )
     .bind(client_id)
-    .bind(ctx.org_id)
+    .bind(org_id)
     .fetch_optional(tx)
     .await?;
     let (valid_until, doc_id, pending_upload_id, pending_task_id) =
@@ -300,6 +318,83 @@ pub async fn reject(
     let client = clients::active_by_id(ctx, tx, client_id).await?;
     apply(ctx, tx, change, client).await?;
     complete_task(ctx, tx, task, now).await
+}
+
+/// Проверка перед загрузкой справки клиентом [profile] из кабинета: выключенная настройка —
+/// `MEDICAL_CERTIFICATES_DISABLED` на языке клиента. Вызывается до сохранения файла в хранилище.
+pub async fn ensure_client_upload_enabled(
+    profile: &ClientProfileCtx,
+    tx: &mut PgConnection,
+) -> Result<(), AppError> {
+    let enabled = crate::org::medical_certificates_enabled_in(tx, profile.org_id, false).await?;
+    athletica_core::ensure!(
+        enabled,
+        "MEDICAL_CERTIFICATES_DISABLED",
+        MEDICAL_CERTIFICATES_DISABLED.get(profile.lang)
+    );
+    Ok(())
+}
+
+/// Загрузка справки клиентом [profile] из кабинета (`MedicalCertificateActions.upload`, вторая транзакция):
+/// файл [stored], уже лежащий в хранилище, записывается в `uploads` с автором-аккаунтом и становится справкой на
+/// проверке вместо прежней; в «Документы» и журнал действий не попадает. Если открытой задачи на подтверждение
+/// нет, система в момент [now] создаёт задачу «Подтвердите медицинскую справку». Настройку, выключенную во время
+/// загрузки, ловит повторная проверка под блокировкой — `MEDICAL_CERTIFICATES_DISABLED`.
+pub async fn accept_client_upload(
+    profile: &ClientProfileCtx,
+    tx: &mut PgConnection,
+    stored: &StoredUpload,
+    now: Timestamp,
+) -> Result<(), AppError> {
+    let enabled = crate::org::medical_certificates_enabled_in(tx, profile.org_id, true).await?;
+    athletica_core::ensure!(
+        enabled,
+        "MEDICAL_CERTIFICATES_DISABLED",
+        MEDICAL_CERTIFICATES_DISABLED.get(profile.lang)
+    );
+    stored
+        .record(tx, UploadAuthor::ClientAccount(profile.account_id))
+        .await?;
+    let certificate = MedicalCertificate {
+        pending_upload_id: Some(stored.id),
+        ..by_client_in(tx, profile.org_id, profile.client_id).await?
+    };
+    certificate.save_in(tx, profile.org_id).await?;
+    let task_id = TaskId::generate();
+    if reserve_pending_task(tx, profile.org_id, profile.client_id, task_id).await? {
+        let system = crate::org::system_ctx(tx, profile.org_id).await?;
+        let fields = TaskFields {
+            title: NonBlankName::try_from(MEDICAL_CERTIFICATE_TASK_TITLE.ru.to_owned())?,
+            description: MEDICAL_CERTIFICATE_TASK_DESCRIPTION.ru.to_owned(),
+            client_id: Some(profile.client_id),
+            due_date: None,
+            due_date_end: None,
+        };
+        crate::tasks::create(Actor::System(&system), tx, task_id, fields, now).await?;
+    }
+    Ok(())
+}
+
+/// Закрепляет за справкой клиента [client_id] новую задачу [task_id], если открытой задачи на подтверждение нет
+/// (`reservePendingTask`); `true` — задачу нужно создать. Справка уже сохранена.
+async fn reserve_pending_task(
+    tx: &mut PgConnection,
+    org_id: OrgId,
+    client_id: ClientId,
+    task_id: TaskId,
+) -> Result<bool, AppError> {
+    let updated = sqlx::query(
+        "UPDATE client_medical_certificates m SET pending_task_id = $1
+         WHERE m.client_id = $2 AND m.org_id = $3
+           AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id = m.pending_task_id AND t.status <> 'COMPLETED')",
+    )
+    .bind(task_id)
+    .bind(client_id)
+    .bind(org_id)
+    .execute(tx)
+    .await?
+    .rows_affected();
+    Ok(updated == 1)
 }
 
 /// Сохраняет изменение справки [change] вместе с клиентом [client]: заменённые документы удаляются из

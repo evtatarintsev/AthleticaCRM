@@ -587,6 +587,48 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   к Telegram и SMS Aero тесты не обращаются.
 - **nginx** не переключён: раздел 6 переключает задача 10.3 вместе с 10.1.
 
+Раздел 7 «Кабинет клиента», задача 11.1 — HTTP-слой [`crates/server/src/client_app.rs`](crates/server/src/client_app.rs)
+(все маршруты `ClientAppApi` — данные кабинета, «Подключить» / «Это не я», «Не придём», загрузка справки, политика —
+и `ClientAppAdminApi` — управление из CRM), домен `domain::clientapp` (доступы с переходами по статусам, настройка с
+аудитом, `admin` — аналог `ClientAppAdmin`, `connections` — `ClientAppConnections` и `ClientAppAccountDeletion`,
+`notices` — «Не придём»), загрузка справки клиентом — `medical_certificates::accept_client_upload`, чтение —
+`read::clientapp` и `read::clientapp_admin`. Особенности:
+
+- **Подключённый доступ в том же SQL.** Профиль собирает `auth::client_profile` (`CLIENT_NOT_FOUND`), и каждая проекция
+  профиля ещё раз проверяет `EXISTS (CONNECTED_ACCESS_IDS)` в каждом своём запросе: подделанный `ClientProfileCtx` (чужой
+  клиент, приглашённый / «это не я» / отключённый доступ, клиент в архиве, другая организация, выключенный кабинет,
+  удалённый аккаунт) получает `CLIENT_NOT_FOUND` во всех шести проекциях — тест
+  `read::clientapp::tests::every_view_checks_connected_access_in_sql`. Отличие от Kotlin: там вторые запросы
+  абонементов, расписания и посещений полагаются на `TODAY_SQL` той же транзакции, здесь условие есть и в них. Утечки
+  данных другой организации в Kotlin нет, поэтому он не менялся. «Не придём» проверяет, что клиент на занятии
+  (`IN_SESSION` в `athletica_core::auth`: строка журнала или действующая запись в группу на дату занятия).
+- **Событий нет** (D12): кабинет пишет аудит (настройка `client_app_settings`, доступы `client_app_access` с
+  `notifiedVia` — id канала, как в Kotlin), задачи системы («Проверьте номер телефона», «Подтвердите медицинскую
+  справку» — не больше одной открытой) и outbox приглашений — одно сообщение `SYSTEM` и доставки на каждый номер
+  `+цифры`. Каждый сценарий с записью в тестах проверяет, что `domain_events` пусты.
+- **Время.** Приглашения, переходы, «Не придём», активность (`touch` не чаще раза в 5 минут) и задачи — `self.clock.now()`;
+  «сегодня» проекций — `TODAY_SQL` по `:now` в поясе организации.
+- **Настройки.** `CABINET_PUBLIC_URL` (ссылка в приглашении) и `CLIENT_APP_DEBT_THRESHOLD` (порог долга, рубли, точно
+  до копейки и больше нуля — иначе сервер не стартует) — из того же окружения, что Kotlin. Из `VerificationBilling`
+  перенесён только расчёт «баланс выше минус порога» (`admin::solvent`), оплата входа — 13.2.
+- **Справка из кабинета.** Как в Kotlin — две транзакции: проверка настройки, файл в хранилище, затем запись `uploads`
+  с автором-аккаунтом, справка на проверке и задача (настройка, выключенная между ними, — `MEDICAL_CERTIFICATES_DISABLED`).
+  Тип файла — по сигнатуре (JPEG, PNG, PDF, HEIC/HEIF), больше 10 МБ — `INVALID_FILE`; тело запроса кабинета — до 50 МиБ
+  (`DefaultBodyLimit`), чтобы большой файл получил `INVALID_FILE`, а не отказ разбора формы.
+- **Политика обработки данных** — копия Kotlin-ресурса в [`resources/client-app/privacy-policy.md`](resources/client-app/privacy-policy.md)
+  (контекст Docker-сборки — `server-rs/`); совпадение сверяет тест `privacy_policy_matches_kotlin_resource`, дубль
+  уберёт 12.3.
+- **Остаётся 13.2** — `ClientAppAuthApi` целиком: вход (коды, звонок, каналы доставки, `VerificationBilling`), сеансы
+  (`/api/client-app/sessions*`) и удаление аккаунта `/api/client-app/account/delete` — это один сгенерированный трейт.
+  Сценарий удаления аккаунта уже перенесён (`connections::delete_account`, тест есть), маршрут подключит 13.2.
+  Поэтому при переключении 11.2 на Kotlin остаются не только `/api/client-app/auth/`, но и `/api/client-app/sessions`
+  и `/api/client-app/account/`. Мобильные кабинеты в dev при этом надо направить на dev-nginx (см. «Запуск»).
+- Тесты — на примерах `ClientAppViewsTest`, `ClientAppScheduleViewTest`, `ClientAppVisitsViewTest`,
+  `ClientAppMembershipsViewTest`, `ClientAppMedicalCertificateViewTest`, `DbClientAppAccessesTest`, `ClientAppAdminTest`,
+  `ClientAppConnectionsTest`, `DbClientAppAbsenceNoticesTest`, загрузки из `MedicalCertificateActionsTest`; общая фикстура
+  SQL-вставками — `athletica_core::testing::clientapp` (ей пользуются и `read`, и `domain`).
+- **nginx** не переключён: раздел 7 переключает задача 11.2.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),
@@ -628,7 +670,7 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 `jdbc:postgresql://…`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `E2E_TEST_HOOKS_TOKEN`, хранилище файлов `STORAGE_ENDPOINT`,
 `STORAGE_PUBLIC_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET`, ЮKassa `YOOKASSA_SHOP_ID`,
 `YOOKASSA_SECRET_KEY`, `YOOKASSA_RETURN_URL`, `YOOKASSA_API_URL`, проверка каналов связи `TELEGRAM_PROXIES`,
-`TELEGRAM_BOT_API_URL`, `SMSAERO_API_URL` — пока только их; переменные
+`TELEGRAM_BOT_API_URL`, `SMSAERO_API_URL`, кабинет клиента `CABINET_PUBLIC_URL`, `CLIENT_APP_DEBT_THRESHOLD` — пока только их; переменные
 остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
 Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12). Отладочная сборка — режим разработки
 (`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без

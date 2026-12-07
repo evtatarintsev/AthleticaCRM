@@ -98,7 +98,8 @@
 - [x] 12.2 Перевести Assistant (включая импорт клиентов ассистентом); `DomainError` инструмента → JSON для модели; проверка: DB-тесты и сценарии ассистента в e2e
   - Сделано: `AssistantApi` (все 8 маршрутов), хранилище диалогов, инструменты (схемы сняты с Koog), карточка клиента, импорт CSV/XLSX/фото, перечитывание доступа перед каждой командой и инструментом; DB-тесты `assistant::tests` на сценарной модели. Инструмент `help_article` читает справку задачи 12.3 (`help::article`). Сценарии ассистента e2e (`e2e/scenarios/assistant`) пройдут на Rust при переключении раздела — задача 12.4: до него маршруты обслуживает Kotlin.
 - [x] 12.3 Перенести `help/{ru,en}` и политику кабинета в `server-rs/resources/` (`include_dir`), перевести Help с тестом целостности набора статей; обновить ссылку на путь статей в `openspec/config.yaml`; проверка: тест целостности, e2e справки
-- [ ] 12.4 Переключить раздел, сохранив `proxy_read_timeout 190s` у `/api/assistant/`; проверка: `mise run e2e` на смешанном стенде
+- [x] 12.4 Переключить раздел, сохранив `proxy_read_timeout 190s` у `/api/assistant/`; проверка: `mise run e2e` на смешанном стенде
+  - Сделано: в `deploy/nginx/prod.conf.template` и `dev/nginx/dev.conf` `location /api/assistant/` ведёт на Rust с прежним `proxy_read_timeout 190s`, справка — новая `location ~ ^/api/help/`. Переменные `AI_*`/`AI_RECOGNITION_*` `server-rs` уже получал из якоря `&server-env`, на стенде — та же заглушка LLM WireMock; правок compose и `.env.prod.example` не потребовалось.
 
 ## 13. Раздел 9 — аутентификация
 

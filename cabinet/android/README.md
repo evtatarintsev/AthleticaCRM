@@ -17,8 +17,8 @@
 
 `BuildConfig.API_URL`: любая сборка ходит в прод `https://clients.athletictools.ru/api/` — новый
 функционал удобнее разрабатывать в веб-кабинете. Локальные серверы — gradle-свойство с адресом
-dev-nginx (`mise run compose`, `mise run server` и `mise run server-rs`): его порт 8090 без TLS делит
-API кабинета между Kotlin и Rust, как `clients.athletica.crm` (`dev/nginx/dev.conf`); из эмулятора
+dev-nginx (`mise run compose` и `mise run server`): его порт 8090 без TLS отправляет API кабинета на
+сервер, как `clients.athletica.crm` (`dev/nginx/dev.conf`); из эмулятора
 компьютер виден как `10.0.2.2`:
 
 ```bash

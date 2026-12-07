@@ -135,7 +135,7 @@ E2E_STAND=athleticacrm docker compose -p athletica-e2e-athleticacrm -f deploy/do
 Telegram Bot API, Telegram Gateway, SMS Aero, sms.ru (`callcheck`) и OpenAI-совместимый
 `/v1/chat/completions` отвечает WireMock стенда: адреса заданы в `stand/e2e.env` (`*_API_URL`,
 `AI_BASE_URL`), ответы по умолчанию — в `stand/wiremock/mappings/` (форма ответов — из документации
-провайдеров и Kotlin-тестов адаптеров). SMSC пока заглушка в самом сервере и наружу не ходит. Хелперы —
+провайдеров и тестов адаптеров сервера). SMSC пока заглушка в самом сервере и наружу не ходит. Хелперы —
 `support/providers.ts`:
 
 - `providerCalls(request, регулярка пути)` — принятые вызовы провайдера в порядке поступления; журнал общий

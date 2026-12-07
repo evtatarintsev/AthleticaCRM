@@ -82,12 +82,11 @@
 
 | Слой | Файл |
 |------|------|
-| Миграция | `server/.../changes/0028-employee-user-required.sql` |
-| Use case — создание | `server/.../usecases/employees/CreateEmployee.kt` |
-| Use case — доступ | `server/.../usecases/employees/SendEmployeeAccess.kt` |
-| Use case — список | `server/.../usecases/employees/EmployeeList.kt` |
-| Роуты | `server/.../routes/EmployeesRoutes.kt` |
-| Схемы | `typespec/main.tsp` → `server/.../api/generated/models/` |
+| Схема | `server/migrations/0001_baseline.sql` (таблица `employees`, `user_id` необязателен) |
+| Домен — создание и доступ | `server/crates/domain/src/employees.rs` (`Employee::create`, `Employee::invite`) |
+| Проекции — список и карточка | `server/crates/read/src/employees.rs` (`employee_list`, `employee_detail`) |
+| HTTP (`EmployeesApi`) | `server/crates/server/src/org.rs` |
+| Схемы | `typespec/main.tsp` → `server/crates/api/src/generated/models.rs` |
 | Экран списка | `crm/web/src/employees/EmployeesPage.tsx` |
-| Экран создания | `crm/web/src/employees/EmployeeCreatePage.tsx` |
+| Форма создания и правки | `crm/web/src/employees/EmployeeSheet.tsx` |
 | Диалог доступа | `crm/web/src/employees/SendAccessDialog.tsx` |

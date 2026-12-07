@@ -1,5 +1,6 @@
 # Payload доменных событий
 
-Эталоны `domain_events.payload` событий, которые пишет Rust (`domain::events`), а обрабатывает воркер Kotlin
-(design.md, D12). Читают их оба теста формата: `events::tests` в Rust (запись совпадает с эталоном) и
-`RustEventPayloadsTest` в Kotlin (`DomainEventBus` разбирает эталон в событие и записывает его так же).
+Эталоны `domain_events.payload` событий, которые пишет `domain::events` и разбирает шина событий
+(`server::workers::events`). Формат — запись прежнего Kotlin-сервера (design.md, D12): эталоны сверялись с ним в
+обе стороны, пока реализации сосуществовали, и заморожены вместе с остальными эталонами (`server/README.md`,
+«Эталоны Kotlin»). Читают их `events::tests` (запись совпадает с эталоном) и тесты воркеров `server::workers::{events, memberships}`.

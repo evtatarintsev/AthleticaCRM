@@ -2,7 +2,7 @@
 
 Веб-кабинет клиента на `clients.<домен>`: TypeScript + React + Vite. Отдельный проект со своим
 образом `cabinet`; к CRM (`crm/web/`) не относится и выпускается отдельно
-(изменение `openspec/changes/client-cabinet-web`, design §2).
+(изменение `openspec/changes/archive/2026-11-27-client-cabinet-web`, design §2).
 
 ## Команды
 

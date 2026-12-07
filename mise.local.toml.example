@@ -1,7 +1,7 @@
 # Локальные переменные окружения разработчика.
 # Скопировать в mise.local.toml (в git не попадает): cp mise.local.toml.example mise.local.toml
 # mise передаёт их в `mise run compose` (dev/docker-compose.yaml) и `mise run server`.
-# Полный список переменных сервера с умолчаниями — server/src/main/resources/application.conf.
+# Полный список переменных сервера с умолчаниями — server/crates/server/src/config.rs (перечень — server/README.md, «Запуск»).
 
 [env]
 # --- Обязательные: без них не поднимется dev/docker-compose.yaml ---
@@ -27,7 +27,6 @@ STORAGE_PUBLIC_ENDPOINT = "https://minio.athletica.crm"
 # ЮKassa (тестовый магазин)
 # YOOKASSA_SHOP_ID = ""
 # YOOKASSA_SECRET_KEY = ""
-# YOOKASSA_TEST_MODE = "true"
 
 # ИИ-ассистент
 # AI_PROVIDER = ""

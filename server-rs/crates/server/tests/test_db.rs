@@ -1,9 +1,10 @@
-//! Фикстура тестовой базы (design.md, D9): база на тест из шаблона Liquibase-файлов.
+//! Фикстура тестовой базы (design.md, D9): база на тест из шаблона, собранного миграциями `server-rs/migrations`.
 #![allow(
     clippy::unwrap_used,
     reason = "тестовый крейт: вспомогательные функции вне #[test]"
 )]
 
+use athletica_core::schema::MIGRATOR;
 use athletica_core::testing::{TestDb, admin_options};
 
 #[tokio::test]
@@ -44,71 +45,18 @@ async fn database_is_dropped_with_fixture() {
     assert!(!exists, "{name}");
 }
 
-/// Схема шаблона совпадает со схемой, которую строит Liquibase (без его служебных таблиц).
-///
-/// Запуск: базу `LIQUIBASE_DATABASE_URL` мигрирует Kotlin (`athletica serve`), дамп снимает `pg_dump` из
-/// `PG_DUMP` (команда; по умолчанию `pg_dump`, версия не ниже сервера) — см. `server-rs/README.md`.
+/// Повторный запуск миграций на мигрированной базе ничего не делает — так `serve` стартует второй раз.
 #[tokio::test]
-#[ignore = "нужна база после Liquibase: LIQUIBASE_DATABASE_URL"]
-async fn template_schema_matches_liquibase() {
-    let liquibase = std::env::var("LIQUIBASE_DATABASE_URL").unwrap();
+async fn migrations_are_recorded_and_rerun_is_noop() {
     let db = TestDb::new().await.unwrap();
-    let server = std::env::var("TEST_DATABASE_URL").unwrap();
-    let (server, _) = server.rsplit_once('/').unwrap();
-    let template_schema = schema(&format!("{server}/{}", db.name()));
-    let liquibase_schema = schema(&liquibase);
-    assert!(
-        template_schema == liquibase_schema,
-        "схемы различаются:\n{}",
-        diff(&template_schema, &liquibase_schema)
+    MIGRATOR.run(&db.pool).await.unwrap();
+    let versions: Vec<i64> =
+        sqlx::query_scalar("SELECT version FROM _sqlx_migrations WHERE success ORDER BY version")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        versions,
+        MIGRATOR.iter().map(|m| m.version).collect::<Vec<_>>()
     );
-}
-
-/// Дамп схемы базы [url] без служебных таблиц Liquibase, строк-комментариев и случайного ключа `\restrict`.
-fn schema(url: &str) -> Vec<String> {
-    let command = std::env::var("PG_DUMP").unwrap_or_else(|_| "pg_dump".into());
-    let mut parts = command.split_whitespace();
-    let output = std::process::Command::new(parts.next().unwrap())
-        .args(parts)
-        .args([
-            "--schema-only",
-            "--no-owner",
-            "--no-privileges",
-            "--exclude-table=databasechangelog",
-            "--exclude-table=databasechangeloglock",
-            url,
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout)
-        .unwrap()
-        .lines()
-        .filter(|line| {
-            !line.starts_with("--")
-                && !line.starts_with("\\restrict")
-                && !line.starts_with("\\unrestrict")
-        })
-        .map(str::to_owned)
-        .collect()
-}
-
-/// Строки, которые есть только в одном из дампов.
-fn diff(left: &[String], right: &[String]) -> String {
-    let only = |a: &[String], b: &[String], sign: &str| {
-        a.iter()
-            .filter(|line| !b.contains(line))
-            .map(|line| format!("{sign} {line}"))
-            .collect::<Vec<_>>()
-    };
-    [
-        only(left, right, "шаблон:"),
-        only(right, left, "liquibase:"),
-    ]
-    .concat()
-    .join("\n")
 }

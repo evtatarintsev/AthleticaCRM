@@ -160,6 +160,14 @@ run = [
   "cargo nextest run --workspace",
 ]
 
+[tasks.schema-baseline]
+description = "Снять baseline-миграцию server-rs/migrations/0001_baseline.sql со схемы Liquibase (pg_dump во временном контейнере, нужен Docker)"
+run = "server-rs/schema-baseline.sh update"
+
+[tasks.check-schema-baseline]
+description = "Схема baseline-миграции server-rs совпадает со схемой Liquibase (сравнение pg_dump во временном контейнере, нужен Docker)"
+run = "server-rs/schema-baseline.sh check"
+
 [tasks.check-clock-rs]
 description = "Бизнес-время Rust-сервера только через Clock: нет Timestamp/Zoned/SystemTime::now() вне разрешённых мест и now()/CURRENT_DATE в SQL domain и read"
 dir = "server-rs/crates"

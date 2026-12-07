@@ -1018,7 +1018,7 @@ cargo run --bin athletica -- serve   # из server-rs/; переменные о�
 `CLIENT_APP_TELEGRAM_COST`, `CLIENT_APP_TELEGRAM_MARKUP`, `CLIENT_APP_CALL_COST`, `CLIENT_APP_CALL_MARKUP`, вход в
 кабинет `TELEGRAM_GATEWAY_TOKEN`, `TELEGRAM_GATEWAY_API_URL`, `SMSRU_API_ID`, `SMSRU_API_URL` — пока только их; переменные
 остальных подсистем добавляются вместе с разделами. Уровень журнала — `RUST_LOG` (по умолчанию `info`).
-Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12). Отладочная сборка — режим разработки
+Миграции не запускаются: схемой владеет Kotlin/Liquibase (design.md, D12) — см. «Схема базы». Отладочная сборка — режим разработки
 (`JWT_SECRET` по умолчанию допустим), release-сборка без надёжного `JWT_SECRET` и с ключами хранилища по умолчанию не стартует, как Kotlin без
 `-Dio.ktor.development=true`. С `E2E_TEST_HOOKS_TOKEN` часы тестовые и есть `POST /api/test/clock`.
 
@@ -1048,31 +1048,44 @@ export TEST_STORAGE_URL="http://$STORAGE_ACCESS_KEY:$STORAGE_SECRET_KEY@127.0.0.
 
 Фикстура — `athletica_core::testing` (фича `test-support`, подключается в `[dev-dependencies]`):
 `TestDb::new().await?` даёт свою базу на тест (`db.pool`), созданную `CREATE DATABASE … TEMPLATE` из шаблона
-`athletica_tpl_<хеш файлов схемы>`, и удаляет её при drop. Шаблон наполняется файлами Liquibase
-`server/src/main/resources/db/changelog/changes/*.sql` по имени, файл — одним `raw_sql`, и создаётся один раз
-на набор файлов под advisory lock; изменение файла схемы даёт новый шаблон, старые можно удалить руками.
+`athletica_tpl_<хеш миграций>`, и удаляет её при drop. Шаблон наполняется миграциями `server-rs/migrations`
+(`athletica_core::schema::MIGRATOR`, тот же путь, что у `serve`) и создаётся один раз на набор миграций под
+advisory lock; изменение миграций даёт новый шаблон, старые можно удалить руками.
 `employee_ctx(org_id)` — контекст сотрудника для тестов, аналог Kotlin `employeeContext()`.
 
 Даты и время jiff в sqlx — обёртки крейта `jiff-sqlx` (`timestamptz`, `timestamp`, `date`, `time`, `interval`):
 привязка `.bind(now.to_sqlx())` (трейт `jiff_sqlx::ToSqlx`), чтение — поле или `query_scalar` типа
 `jiff_sqlx::Timestamp` и `.to_jiff()`. Строки с `::timestamptz` не нужны.
 
-Сверка схемы шаблона со схемой Liquibase (тест `template_schema_matches_liquibase`, в обычный прогон не входит):
-базу мигрирует Kotlin, дампы снимает `pg_dump` версии не ниже сервера (в `dev/` — PostgreSQL 18):
-
-```bash
-docker exec dev-postgres-1 psql -U athletica -d postgres -c 'CREATE DATABASE athletica_liquibase'
-POSTGRES_URL=jdbc:postgresql://127.0.0.1:5433/athletica_liquibase PORT=18080 JAVA_OPTS=-Dio.ktor.development=true \
-  server/bin/athletica serve   # из корня; остановить после «Responding at»
-LIQUIBASE_DATABASE_URL=postgres://athletica:secret@localhost:5433/athletica_liquibase \
-  PG_DUMP=/path/to/pg_dump cargo nextest run -p server --run-ignored only template_schema
-```
-
-`PG_DUMP` — команда целиком, например обёртка над `docker run --rm postgres:18-alpine3.23 pg_dump`, если
-локальный `pg_dump` старше сервера (адреса баз в ней переписываются на `host.docker.internal`).
-
 Токены и хеш пароля, выданные Kotlin, — `crates/server/tests/fixtures/kotlin_auth.json`; генератор рядом
 (`GenerateRustAuthFixture.kt`, запуск описан в его KDoc).
+
+## Схема базы
+
+Схема — миграции sqlx в `migrations/`, встроенные в бинарник (`athletica_core::schema::MIGRATOR`). Первая —
+`0001_baseline.sql`: схема Liquibase (`server/src/main/resources/db/changelog/`), снятая `pg_dump --schema-only`
+без служебных таблиц Liquibase, владельцев и грантов (design.md, D12). Пока схемой владеет Liquibase, baseline
+руками не правится — новая миграция пишется в чейнджлог Kotlin, и baseline снимается заново:
+
+```bash
+mise run schema-baseline         # = server-rs/schema-baseline.sh update
+mise run check-schema-baseline   # baseline совпадает с Liquibase (CI, job server-rs)
+```
+
+Нужен только Docker: скрипт поднимает временный контейнер `postgres:18-alpine3.23` (dev-база не участвует),
+применяет чейнджлоги psql по имени файла (как `includeAll`; директивы Liquibase — комментарии) и снимает дамп
+`pg_dump` той же версии. Дамп нормализуется: убраны `\restrict`, строки версий и настройки сеанса (пустой
+`search_path` остался бы на соединении пула), `check_function_bodies = false` — `SET LOCAL`. Схема Liquibase
+проходит один круг дамп → восстановление: pg_dump печатает `varchar IN (…)` иначе после восстановления. Индексы,
+ограничения и триггеры переставлены из порядка имён pg_dump в порядок создания (OID): от него зависит, какой из
+уникальных индексов таблицы первым сообщит о нарушении, — например, `employees_pkey` раньше
+`employees_id_org_unique`, иначе `on_violation("employees_pkey")` не сработает. Сверка
+сравнивает дамп базы с чейнджлогами и дамп базы с baseline. Совпадение с настоящим Liquibase (Kotlin
+`runMigrations`, 123 набора изменений) проверено при снятии baseline.
+
+`serve` применяет миграции (`MIGRATOR.run`) и запускает воркеры только при `OWNS_DATABASE` в `main.rs`; включение —
+задача 14.4, вместе с выключением Kotlin-сервиса: журналы миграций Liquibase (`databasechangelog`) и sqlx
+(`_sqlx_migrations`) друг о друге не знают, поэтому на одной базе работает только один из них.
 
 ## Скорость сборки
 

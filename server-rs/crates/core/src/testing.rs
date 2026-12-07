@@ -1,16 +1,14 @@
 //! Опоры тестов других крейтов (фича `test-support`, design.md, D9): своя база на тест из базы-шаблона
 //! и конструктор контекста сотрудника — аналог `employeeContext()`.
 //!
-//! Шаблон `athletica_tpl_<хеш>` наполняется файлами Liquibase `server/.../db/changelog/changes/*.sql` в порядке
-//! `includeAll` (по имени), каждый файл — одним `raw_sql`: директивы Liquibase — SQL-комментарии. Шаблон
-//! создаётся один раз на набор файлов под advisory lock (nextest запускает каждый тест отдельным процессом),
-//! каждый тест получает свою базу `CREATE DATABASE … TEMPLATE` и удаляет её в конце.
+//! Шаблон `athletica_tpl_<хеш>` наполняется миграциями [`MIGRATOR`](crate::schema::MIGRATOR) — тем же путём,
+//! что `athletica serve`. Шаблон создаётся один раз на набор миграций под advisory lock (nextest запускает каждый
+//! тест отдельным процессом), каждый тест получает свою базу `CREATE DATABASE … TEMPLATE` и удаляет её в конце.
 //! Postgres — по `TEST_DATABASE_URL` (пользователь с правом `CREATEDB`).
 
 pub mod clientapp;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::Path;
 use std::str::FromStr;
 
 use anyhow::Context;
@@ -22,12 +20,7 @@ use crate::auth::{BranchAccess, EmployeeActor, EmployeeCtx, EmployeePermissions}
 use crate::ids::{BranchId, EmployeeId, OrgId, UserId};
 use crate::lang::Lang;
 use crate::money::Currency;
-
-/// Каталог файлов схемы Liquibase; после переключения (задача 14.3) — baseline-миграция.
-const SCHEMA_DIR: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../../server/src/main/resources/db/changelog/changes"
-);
+use crate::schema::MIGRATOR;
 
 /// Ключ advisory lock сборки шаблона.
 const TEMPLATE_LOCK: i64 = 0x6174_686c_5f74_706c;
@@ -131,11 +124,12 @@ pub fn admin_options() -> anyhow::Result<PgConnectOptions> {
     Ok(PgConnectOptions::from_str(&url)?)
 }
 
-/// Имя базы-шаблона для текущих файлов схемы; создаёт шаблон под advisory lock, если его нет.
+/// Имя базы-шаблона для текущих миграций; создаёт шаблон под advisory lock, если его нет.
 pub async fn template(admin: &PgConnectOptions) -> anyhow::Result<String> {
-    let files = schema_files()?;
     let mut hasher = DefaultHasher::new();
-    files.hash(&mut hasher);
+    MIGRATOR
+        .iter()
+        .for_each(|migration| (migration.version, &migration.checksum).hash(&mut hasher));
     let name = format!("athletica_tpl_{:016x}", hasher.finish());
 
     let mut conn = PgConnection::connect_with(admin).await?;
@@ -143,7 +137,7 @@ pub async fn template(admin: &PgConnectOptions) -> anyhow::Result<String> {
         .bind(TEMPLATE_LOCK)
         .execute(&mut conn)
         .await?;
-    let built = build_template(&mut conn, admin, &name, &files).await;
+    let built = build_template(&mut conn, admin, &name).await;
     sqlx::query("SELECT pg_advisory_unlock($1)")
         .bind(TEMPLATE_LOCK)
         .execute(&mut conn)
@@ -153,34 +147,12 @@ pub async fn template(admin: &PgConnectOptions) -> anyhow::Result<String> {
     Ok(name)
 }
 
-/// Файлы схемы `(имя, содержимое)` в порядке `includeAll`.
-fn schema_files() -> anyhow::Result<Vec<(String, String)>> {
-    let mut files = std::fs::read_dir(Path::new(SCHEMA_DIR))
-        .with_context(|| format!("нет каталога схемы {SCHEMA_DIR}"))?
-        .map(|entry| {
-            let path = entry?.path();
-            let name = path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            Ok((name, path))
-        })
-        .collect::<std::io::Result<Vec<_>>>()?
-        .into_iter()
-        .filter(|(name, _)| name.ends_with(".sql"))
-        .map(|(name, path)| Ok((name, std::fs::read_to_string(path)?)))
-        .collect::<std::io::Result<Vec<_>>>()?;
-    files.sort();
-    Ok(files)
-}
-
-/// Создаёт шаблон [name] из [files], если его нет. Схема собирается в базе `<name>_build` и переименовывается
+/// Создаёт шаблон [name] миграциями, если его нет. Схема собирается в базе `<name>_build` и переименовывается
 /// одним шагом, поэтому прерванная сборка не оставляет недостроенный шаблон.
 async fn build_template(
     conn: &mut PgConnection,
     admin: &PgConnectOptions,
     name: &str,
-    files: &[(String, String)],
 ) -> anyhow::Result<()> {
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)")
@@ -200,12 +172,7 @@ async fn build_template(
         .execute(&mut *conn)
         .await?;
     let mut schema = PgConnection::connect_with(&admin.clone().database(&build)).await?;
-    for (file, sql) in files {
-        sqlx::raw_sql(sql)
-            .execute(&mut schema)
-            .await
-            .with_context(|| format!("файл схемы {file}"))?;
-    }
+    MIGRATOR.run(&mut schema).await?;
     schema.close().await?;
     sqlx::raw_sql(&format!(r#"ALTER DATABASE "{build}" RENAME TO "{name}""#))
         .execute(&mut *conn)

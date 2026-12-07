@@ -52,7 +52,7 @@ serde_urlencoded = "0.7"
 sha2 = "0.10"
 # runtime включают server и фикстура тестов (`athletica-core/test-support`); core нужны только типы и привязки.
 # TLS не нужен: Postgres в той же сети, что сервер (как у Kotlin, без sslmode).
-sqlx = { version = "0.8", default-features = false, features = ["postgres", "uuid", "rust_decimal", "json", "derive"] }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "uuid", "rust_decimal", "json", "derive", "macros", "migrate"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt"] }
 tower = { version = "0.5", features = ["util"] }

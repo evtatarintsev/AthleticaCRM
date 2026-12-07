@@ -5,7 +5,10 @@
 use std::str::FromStr;
 
 use anyhow::Context;
+use athletica_core::money::{Currency, Money};
 use athletica_core::values::kotlin_trim;
+use domain::clientapp::admin::ClientAppConfig;
+use rust_decimal::Decimal;
 use sqlx::postgres::PgConnectOptions;
 
 /// Секрет JWT по умолчанию — только для разработки.
@@ -52,6 +55,10 @@ pub struct Config {
     /// Модель распознавания фото (`assistant.recognition`): `AI_RECOGNITION_PROVIDER`, `AI_RECOGNITION_MODEL`,
     /// `AI_RECOGNITION_API_KEY`; адреса у неё, как в Kotlin, нет.
     pub recognition: AiConfig,
+    /// Кабинет клиента (`clientApp` в `application.conf`): адрес для ссылок в приглашениях — `CABINET_PUBLIC_URL`
+    /// (по умолчанию `https://clients.athletica.crm`, без проверки, как в Kotlin), порог долга —
+    /// `CLIENT_APP_DEBT_THRESHOLD` (рубли, по умолчанию `500`, строго больше нуля).
+    pub client_app: ClientAppConfig,
 }
 
 /// Подключение к языковой модели; неполные значения — модель не настроена (`assistant::provider::connect`).
@@ -160,6 +167,10 @@ impl Config {
                 api_key: var("AI_RECOGNITION_API_KEY", ""),
                 base_url: String::new(),
             },
+            client_app: ClientAppConfig {
+                public_url: var("CABINET_PUBLIC_URL", "https://clients.athletica.crm"),
+                debt_threshold: debt_threshold(&var("CLIENT_APP_DEBT_THRESHOLD", "500"))?,
+            },
         })
     }
 
@@ -206,6 +217,25 @@ impl Config {
             .username(&self.database_user)
             .password(&self.database_password))
     }
+}
+
+/// Порог долга кабинета из [value] в рублях (например `500` или `1.50`): точная сумма в копейках, строго больше
+/// нуля — при пороге 0 новая организация с балансом 0 не смогла бы включить кабинет, поэтому сервер с таким
+/// порогом не стартует, как `VerificationPrices` Kotlin.
+fn debt_threshold(value: &str) -> anyhow::Result<Money> {
+    let rub =
+        Decimal::from_str(kotlin_trim(value)).context("CLIENT_APP_DEBT_THRESHOLD — не число")?;
+    let minor = rub * Decimal::ONE_HUNDRED;
+    anyhow::ensure!(
+        minor.fract().is_zero(),
+        "CLIENT_APP_DEBT_THRESHOLD — не точнее копейки"
+    );
+    let threshold = Money::from_db(rub, Currency::Rub).map_err(|err| anyhow::anyhow!("{err}"))?;
+    anyhow::ensure!(
+        threshold.is_positive(),
+        "clientApp.verification.debtThreshold должен быть больше нуля"
+    );
+    Ok(threshold)
 }
 
 /// Адрес веб-клиента [value] без `/` в конце: абсолютный, без учётных данных, запроса и фрагмента; HTTPS,
@@ -272,6 +302,25 @@ mod tests {
         assert_eq!(config.smsaero_api_url, "https://gate.smsaero.ru/v2");
         assert_eq!(config.assistant.provider, "");
         assert_eq!(config.recognition.model, "");
+        assert_eq!(
+            config.client_app.public_url,
+            "https://clients.athletica.crm"
+        );
+        assert_eq!(
+            config.client_app.debt_threshold,
+            Money::new(50_000, Currency::Rub)
+        );
+    }
+
+    #[test]
+    fn debt_threshold_is_exact_and_positive() {
+        assert_eq!(
+            debt_threshold(" 1.50 ").unwrap(),
+            Money::new(150, Currency::Rub)
+        );
+        for bad in ["0", "-1", "1.005", "abc"] {
+            assert!(debt_threshold(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

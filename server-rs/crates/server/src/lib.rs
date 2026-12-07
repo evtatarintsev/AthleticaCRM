@@ -8,6 +8,7 @@ pub mod auth;
 mod candidate_scenarios;
 pub mod cash_accounts;
 pub mod channels;
+pub mod client_app;
 pub mod client_import;
 pub mod clients;
 pub mod config;
@@ -73,7 +74,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(payments::routes(&state))
         .merge(channels::routes(&state))
         .merge(messaging::routes(&state))
-        .merge(tasks::routes(&state));
+        .merge(tasks::routes(&state))
+        .merge(client_app::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

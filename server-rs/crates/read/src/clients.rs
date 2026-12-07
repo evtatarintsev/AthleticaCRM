@@ -562,7 +562,7 @@ pub struct MedicalCertificateRow {
 
 /// Строка справки клиента с файлами.
 #[derive(sqlx::FromRow)]
-struct CertificateRow {
+pub(crate) struct CertificateRow {
     /// Настройка справок включена.
     enabled: bool,
     /// Последний день справки.
@@ -591,17 +591,12 @@ struct CertificateRow {
     p_size: Option<i64>,
 }
 
-/// Справка клиента [client_id] организации [ctx] с состоянием на дату момента [now] в поясе организации;
-/// `None` — настройка «Медицинские справки» выключена или клиента нет.
-pub async fn medical_certificate(
-    ctx: &EmployeeCtx,
-    conn: &mut PgConnection,
-    client_id: ClientId,
-    now: Timestamp,
-) -> Result<Option<MedicalCertificateRow>, AppError> {
-    let row: Option<CertificateRow> = sqlx::query_as(
+/// Выборка справки клиента `c` с файлами и «сегодня» организации на момент из параметра [now]
+/// (`MedicalCertificateSql.SELECT`); условие на клиента дописывает проекция.
+pub(crate) fn certificate_select(now: &str) -> String {
+    format!(
         "SELECT COALESCE(s.enabled, false) AS enabled, mc.valid_until,
-                (CAST($3 AS timestamptz) AT TIME ZONE o.timezone)::date AS today,
+                (CAST({now} AS timestamptz) AT TIME ZONE o.timezone)::date AS today,
                 du.id AS d_id, du.object_key AS d_key, du.original_name AS d_name, du.content_type AS d_type,
                 du.size_bytes AS d_size,
                 pu.id AS p_id, pu.object_key AS p_key, pu.original_name AS p_name, pu.content_type AS p_type,
@@ -612,15 +607,37 @@ pub async fn medical_certificate(
          LEFT JOIN client_medical_certificates mc ON mc.client_id = c.id AND mc.org_id = c.org_id
          LEFT JOIN client_docs cd ON cd.id = mc.doc_id
          LEFT JOIN uploads du ON du.id = cd.upload_id
-         LEFT JOIN uploads pu ON pu.id = mc.pending_upload_id
-         WHERE c.id = $1 AND c.org_id = $2",
+         LEFT JOIN uploads pu ON pu.id = mc.pending_upload_id"
     )
+}
+
+/// Справка клиента [client_id] организации [ctx] с состоянием на дату момента [now] в поясе организации;
+/// `None` — настройка «Медицинские справки» выключена или клиента нет.
+pub async fn medical_certificate(
+    ctx: &EmployeeCtx,
+    conn: &mut PgConnection,
+    client_id: ClientId,
+    now: Timestamp,
+) -> Result<Option<MedicalCertificateRow>, AppError> {
+    let row: Option<CertificateRow> = sqlx::query_as(&format!(
+        "{} WHERE c.id = $1 AND c.org_id = $2",
+        certificate_select("$3")
+    ))
     .bind(client_id)
     .bind(ctx.org_id)
     .bind(now.to_sqlx())
     .fetch_optional(conn)
     .await?;
-    Ok(row.filter(|it| it.enabled).map(|row| {
+    Ok(row.and_then(CertificateRow::into_certificate))
+}
+
+impl CertificateRow {
+    /// Справка из строки; `None` — настройка «Медицинские справки» выключена.
+    pub(crate) fn into_certificate(self) -> Option<MedicalCertificateRow> {
+        let row = self;
+        if !row.enabled {
+            return None;
+        }
         let upload = |id: Option<UploadId>, key, name, kind, size: Option<i64>| {
             Some(UploadRow {
                 id: id?,
@@ -630,12 +647,12 @@ pub async fn medical_certificate(
                 size_bytes: size?,
             })
         };
-        MedicalCertificateRow {
+        Some(MedicalCertificateRow {
             state: certificate_state(row.valid_until.map(|it| it.to_jiff()), row.today.to_jiff()),
             document: upload(row.d_id, row.d_key, row.d_name, row.d_type, row.d_size),
             pending: upload(row.p_id, row.p_key, row.p_name, row.p_type, row.p_size),
-        }
-    }))
+        })
+    }
 }
 
 /// Баланс клиента [client_id] организации [ctx] по счетам аванса и долга; нет клиента — `CLIENT_NOT_FOUND`.

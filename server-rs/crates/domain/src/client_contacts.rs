@@ -170,6 +170,11 @@ impl PhoneDigits {
             _ => Self(digits),
         })
     }
+
+    /// Цифры номера.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// Клиенты организации [actor], у которых есть телефон [phone] без учёта форматирования (`clientsByPhone`).

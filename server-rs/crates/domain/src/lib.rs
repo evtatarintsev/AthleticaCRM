@@ -16,6 +16,7 @@ pub mod client_contacts;
 pub mod client_import;
 pub mod client_notes;
 pub mod client_payments;
+pub mod clientapp;
 pub mod clients;
 pub mod conversations;
 pub mod custom_fields;

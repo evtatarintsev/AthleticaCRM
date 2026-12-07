@@ -861,7 +861,7 @@ fn sign_up(login: &str) -> Value {
 }
 
 #[tokio::test]
-async fn sign_up_issues_working_tokens_and_demo_instance_refuses_before_writing() {
+async fn sign_up_issues_working_tokens_without_demo_data() {
     let fixture = fixture();
     let db = TestDb::new().await.unwrap();
     let app = server::app(state(&fixture, &db));
@@ -881,30 +881,109 @@ async fn sign_up_issues_working_tokens_and_demo_instance_refuses_before_writing(
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(branches["branches"][0]["name"].as_str(), Some("Основной"));
+    let (_, _, me) = send(
+        &app,
+        "GET",
+        "/api/auth/me",
+        &[("cookie", cookie.as_str())],
+        None,
+    )
+    .await;
+    assert_eq!(me["demo"], json!(false));
+    assert_eq!(
+        counts(&db, &["clients", "groups", "branches", "halls"]).await,
+        [0, 0, 1, 1]
+    );
     let (status, _, body) = send(&app, "POST", "/api/auth/sign-up", &[], request).await;
     assert_eq!(
         (status, code(&body)),
         (StatusCode::BAD_REQUEST, "USER_ALREADY_REGISTERED")
     );
+}
 
-    let demo = TestDb::new().await.unwrap();
-    let mut state = state(&fixture, &demo);
+/// Число строк таблиц [tables].
+async fn counts<const N: usize>(db: &TestDb, tables: &[&str; N]) -> [i64; N] {
+    let mut result = [0; N];
+    for (n, table) in result.iter_mut().zip(tables) {
+        *n = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    }
+    result
+}
+
+/// Состояние демо-экземпляра над базой [db].
+fn demo_state(fixture: &Value, db: &TestDb) -> Arc<AppState> {
+    let mut state = state(fixture, db);
     Arc::get_mut(&mut state).unwrap().demo = true;
+    state
+}
+
+#[tokio::test]
+async fn demo_sign_up_fills_organization_and_issues_working_tokens() {
+    let fixture = fixture();
+    let db = TestDb::new().await.unwrap();
+    let app = server::app(demo_state(&fixture, &db));
     let request = Some(sign_up("demo@example.com"));
-    let (status, _, _) = send(
-        &server::app(state),
-        "POST",
-        "/api/auth/sign-up",
-        &[],
-        request,
+    let (status, cookies, body) = send(&app, "POST", "/api/auth/sign-up", &[], request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_token_cookies(&cookies, &body);
+    let cookie = format!("access_token={}", body["accessToken"].as_str().unwrap());
+    let (status, _, me) = send(
+        &app,
+        "GET",
+        "/api/auth/me",
+        &[("cookie", cookie.as_str())],
+        None,
     )
     .await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    assert_eq!(
+        (me["demo"].clone(), me["isOwner"].clone()),
+        (json!(true), json!(true))
+    );
+    let (status, _, clients) = send(
+        &app,
+        "POST",
+        "/api/clients/list",
+        &[("cookie", cookie.as_str())],
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{clients}");
+    assert!(clients["total"].as_i64().unwrap() > 0, "{clients}");
+    let [orgs, clients, sales, branches] =
+        counts(&db, &["organizations", "clients", "sales", "branches"]).await;
+    assert_eq!((orgs, clients, branches), (1, 60, 2));
+    assert!(sales > 0);
+    let completed: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE status = 'completed'")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert!(completed > 0);
+}
+
+#[tokio::test]
+async fn demo_fill_failure_rejects_whole_sign_up() {
+    let fixture = fixture();
+    let db = TestDb::new().await.unwrap();
+    sqlx::raw_sql(
+        "CREATE FUNCTION boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$;
+         CREATE TRIGGER boom BEFORE INSERT ON tasks FOR EACH ROW EXECUTE FUNCTION boom();",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let app = server::app(demo_state(&fixture, &db));
+    let request = Some(sign_up("demo@example.com"));
+    let (status, _, _) = send(&app, "POST", "/api/auth/sign-up", &[], request).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-    let orgs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM organizations")
-        .fetch_one(&demo.pool)
-        .await
-        .unwrap();
-    assert_eq!(orgs, 0);
+    assert_eq!(
+        counts(&db, &["organizations", "users", "org_emails", "clients"]).await,
+        [0, 0, 0, 0]
+    );
 }
 
 #[tokio::test]

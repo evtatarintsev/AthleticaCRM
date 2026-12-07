@@ -13,6 +13,7 @@ pub mod client_app_auth;
 pub mod client_import;
 pub mod clients;
 pub mod config;
+pub mod demo;
 pub mod export;
 pub mod finance;
 pub mod groups;

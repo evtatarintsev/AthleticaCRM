@@ -84,3 +84,11 @@ tasks.named<Jar>("shadowJar") {
         attributes("Enable-Native-Access" to "ALL-UNNAMED")
     }
 }
+
+tasks.named<Test>("test") {
+    // Тесты совместимости читают эталоны Rust из ../server-rs: без явного входа кэш сборки не видит их правок.
+    inputs
+        .dir("../server-rs/crates/domain/testdata")
+        .withPropertyName("rustGoldens")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

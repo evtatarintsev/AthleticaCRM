@@ -5,6 +5,10 @@
 use athletica_core::errors::AppError;
 use athletica_core::ids::{OrgEmailId, OrgId};
 use athletica_core::lang::Lang;
+use i18n::auth::{
+    PASSWORD_RESET_ACTION, PASSWORD_RESET_EMAIL_BODY, PASSWORD_RESET_EMAIL_FOOTER,
+    PASSWORD_RESET_EMAIL_TITLE, PASSWORD_RESET_EXPIRY,
+};
 use i18n::org::{
     CONFIRM_EMAIL_ACTION, EMAIL_CONFIRMATION_EXPIRY, REGISTRATION_EMAIL_BODY,
     REGISTRATION_EMAIL_FOOTER, REGISTRATION_EMAIL_TITLE, email_greeting,
@@ -146,6 +150,27 @@ pub fn registration_email(to: &str, name: &str, lang: Lang, link: &str) -> Email
             url: link,
         }),
         REGISTRATION_EMAIL_FOOTER.get(lang),
+    )
+}
+
+/// Письмо со ссылкой сброса пароля [link] на [to] пользователю [name] на языке [lang] — `passwordResetEmail`.
+pub fn password_reset_email(to: &str, name: &str, lang: Lang, link: &str) -> Email {
+    let title = PASSWORD_RESET_EMAIL_TITLE.get(lang);
+    system_email(
+        to,
+        lang,
+        title,
+        title,
+        Some(&email_greeting(lang, name)),
+        &[
+            PASSWORD_RESET_EMAIL_BODY.get(lang),
+            PASSWORD_RESET_EXPIRY.get(lang),
+        ],
+        Some(EmailAction {
+            label: PASSWORD_RESET_ACTION.get(lang),
+            url: link,
+        }),
+        PASSWORD_RESET_EMAIL_FOOTER.get(lang),
     )
 }
 

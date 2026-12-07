@@ -124,7 +124,7 @@ class DbAuth(
 
     context(ctx: EmployeeRequestContext, tr: Transaction)
     override suspend fun switchBranch(branchId: BranchId): AuthenticatedUser {
-        ensure(ctx.employee.hasAccessTo(branchId)) { CommonDomainError("BRANCH_ACCESS_DENIED", "Access to branch denied") }
+        ensure(branches.list().any { it.id == branchId }) { CommonDomainError("BRANCH_ACCESS_DENIED", "Access to branch denied") }
         return userById(ctx.userId, branchId)
     }
 

@@ -43,8 +43,8 @@ class AuthSessionsRoutesTest {
         di = testDi()
     }
 
-    /** Регистрирует организацию с владельцем `owner@example.com` и возвращает владельца. */
-    private suspend fun signUpOwner(): AuthenticatedUser {
+    /** Регистрирует организацию с владельцем [login] и возвращает владельца. */
+    private suspend fun signUpOwner(login: String = OWNER_LOGIN): AuthenticatedUser {
         val result =
             run {
                 di.database.transaction {
@@ -52,7 +52,7 @@ class AuthSessionsRoutesTest {
                         SignUp(
                             companyName = testName("Acme"),
                             userName = testName("John"),
-                            login = OWNER_LOGIN,
+                            login = login,
                             password = PASSWORD,
                             timezone = "UTC",
                             currency = Currency.RUB,
@@ -283,6 +283,22 @@ class AuthSessionsRoutesTest {
 
                 assertEquals(1, sessions(afterSwitch.accessToken).items.size)
                 assertEquals(HttpStatusCode.OK, refresh(afterSwitch.refreshToken).status)
+            }
+        }
+
+    @Test
+    fun `смена филиала не принимает филиал другой организации`() =
+        runTest {
+            val owner = signUpOwner()
+            val foreign = signUpOwner("other@example.com")
+            testApplication {
+                application { context(di) { configureServer() } }
+                val tokens = login(owner)
+
+                val switched = post(tokens.accessToken, "auth/switch-branch", """{"branchId":"${foreign.branchId}"}""")
+
+                assertEquals(HttpStatusCode.BadRequest, switched.status, switched.bodyAsText())
+                assertTrue("BRANCH_ACCESS_DENIED" in switched.bodyAsText(), switched.bodyAsText())
             }
         }
 

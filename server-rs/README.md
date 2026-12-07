@@ -780,6 +780,36 @@ jar Gradle-ом из репозитория и правок не требует.
   кабинеты в dev ходят через dev-nginx (порт 8090, `deploy/DEPLOY.md`, раздел 9). Своих воркеров у раздела нет;
   приглашения доставляет `MessageDispatcher` Kotlin по outbox, который пишет Rust.
 
+Раздел 9 «Аутентификация», задача 13.1 — HTTP-слой [`crates/server/src/auth/api.rs`](crates/server/src/auth/api.rs)
+(все маршруты `AuthApi`: вход, выбор филиала, регистрация, обновление токенов, смена филиала, выход, сеансы,
+подтверждение почты, восстановление пароля; `/api/auth/me*` — `ProfileApi` раздела 2), домен `domain::auth`
+(проверка пароля с блокировкой входа, `sessions`, `email_verifications`, `password_resets`, `sign_up` с посевом
+справочников), выпуск токенов — `auth::jwt::Jwt`. Особенности:
+
+- **Те же токены.** `Jwt::access_token` / `refresh_token` подписывают HS256 сами (`hmac`/`sha2`): заголовок, порядок
+  claims и base64url как у auth0 java-jwt, поэтому строки побайтно совпадают с выданными Kotlin
+  (`tests/auth.rs::rust_signed_tokens_equal_kotlin_tokens` по `kotlin_auth.json`) — Kotlin принимает токены Rust без
+  отдельной фикстуры, а Rust обновляет refresh токен Kotlin (тест рядом). Cookie — запись Ktor
+  `renderSetCookieHeader` (`…; HttpOnly; SameSite=Strict; $x-enc=URI_ENCODING`); `Secure` выключен только в
+  отладочной сборке (`AppState::secure_cookies`), как `developmentMode` у Kotlin.
+- **Время.** Сроки токенов, сессий, окна гонки refresh (60 с), блокировки входа (10 неудач за 15 минут) и ссылок из
+  писем — системное время (`system_now`), как в Kotlin; уведомление «Почта подтверждена» — бизнес-часы. Неизвестный
+  логин проверяется по фиктивному хешу (`DUMMY_HASH`), неудача засчитывается отдельной транзакцией
+  (`countingFailures`). Лимиты частоты `/api/auth/…` остаются в nginx (13.3).
+- **Outbox.** Письма сброса пароля и подтверждения почты — в `org_emails`; формат сверяет
+  `tests/org.rs` с `kotlin_section2.json` (генератор дополнен письмом сброса). Доменных событий раздел не ставит.
+- **Смена филиала.** `switch-branch` (и вход) принимает только филиал из доступных сотруднику в его организации
+  (`domain::auth::switch_branch`). Kotlin при доступе ко всем филиалам пропускал любой id, в том числе филиал чужой
+  организации; утечка между организациями исправлена в обеих реализациях (`DbAuth.switchBranch`, тест
+  `AuthSessionsRoutesTest`). Аудит входа и выхода пишет домен (`domain::auth::login` / `logout`), как `AuditAuth`.
+- **Отличие от Kotlin: проверка почты при регистрации** — перенос `InternetAddress(…, strict = true)` с
+  `validate()`; редкие формы RFC 822, которые jakarta разбирает отдельно (`route-addr` `@a:x@y`, группы `g:x@y;`),
+  Rust отвергает с `INVALID_EMAIL`. Обычные адреса и адреса с локальной частью в кавычках проверяются одинаково.
+- **Демо (shortcut).** `DemoAuth` наполняет демо-организацию синхронно в транзакции регистрации (`DemoData`), а это
+  задача 14.2: до неё Rust в демо-режиме отвечает на `sign-up` 500 до записи, и демо-экземпляр должен регистрировать
+  через Kotlin (учесть при 13.3). Прод и e2e работают без `DEMO_MODE`.
+- **nginx не переключён** — 13.3.
+
 ## Хранилище файлов
 
 Граница — трейт `domain::storage::FileStorage` (бакет, загрузка, подписанная ссылка; аналог `MinioService`),

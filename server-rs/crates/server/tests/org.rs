@@ -1,6 +1,6 @@
 //! Совместимость раздела 2 с Kotlin (задача 6.2, D12): хеши паролей, записанные Rust (смена пароля, выдача
 //! доступа), принимает `PasswordHasher` Kotlin; письма очереди `org_emails` (доступ сотрудника, подтверждение
-//! email), ссылка подтверждения и снимок аудита изменения сотрудника совпадают с выданными Kotlin-кодом.
+//! email, сброс пароля — задача 13.1), их ссылки и снимок аудита изменения сотрудника совпадают с выданными Kotlin-кодом.
 //!
 //! `fixtures/rust_password_hashes.json` пишет [`generate_rust_password_hashes`] (`--ignored`), его читает
 //! Kotlin-генератор `fixtures/GenerateRustSection2Fixture.kt` и пишет `fixtures/kotlin_section2.json`.
@@ -12,7 +12,8 @@
 use std::path::PathBuf;
 
 use athletica_core::lang::Lang;
-use domain::mail::{employee_access_email, registration_email};
+use domain::auth::email_link;
+use domain::mail::{employee_access_email, password_reset_email, registration_email};
 use serde_json::{Value, json};
 use server::auth::password::password_hash;
 use server::config::Config;
@@ -71,6 +72,23 @@ fn employee_access_email_matches_kotlin() {
     let text = |key: &str| input[key].as_str().unwrap().to_owned();
     let email = employee_access_email(&text("name"), &text("email"), &text("password"));
     assert_eq!(email_json(&email), kotlin["accessEmail"]["email"]);
+}
+
+#[test]
+fn password_reset_email_and_link_match_kotlin() {
+    let kotlin = fixture("kotlin_section2.json");
+    let input = &kotlin["registrationEmail"]["input"];
+    let text = |key: &str| input[key].as_str().unwrap().to_owned();
+    let public_url = text("publicUrl");
+    let config =
+        Config::from_lookup(|name| (name == "CRM_PUBLIC_URL").then(|| public_url.clone())).unwrap();
+    let reset = &kotlin["passwordResetEmail"];
+    let link = email_link(&config.crm_public_url, "reset-password", &text("token"));
+    assert_eq!(json!(link), reset["link"]);
+    for (lang, key) in [(Lang::Ru, "ru"), (Lang::En, "en")] {
+        let email = password_reset_email(&text("email"), &text("name"), lang, &link);
+        assert_eq!(email_json(&email), reset[key], "{key}");
+    }
 }
 
 #[test]

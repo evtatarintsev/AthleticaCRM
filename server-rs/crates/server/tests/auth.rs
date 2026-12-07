@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use athletica_core::auth::{AuthResolver, BranchAccess, ClientAccountCtx};
 use athletica_core::errors::AppError;
-use athletica_core::ids::{ClientId, OrgId};
+use athletica_core::ids::{AuthSessionId, BranchId, ClientId, EmployeeId, OrgId, UserId};
 use athletica_core::lang::Lang;
 use athletica_core::permissions::UserPermission;
 use athletica_core::testing::TestDb;
@@ -21,9 +21,13 @@ use axum::extract::State;
 use axum::http::request::Parts;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
+use base64ct::{Base64UrlUnpadded, Encoding};
+use domain::auth::AuthUser;
+use domain::auth::sessions::IssuedSession;
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use server::auth::client_profile;
+use server::auth::jwt::Jwt;
 use server::auth::password::password_matches;
 use server::config::Config;
 use server::state::AppState;
@@ -461,4 +465,468 @@ async fn client_profile_requires_connected_access() {
         .await
         .unwrap_err();
     assert_eq!(foreign.code(), "CLIENT_NOT_FOUND");
+}
+
+/// Ответ полного приложения [app] на запрос [method] [path] с заголовками [headers] и JSON-телом [body]:
+/// статус, строки `Set-Cookie` и тело.
+async fn send(
+    app: &Router,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Option<Value>,
+) -> (StatusCode, Vec<String>, Value) {
+    let request = headers
+        .iter()
+        .fold(
+            Request::builder().method(method).uri(path),
+            |request, (name, value)| request.header(*name, *value),
+        )
+        .header("content-type", "application/json")
+        .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let cookies = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .map(|value| value.to_str().unwrap().to_owned())
+        .collect();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    (status, cookies, body)
+}
+
+/// Код ошибки ответа [body].
+fn code(body: &Value) -> &str {
+    body["code"].as_str().unwrap_or_default()
+}
+
+/// Claim `jti` refresh токена Kotlin из [fixture].
+fn kotlin_refresh_jti(fixture: &Value) -> Uuid {
+    let token = text(fixture, "employeeRefreshToken");
+    let payload = token.split('.').nth(1).unwrap();
+    let claims: Value =
+        serde_json::from_slice(&Base64UrlUnpadded::decode_vec(payload).unwrap()).unwrap();
+    claims["jti"].as_str().unwrap().parse().unwrap()
+}
+
+/// Cookie [cookies] выдачи токенов из тела [body] — запись Ktor; без `Secure` в отладочной сборке.
+fn assert_token_cookies(cookies: &[String], body: &Value) {
+    assert_eq!(
+        cookies,
+        [
+            format!(
+                "access_token={}; Max-Age=900; Path=/; HttpOnly; SameSite=Strict; $x-enc=URI_ENCODING",
+                body["accessToken"].as_str().unwrap()
+            ),
+            format!(
+                "refresh_token={}; Max-Age=2592000; Path=/api/auth/refresh-token; HttpOnly; SameSite=Strict; $x-enc=URI_ENCODING",
+                body["refreshToken"].as_str().unwrap()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn rust_signed_tokens_equal_kotlin_tokens() {
+    let fixture = fixture();
+    let jwt = Jwt::new(&text(&fixture, "jwtSecret"));
+    let user = AuthUser {
+        id: UserId(uuid(&fixture, "userId")),
+        org_id: OrgId(uuid(&fixture, "orgId")),
+        branch_id: BranchId(uuid(&fixture, "branchId")),
+        employee_id: EmployeeId(uuid(&fixture, "employeeId")),
+        username: text(&fixture, "username"),
+    };
+    let session = IssuedSession {
+        id: AuthSessionId(uuid(&fixture, "sessionId")),
+        refresh_jti: kotlin_refresh_jti(&fixture),
+    };
+    assert_eq!(
+        jwt.access_token(
+            &user,
+            session.id,
+            Timestamp::from_second(4_950_149_103).unwrap()
+        ),
+        text(&fixture, "employeeToken")
+    );
+    assert_eq!(
+        jwt.refresh_token(
+            user.id,
+            user.branch_id,
+            &session,
+            Timestamp::from_second(2_111_909_103).unwrap()
+        ),
+        text(&fixture, "employeeRefreshToken")
+    );
+}
+
+#[tokio::test]
+async fn kotlin_refresh_token_rotates_in_rust_and_stale_one_revokes_session() {
+    let fixture = fixture();
+    let db = database(&fixture).await;
+    sqlx::query("UPDATE auth_sessions SET refresh_jti = $1")
+        .bind(kotlin_refresh_jti(&fixture))
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let app = server::app(state(&fixture, &db));
+    let kotlin = text(&fixture, "employeeRefreshToken");
+    let cookie = format!("refresh_token={kotlin}");
+    let (status, cookies, body) = send(
+        &app,
+        "POST",
+        "/api/auth/refresh-token",
+        &[("cookie", cookie.as_str())],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_token_cookies(&cookies, &body);
+    let bearer = format!("Bearer {}", body["accessToken"].as_str().unwrap());
+    let (status, _, branches) = send(
+        &app,
+        "GET",
+        "/api/auth/my-branches",
+        &[("authorization", bearer.as_str())],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        branches["branches"][0]["id"].as_str(),
+        Some(text(&fixture, "branchId").as_str())
+    );
+    let replay = [("x-refresh-token", kotlin.as_str())];
+    let (status, _, _) = send(&app, "POST", "/api/auth/refresh-token", &replay, None).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "прежний токен принимается в окне гонки"
+    );
+    sqlx::query("UPDATE auth_sessions SET rotated_at = rotated_at - interval '2 minutes'")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let (status, _, body) = send(&app, "POST", "/api/auth/refresh-token", &replay, None).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "SESSION_REVOKED")
+    );
+    let sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM auth_sessions")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 0, "устаревший токен завершает сессию");
+    let access = text(&fixture, "employeeToken");
+    let invalid: [&[(&str, &str)]; 3] = [
+        &[],
+        &[("x-refresh-token", "garbage")],
+        &[("x-refresh-token", access.as_str())],
+    ];
+    for headers in invalid {
+        let (status, _, body) = send(&app, "POST", "/api/auth/refresh-token", headers, None).await;
+        assert_eq!(
+            (status, code(&body)),
+            (StatusCode::BAD_REQUEST, "INVALID_REFRESH_TOKEN")
+        );
+    }
+}
+
+/// Тело входа владельца фикстуры с паролем [password] в филиал [branch].
+fn login(password: &str, branch: &str) -> Value {
+    json!({ "username": "owner@example.com", "password": password, "branchId": branch })
+}
+
+/// Вторая организация с филиалом [branch] в базе [db].
+async fn foreign_branch(db: &TestDb, branch: &str) {
+    sqlx::query(
+        "WITH org AS (INSERT INTO organizations (id, name, currency) VALUES (gen_random_uuid(), 'Чужая', 'RUB') RETURNING id)
+         INSERT INTO branches (id, org_id, name) SELECT $1::uuid, id, 'Чужой' FROM org",
+    )
+    .bind(branch)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn login_issues_tokens_and_refuses_wrong_password_foreign_branch_and_blocked() {
+    let fixture = fixture();
+    let db = database(&fixture).await;
+    let foreign = "01a24aab-d0c8-761c-ab79-fb32c2ce0000";
+    foreign_branch(&db, foreign).await;
+    let app = server::app(state(&fixture, &db));
+    let password = text(&fixture, "password");
+    let branch = text(&fixture, "branchId");
+
+    let (status, cookies, body) = send(
+        &app,
+        "POST",
+        "/api/auth/login",
+        &[("user-agent", "Test/1.0"), ("x-forwarded-for", "10.0.0.5")],
+        Some(login(&password, &branch)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_token_cookies(&cookies, &body);
+    let audit: (String, Option<String>) =
+        sqlx::query_as("SELECT action_type, ip_address FROM audit_logs")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(audit, ("auth_login".into(), Some("10.0.0.5".into())));
+
+    let (status, cookies, body) = send(
+        &app,
+        "POST",
+        "/api/auth/login",
+        &[],
+        Some(login(&password, foreign)),
+    )
+    .await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "BRANCH_ACCESS_DENIED")
+    );
+    assert!(cookies.is_empty());
+
+    let (status, _, body) = send(
+        &app,
+        "POST",
+        "/api/auth/login",
+        &[],
+        Some(login("wrong", &branch)),
+    )
+    .await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "USER_NOT_FOUND")
+    );
+    let failures: i32 = sqlx::query_scalar(
+        "SELECT failed_count FROM login_failures WHERE login = 'owner@example.com'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        failures, 1,
+        "неудача засчитана, хотя транзакция входа откатилась"
+    );
+
+    sqlx::query("UPDATE employees SET blocked_at = '2026-01-01T00:00:00Z'")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let (status, _, body) = send(
+        &app,
+        "POST",
+        "/api/auth/login",
+        &[],
+        Some(login(&password, &branch)),
+    )
+    .await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "USER_NOT_FOUND")
+    );
+}
+
+#[tokio::test]
+async fn ten_wrong_passwords_lock_login_even_with_the_right_one() {
+    let fixture = fixture();
+    let db = database(&fixture).await;
+    let app = server::app(state(&fixture, &db));
+    let branch = text(&fixture, "branchId");
+    for _ in 0..10 {
+        let (_, _, body) = send(
+            &app,
+            "POST",
+            "/api/auth/login",
+            &[],
+            Some(login("wrong", &branch)),
+        )
+        .await;
+        assert_eq!(code(&body), "USER_NOT_FOUND");
+    }
+    let credentials =
+        json!({ "username": "owner@example.com", "password": text(&fixture, "password") });
+    let (status, _, body) = send(&app, "POST", "/api/auth/branches", &[], Some(credentials)).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "LOGIN_TEMPORARILY_LOCKED")
+    );
+}
+
+#[tokio::test]
+async fn branches_switch_branch_sessions_and_logout() {
+    let fixture = fixture();
+    let db = database(&fixture).await;
+    let second = "01a24aab-d0c8-761c-ab79-fb32c2ce0001";
+    let foreign = "01a24aab-d0c8-761c-ab79-fb32c2ce0002";
+    foreign_branch(&db, foreign).await;
+    sqlx::query(
+        "WITH branch AS (INSERT INTO branches (id, org_id, name) VALUES ($1::uuid, $2, 'Север') RETURNING id)
+         INSERT INTO employee_branches (employee_id, branch_id) SELECT $3, id FROM branch",
+    )
+    .bind(second)
+    .bind(uuid(&fixture, "orgId"))
+    .bind(uuid(&fixture, "employeeId"))
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let app = server::app(state(&fixture, &db));
+    let credentials =
+        json!({ "username": "owner@example.com", "password": text(&fixture, "password") });
+    let (status, _, body) = send(&app, "POST", "/api/auth/branches", &[], Some(credentials)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["branches"].as_array().unwrap().len(), 2);
+
+    let kotlin = format!("Bearer {}", text(&fixture, "employeeToken"));
+    let auth = [("authorization", kotlin.as_str())];
+    let (status, _, body) = send(
+        &app,
+        "POST",
+        "/api/auth/switch-branch",
+        &auth,
+        Some(json!({ "branchId": foreign })),
+    )
+    .await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "BRANCH_ACCESS_DENIED")
+    );
+    let (status, cookies, body) = send(
+        &app,
+        "POST",
+        "/api/auth/switch-branch",
+        &auth,
+        Some(json!({ "branchId": second })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_token_cookies(&cookies, &body);
+    let switched = format!("Bearer {}", body["accessToken"].as_str().unwrap());
+    let auth = [("authorization", switched.as_str())];
+
+    let (status, _, body) = send(
+        &app,
+        "POST",
+        "/api/auth/sessions/terminate",
+        &auth,
+        Some(json!({ "sessionId": text(&fixture, "sessionId") })),
+    )
+    .await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "CANNOT_TERMINATE_CURRENT_SESSION")
+    );
+    let (status, _, body) = send(&app, "GET", "/api/auth/sessions", &auth, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, cookies, _) = send(&app, "POST", "/api/auth/logout", &auth, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        cookies,
+        [
+            "access_token=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; $x-enc=URI_ENCODING",
+            "refresh_token=; Max-Age=0; Path=/api/auth/refresh-token; HttpOnly; SameSite=Strict; $x-enc=URI_ENCODING",
+        ]
+    );
+    let (status, _, _) = send(&app, "GET", "/api/auth/my-branches", &auth, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "сессия завершена выходом");
+}
+
+/// Тело регистрации школы с владельцем [login].
+fn sign_up(login: &str) -> Value {
+    json!({
+        "companyName": "Школа", "userName": "Ада", "login": login, "password": "secret",
+        "timezone": "Europe/Moscow", "currency": "RUB",
+    })
+}
+
+#[tokio::test]
+async fn sign_up_issues_working_tokens_and_demo_instance_refuses_before_writing() {
+    let fixture = fixture();
+    let db = TestDb::new().await.unwrap();
+    let app = server::app(state(&fixture, &db));
+    let request = Some(sign_up("new@example.com"));
+    let (status, cookies, body) =
+        send(&app, "POST", "/api/auth/sign-up", &[], request.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_token_cookies(&cookies, &body);
+    let cookie = format!("access_token={}", body["accessToken"].as_str().unwrap());
+    let (status, _, branches) = send(
+        &app,
+        "GET",
+        "/api/auth/my-branches",
+        &[("cookie", cookie.as_str())],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(branches["branches"][0]["name"].as_str(), Some("Основной"));
+    let (status, _, body) = send(&app, "POST", "/api/auth/sign-up", &[], request).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "USER_ALREADY_REGISTERED")
+    );
+
+    let demo = TestDb::new().await.unwrap();
+    let mut state = state(&fixture, &demo);
+    Arc::get_mut(&mut state).unwrap().demo = true;
+    let request = Some(sign_up("demo@example.com"));
+    let (status, _, _) = send(
+        &server::app(state),
+        "POST",
+        "/api/auth/sign-up",
+        &[],
+        request,
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    let orgs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM organizations")
+        .fetch_one(&demo.pool)
+        .await
+        .unwrap();
+    assert_eq!(orgs, 0);
+}
+
+#[tokio::test]
+async fn anonymous_routes_answer_without_token_and_others_need_one() {
+    let fixture = fixture();
+    let db = database(&fixture).await;
+    let app = server::app(state(&fixture, &db));
+    let email = Some(json!({ "email": "owner@example.com" }));
+    let (status, _, body) = send(&app, "POST", "/api/auth/forgot-password", &[], email).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let emails: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM org_emails")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(emails, 1);
+    let reset = Some(json!({ "token": "x", "newPassword": "new" }));
+    let (status, _, body) = send(&app, "POST", "/api/auth/reset-password", &[], reset).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::BAD_REQUEST, "INVALID_PASSWORD_RESET")
+    );
+    let confirm = Some(json!({ "token": "x" }));
+    let (status, _, body) = send(&app, "POST", "/api/auth/confirm-email", &[], confirm).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    for (method, path) in [
+        ("POST", "/api/auth/logout"),
+        ("GET", "/api/auth/my-branches"),
+        ("GET", "/api/auth/sessions"),
+        ("POST", "/api/auth/sessions/terminate"),
+        ("POST", "/api/auth/sessions/terminate-others"),
+        ("POST", "/api/auth/switch-branch"),
+    ] {
+        let (status, _, _) = send(&app, method, path, &[], None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
+    }
 }

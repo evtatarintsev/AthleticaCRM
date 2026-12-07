@@ -20,6 +20,7 @@ import org.athletica.crm.domain.EmployeeStub
 import org.athletica.crm.domain.auth.EmailVerificationConfig
 import org.athletica.crm.domain.employees.EmailEmployee
 import org.athletica.crm.domain.mail.OrgEmails
+import org.athletica.crm.domain.mail.passwordResetEmail
 import org.athletica.crm.domain.mail.registrationEmail
 import org.athletica.crm.security.PasswordHasher
 import org.athletica.crm.storage.Transaction
@@ -29,7 +30,7 @@ import kotlin.test.Test
 
 /**
  * Генератор `kotlin_section2.json` — совместимость раздела 2 с Kotlin: вердикты `PasswordHasher` по хешам Rust из
- * `rust_password_hashes.json`, письма доступа сотрудника и подтверждения email, ссылка подтверждения и снимок аудита
+ * `rust_password_hashes.json`, письма доступа сотрудника, подтверждения email и сброса пароля, их ссылки и снимок аудита
  * изменения сотрудника (`Json.encodeToString(Unit)`) и сохраняемые документы настроек отображения
  * (`DisplaySettingsRoutes`: `Json.encodeToString(body)` без значений по умолчанию), выданные Kotlin-кодом.
  * Не входит в сборку: для перегенерации сначала обновить хеши Rust
@@ -124,6 +125,15 @@ class GenerateRustSection2Fixture {
                             put("link", link)
                             put("ru", registrationEmail(EmailAddress(login), name, Lang.RU, link).toJson())
                             put("en", registrationEmail(EmailAddress(login), name, Lang.EN, link).toJson())
+                        },
+                    )
+                    val resetLink = EmailVerificationConfig(publicUrl).passwordResetLink(token)
+                    put(
+                        "passwordResetEmail",
+                        buildJsonObject {
+                            put("link", resetLink)
+                            put("ru", passwordResetEmail(EmailAddress(login), name, Lang.RU, resetLink).toJson())
+                            put("en", passwordResetEmail(EmailAddress(login), name, Lang.EN, resetLink).toJson())
                         },
                     )
                     put("updateAuditData", Json.encodeToString(Unit))

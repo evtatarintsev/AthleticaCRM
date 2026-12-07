@@ -1,14 +1,16 @@
 //! Фикстура DB-тестов абонементов — аналог Kotlin `MembershipFixture` и `DebitFixture`: организация в UTC,
 //! выдающий сотрудник-владелец, филиал, группа и зал, выдача абонементов, занятия и отметки журнала, сверка
-//! списаний от имени системы.
+//! списаний от имени системы. Данные переписки — [`MessagingFixture`].
 
 use athletica_core::auth::{Actor, EmployeeCtx, SystemCtx};
-use athletica_core::enums::{CloseMode, DurationUnit, SaleItemKind};
+use athletica_core::enums::{CloseMode, ContactType, DurationUnit, SaleItemKind};
 use athletica_core::errors::AppError;
 use athletica_core::ids::{
-    BranchId, CashAccountId, CashArticleId, ClientId, GroupId, HallId, LedgerTransactionId,
-    MembershipId, OrgId, SaleId, SessionId, TariffPlanId,
+    BranchId, CashAccountId, CashArticleId, ChannelIntegrationId, ClientContactId, ClientId,
+    GroupId, HallId, InboundReceiptId, LedgerTransactionId, MembershipId, OrgId, SaleId, SessionId,
+    TariffPlanId,
 };
+use athletica_core::messaging::ChannelConfig;
 use athletica_core::money::Money;
 use athletica_core::testing::TestDb;
 use athletica_core::values::PositiveInt;
@@ -612,5 +614,126 @@ pub fn advance_payment(amount: Money) -> Payment {
     Payment {
         cash: Vec::new(),
         from_advance: Some(amount),
+    }
+}
+
+/// Данные переписки напрямую в базе — аналог Kotlin `MessagingFixture`: клиенты, контакты, интеграции каналов и
+/// сырые входящие. Организации создаёт `TestDb::ctx`.
+pub struct MessagingFixture<'a> {
+    /// Пул базы теста.
+    pool: &'a sqlx::PgPool,
+}
+
+impl<'a> MessagingFixture<'a> {
+    /// Фикстура над базой [pool].
+    pub fn new(pool: &'a sqlx::PgPool) -> Self {
+        Self { pool }
+    }
+
+    /// Конфиг SMS-канала Twilio.
+    pub fn twilio() -> ChannelConfig {
+        ChannelConfig::TwilioSms {
+            account_sid: "sid".into(),
+            auth_token: "tok".into(),
+            from: "+10000000000".into(),
+        }
+    }
+
+    /// Конфиг Telegram-бота с токеном [token].
+    pub fn telegram(token: &str) -> ChannelConfig {
+        ChannelConfig::TelegramBot {
+            bot_token: token.into(),
+            bot_username: String::new(),
+        }
+    }
+
+    /// Клиент организации [org_id] с именем [name].
+    pub async fn client(&self, org_id: OrgId, name: &str) -> ClientId {
+        let id = ClientId::generate();
+        sqlx::query(
+            "INSERT INTO clients (id, org_id, name, gender) VALUES ($1, $2, $3, 'MALE'::gender)",
+        )
+        .bind(id)
+        .bind(org_id)
+        .bind(name)
+        .execute(self.pool)
+        .await
+        .unwrap_or_else(|err| panic!("клиент фикстуры: {err}"));
+        id
+    }
+
+    /// Контакт [kind] со значением [value] в конце списка контактов клиента [client_id]; первый своего типа —
+    /// основной.
+    pub async fn contact(
+        &self,
+        org_id: OrgId,
+        client_id: ClientId,
+        kind: ContactType,
+        value: &str,
+    ) -> ClientContactId {
+        let id = ClientContactId::generate();
+        let kind = serde_json::to_value(kind)
+            .ok()
+            .and_then(|it| it.as_str().map(str::to_owned))
+            .unwrap_or_default();
+        sqlx::query(
+            "INSERT INTO client_contacts (id, org_id, client_id, type, value, is_primary, position)
+             VALUES ($1, $2, $3, $4, $5,
+                     NOT EXISTS (SELECT 1 FROM client_contacts WHERE client_id = $3 AND type = $4),
+                     (SELECT count(*) FROM client_contacts WHERE client_id = $3))",
+        )
+        .bind(id)
+        .bind(org_id)
+        .bind(client_id)
+        .bind(kind)
+        .bind(value)
+        .execute(self.pool)
+        .await
+        .unwrap_or_else(|err| panic!("контакт фикстуры: {err}"));
+        id
+    }
+
+    /// Интеграция «Бот клуба» организации [org_id] с настройками [config].
+    pub async fn integration(
+        &self,
+        org_id: OrgId,
+        config: &ChannelConfig,
+        enabled: bool,
+    ) -> ChannelIntegrationId {
+        let id = ChannelIntegrationId::generate();
+        sqlx::query(
+            "INSERT INTO channel_integrations (id, org_id, name, config, enabled)
+             VALUES ($1, $2, 'Бот клуба', $3::jsonb, $4)",
+        )
+        .bind(id)
+        .bind(org_id)
+        .bind(config.to_json())
+        .bind(enabled)
+        .execute(self.pool)
+        .await
+        .unwrap_or_else(|err| panic!("интеграция фикстуры: {err}"));
+        id
+    }
+
+    /// Неразобранное входящее [body] с адреса [address] интеграции [integration_id].
+    pub async fn receipt(
+        &self,
+        org_id: OrgId,
+        integration_id: ChannelIntegrationId,
+        address: &str,
+        body: &str,
+    ) {
+        sqlx::query(
+            "INSERT INTO inbound_receipts (id, org_id, integration_id, from_address, body)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(InboundReceiptId::generate())
+        .bind(org_id)
+        .bind(integration_id)
+        .bind(address)
+        .bind(body)
+        .execute(self.pool)
+        .await
+        .unwrap_or_else(|err| panic!("входящее фикстуры: {err}"));
     }
 }

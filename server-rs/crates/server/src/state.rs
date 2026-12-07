@@ -4,14 +4,18 @@
 use std::sync::Arc;
 
 use athletica_core::clock::{Clock, SystemClock, TestClock};
+use domain::channels::ChannelConfigVerifier;
 use domain::payments::PaymentGateway;
 use domain::storage::FileStorage;
 use sqlx::PgPool;
 
 use crate::auth::EmployeePresence;
 use crate::auth::jwt::JwtVerifier;
+use crate::channels::ProviderChannelConfigVerifier;
 use crate::config::Config;
+use crate::smsaero::SmsAeroApi;
 use crate::storage::S3Storage;
+use crate::telegram::{TelegramBotApi, TelegramProxy};
 use crate::yookassa::YookassaGateway;
 
 /// Зависимости обработчиков запросов.
@@ -36,11 +40,13 @@ pub struct AppState {
     pub demo: bool,
     /// Платёжный шлюз пополнения баланса организации (ЮKassa).
     pub payment_gateway: Arc<dyn PaymentGateway>,
+    /// Проверка настроек каналов связи у провайдеров (Telegram Bot API, SMS Aero).
+    pub channel_verifier: Arc<dyn ChannelConfigVerifier>,
 }
 
 impl AppState {
     /// Состояние по настройкам [config] с пулом [db]: с тестовыми хуками часы — [`TestClock`], иначе системные.
-    /// Хранилище не опрашивается: бакет проверяет `serve` ([`FileStorage::ensure_bucket`]).
+    /// Негодный `TELEGRAM_PROXIES` — ошибка запуска, как в Kotlin. Хранилище не опрашивается: бакет проверяет `serve` ([`FileStorage::ensure_bucket`]).
     pub fn new(config: &Config, db: PgPool) -> anyhow::Result<Self> {
         let test_clock = config
             .test_hooks_enabled()
@@ -62,6 +68,13 @@ impl AppState {
             crm_public_url: config.crm_public_url.clone(),
             demo: config.demo,
             payment_gateway: Arc::new(YookassaGateway::new(&config.yookassa)?),
+            channel_verifier: Arc::new(ProviderChannelConfigVerifier {
+                telegram: TelegramBotApi::new(
+                    &TelegramProxy::parse_list(&config.telegram_proxies)?,
+                    &config.telegram_api_url,
+                )?,
+                sms_aero: SmsAeroApi::new(&config.smsaero_api_url)?,
+            }),
         })
     }
 }

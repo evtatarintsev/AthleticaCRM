@@ -33,7 +33,10 @@ jiff-sqlx = { version = "0.1", features = ["postgres"] }
 jsonwebtoken = { version = "10", default-features = false }
 # S3-хранилище файлов (README, «Хранилище файлов»); TLS — rustls с aws-lc-rs, как у reqwest по умолчанию
 object_store = { version = "0.14", default-features = false, features = ["aws"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+# логин и пароль прокси Telegram из TELEGRAM_PROXIES (уже в дереве через url)
+percent-encoding = "2"
+# socks — SOCKS5-прокси Telegram Bot API из TELEGRAM_PROXIES
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "socks"] }
 rust_decimal = "1"
 # выгрузки xlsx (D4); без фич: формат дат и чисел, без chrono/serde
 rust_xlsxwriter = { version = "0.94", default-features = false }

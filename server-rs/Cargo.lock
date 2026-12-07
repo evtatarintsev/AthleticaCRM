@@ -2362,6 +2362,7 @@ dependencies = [
  "jiff-sqlx",
  "jsonwebtoken",
  "object_store",
+ "percent-encoding",
  "read",
  "reqwest",
  "rust_decimal",

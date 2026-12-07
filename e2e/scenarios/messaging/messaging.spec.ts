@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { uuidv7 } from "../../../crm/web/src/lib/uuid";
 import { employee, otherOrganization } from "../../support/actors";
 import { call, callError } from "../../support/api";
@@ -199,6 +200,40 @@ scenario(
     );
   },
 );
+
+scenario("N08 канал с кавычкой в имени и журнал аудита", async ({ request }) => {
+  // SMSC не проверяется у провайдера; кавычка в имени раньше ломала JSON записи журнала (INVALID_VALUE)
+  const name = 'SMS "Динамо", "kind":"x';
+  const id = uuidv7();
+  await call(request, "channels/create", {
+    id,
+    name,
+    config: { type: "smsc_sms", login: "club", password: "smsc-secret-password" },
+  });
+  await call(request, "channels/update", {
+    id,
+    name: `${name} 2`,
+    config: { type: "smsc_sms", login: "club", password: null },
+  });
+
+  const log = await call(request, "audit/log", { entityType: "channel_integration" });
+  const records = log.items.filter((it) => it.entityId === id);
+  expect(records.map((it) => z.unknown().parse(JSON.parse(it.data ?? "null")))).toEqual([
+    { name: `${name} 2`, kind: "SmscSms" },
+    { name, kind: "SmscSms", enabled: true },
+  ]);
+  expect(JSON.stringify(records)).not.toContain("smsc-secret-password");
+  snap(
+    "журнал канала",
+    records.map(({ username, actionType, description, entityType, subject }) => ({
+      username,
+      actionType,
+      description,
+      entityType,
+      subject,
+    })),
+  );
+});
 
 scenario("N07 уведомления сотрудника", async ({ request, owner }) => {
   const coach = await employee(owner, "Тренер");

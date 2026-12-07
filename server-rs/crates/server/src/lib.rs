@@ -6,6 +6,7 @@ pub mod auth;
 #[cfg(test)]
 mod candidate_scenarios;
 pub mod cash_accounts;
+pub mod channels;
 pub mod client_import;
 pub mod clients;
 pub mod config;
@@ -15,6 +16,7 @@ pub mod groups;
 pub mod http;
 pub mod lang;
 pub mod memberships;
+pub mod messaging;
 pub mod org;
 pub mod org_balance;
 pub mod payments;
@@ -22,10 +24,12 @@ pub mod refdata;
 pub mod reports;
 pub mod sales;
 pub mod sessions;
+pub mod smsaero;
 pub mod state;
 pub mod storage;
 pub mod tariffs;
 pub mod tasks;
+pub mod telegram;
 pub mod test_hooks;
 pub mod uploads;
 pub mod widgets;
@@ -66,6 +70,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(org_balance::routes(&state))
         .merge(reports::routes(&state))
         .merge(payments::routes(&state))
+        .merge(channels::routes(&state))
+        .merge(messaging::routes(&state))
         .merge(tasks::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))

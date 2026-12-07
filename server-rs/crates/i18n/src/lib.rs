@@ -17,6 +17,7 @@ pub mod clients;
 pub mod finance;
 pub mod groups;
 pub mod memberships;
+pub mod messaging;
 pub mod notifications;
 pub mod org;
 pub mod payments;

@@ -27,6 +27,12 @@ kotlin {
     jvmToolchain(25)
 }
 
+// Справка `help/` и политика кабинета `client-app/` переехали к Rust-серверу (openspec rust-server-migration, 12.3);
+// в classpath они под прежними путями. Образ собирается с именованным контекстом `rs-resources` (server/Dockerfile).
+sourceSets.main {
+    resources.srcDir("../server-rs/resources")
+}
+
 group = "org.athletica.crm"
 version = "1.0.0"
 application {

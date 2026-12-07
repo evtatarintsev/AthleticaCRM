@@ -15,6 +15,7 @@ pub mod config;
 pub mod export;
 pub mod finance;
 pub mod groups;
+pub mod help;
 pub mod http;
 pub mod lang;
 pub mod memberships;
@@ -76,7 +77,8 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(messaging::routes(&state))
         .merge(tasks::routes(&state))
         .merge(client_app::routes(&state))
-        .merge(auth::api::routes(&state));
+        .merge(auth::api::routes(&state))
+        .merge(help::routes(&state));
     http::with_error_handling(router)
         .layer(TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(Level::INFO)))
 }

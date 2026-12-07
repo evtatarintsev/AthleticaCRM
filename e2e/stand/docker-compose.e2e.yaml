@@ -6,6 +6,8 @@ services:
     image: athletica-server:e2e-${E2E_STAND:-local}
     build:
       context: ../server
+      additional_contexts:
+        rs-resources: ../server-rs/resources
     depends_on:
       mailpit:
         condition: service_started

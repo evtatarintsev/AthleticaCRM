@@ -632,6 +632,25 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   `modelVersionsMap`, и Koog отвечает «Unsupported model» — ход с вложениями (4096 токенов) и распознавание фото
   с провайдером `anthropic` в Kotlin не работают, в Rust работают.
 
+Раздел 8, задача 12.3 «Справка» — [`crates/server/src/help.rs`](crates/server/src/help.rs) (аналог `HelpArticles` и
+`HelpRoutes`): статьи для сотрудников — [`resources/help/{ru,en}/`](resources/help/) (`index.json` — оглавление,
+`<id>.md` — статья, первая строка `# Заголовок`), встроены в бинарник `include_dir`. `GET /api/help/list` — разделы
+и статьи в порядке `index.json` на языке `Accept-Language`, `GET /api/help/article?id=` — статья, неизвестная —
+400 `HELP_ARTICLE_NOT_FOUND`. Набор читается при сборке маршрутов; нецелостный (нет файла или заголовка, статья
+повторяется, состав языков различается) — паника на старте, как исключение `HelpArticles` в Kotlin. Ассистент (12.2)
+читает тот же набор через `help::contents` и `help::article`. Тесты `help::tests` переносят `HelpArticlesTest` и
+`HelpRoutesTest` и строже их: в `help/` нет файлов и каталогов вне оглавления (не только `.md`), оглавления языков
+совпадают по разделам и порядку статей, а не только по набору. Новый файл без правки `index.json` попадает в
+бинарник лишь после пересборки крейта (include_dir отслеживает только встроенные файлы).
+
+**Ресурсы Kotlin до 14.5.** `help/` и `client-app/` перенесены из `server/src/main/resources/` (одна копия), Kotlin
+читает их из classpath по прежним путям: `server/build.gradle.kts` добавляет `../server-rs/resources` в
+`sourceSets.main.resources`. Образ Kotlin собирается с контекстом `server/`, поэтому `server/Dockerfile` берёт
+ресурсы из именованного контекста `rs-resources` (`COPY --from=rs-resources`): его передают `additional_contexts`
+в `e2e/stand/docker-compose.e2e.yaml` и `build-contexts` в `.github/workflows/docker.yml`; ручная сборка —
+`docker buildx build --build-context rs-resources=server-rs/resources server`. `deploy/deploy_to_stand.sh` собирает
+jar Gradle-ом из репозитория и правок не требует.
+
 Раздел 7 «Кабинет клиента», задача 11.1 — HTTP-слой [`crates/server/src/client_app.rs`](crates/server/src/client_app.rs)
 (все маршруты `ClientAppApi` — данные кабинета, «Подключить» / «Это не я», «Не придём», загрузка справки, политика —
 и `ClientAppAdminApi` — управление из CRM), домен `domain::clientapp` (доступы с переходами по статусам, настройка с
@@ -666,9 +685,8 @@ client_notes, enrollments, medical_certificates}`, чтение `read::clients`.
   nginx: в блоке `clients.${DOMAIN}` `client_max_body_size` не был задан (1 МБ по умолчанию), и фото справки больше
   1 МБ получало 413 от nginx — и у Kotlin, и у Rust. Спека `medical-certificates` обещает файл до 10 МБ, поэтому при
   переключении 11.2 блоку кабинета задано `11m`, как блоку `app`; ловит e2e C14.
-- **Политика обработки данных** — копия Kotlin-ресурса в [`resources/client-app/privacy-policy.md`](resources/client-app/privacy-policy.md)
-  (контекст Docker-сборки — `server-rs/`); совпадение сверяет тест `privacy_policy_matches_kotlin_resource`, дубль
-  уберёт 12.3.
+- **Политика обработки данных** — [`resources/client-app/privacy-policy.md`](resources/client-app/privacy-policy.md),
+  встроена `include_str!`; единственная копия, Kotlin читает её же (см. «Справка», задача 12.3).
 - **Остаётся 13.2** — `ClientAppAuthApi` целиком: вход (коды, звонок, каналы доставки, `VerificationBilling`), сеансы
   (`/api/client-app/sessions*`) и удаление аккаунта `/api/client-app/account/delete` — это один сгенерированный трейт.
   Сценарий удаления аккаунта уже перенесён (`connections::delete_account`, тест есть), маршрут подключит 13.2.

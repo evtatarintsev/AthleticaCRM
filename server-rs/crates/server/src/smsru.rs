@@ -110,7 +110,7 @@ impl SmsRuCallCheck {
             Err(err) => Err(err),
         };
         let (status, text) = answer.map_err(|err| {
-            if err.is_timeout() {
+            if err.is_timeout() && !err.is_connect() {
                 "TIMEOUT".to_owned()
             } else {
                 tracing::warn!("sms.ru {method}: {}", err.without_url());

@@ -73,7 +73,7 @@ test("организация и клиент кабинета для прого�
     baseURL: CABINET_URL,
     ignoreHTTPSErrors: true,
   });
-  const { termsVersion } = await cabinetPost(
+  const { termsVersion, callSecret } = await cabinetPost(
     client,
     "client-app/auth/request-call",
     { phone },
@@ -82,7 +82,7 @@ test("организация и клиент кабинета для прого�
   let login: Awaited<ReturnType<APIRequestContext["post"]>> | undefined;
   await expect(async () => {
     login = await client.post("/api/client-app/auth/mobile/login", {
-      data: { phone, acceptedTermsVersion: termsVersion },
+      data: { phone, callSecret, acceptedTermsVersion: termsVersion },
     });
     expect(login.status()).toBe(200);
   }).toPass({ timeout: 30_000 });

@@ -36,7 +36,7 @@ struct SignInModelTests {
     private func callVerification(_ model: SignInModel) -> Verification {
         guard case .call(let verification) = model.step else {
             Issue.record("не шаг звонка: \(model.step)")
-            return Verification(phone: "", termsVersion: "", retryAt: .now, callPhone: nil)
+            return Verification(phone: "", termsVersion: "", retryAt: .now, callPhone: nil, callSecret: nil)
         }
         return verification
     }
@@ -52,7 +52,7 @@ struct SignInModelTests {
         await model.pollCall()
 
         #expect(await api.logins.count == 3)
-        #expect(await api.logins.first == ClientAppLoginRequest(phone: "79001234567"))
+        #expect(await api.logins.first == ClientAppLoginRequest(phone: "79001234567", callSecret: "secret-1"))
         #expect(signedIn.tokens == [ClientAppTokensResponse(accessToken: "a", refreshToken: "r")])
     }
 

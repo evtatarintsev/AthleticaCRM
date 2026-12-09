@@ -785,6 +785,7 @@ model ClientAppLoginRequest {
   phone: string;
   code?: string | null = null;
   acceptedTermsVersion?: string | null = null;
+  callSecret?: string | null = null;
 }
 
 model ClientAppMembershipDebitSchema {
@@ -861,6 +862,7 @@ model ClientAppRequestCallResponse {
   callPhoneHtml: string | null;
   expiresInSeconds: int64;
   termsVersion: string;
+  callSecret: string | null;
 }
 
 model ClientAppRequestCodeRequest {

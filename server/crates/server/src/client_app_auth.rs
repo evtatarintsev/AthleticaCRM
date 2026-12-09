@@ -110,6 +110,7 @@ impl ClientAppAuthApi for AppState {
                 call_phone,
                 call_phone_html,
                 expires_in,
+                secret,
             } => ClientAppRequestCallResponse {
                 started: true,
                 retry_after_seconds: retry_after.as_secs(),
@@ -117,6 +118,7 @@ impl ClientAppAuthApi for AppState {
                 call_phone_html,
                 expires_in_seconds: expires_in.as_secs(),
                 terms_version,
+                call_secret: Some(secret),
             },
             CallRequest::RateLimited { retry_after } => ClientAppRequestCallResponse {
                 started: false,
@@ -125,6 +127,7 @@ impl ClientAppAuthApi for AppState {
                 call_phone_html: None,
                 expires_in_seconds: 0,
                 terms_version,
+                call_secret: None,
             },
         })
     }
@@ -218,6 +221,7 @@ impl AppState {
             .login(
                 &request.phone,
                 request.code.as_deref(),
+                request.call_secret.as_deref(),
                 request.accepted_terms_version.as_deref(),
                 user_agent(headers).as_deref(),
                 client_ip(&call.request).as_deref(),

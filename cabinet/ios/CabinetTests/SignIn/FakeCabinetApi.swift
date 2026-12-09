@@ -8,7 +8,8 @@ actor FakeCabinetApi: CabinetApi {
     /// Ответ на запрос звонка.
     var call: ApiResult<ClientAppRequestCallResponse> = .success(
         ClientAppRequestCallResponse(
-            started: true, retryAfterSeconds: 60, callPhone: "78005008275", expiresInSeconds: 300, termsVersion: "v1"))
+            started: true, retryAfterSeconds: 60, callPhone: "78005008275", expiresInSeconds: 300, termsVersion: "v1",
+            callSecret: "secret-1"))
     /// Ответ на запрос кода.
     var code: ApiResult<ClientAppRequestCodeResponse> = .success(
         ClientAppRequestCodeResponse(sent: true, retryAfterSeconds: 60, termsVersion: "v1"))

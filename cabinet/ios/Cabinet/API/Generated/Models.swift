@@ -56,6 +56,7 @@ struct ClientAppLoginRequest: Codable, Hashable, Sendable {
     let phone: String
     var code: String? = nil
     var acceptedTermsVersion: String? = nil
+    var callSecret: String? = nil
 }
 
 extension ClientAppLoginRequest {
@@ -63,6 +64,7 @@ extension ClientAppLoginRequest {
         case phone
         case code
         case acceptedTermsVersion
+        case callSecret
     }
 
     init(from decoder: any Decoder) throws {
@@ -70,6 +72,7 @@ extension ClientAppLoginRequest {
         phone = try container.decode(String.self, forKey: .phone)
         code = try container.decodeIfPresent(String.self, forKey: .code)
         acceptedTermsVersion = try container.decodeIfPresent(String.self, forKey: .acceptedTermsVersion)
+        callSecret = try container.decodeIfPresent(String.self, forKey: .callSecret)
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -77,6 +80,7 @@ extension ClientAppLoginRequest {
         try container.encode(phone, forKey: .phone)
         try container.encodeIfPresent(code, forKey: .code)
         try container.encodeIfPresent(acceptedTermsVersion, forKey: .acceptedTermsVersion)
+        try container.encodeIfPresent(callSecret, forKey: .callSecret)
     }
 }
 
@@ -244,6 +248,7 @@ struct ClientAppRequestCallResponse: Codable, Hashable, Sendable {
     var callPhoneHtml: String?
     let expiresInSeconds: Int64
     let termsVersion: String
+    var callSecret: String?
 }
 
 extension ClientAppRequestCallResponse {
@@ -254,6 +259,7 @@ extension ClientAppRequestCallResponse {
         case callPhoneHtml
         case expiresInSeconds
         case termsVersion
+        case callSecret
     }
 
     init(from decoder: any Decoder) throws {
@@ -264,6 +270,7 @@ extension ClientAppRequestCallResponse {
         callPhoneHtml = try container.decodeIfPresent(String.self, forKey: .callPhoneHtml)
         expiresInSeconds = try container.decode(Int64.self, forKey: .expiresInSeconds)
         termsVersion = try container.decode(String.self, forKey: .termsVersion)
+        callSecret = try container.decodeIfPresent(String.self, forKey: .callSecret)
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -274,6 +281,7 @@ extension ClientAppRequestCallResponse {
         try container.encode(callPhoneHtml, forKey: .callPhoneHtml)
         try container.encode(expiresInSeconds, forKey: .expiresInSeconds)
         try container.encode(termsVersion, forKey: .termsVersion)
+        try container.encode(callSecret, forKey: .callSecret)
     }
 }
 

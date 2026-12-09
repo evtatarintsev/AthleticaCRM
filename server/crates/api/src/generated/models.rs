@@ -917,6 +917,8 @@ pub struct ClientAppLoginRequest {
     pub code: Option<String>,
     #[serde(rename = "acceptedTermsVersion", default)]
     pub accepted_terms_version: Option<String>,
+    #[serde(rename = "callSecret", default)]
+    pub call_secret: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1024,6 +1026,8 @@ pub struct ClientAppRequestCallResponse {
     pub expires_in_seconds: i64,
     #[serde(rename = "termsVersion")]
     pub terms_version: String,
+    #[serde(rename = "callSecret", deserialize_with = "Option::deserialize")]
+    pub call_secret: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

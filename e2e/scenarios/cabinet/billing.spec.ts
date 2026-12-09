@@ -20,6 +20,7 @@ scenario(
     const started = await call(api, "client-app/auth/request-call", { phone: `+${first.phone}` });
     await call(api, "client-app/auth/login", {
       phone: `+${first.phone}`,
+      callSecret: started.callSecret,
       acceptedTermsVersion: started.termsVersion,
     });
     snap("баланс организации после звонка", await call(request, "org-balance/detail", undefined));
@@ -33,11 +34,14 @@ scenario(
     );
 
     const blocked = await cabinet();
-    await call(blocked, "client-app/auth/request-call", { phone: `+${second.phone}` });
+    const { callSecret } = await call(blocked, "client-app/auth/request-call", {
+      phone: `+${second.phone}`,
+    });
     snap(
       "вход второго клиента",
       await callError(blocked, "client-app/auth/login", {
         phone: `+${second.phone}`,
+        callSecret,
         acceptedTermsVersion: started.termsVersion,
       }),
     );

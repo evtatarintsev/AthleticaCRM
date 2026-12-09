@@ -36,7 +36,7 @@ private val CALL_PENDING = ApiResult.Failure(ApiError.Business(400, "CLIENT_APP_
 private class FakeApi(
     var login: ApiResult<ClientAppTokensResponse> = CALL_PENDING,
     var call: ApiResult<ClientAppRequestCallResponse> =
-        ApiResult.Success(ClientAppRequestCallResponse(true, 60, "78005008275", null, 300, "v1")),
+        ApiResult.Success(ClientAppRequestCallResponse(true, 60, "78005008275", null, 300, "v1", "secret-1")),
     var code: ClientAppRequestCodeResponse = ClientAppRequestCodeResponse(true, 60, "v1"),
 ) : CabinetApi by unused() {
     /** Запросы входа. */
@@ -90,7 +90,7 @@ class SignInViewModelTest {
             model.changePhone()
 
             assertEquals(3, api.logins.size)
-            assertEquals(ClientAppLoginRequest("79001234567", null, null), api.logins.first())
+            assertEquals(ClientAppLoginRequest("79001234567", null, null, "secret-1"), api.logins.first())
         }
 
     @Test

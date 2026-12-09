@@ -73,6 +73,7 @@ data class ClientAppLoginRequest(
     val phone: String,
     val code: String? = null,
     val acceptedTermsVersion: String? = null,
+    val callSecret: String? = null,
 )
 
 @Serializable
@@ -165,6 +166,7 @@ data class ClientAppRequestCallResponse(
     val callPhoneHtml: String?,
     val expiresInSeconds: Long,
     val termsVersion: String,
+    val callSecret: String?,
 )
 
 @Serializable

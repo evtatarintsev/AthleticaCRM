@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Начатое подтверждение номера: версия условий, момент, когда можно запросить снова, и номер для звонка.
+/// Начатое подтверждение номера: версия условий, момент, когда можно запросить снова, номер и секрет звонка.
 struct Verification: Hashable, Sendable {
     /// Номер, как его ввёл человек.
     let phone: String
@@ -11,6 +11,8 @@ struct Verification: Hashable, Sendable {
     let retryAt: Date
     /// Номер для звонка цифрами; `nil` — код в Telegram.
     let callPhone: String?
+    /// Секрет попытки звонка: сервер входит по звонку только с ним.
+    let callSecret: String?
 }
 
 /// Шаг входа: номер, ввод кода, ожидание звонка или принятие условий перед повтором входа.
@@ -129,7 +131,8 @@ final class SignInModel {
                     return
                 }
                 move(
-                    .call(verification(target, call.termsVersion, call.retryAfterSeconds, callPhone)), waiting: true,
+                    .call(verification(target, call.termsVersion, call.retryAfterSeconds, callPhone, call.callSecret)),
+                    waiting: true,
                     error: nil)
             }
         }
@@ -176,7 +179,8 @@ final class SignInModel {
         let started = step
         let byCall = current.callPhone != nil
         let request = ClientAppLoginRequest(
-            phone: current.phone, code: byCall ? nil : code, acceptedTermsVersion: acceptedTermsVersion)
+            phone: current.phone, code: byCall ? nil : code, acceptedTermsVersion: acceptedTermsVersion,
+            callSecret: current.callSecret)
         let failure: ApiError
         switch await api.mobileLogin(body: request) {
         case .success(let tokens):
@@ -211,9 +215,10 @@ final class SignInModel {
         self.error = error
     }
 
-    /// Подтверждение номера [target] с повтором через [retryAfterSeconds].
+    /// Подтверждение номера [target] с повтором через [retryAfterSeconds]; [callSecret] — секрет попытки звонка.
     private func verification(
-        _ target: String, _ termsVersion: String, _ retryAfterSeconds: Int64, _ callPhone: String?
+        _ target: String, _ termsVersion: String, _ retryAfterSeconds: Int64, _ callPhone: String?,
+        _ callSecret: String? = nil
     )
         -> Verification
     {
@@ -221,7 +226,8 @@ final class SignInModel {
             phone: target,
             termsVersion: termsVersion,
             retryAt: now().addingTimeInterval(TimeInterval(retryAfterSeconds)),
-            callPhone: callPhone
+            callPhone: callPhone,
+            callSecret: callSecret
         )
     }
 

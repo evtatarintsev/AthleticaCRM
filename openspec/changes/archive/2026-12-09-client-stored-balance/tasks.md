@@ -6,7 +6,7 @@
 
 ## 2. Схема и запись баланса
 
-- [x] 2.1 Миграция `server/migrations/0003_client_balance.sql`: `clients.balance numeric(18,2) NOT NULL DEFAULT 0`, `COMMENT ON COLUMN` «только для чтения, пишет только `Ledger::record`», заполнение из проводок `advance`/`receivable`. Проверка: `cargo nextest run -p athletica-core` (шаблон тестовой базы пересоздаётся) и `SELECT` на dev-базе: колонка равна `-SUM` проводок у всех клиентов
+- [x] 2.1 Миграция `server/migrations/0004_client_balance.sql`: `clients.balance numeric(18,2) NOT NULL DEFAULT 0`, `COMMENT ON COLUMN` «только для чтения, пишет только `Ledger::record`», заполнение из проводок `advance`/`receivable`. Проверка: `cargo nextest run -p athletica-core` (шаблон тестовой базы пересоздаётся) и `SELECT` на dev-базе: колонка равна `-SUM` проводок у всех клиентов
 - [x] 2.2 `Ledger::record` после вставки проводок обновляет `clients.balance` по `client_id` счетов `advance`/`receivable` транзакции (в порядке `client_id`), с doc-комментарием о единственной точке записи. Проверка: DB-тест в `domain::ledger` — продажа, оплата авансом, зачисление, сторно; после каждого шага `clients.balance` равен `-SUM` проводок клиента
 - [x] 2.3 DB-тест: отклонённая транзакция (повторное сторно) и откат транзакции команды не меняют `clients.balance`
 - [x] 2.4 Убедиться, что агрегат `Client`, импорт клиентов и демо-данные не пишут `balance` (явные списки колонок в `INSERT`/`UPDATE`). Проверка: DB-тест — у клиента с ненулевым балансом сохранение после переименования оставляет баланс прежним

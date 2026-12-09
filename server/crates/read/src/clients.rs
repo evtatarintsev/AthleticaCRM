@@ -365,9 +365,9 @@ pub async fn client_list(
     })
 }
 
-/// SQL страницы: колонки, порядок и пагинация `$12`/`$13`.
-fn page_sql(query: &ClientListQuery) -> String {
-    let order = query
+/// Порядок страницы по [query]; срок справки берётся из колонки [certificate].
+fn order_sql(query: &ClientListQuery, certificate: &str) -> String {
+    query
         .sort
         .iter()
         .flat_map(|criterion| {
@@ -376,7 +376,7 @@ fn page_sql(query: &ClientListQuery) -> String {
                 ClientSortColumn::Name => vec!["c.name".into()],
                 ClientSortColumn::Balance => vec!["c.balance".into()],
                 ClientSortColumn::Birthday => vec!["c.birthday".into()],
-                ClientSortColumn::MedicalCertificate => vec!["mc.valid_until".into()],
+                ClientSortColumn::MedicalCertificate => vec![certificate.into()],
                 ClientSortColumn::NextBirthday => {
                     vec![format!("({BIRTHDAY_MD} < $9::int)"), BIRTHDAY_MD.into()]
                 }
@@ -387,7 +387,13 @@ fn page_sql(query: &ClientListQuery) -> String {
         })
         .chain(std::iter::once("c.id ASC".to_owned()))
         .collect::<Vec<_>>()
-        .join(", ");
+        .join(", ")
+}
+
+/// SQL страницы с пагинацией `$12`/`$13`. Страница отбирается во вложенном запросе, а подзапросы колонок
+/// (группы, контакты, абонементы, неоплаченные занятия) считаются снаружи только для её строк — не для всех
+/// строк до `OFFSET`.
+fn page_sql(query: &ClientListQuery) -> String {
     let memberships = if query.with_memberships {
         MEMBERSHIPS_SQL
     } else {
@@ -408,13 +414,19 @@ fn page_sql(query: &ClientListQuery) -> String {
             (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', cc.id, 'type', cc.type, 'value', cc.value, 'label', cc.label, 'isPrimary', cc.is_primary) ORDER BY cc.position), '[]'::jsonb)
                FROM client_contacts cc
               WHERE cc.client_id = c.id AND cc.org_id = c.org_id) AS contacts,
-            COALESCE(mcs.enabled, false) AS mc_enabled, mc.valid_until AS mc_valid_until,
-            mc.pending_upload_id IS NOT NULL AS mc_pending,
+            c.mc_enabled, c.mc_valid_until, c.mc_pending,
             {memberships}
-        {}
-        ORDER BY {order}
-        {limit}",
+        FROM (
+            SELECT c.*, COALESCE(mcs.enabled, false) AS mc_enabled, mc.valid_until AS mc_valid_until,
+                   mc.pending_upload_id IS NOT NULL AS mc_pending
+            {}
+            ORDER BY {}
+            {limit}
+        ) c
+        ORDER BY {}",
         query.selection(),
+        order_sql(query, "mc.valid_until"),
+        order_sql(query, "c.mc_valid_until"),
     )
 }
 
@@ -1718,6 +1730,12 @@ mod tests {
                 "f-проверка"
             ]
         );
+        let second_page = ClientListQuery {
+            limit: Some(2),
+            offset: 2,
+            ..asc
+        };
+        assert_eq!(f.names(&second_page).await, ["c-12.12", "d-13.12"]);
         let desc = certificate_query(None, Some((ClientSortColumn::MedicalCertificate, false)));
         assert_eq!(
             f.names(&desc).await,

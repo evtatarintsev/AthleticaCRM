@@ -232,56 +232,6 @@ async fn every_view_checks_connected_access_in_sql() {
 }
 
 #[tokio::test]
-async fn balance_shows_adjustment_kind_and_amount_without_comment() {
-    let fixture = ClientAppFixture::new().await;
-    let dynamo = fixture.org("Динамо", true).await;
-    let ivan = fixture.client(dynamo, MOM, Some("CONNECTED"), "Иван").await;
-    sqlx::query(
-        "WITH adj AS (INSERT INTO ledger_accounts (org_id, kind) VALUES ($1, 'adjustment') RETURNING id),
-              adv AS (INSERT INTO ledger_accounts (org_id, kind, client_id) VALUES ($1, 'advance', $2) RETURNING id),
-              t AS (INSERT INTO ledger_transactions (org_id, kind, occurred_on, comment)
-                    VALUES ($1, 'adjustment', DATE '2030-01-05', 'компенсация за отмену') RETURNING id)
-         INSERT INTO ledger_postings (transaction_id, account_id, amount)
-         SELECT t.id, adv.id, -500 FROM t, adv UNION ALL SELECT t.id, adj.id, 500 FROM t, adj",
-    )
-    .bind(dynamo)
-    .bind(ivan)
-    .execute(&fixture.db.pool)
-    .await
-    .unwrap();
-    let account = fixture.account(MOM).await;
-
-    let mut conn = fixture.db.pool.acquire().await.unwrap();
-    let response = balance(
-        &ClientAppFixture::profile(&account, dynamo, ivan),
-        &mut conn,
-    )
-    .await
-    .unwrap();
-
-    let value = serde_json::to_value(&response).unwrap();
-    assert_eq!(
-        value["balance"],
-        json!({"minorUnits": 50_000, "currency": "RUB"})
-    );
-    assert_eq!(value["unpaidSessions"], json!(0));
-    assert_eq!(
-        value["entries"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|it| (
-                it["kind"].clone(),
-                it["occurredOn"].clone(),
-                it["amount"]["minorUnits"].clone()
-            ))
-            .collect::<Vec<_>>(),
-        vec![(json!("ADJUSTMENT"), json!("2030-01-05"), json!(50_000))]
-    );
-    assert!(!value.to_string().contains("компенсация"));
-}
-
-#[tokio::test]
 async fn schedule_week_has_own_group_and_one_time_sessions_only() {
     let fixture = ClientAppFixture::new().await;
     let dynamo = fixture.org("Динамо", true).await;

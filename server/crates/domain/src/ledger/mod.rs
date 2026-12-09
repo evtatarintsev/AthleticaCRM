@@ -1,6 +1,7 @@
 //! Главная книга — аналог `domain/ledger` (`Ledger`, `LedgerEntry`, `LedgerEntries`); правила — `docs/ledger.md`.
 //!
-//! Счета создаются лениво, остатки вычисляются по проводкам. Запись — [`Ledger`], проверенная двойная запись —
+//! Счета создаются лениво, остатки вычисляются по проводкам. Книга — единственная точка записи своих таблиц и
+//! хранимого баланса клиента `clients.balance` (колонка только для чтения, `docs/ledger.md`). Запись — [`Ledger`], проверенная двойная запись —
 //! [`LedgerEntry`], шаблоны денежных событий — [`entries`].
 
 pub mod entries;
@@ -460,7 +461,42 @@ impl Ledger {
             .execute(&mut *tx)
             .await?;
         }
+        self.update_client_balances(ctx, tx, entry).await?;
         Ok(id)
+    }
+
+    /// Переносит проводки [entry] по счетам аванса и долга в хранимый баланс клиентов (`clients.balance`).
+    /// Это единственное место, где пишется колонка: она всегда равна `-SUM` таких проводок клиента. Клиенты
+    /// обновляются в порядке идентификаторов, чтобы одновременные записи не блокировали друг друга.
+    async fn update_client_balances(
+        &self,
+        ctx: &EmployeeCtx,
+        tx: &mut PgConnection,
+        entry: &LedgerEntry,
+    ) -> Result<(), AppError> {
+        let mut changes: Vec<(ClientId, Money)> = Vec::new();
+        for posting in entry.postings() {
+            let client_id = match posting.account.owner {
+                LedgerOwner::Advance(client_id) | LedgerOwner::Receivable { client_id, .. } => {
+                    client_id
+                }
+                _ => continue,
+            };
+            match changes.iter_mut().find(|(id, _)| *id == client_id) {
+                Some((_, change)) => *change = *change - posting.amount,
+                None => changes.push((client_id, -posting.amount)),
+            }
+        }
+        changes.sort_unstable_by_key(|(id, _)| *id);
+        for (client_id, change) in changes.into_iter().filter(|(_, it)| !it.is_zero()) {
+            sqlx::query("UPDATE clients SET balance = balance + $1 WHERE id = $2 AND org_id = $3")
+                .bind(change.to_db())
+                .bind(client_id)
+                .bind(ctx.org_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        Ok(())
     }
 
     /// «Сегодня» организации на момент книги (`calendar.today()`).
@@ -879,5 +915,113 @@ mod tests {
                 .unwrap();
         assert_eq!(Money::from_db(used, ctx.currency).unwrap(), rub(30));
         tx.commit().await.unwrap();
+    }
+
+    /// Хранимый баланс клиента фикстуры [p] и тот же баланс, посчитанный по проводкам.
+    async fn client_balances(p: &crate::testing::FinanceFixture) -> (Money, Money) {
+        let (stored, posted): (Decimal, Decimal) = sqlx::query_as(
+            "SELECT c.balance, -COALESCE((SELECT SUM(p.amount) FROM ledger_accounts a
+                 JOIN ledger_postings p ON p.account_id = a.id
+                 WHERE a.client_id = c.id AND a.kind IN ('advance', 'receivable')), 0)
+             FROM clients c WHERE c.id = $1",
+        )
+        .bind(p.client)
+        .fetch_one(&p.f.db.pool)
+        .await
+        .unwrap();
+        let currency = p.f.ctx.currency;
+        (
+            Money::from_db(stored, currency).unwrap(),
+            Money::from_db(posted, currency).unwrap(),
+        )
+    }
+
+    #[tokio::test]
+    async fn stored_client_balance_follows_postings() {
+        use crate::testing::{FinanceFixture, advance_payment, cash_payment};
+        let p = FinanceFixture::new().await.unwrap();
+        let rub = |minor| Money::new(minor, p.f.ctx.currency);
+        let expect = async |minor: i64| {
+            let (stored, posted) = client_balances(&p).await;
+            assert_eq!(stored, posted);
+            assert_eq!(stored, rub(minor));
+        };
+        expect(0).await;
+        let sale = p.sale(rub(450_000)).await.unwrap();
+        expect(-450_000).await;
+        let top_up = p
+            .pay(None, cash_payment(p.cash, rub(200_000)))
+            .await
+            .unwrap()
+            .unwrap();
+        expect(-250_000).await;
+        let from_advance = p
+            .pay(Some(sale), advance_payment(rub(200_000)))
+            .await
+            .unwrap()
+            .unwrap();
+        expect(-250_000).await;
+        let ledger = FinanceFixture::ledger().unwrap();
+        for id in [from_advance, top_up] {
+            p.attempt(async |tx| ledger.reverse(&p.f.ctx, tx, id, "Ошибка").await)
+                .await
+                .unwrap()
+                .unwrap();
+        }
+        expect(-450_000).await;
+    }
+
+    #[tokio::test]
+    async fn rejected_record_keeps_stored_client_balance() {
+        use crate::testing::{FinanceFixture, advance_payment, cash_payment};
+        let p = FinanceFixture::new().await.unwrap();
+        let rub = |minor| Money::new(minor, p.f.ctx.currency);
+        let top_up = p
+            .pay(None, cash_payment(p.cash, rub(10_000)))
+            .await
+            .unwrap()
+            .unwrap();
+        let ledger = FinanceFixture::ledger().unwrap();
+        p.attempt(async |tx| ledger.reverse(&p.f.ctx, tx, top_up, "Ошибка").await)
+            .await
+            .unwrap()
+            .unwrap();
+        let again = p
+            .attempt(async |tx| ledger.reverse(&p.f.ctx, tx, top_up, "Повтор").await)
+            .await
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(again.code(), "LEDGER_ALREADY_REVERSED");
+        let overdraw = p
+            .pay(None, advance_payment(rub(5_000)))
+            .await
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(overdraw.code(), "FINANCE_INSUFFICIENT_ADVANCE");
+        let mut tx = p.f.db.pool.begin().await.unwrap();
+        let ctx = &p.f.ctx;
+        let advance = ledger
+            .account(ctx, &mut tx, LedgerOwner::Advance(p.client))
+            .await
+            .unwrap();
+        let adjustment = ledger
+            .account(ctx, &mut tx, LedgerOwner::Adjustment)
+            .await
+            .unwrap();
+        let entry = entries::adjustment(ctx, advance, adjustment, rub(7_000)).unwrap();
+        ledger
+            .record(
+                ctx,
+                &mut tx,
+                &entry,
+                FinanceFixture::today(),
+                RecordDetails::default(),
+            )
+            .await
+            .unwrap();
+        drop(tx);
+        let (stored, posted) = client_balances(&p).await;
+        assert_eq!(stored, posted);
+        assert_eq!(stored, rub(0));
     }
 }

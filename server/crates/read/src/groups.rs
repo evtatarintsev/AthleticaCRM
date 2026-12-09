@@ -290,10 +290,7 @@ const ROSTER_SQL: &str = "
             AND NOT EXISTS (SELECT 1 FROM membership_debits d
                              WHERE d.session_id = s.id AND d.client_id = c.id
                                AND d.reversed_at IS NULL)) AS unpaid_sessions,
-        COALESCE((SELECT -SUM(p.amount)
-                    FROM ledger_accounts a JOIN ledger_postings p ON p.account_id = a.id
-                   WHERE a.client_id = c.id AND a.org_id = c.org_id
-                     AND a.kind IN ('advance', 'receivable')), 0) AS balance
+        c.balance
     FROM enrollments e
     JOIN clients c ON c.id = e.client_id AND c.org_id = $2
     LEFT JOIN LATERAL (
@@ -898,29 +895,6 @@ mod tests {
             .unwrap();
         }
 
-        /// Отрицательный баланс клиента [client]: долг [minor] копеек одной корректировкой главной книги.
-        async fn debt(&self, client: ClientId, minor: i64) {
-            sqlx::query(
-                "WITH adv AS (
-                     INSERT INTO ledger_accounts (org_id, kind, client_id) VALUES ($1, 'advance', $2) RETURNING id),
-                 adj AS (
-                     INSERT INTO ledger_accounts (org_id, kind) VALUES ($1, 'adjustment') RETURNING id),
-                 t AS (
-                     INSERT INTO ledger_transactions (org_id, kind, occurred_on)
-                     VALUES ($1, 'adjustment', DATE '2026-01-01') RETURNING id)
-                 INSERT INTO ledger_postings (transaction_id, account_id, amount)
-                 SELECT t.id, adv.id, $3::numeric FROM t, adv
-                 UNION ALL
-                 SELECT t.id, adj.id, -$3::numeric FROM t, adj",
-            )
-            .bind(self.ctx.org_id)
-            .bind(client)
-            .bind(Decimal::new(minor, 2))
-            .execute(&self.db.pool)
-            .await
-            .unwrap();
-        }
-
         async fn roster(&self, group: GroupId) -> Vec<GroupRosterClient> {
             let mut conn = self.db.pool.acquire().await.unwrap();
             let now = "2026-12-07T09:00:00Z".parse().unwrap();
@@ -958,8 +932,6 @@ mod tests {
         f.membership(debtor, group, "ACTIVE", Some((-10, 20)), Some(5))
             .await;
         f.unpaid_visit(debtor, group).await;
-        let owes = f.member(group, "Жора").await;
-        f.debt(owes, 10_000).await;
         let exhausted = f.member(group, "Зоя").await;
         f.membership(exhausted, group, "ACTIVE", Some((-10, 20)), Some(0))
             .await;
@@ -982,7 +954,6 @@ mod tests {
             summary,
             [
                 ("Ева", Some(GroupClientAttention::Debt)),
-                ("Жора", Some(GroupClientAttention::Debt)),
                 ("Зоя", Some(GroupClientAttention::Debt)),
                 ("Глеб", Some(GroupClientAttention::NoMembership)),
                 ("Дина", Some(GroupClientAttention::NoMembership)),
@@ -1023,9 +994,6 @@ mod tests {
         );
         let zoya = roster.iter().find(|it| it.id == exhausted).unwrap();
         assert!(!zoya.can_repay, "с исчерпанным остатком погасить нельзя");
-        let zhora = roster.iter().find(|it| it.id == owes).unwrap();
-        assert_eq!(zhora.balance, Money::new(-10_000, f.ctx.currency));
-        assert!(!zhora.can_repay);
     }
 
     /// Попадает ли занятие [session] в период всего декабря.

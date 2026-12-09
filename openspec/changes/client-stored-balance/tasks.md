@@ -30,4 +30,4 @@
 ## 6. Проверка целиком
 
 - [ ] 6.1 Повторить замер из 1.1 и смешанное чтение k6 при 50/200 VU; результаты «до/после» записать в `design.md` и в issue #419. Цель — база перестаёт быть узким местом на ~160 RPS; если основное время теперь `unpaid_sessions`, завести отдельную задачу
-- [ ] 6.2 `mise run check` с `TEST_DATABASE_URL` зелёный; e2e-сценарии денег (`e2e/scenarios/money/`) проходят в `mise run e2e`
+- [x] 6.2 `mise run check` с `TEST_DATABASE_URL` зелёный; e2e-сценарии денег (`e2e/scenarios/money/`) проходят в `mise run e2e`

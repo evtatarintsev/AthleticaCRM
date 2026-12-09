@@ -34,4 +34,7 @@ schema: spec-driven
 operations:
   archive:
     guidance:
-      - Если изменение меняет то, что видит или делает сотрудник в CRM, обнови или добавь статью в server-rs/resources/help/ru/ и help/en/ и её место в index.json обоих языков
+      - Если изменение меняет то, что видит или делает сотрудник в CRM, обнови
+        или добавь статью в server-rs/resources/help/ru/ и help/en/ и её место в
+        index.json обоих языков
+skillsScope: project

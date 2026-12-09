@@ -156,6 +156,8 @@ exit $fail
 description = "Главная книга — единственная точка записи: таблицы ledger_* и хранимый баланс clients.balance пишет только domain/src/ledger/, в том числе в тестах"
 dir = "server/crates"
 run = '''
+# shortcut: построчный grep не видит SQL, разбитый по строкам (INSERT INTO clients (\n … balance), префикс public.
+# и динамические имена таблиц (UPDATE {table}); если такие появятся — сверка clients.balance с проводками в DB-тесте
 fail=0
 if grep -rnE --include='*.rs' '(INSERT INTO|UPDATE|DELETE FROM) ledger_(postings|transactions|accounts)\b' . | grep -v '^\./domain/src/ledger/'; then
   echo "Запись в таблицы главной книги в обход domain::ledger: пишите через Ledger (record, reverse)"

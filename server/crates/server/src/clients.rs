@@ -907,6 +907,7 @@ mod tests {
         let anna = member(&p, "Анна").await;
         adjust(&p, anna, 100_000).await;
         member(&p, "Борис").await;
+        member(&p, "Алла").await;
 
         let mut conn = p.f.db.pool.acquire().await.unwrap();
         let today = FinanceFixture::today();
@@ -931,12 +932,23 @@ mod tests {
         let response = read::clients::client_list(ctx, &mut conn, &ascending)
             .await
             .unwrap();
-        assert_eq!(names(&response), ["Иван", "Борис", "Анна"]);
-        ascending.sort = vec![by_balance(false)];
+        assert_eq!(names(&response)[0], "Иван");
+        assert_eq!(names(&response)[3], "Анна");
+        ascending.sort = vec![
+            by_balance(false),
+            ClientSortCriterion {
+                column: ClientSortColumn::Name,
+                ascending: true,
+            },
+        ];
         let response = read::clients::client_list(ctx, &mut conn, &ascending)
             .await
             .unwrap();
-        assert_eq!(names(&response), ["Анна", "Борис", "Иван"]);
+        assert_eq!(
+            names(&response),
+            ["Анна", "Алла", "Борис", "Иван"],
+            "равные балансы — по имени"
+        );
         assert_eq!(
             read::clients::client_balance(ctx, &mut conn, anna)
                 .await

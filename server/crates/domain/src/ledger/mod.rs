@@ -1,8 +1,8 @@
 //! Главная книга — аналог `domain/ledger` (`Ledger`, `LedgerEntry`, `LedgerEntries`); правила — `docs/ledger.md`.
 //!
 //! Счета создаются лениво, остатки вычисляются по проводкам. Книга — единственная точка записи своих таблиц и
-//! хранимого баланса клиента `clients.balance` (колонка только для чтения, `docs/ledger.md`). Запись — [`Ledger`], проверенная двойная запись —
-//! [`LedgerEntry`], шаблоны денежных событий — [`entries`].
+//! хранимого баланса клиента `clients.balance` (колонка только для чтения, `docs/ledger.md`). Запись — [`Ledger`],
+//! проверенная двойная запись — [`LedgerEntry`], шаблоны денежных событий — [`entries`].
 
 pub mod entries;
 mod entry;
@@ -130,14 +130,36 @@ impl Ledger {
         Ok(LedgerAccount { id, owner })
     }
 
-    /// Блокирует счета аванса и долга из [accounts] в порядке идентификаторов: единый порядок предотвращает
-    /// гонки проверок остатка и взаимные блокировки. Прочие счета не блокируются.
+    /// Блокирует клиентов-владельцев и счета аванса и долга из [accounts], каждых в порядке идентификаторов.
+    /// Единый порядок «строка клиента → его счета» (так же блокируют команды оплат и продаж) предотвращает гонки
+    /// проверок остатка и взаимные блокировки с записью `clients.balance`. Прочие счета не блокируются.
     pub async fn lock(
         &self,
         ctx: &EmployeeCtx,
         tx: &mut PgConnection,
         accounts: &[LedgerAccount],
     ) -> Result<(), AppError> {
+        let mut clients: Vec<Uuid> = accounts
+            .iter()
+            .filter_map(|it| match it.owner {
+                LedgerOwner::Advance(client_id) | LedgerOwner::Receivable { client_id, .. } => {
+                    Some(client_id.0)
+                }
+                _ => None,
+            })
+            .collect();
+        clients.sort_unstable();
+        clients.dedup();
+        if clients.is_empty() {
+            return Ok(());
+        }
+        sqlx::query(
+            "SELECT 1 FROM clients WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE",
+        )
+        .bind(ctx.org_id)
+        .bind(&clients)
+        .execute(&mut *tx)
+        .await?;
         let mut ids: Vec<Uuid> = accounts
             .iter()
             .filter(|it| it.owner.is_client_balance())
@@ -145,9 +167,6 @@ impl Ledger {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        if ids.is_empty() {
-            return Ok(());
-        }
         let locked: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM ledger_accounts WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE",
         )
@@ -207,7 +226,10 @@ impl Ledger {
         occurred_on: Date,
         details: RecordDetails,
     ) -> Result<LedgerTransactionId, AppError> {
-        if entry.kind() != LedgerKind::Adjustment {
+        if entry.kind() == LedgerKind::Adjustment {
+            let accounts: Vec<LedgerAccount> = entry.postings().iter().map(|p| p.account).collect();
+            self.lock(ctx, tx, &accounts).await?;
+        } else {
             self.validate_advance(ctx, tx, entry.postings()).await?;
         }
         self.persist(ctx, tx, entry, occurred_on, details, None)
@@ -466,8 +488,8 @@ impl Ledger {
     }
 
     /// Переносит проводки [entry] по счетам аванса и долга в хранимый баланс клиентов (`clients.balance`).
-    /// Это единственное место, где пишется колонка: она всегда равна `-SUM` таких проводок клиента. Клиенты
-    /// обновляются в порядке идентификаторов, чтобы одновременные записи не блокировали друг друга.
+    /// Это единственное место, где пишется колонка: она всегда равна `-SUM` таких проводок клиента. Строки
+    /// клиентов к этому моменту уже заблокированы [`Self::lock`], до счетов.
     async fn update_client_balances(
         &self,
         ctx: &EmployeeCtx,
@@ -637,6 +659,38 @@ mod tests {
             assert_eq!(on, rub(balance));
         }
         tx.commit().await.unwrap();
+    }
+
+    /// Блокировка счетов сначала берёт строку клиента: тот же порядок, что у команд оплат и продаж
+    /// (`client_payments::lock_for_write`, `sales::lock_active`), иначе сторно пополнения и оплата из аванса
+    /// того же клиента взаимно блокируются на записи `clients.balance`.
+    #[tokio::test]
+    async fn lock_takes_client_row_before_accounts() {
+        let db = TestDb::new().await.unwrap();
+        let (ctx, client) = fixture(&db).await;
+        let ledger = Ledger::new(moment());
+        let mut tx = db.pool.begin().await.unwrap();
+        let advance = ledger
+            .account(&ctx, &mut tx, LedgerOwner::Advance(client))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+
+        let mut tx = db.pool.begin().await.unwrap();
+        ledger.lock(&ctx, &mut tx, &[advance]).await.unwrap();
+        let mut other = db.pool.begin().await.unwrap();
+        let error = sqlx::query("SELECT 1 FROM clients WHERE id = $1 FOR UPDATE NOWAIT")
+            .bind(client)
+            .execute(&mut *other)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error
+                .as_database_error()
+                .and_then(|it| it.code())
+                .as_deref(),
+            Some("55P03")
+        );
     }
 
     #[tokio::test]

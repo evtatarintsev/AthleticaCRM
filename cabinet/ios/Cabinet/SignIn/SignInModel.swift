@@ -12,7 +12,7 @@ struct Verification: Hashable, Sendable {
     /// Номер для звонка цифрами; `nil` — код в Telegram.
     let callPhone: String?
     /// Секрет попытки звонка: сервер входит по звонку только с ним.
-    var callSecret: String?
+    let callSecret: String?
 }
 
 /// Шаг входа: номер, ввод кода, ожидание звонка или принятие условий перед повтором входа.

@@ -3,7 +3,9 @@
 
 ALTER TABLE public.client_app_codes ADD COLUMN call_secret_hash text;
 
--- NOT VALID: звонки, запущенные до миграции, остаются без секрета, войти по ним нельзя.
+-- Строки звонков, запущенных до миграции, удаляются: секрета у них нет, войти по ним нельзя, продакшена нет.
+DELETE FROM public.client_app_codes WHERE channel = 'CALL' AND outcome = 'SENT';
+
 ALTER TABLE public.client_app_codes
     ADD CONSTRAINT ck_client_app_codes_call_secret_hash
-    CHECK (((channel <> 'CALL'::text) OR (outcome <> 'SENT'::text) OR (call_secret_hash IS NOT NULL))) NOT VALID;
+    CHECK (((channel <> 'CALL'::text) OR (outcome <> 'SENT'::text) OR (call_secret_hash IS NOT NULL)));

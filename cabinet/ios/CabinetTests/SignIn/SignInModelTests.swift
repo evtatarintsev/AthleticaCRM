@@ -36,7 +36,7 @@ struct SignInModelTests {
     private func callVerification(_ model: SignInModel) -> Verification {
         guard case .call(let verification) = model.step else {
             Issue.record("не шаг звонка: \(model.step)")
-            return Verification(phone: "", termsVersion: "", retryAt: .now, callPhone: nil)
+            return Verification(phone: "", termsVersion: "", retryAt: .now, callPhone: nil, callSecret: nil)
         }
         return verification
     }

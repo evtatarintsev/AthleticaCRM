@@ -55,7 +55,7 @@
   - строка в `e2e/SCENARIOS.md`.
 - [x] 4.2 Передавать `callSecret` в `e2e/scenarios/cabinet/billing.spec.ts` и `e2e/fuzz/prepare.spec.ts`; в `e2e/`
   выполнить `npm run format && npm run check`.
-- [ ] 4.3 Прогнать `mise run e2e` (аутентификация); снимки обновлять только `--update-snapshots` с причиной в
+- [x] 4.3 Прогнать `mise run e2e` (аутентификация); снимки обновлять только `--update-snapshots` с причиной в
   коммите.
 
 ## Workflow follow-up

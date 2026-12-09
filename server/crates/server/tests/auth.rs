@@ -1424,15 +1424,27 @@ async fn call_login_charges_once_and_mobile_sessions_are_managed() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let secret = body["callSecret"].as_str().unwrap().to_owned();
     assert_eq!(
         body,
         json!({
             "started": true, "retryAfterSeconds": 60, "callPhone": "78005000000", "callPhoneHtml": null,
-            "expiresInSeconds": 300, "termsVersion": TERMS,
+            "expiresInSeconds": 300, "termsVersion": TERMS, "callSecret": secret,
         })
     );
-    let call_login = Some(json!({ "phone": MOM, "acceptedTermsVersion": TERMS }));
     let mobile = "/api/client-app/auth/mobile/login";
+    for stranger in [
+        json!({ "phone": MOM, "acceptedTermsVersion": TERMS }),
+        json!({ "phone": MOM, "acceptedTermsVersion": TERMS, "callSecret": "выдуманный" }),
+    ] {
+        let (status, _, body) = send(&app, "POST", mobile, &[], Some(stranger)).await;
+        assert_eq!(
+            (status, code(&body)),
+            (StatusCode::BAD_REQUEST, "CLIENT_APP_CODE_EXPIRED")
+        );
+    }
+    let call_login =
+        Some(json!({ "phone": MOM, "acceptedTermsVersion": TERMS, "callSecret": secret }));
     let (status, cookies, tokens) = send(&app, "POST", mobile, &[], call_login.clone()).await;
     assert_eq!(status, StatusCode::OK, "{tokens}");
     assert!(cookies.is_empty(), "мобильный вход отдаёт токены телом");

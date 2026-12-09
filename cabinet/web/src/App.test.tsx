@@ -81,7 +81,7 @@ const BALANCE = {
   ],
 };
 
-/** Ответ на запрос звонка: звонить на 8-800, повтор через минуту. */
+/** Ответ на запрос звонка: звонить на 8-800, повтор через минуту, секрет попытки. */
 const CALL_STARTED = {
   started: true,
   retryAfterSeconds: 60,
@@ -89,6 +89,7 @@ const CALL_STARTED = {
   callPhoneHtml: null,
   expiresInSeconds: 300,
   termsVersion: "v1",
+  callSecret: "secret-1",
 };
 
 beforeEach(() => {
@@ -205,8 +206,8 @@ describe("вход", () => {
     expect(await screen.findByText("Это кабинет клиента Иван Петров")).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Основное меню" })).toBeInTheDocument();
     expect(calls.filter((it) => it.path === "client-app/auth/login").map((it) => it.body)).toEqual([
-      { phone: "+7 903 123-45-67", code: "123456", acceptedTermsVersion: null },
-      { phone: "+7 903 123-45-67", code: "123456", acceptedTermsVersion: "v1" },
+      { phone: "+7 903 123-45-67", code: "123456", callSecret: null, acceptedTermsVersion: null },
+      { phone: "+7 903 123-45-67", code: "123456", callSecret: null, acceptedTermsVersion: "v1" },
     ]);
   });
 
@@ -250,8 +251,18 @@ describe("вход", () => {
       expect(
         calls.filter((it) => it.path === "client-app/auth/login").map((it) => it.body),
       ).toEqual([
-        { phone: "8 (903) 123-45-67", code: null, acceptedTermsVersion: null },
-        { phone: "8 (903) 123-45-67", code: null, acceptedTermsVersion: null },
+        {
+          phone: "8 (903) 123-45-67",
+          code: null,
+          callSecret: "secret-1",
+          acceptedTermsVersion: null,
+        },
+        {
+          phone: "8 (903) 123-45-67",
+          code: null,
+          callSecret: "secret-1",
+          acceptedTermsVersion: null,
+        },
       ]);
     } finally {
       vi.useRealTimers();

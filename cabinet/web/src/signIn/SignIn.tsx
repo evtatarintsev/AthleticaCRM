@@ -9,13 +9,15 @@ const POLL_MS = 2_500;
 
 /**
  * Начатое подтверждение номера [phone]: [termsVersion] — текущая версия условий, [retryAt] — когда можно
- * запросить новый код или звонок, [callPhone] — номер для звонка (`null` — код в Telegram).
+ * запросить новый код или звонок, [callPhone] — номер для звонка (`null` — код в Telegram), [callSecret] — секрет
+ * попытки звонка: сервер входит по звонку только с ним.
  */
 interface Verification {
   readonly phone: string;
   readonly termsVersion: string;
   readonly retryAt: number;
   readonly callPhone: string | null;
+  readonly callSecret: string | null;
 }
 
 /** Шаг входа: номер, ввод кода, ожидание звонка или принятие условий перед повтором входа. */
@@ -59,6 +61,7 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
       termsVersion: result.value.termsVersion,
       retryAt: Date.now() + result.value.retryAfterSeconds * 1000,
       callPhone: null,
+      callSecret: null,
     });
   }
 
@@ -72,7 +75,7 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
       setError(errorText(result.error, t));
       return;
     }
-    const { callPhone, retryAfterSeconds, termsVersion } = result.value;
+    const { callPhone, callSecret, retryAfterSeconds, termsVersion } = result.value;
     if (callPhone === null) {
       setError(t("signIn.retryIn", { time: duration(retryAfterSeconds) }));
       return;
@@ -84,6 +87,7 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
       termsVersion,
       retryAt: Date.now() + retryAfterSeconds * 1000,
       callPhone,
+      callSecret,
     });
   }
 
@@ -100,6 +104,7 @@ export function SignIn({ api, onSignedIn }: { api: CabinetApi; onSignedIn: () =>
     const result = await api.call("client-app/auth/login", {
       phone: current.phone,
       code: byCall ? null : code,
+      callSecret: current.callSecret,
       acceptedTermsVersion,
     });
     setBusy(false);

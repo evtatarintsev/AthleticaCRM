@@ -110,6 +110,7 @@ export const ClientAppLoginRequestSchema = z
     phone: z.string(),
     code: z.string().nullable().optional(),
     acceptedTermsVersion: z.string().nullable().optional(),
+    callSecret: z.string().nullable().optional(),
   })
   .readonly();
 export type ClientAppLoginRequest = z.output<typeof ClientAppLoginRequestSchema>;
@@ -274,6 +275,7 @@ export const ClientAppRequestCallResponseSchema = z
     callPhoneHtml: z.string().nullable(),
     expiresInSeconds: z.int(),
     termsVersion: z.string(),
+    callSecret: z.string().nullable(),
   })
   .readonly();
 export type ClientAppRequestCallResponse = z.output<typeof ClientAppRequestCallResponseSchema>;

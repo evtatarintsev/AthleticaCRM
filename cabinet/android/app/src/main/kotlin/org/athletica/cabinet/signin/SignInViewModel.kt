@@ -19,13 +19,14 @@ import org.athletica.cabinet.session.Tokens
 /**
  * Начатое подтверждение номера [phone]: [termsVersion] — текущая версия условий, [retryAt] — когда
  * (мс часов [SignInViewModel]) можно запросить новый код или звонок, [callPhone] — номер для звонка
- * (`null` — код в Telegram).
+ * (`null` — код в Telegram), [callSecret] — секрет попытки звонка: сервер входит по звонку только с ним.
  */
 data class Verification(
     val phone: String,
     val termsVersion: String,
     val retryAt: Long,
     val callPhone: String?,
+    val callSecret: String? = null,
 )
 
 /** Шаг входа: номер, ввод кода, ожидание звонка или принятие условий перед повтором входа. */
@@ -141,7 +142,7 @@ class SignInViewModel(
                     if (callPhone == null) {
                         mutable.update { it.copy(error = SignInError.RetryIn(call.retryAfterSeconds)) }
                     } else {
-                        val v = Verification(target, call.termsVersion, now() + call.retryAfterSeconds * 1000, callPhone)
+                        val v = Verification(target, call.termsVersion, now() + call.retryAfterSeconds * 1000, callPhone, call.callSecret)
                         move(Step.Call(v), waiting = true, error = null)
                     }
                 }
@@ -170,7 +171,13 @@ class SignInViewModel(
             mutable.update { it.copy(error = null) }
         }
         val byCall = current.callPhone != null
-        val request = ClientAppLoginRequest(current.phone, if (byCall) null else mutable.value.code, acceptedTermsVersion)
+        val request =
+            ClientAppLoginRequest(
+                current.phone,
+                if (byCall) null else mutable.value.code,
+                acceptedTermsVersion,
+                current.callSecret,
+            )
         val result = api.mobileLogin(request)
         if (result is ApiResult.Success) {
             polling?.cancel()

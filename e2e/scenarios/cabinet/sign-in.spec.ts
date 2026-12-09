@@ -96,14 +96,29 @@ scenario("C04 вход звонком через заглушку sms.ru и вы
     "вход без запуска звонка",
     await callError(api, "client-app/auth/login", { phone: `+${phone}` }),
   );
-  const started = await call(api, "client-app/auth/request-call", { phone: `+${phone}` });
+  const { callSecret, ...started } = await call(api, "client-app/auth/request-call", {
+    phone: `+${phone}`,
+  });
   snap("звонок запущен", started);
+  expect(callSecret).toEqual(expect.any(String));
   const checks = (await providerCalls(api, `${PROVIDER.smsRu}/callcheck/add`)).filter(
     (it) => it.query.get("phone") === phone,
   );
   expect(checks).toHaveLength(1);
+  // заглушка sms.ru сразу подтверждает звонок: посторонний, знающий номер, опрашивает вход без секрета (issue #420)
+  const stranger = await cabinet();
+  for (const secret of [null, "выдуманный"]) {
+    expect(
+      await callError(stranger, "client-app/auth/login", {
+        phone: `+${phone}`,
+        callSecret: secret,
+        acceptedTermsVersion: started.termsVersion,
+      }),
+    ).toMatchObject({ status: 400, code: "CLIENT_APP_CODE_EXPIRED" });
+  }
   await call(api, "client-app/auth/login", {
     phone: `+${phone}`,
+    callSecret,
     acceptedTermsVersion: started.termsVersion,
   });
   snap("приглашения", await call(api, "client-app/invitations", undefined));

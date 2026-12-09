@@ -52,7 +52,7 @@ struct SignInModelTests {
         await model.pollCall()
 
         #expect(await api.logins.count == 3)
-        #expect(await api.logins.first == ClientAppLoginRequest(phone: "79001234567"))
+        #expect(await api.logins.first == ClientAppLoginRequest(phone: "79001234567", callSecret: "secret-1"))
         #expect(signedIn.tokens == [ClientAppTokensResponse(accessToken: "a", refreshToken: "r")])
     }
 

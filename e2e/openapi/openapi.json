@@ -37931,6 +37931,11 @@
             "type": "string",
             "nullable": true,
             "default": null
+          },
+          "callSecret": {
+            "type": "string",
+            "nullable": true,
+            "default": null
           }
         }
       },
@@ -37968,7 +37973,8 @@
           "callPhone",
           "callPhoneHtml",
           "expiresInSeconds",
-          "termsVersion"
+          "termsVersion",
+          "callSecret"
         ],
         "properties": {
           "started": {
@@ -37992,6 +37998,10 @@
           },
           "termsVersion": {
             "type": "string"
+          },
+          "callSecret": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

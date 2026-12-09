@@ -24,6 +24,7 @@ use super::codes::{
     VerificationCodeSender, call_check_supported, phone_tail,
 };
 use super::sessions::{self, IssuedClientAppSession};
+use crate::auth::one_time_token;
 use crate::client_contacts::PhoneDigits;
 
 /// Чаще этого статус звонка у провайдера не спрашивается.
@@ -51,6 +52,8 @@ pub enum CallRequest {
         call_phone_html: Option<String>,
         /// Сколько действует проверка.
         expires_in: SignedDuration,
+        /// Секрет попытки: вход по звонку выполняется только с ним.
+        secret: String,
     },
     /// Лимит частоты: звонок не запускался.
     RateLimited {
@@ -144,7 +147,7 @@ impl SignIn<'_> {
     /// Запускает вход звонком на номер [raw_phone] в момент [now]; [ip] — IP человека для провайдера. Попытка
     /// заводится и фиксируется под лимитами частоты до обращения к провайдеру, поэтому неудачный запуск тоже
     /// расходует лимит. Номер не из России и ошибка провайдера — `CLIENT_APP_CALL_UNAVAILABLE`, одинаково для
-    /// любого номера.
+    /// любого номера. Запущенный звонок выдаётся с секретом попытки; в базе — только его хэш.
     pub async fn request_call(
         &self,
         raw_phone: &str,
@@ -169,14 +172,16 @@ impl SignIn<'_> {
                 call_phone,
                 call_phone_html,
             } => {
+                let secret = one_time_token();
                 let mut tx = self.db.begin().await?;
-                codes::call_started(&mut tx, id, &check_id).await?;
+                codes::call_started(&mut tx, id, &check_id, &secret).await?;
                 tx.commit().await?;
                 Ok(CallRequest::Started {
                     retry_after,
                     call_phone,
                     call_phone_html,
                     expires_in: CODE_TTL,
+                    secret,
                 })
             }
             CallCheckStart::Failed(reason) => {
@@ -190,7 +195,7 @@ impl SignIn<'_> {
     }
 
     /// Входит по номеру [raw_phone] и коду [raw_code] в момент [now] и открывает сеанс браузера [user_agent] с
-    /// адреса [ip]; без кода — по последней проверке звонком. Аккаунт без принятой текущей версии условий входит,
+    /// адреса [ip]; без кода — по проверке звонком, выданной с секретом [call_secret]. Аккаунт без принятой текущей версии условий входит,
     /// только если [accepted_terms] — текущая версия; иначе верный код или подтверждённый звонок возвращает
     /// `CLIENT_APP_TERMS_REQUIRED` без погашения и траты попытки. [business_now] — момент уведомления о долге.
     #[allow(
@@ -201,6 +206,7 @@ impl SignIn<'_> {
         &self,
         raw_phone: &str,
         raw_code: Option<&str>,
+        call_secret: Option<&str>,
         accepted_terms: Option<&str>,
         user_agent: Option<&str>,
         ip: Option<&str>,
@@ -211,9 +217,13 @@ impl SignIn<'_> {
         let phone = phone(raw_phone, lang)?;
         let Some(raw_code) = raw_code else {
             let device = Device { user_agent, ip };
-            return self
-                .call_login(&phone, accepted_terms, device, lang, now, business_now)
-                .await;
+            let secret = call_secret.ok_or_else(|| code_expired(lang))?;
+            let call = Call {
+                phone: &phone,
+                secret,
+                accepted_terms,
+            };
+            return self.call_login(call, device, lang, now, business_now).await;
         };
         let code = VerificationCode::parse(raw_code)?;
         let mut tx = self.db.begin().await?;
@@ -237,15 +247,20 @@ impl SignIn<'_> {
         outcome.signed_in(lang)
     }
 
-    /// Вход по последней проверке звонком номера [phone]. Статус у провайдера спрашивается вне транзакции и не
-    /// чаще раза в [`STATUS_INTERVAL`]; ошибка провайдера — «ждём звонка». Вход и списание — в короткой транзакции
+    /// Вход по проверке звонком [call]: попытка ищется по номеру и секрету, чужой или выдуманный секрет — та же
+    /// `CLIENT_APP_CODE_EXPIRED`, что и без звонка, без обращения к провайдеру и без изменения попытки. Статус у
+    /// провайдера спрашивается вне транзакции и не чаще раза в [`STATUS_INTERVAL`]; ошибка провайдера — «ждём
+    /// звонка». Вход и списание — в короткой транзакции
     /// под блокировкой строки проверки с её перепроверкой, поэтому параллельные опросы не дадут двух входов. Если у
     /// номера есть доступы, но платить некому, вход отклоняется `CLIENT_APP_LOGIN_SUSPENDED`; если доступов нет,
     /// человек входит в пустой аккаунт за счёт платформы.
     async fn call_login(
         &self,
-        phone: &PhoneDigits,
-        accepted_terms: Option<&str>,
+        Call {
+            phone,
+            secret,
+            accepted_terms,
+        }: Call<'_>,
         device: Device<'_>,
         lang: Lang,
         now: Timestamp,
@@ -253,7 +268,7 @@ impl SignIn<'_> {
     ) -> Result<SignedIn, AppError> {
         let call = {
             let mut conn = self.db.acquire().await?;
-            codes::latest_call(&mut conn, phone).await?
+            codes::call_by_secret(&mut conn, phone, secret).await?
         };
         let call = call
             .filter(|it| it.active(now))
@@ -391,6 +406,17 @@ impl SignIn<'_> {
             session,
         })
     }
+}
+
+/// Вход звонком: номер, секрет попытки из ответа на запрос звонка и принятая версия условий.
+#[derive(Clone, Copy)]
+struct Call<'a> {
+    /// Номер, которым входят.
+    phone: &'a PhoneDigits,
+    /// Секрет попытки.
+    secret: &'a str,
+    /// Версия условий, которую человек принял сейчас.
+    accepted_terms: Option<&'a str>,
 }
 
 /// Браузер или приложение, с которого входят.
@@ -634,8 +660,47 @@ mod tests {
         accepted: Option<&str>,
         at: Timestamp,
     ) -> Result<SignedIn, AppError> {
-        s.login(MOM, code, accepted, Some("Safari"), None, Lang::Ru, at, T0)
-            .await
+        s.login(
+            MOM,
+            code,
+            None,
+            accepted,
+            Some("Safari"),
+            None,
+            Lang::Ru,
+            at,
+            T0,
+        )
+        .await
+    }
+
+    /// Вход звонком с секретом [secret] и принятой версией [accepted] в момент [at].
+    async fn by_call(
+        s: &SignIn<'_>,
+        secret: &str,
+        accepted: Option<&str>,
+        at: Timestamp,
+    ) -> Result<SignedIn, AppError> {
+        s.login(
+            MOM,
+            None,
+            Some(secret),
+            accepted,
+            Some("Safari"),
+            None,
+            Lang::Ru,
+            at,
+            T0,
+        )
+        .await
+    }
+
+    /// Запускает звонок на номер мамы в момент [at] и возвращает секрет попытки.
+    async fn call_secret(s: &SignIn<'_>, at: Timestamp) -> String {
+        match s.request_call(MOM, None, Lang::Ru, at).await.unwrap() {
+            CallRequest::Started { secret, .. } => secret,
+            CallRequest::RateLimited { .. } => panic!("лимит"),
+        }
     }
 
     async fn count(f: &ClientAppFixture, sql: &str) -> i64 {
@@ -765,7 +830,17 @@ mod tests {
             assert_eq!(requested.code(), "INVALID_PHONE");
             assert_eq!(message(requested), "Проверьте номер телефона");
             let logged = s
-                .login(raw, Some("000000"), None, None, None, Lang::Ru, T0, T0)
+                .login(
+                    raw,
+                    Some("000000"),
+                    None,
+                    None,
+                    None,
+                    None,
+                    Lang::Ru,
+                    T0,
+                    T0,
+                )
                 .await;
             assert_eq!(error_code(logged), "INVALID_PHONE");
             assert_eq!(
@@ -799,6 +874,9 @@ mod tests {
             .request_call(MOM, Some("203.0.113.7"), Lang::Ru, T0)
             .await
             .unwrap();
+        let CallRequest::Started { secret, .. } = &started else {
+            panic!("лимит");
+        };
         assert_eq!(
             started,
             CallRequest::Started {
@@ -806,6 +884,7 @@ mod tests {
                 call_phone: "78005008275".into(),
                 call_phone_html: None,
                 expires_in: CODE_TTL,
+                secret: secret.clone(),
             }
         );
         assert_eq!(
@@ -813,7 +892,9 @@ mod tests {
             [("79031234567".to_owned(), Some("203.0.113.7".to_owned()))]
         );
         calls.set_status(CallCheckStatus::Confirmed);
-        login(&s, None, Some("v1"), T0 + secs(10)).await.unwrap();
+        by_call(&s, secret, Some("v1"), T0 + secs(10))
+            .await
+            .unwrap();
         assert_eq!(
             count(&f, "SELECT count(*) FROM org_balance_journal").await,
             0
@@ -825,7 +906,7 @@ mod tests {
                 .unwrap();
         assert_eq!(row, ("CALL".into(), "SENT".into(), true));
         assert_eq!(
-            error_code(login(&s, None, Some("v1"), T0 + secs(11)).await),
+            error_code(by_call(&s, secret, Some("v1"), T0 + secs(11)).await),
             "CLIENT_APP_CODE_EXPIRED"
         );
     }
@@ -864,23 +945,23 @@ mod tests {
         f.client(org, MOM, Some("INVITED"), "Мама").await;
         let (calls, config) = (StubCallCheck::new(), config("v1"));
         let s = sign_in(&f, &calls, &config);
-        s.request_call(MOM, None, Lang::Ru, T0).await.unwrap();
+        let secret = &call_secret(&s, T0).await;
         assert_eq!(
-            error_code(login(&s, None, Some("v1"), T0 + secs(3)).await),
+            error_code(by_call(&s, secret, Some("v1"), T0 + secs(3)).await),
             "CLIENT_APP_CALL_PENDING"
         );
         calls.set_status(CallCheckStatus::Failed("TIMEOUT".into()));
         assert_eq!(
-            error_code(login(&s, None, Some("v1"), T0 + secs(4)).await),
+            error_code(by_call(&s, secret, Some("v1"), T0 + secs(4)).await),
             "CLIENT_APP_CALL_PENDING"
         );
         assert_eq!(*calls.status_requests.lock().unwrap(), 1);
         assert_eq!(
-            error_code(login(&s, None, Some("v1"), T0 + secs(6)).await),
+            error_code(by_call(&s, secret, Some("v1"), T0 + secs(6)).await),
             "CLIENT_APP_CALL_PENDING"
         );
         calls.set_status(CallCheckStatus::Confirmed);
-        login(&s, None, Some("v1"), T0 + secs(9)).await.unwrap();
+        by_call(&s, secret, Some("v1"), T0 + secs(9)).await.unwrap();
         assert_eq!(*calls.status_requests.lock().unwrap(), 3);
         let charged: Vec<(String, String)> = sqlx::query_as(
             "SELECT description, amount::text FROM org_balance_journal WHERE org_id = $1",
@@ -899,32 +980,30 @@ mod tests {
         let f = ClientAppFixture::new().await;
         let (calls, config) = (StubCallCheck::new(), config("v1"));
         let s = sign_in(&f, &calls, &config);
-        s.request_call(MOM, None, Lang::Ru, T0).await.unwrap();
+        let secret = &call_secret(&s, T0).await;
         calls.set_status(CallCheckStatus::Confirmed);
         assert_eq!(
-            error_code(login(&s, None, Some("v1"), T0 + secs(360)).await),
+            error_code(by_call(&s, secret, Some("v1"), T0 + secs(360)).await),
             "CLIENT_APP_CODE_EXPIRED"
         );
         calls.set_status(CallCheckStatus::Expired);
-        s.request_call(MOM, None, Lang::Ru, T0 + secs(420))
-            .await
-            .unwrap();
+        let secret = &call_secret(&s, T0 + secs(420)).await;
         assert_eq!(
-            error_code(login(&s, None, Some("v1"), T0 + secs(423)).await),
+            error_code(by_call(&s, secret, Some("v1"), T0 + secs(423)).await),
             "CLIENT_APP_CODE_EXPIRED"
         );
 
         calls.set_status(CallCheckStatus::Confirmed);
-        s.request_call(MOM, None, Lang::Ru, T0 + secs(490))
-            .await
-            .unwrap();
+        let secret = &call_secret(&s, T0 + secs(490)).await;
         let requests = *calls.status_requests.lock().unwrap();
         assert_eq!(
-            error_code(login(&s, None, None, T0 + secs(493)).await),
+            error_code(by_call(&s, secret, None, T0 + secs(493)).await),
             "CLIENT_APP_TERMS_REQUIRED"
         );
         calls.set_status(CallCheckStatus::Pending);
-        login(&s, None, Some("v1"), T0 + secs(494)).await.unwrap();
+        by_call(&s, secret, Some("v1"), T0 + secs(494))
+            .await
+            .unwrap();
         assert_eq!(*calls.status_requests.lock().unwrap(), requests + 1);
     }
 
@@ -937,15 +1016,46 @@ mod tests {
         f.balance(org, "-500.00").await;
         let (calls, config) = (StubCallCheck::new(), config("v1"));
         let s = sign_in(&f, &calls, &config);
-        s.request_call(MOM, None, Lang::Ru, T0).await.unwrap();
+        let secret = &call_secret(&s, T0).await;
         calls.set_status(CallCheckStatus::Confirmed);
         assert_eq!(
-            error_code(login(&s, None, Some("v1"), T0 + secs(3)).await),
+            error_code(by_call(&s, secret, Some("v1"), T0 + secs(3)).await),
             "CLIENT_APP_LOGIN_SUSPENDED"
         );
         let charges =
             "SELECT count(*) FROM org_balance_journal WHERE operation_type = 'login_verification'";
         assert_eq!(count(&f, charges).await, 0);
+    }
+
+    /// Подтверждённый звонок без секрета или с чужим секретом не даёт входа, не трогает попытку и провайдера;
+    /// чужой звонок на тот же номер не отменяет попытку мамы — она входит по своему секрету (issue #420).
+    #[tokio::test]
+    async fn call_login_requires_secret_of_attempt() {
+        let f = ClientAppFixture::new().await;
+        let (calls, config) = (StubCallCheck::new(), config("v1"));
+        let s = sign_in(&f, &calls, &config);
+        let mom = call_secret(&s, T0).await;
+        let stranger = call_secret(&s, T0 + secs(61)).await;
+        calls.set_status(CallCheckStatus::Confirmed);
+        let row = "SELECT count(*) FROM client_app_codes
+                   WHERE confirmed_at IS NOT NULL OR status_checked_at IS NOT NULL OR used_at IS NOT NULL";
+        for at in [T0 + secs(62), T0 + secs(63)] {
+            for secret in [None, Some("выдуманный")] {
+                let refused = s
+                    .login(MOM, None, secret, Some("v1"), None, None, Lang::Ru, at, T0)
+                    .await;
+                assert_eq!(error_code(refused), "CLIENT_APP_CODE_EXPIRED");
+            }
+        }
+        assert_eq!(*calls.status_requests.lock().unwrap(), 0);
+        assert_eq!(count(&f, row).await, 0);
+        by_call(&s, &mom, Some("v1"), T0 + secs(64)).await.unwrap();
+        assert_eq!(
+            error_code(by_call(&s, &mom, Some("v1"), T0 + secs(65)).await),
+            "CLIENT_APP_CODE_EXPIRED"
+        );
+        assert_eq!(*calls.status_requests.lock().unwrap(), 1);
+        assert_ne!(mom, stranger);
     }
 
     /// Доставка: нет плательщика — код не отправляется; нельзя доставить или ошибка провайдера — исход записан,

@@ -356,13 +356,22 @@ pub async fn record_outcome(
     Ok(())
 }
 
-/// Запоминает, что звонок попытки [id] запущен проверкой [check_id] провайдера: исход «отправлено».
-pub async fn call_started(tx: &mut PgConnection, id: Uuid, check_id: &str) -> Result<(), AppError> {
-    sqlx::query("UPDATE client_app_codes SET outcome = 'SENT', check_id = $2 WHERE id = $1")
-        .bind(id)
-        .bind(check_id)
-        .execute(tx)
-        .await?;
+/// Запоминает, что звонок попытки [id] запущен проверкой [check_id] провайдера и выдан с секретом [secret]: исход
+/// «отправлено», в базе — только хэш секрета.
+pub async fn call_started(
+    tx: &mut PgConnection,
+    id: Uuid,
+    check_id: &str,
+    secret: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "UPDATE client_app_codes SET outcome = 'SENT', check_id = $2, call_secret_hash = $3 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(check_id)
+    .bind(one_time_token_hash(secret))
+    .execute(tx)
+    .await?;
     Ok(())
 }
 
@@ -392,16 +401,19 @@ fn call_attempt(row: CallRow) -> CallAttempt {
     }
 }
 
-/// Последняя попытка входа звонком номера [phone] без блокировки; `None` — звонков не было.
-pub async fn latest_call(
+/// Попытка входа звонком номера [phone], выданная с секретом [secret], без блокировки; `None` — такой попытки у
+/// номера нет (секрет чужой, выдуманный или звонок не запускался).
+pub async fn call_by_secret(
     conn: &mut PgConnection,
     phone: &PhoneDigits,
+    secret: &str,
 ) -> Result<Option<CallAttempt>, AppError> {
     let row: Option<CallRow> = sqlx::query_as(&format!(
-        "SELECT {CALL_COLUMNS} FROM client_app_codes WHERE phone_digits = $1 AND channel = 'CALL'
-         ORDER BY created_at DESC, id DESC LIMIT 1"
+        "SELECT {CALL_COLUMNS} FROM client_app_codes
+         WHERE phone_digits = $1 AND channel = 'CALL' AND call_secret_hash = $2"
     ))
     .bind(phone.as_str())
+    .bind(one_time_token_hash(secret))
     .fetch_optional(conn)
     .await?;
     Ok(row.map(call_attempt))
@@ -784,7 +796,9 @@ mod tests {
         else {
             panic!("лимит");
         };
-        call_started(&mut tx, call_id, "check-1").await.unwrap();
+        call_started(&mut tx, call_id, "check-1", "secret-1")
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
         let rows: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT channel, outcome, failure_reason, check_id FROM client_app_codes ORDER BY created_at",
@@ -809,12 +823,25 @@ mod tests {
             CodeCheck::Accepted
         );
         let mut conn = db.pool.acquire().await.unwrap();
-        let call = latest_call(&mut conn, &digits("+79031234567"))
+        let call = call_by_secret(&mut conn, &digits("+79031234567"), "secret-1")
             .await
             .unwrap()
             .unwrap();
         assert_eq!(call.id, call_id);
         assert!(call.active(T0 + secs(62)));
         assert!(!call.active(T0 + secs(61) + CODE_TTL));
+        let stored: Option<String> =
+            sqlx::query_scalar("SELECT call_secret_hash FROM client_app_codes WHERE id = $1")
+                .bind(call_id)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(stored, Some(one_time_token_hash("secret-1")));
+        for (phone, secret) in [("+79031234567", "secret-2"), ("+79031234568", "secret-1")] {
+            let found = call_by_secret(&mut conn, &digits(phone), secret)
+                .await
+                .unwrap();
+            assert_eq!(found, None, "{phone} {secret}");
+        }
     }
 }

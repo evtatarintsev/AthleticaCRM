@@ -118,34 +118,10 @@ impl ClientListQuery {
         }
     }
 
-    /// Нужны ли балансы всех клиентов: фильтр по долгу и сортировка по балансу смотрят на всех, а для страницы
-    /// баланс считается только по её клиентам.
-    fn needs_all_balances(&self) -> bool {
-        self.has_debt
-            || self
-                .sort
-                .iter()
-                .any(|it| it.column == ClientSortColumn::Balance)
-    }
-
-    /// CTE балансов всех клиентов, если они нужны.
-    fn balance_cte(&self) -> &'static str {
-        if self.needs_all_balances() {
-            BAL_CTE
-        } else {
-            ""
-        }
-    }
-
     /// Блок FROM/WHERE с фильтрами, общий для страницы и счётчика, с условием справки.
     fn selection(&self) -> String {
-        let bal_join = if self.needs_all_balances() {
-            "LEFT JOIN bal b ON b.client_id = c.id"
-        } else {
-            ""
-        };
         let debt = if self.has_debt {
-            "AND COALESCE(b.balance_after, 0) < 0"
+            "AND c.balance < 0"
         } else {
             ""
         };
@@ -161,7 +137,6 @@ impl ClientListQuery {
         format!(
             "{}\n{certificate}",
             FROM_WHERE
-                .replace("/*bal-join*/", bal_join)
                 .replace("/*has-debt*/", debt)
                 .replace("/*md*/", BIRTHDAY_MD)
         )
@@ -200,20 +175,6 @@ pub fn certificate_state(valid_until: Option<Date>, today: Date) -> MedicalCerti
 const BIRTHDAY_MD: &str =
     "(EXTRACT(MONTH FROM c.birthday)::int * 100 + EXTRACT(DAY FROM c.birthday)::int)";
 
-/// Балансы главной книги по каждому клиенту организации `$1`.
-const BAL_CTE: &str = "WITH bal AS (
-    SELECT a.client_id, -SUM(p.amount) AS balance_after
-    FROM ledger_accounts a JOIN ledger_postings p ON p.account_id = a.id
-    WHERE a.org_id = $1 AND a.kind IN ('advance', 'receivable')
-    GROUP BY a.client_id
-)
-";
-
-/// Баланс одного клиента `c` — для страницы без отбора и сортировки по балансу.
-const CLIENT_BALANCE_SQL: &str = "(SELECT -COALESCE(SUM(p.amount), 0)
-   FROM ledger_accounts a JOIN ledger_postings p ON p.account_id = a.id
-  WHERE a.org_id = c.org_id AND a.client_id = c.id AND a.kind IN ('advance', 'receivable'))";
-
 /// Абонементы клиента и число неоплаченных занятий в группах филиала `$11`: действующие, «к закрытию»
 /// (то же определение, что [`ActiveStatus::close_pending`]), неактивированные.
 const MEMBERSHIPS_SQL: &str = "(SELECT COALESCE(jsonb_agg(jsonb_build_object(
@@ -240,10 +201,9 @@ const MEMBERSHIPS_SQL: &str = "(SELECT COALESCE(jsonb_agg(jsonb_build_object(
                      WHERE d.session_id = s.id AND d.client_id = c.id
                        AND d.reversed_at IS NULL)) AS unpaid_sessions";
 
-/// FROM/WHERE с фильтрами `$1`, `$3`–`$10`; присоединение балансов и условие долга подставляет
+/// FROM/WHERE с фильтрами `$1`, `$3`–`$10`; условие долга по хранимому балансу `c.balance` подставляет
 /// [`ClientListQuery::selection`].
 const FROM_WHERE: &str = "FROM clients c
-/*bal-join*/
 LEFT JOIN client_medical_certificates mc ON mc.client_id = c.id AND mc.org_id = c.org_id
 LEFT JOIN medical_certificate_settings mcs ON mcs.org_id = c.org_id
 WHERE c.org_id = $1
@@ -376,11 +336,7 @@ pub async fn client_list(
     conn: &mut PgConnection,
     query: &ClientListQuery,
 ) -> Result<ClientListResponse, AppError> {
-    let count_sql = format!(
-        "{}SELECT COUNT(*)\n{}",
-        query.balance_cte(),
-        query.selection()
-    );
+    let count_sql = format!("SELECT COUNT(*)\n{}", query.selection());
     let total: i64 = sqlx::query_scalar_with(&count_sql, filter_args(ctx, query)?)
         .fetch_one(&mut *conn)
         .await?;
@@ -418,7 +374,7 @@ fn page_sql(query: &ClientListQuery) -> String {
             let direction = if criterion.ascending { "ASC" } else { "DESC" };
             let columns: Vec<String> = match criterion.column {
                 ClientSortColumn::Name => vec!["c.name".into()],
-                ClientSortColumn::Balance => vec!["balance".into()],
+                ClientSortColumn::Balance => vec!["c.balance".into()],
                 ClientSortColumn::Birthday => vec!["c.birthday".into()],
                 ClientSortColumn::MedicalCertificate => vec!["mc.valid_until".into()],
                 ClientSortColumn::NextBirthday => {
@@ -432,11 +388,6 @@ fn page_sql(query: &ClientListQuery) -> String {
         .chain(std::iter::once("c.id ASC".to_owned()))
         .collect::<Vec<_>>()
         .join(", ");
-    let balance = if query.needs_all_balances() {
-        "COALESCE(b.balance_after, 0)"
-    } else {
-        CLIENT_BALANCE_SQL
-    };
     let memberships = if query.with_memberships {
         MEMBERSHIPS_SQL
     } else {
@@ -448,9 +399,9 @@ fn page_sql(query: &ClientListQuery) -> String {
         ""
     };
     format!(
-        "{}SELECT
+        "SELECT
             c.id, c.name, c.avatar_id, c.birthday, c.gender, c.custom_fields, c.state = 'ARCHIVED' AS archived,
-            {balance} AS balance,
+            c.balance,
             (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) ORDER BY g.name), '[]'::jsonb)
                FROM enrollments e JOIN groups g ON g.id = e.group_id
               WHERE e.client_id = c.id AND e.left_at IS NULL) AS groups,
@@ -463,7 +414,6 @@ fn page_sql(query: &ClientListQuery) -> String {
         {}
         ORDER BY {order}
         {limit}",
-        query.balance_cte(),
         query.selection(),
     )
 }
@@ -655,22 +605,18 @@ impl CertificateRow {
     }
 }
 
-/// Баланс клиента [client_id] организации [ctx] по счетам аванса и долга; нет клиента — `CLIENT_NOT_FOUND`.
+/// Хранимый баланс клиента [client_id] организации [ctx] (аванс минус долги); нет клиента — `CLIENT_NOT_FOUND`.
 pub async fn client_balance(
     ctx: &EmployeeCtx,
     conn: &mut PgConnection,
     client_id: ClientId,
 ) -> Result<Money, AppError> {
-    let balance: Option<Decimal> = sqlx::query_scalar(
-        "SELECT -COALESCE(SUM(p.amount), 0) AS balance FROM clients c
-         LEFT JOIN ledger_accounts a ON a.client_id = c.id AND a.org_id = c.org_id AND a.kind IN ('advance', 'receivable')
-         LEFT JOIN ledger_postings p ON p.account_id = a.id
-         WHERE c.id = $1 AND c.org_id = $2 GROUP BY c.id",
-    )
-    .bind(client_id)
-    .bind(ctx.org_id)
-    .fetch_optional(conn)
-    .await?;
+    let balance: Option<Decimal> =
+        sqlx::query_scalar("SELECT balance FROM clients WHERE id = $1 AND org_id = $2")
+            .bind(client_id)
+            .bind(ctx.org_id)
+            .fetch_optional(conn)
+            .await?;
     let balance =
         athletica_core::ensure_some!(balance, "CLIENT_NOT_FOUND", CLIENT_NOT_FOUND.get(ctx.lang));
     Money::from_db(balance, ctx.currency)
@@ -895,33 +841,6 @@ mod tests {
             id
         }
 
-        /// Аванс клиента [client_id] на [minor] копеек — одна корректировка главной книги.
-        async fn advance(&self, client_id: ClientId, minor: i64) {
-            sqlx::query(
-                "WITH adv AS (
-                     INSERT INTO ledger_accounts (org_id, kind, client_id) VALUES ($1, 'advance', $2) RETURNING id),
-                 adj AS (
-                     INSERT INTO ledger_accounts (org_id, kind) VALUES ($1, 'adjustment')
-                     ON CONFLICT ON CONSTRAINT uq_ledger_account_owner DO NOTHING RETURNING id),
-                 adj_id AS (
-                     SELECT id FROM adj UNION ALL
-                     SELECT id FROM ledger_accounts WHERE org_id = $1 AND kind = 'adjustment'),
-                 t AS (
-                     INSERT INTO ledger_transactions (org_id, kind, occurred_on)
-                     VALUES ($1, 'adjustment', DATE '2026-01-01') RETURNING id)
-                 INSERT INTO ledger_postings (transaction_id, account_id, amount)
-                 SELECT t.id, adv.id, -$3::numeric FROM t, adv
-                 UNION ALL
-                 SELECT t.id, (SELECT id FROM adj_id LIMIT 1), $3::numeric FROM t",
-            )
-            .bind(self.ctx.org_id)
-            .bind(client_id)
-            .bind(Decimal::new(minor, 2))
-            .execute(&self.db.pool)
-            .await
-            .unwrap();
-        }
-
         async fn contact(
             &self,
             client_id: ClientId,
@@ -1114,7 +1033,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn filters_gender_archive_debt_and_groups() {
+    async fn filters_gender_archive_and_groups() {
         let f = Fixture::new().await;
         let man = f.client_full("Муж", "MALE", None, false).await;
         let woman = f.client_full("Жен", "FEMALE", None, false).await;
@@ -1123,8 +1042,6 @@ mod tests {
         let group = f.group("Группа", f.ctx.branch_id).await;
         f.enroll(man, group).await;
         f.enroll(woman, group).await;
-        f.advance(man, -300_000).await;
-        f.advance(woman, 1_000_000).await;
 
         let by = |change: fn(&mut ClientListQuery)| {
             let mut q = query();
@@ -1134,13 +1051,6 @@ mod tests {
         assert_eq!(
             f.names(&by(|q| q.gender = Some(Gender::Female))).await,
             ["Жен"]
-        );
-        let debtors = f.page(&by(|q| q.has_debt = true)).await;
-        assert_eq!(debtors.clients.len(), 1);
-        assert_eq!(debtors.clients[0].name, "Муж");
-        assert_eq!(
-            debtors.clients[0].balance,
-            Money::new(-300_000, Currency::Rub)
         );
         assert_eq!(f.names(&by(|q| q.no_group = true)).await, ["Без группы"]);
         let mut in_group = query();
@@ -1160,22 +1070,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn balance_name_and_birthday_sorts() {
+    async fn name_and_birthday_sorts() {
         let f = Fixture::new().await;
-        let a = f.born("A", date(1990, 1, 1)).await;
-        let b = f.born("B", date(2000, 1, 1)).await;
+        f.born("A", date(1990, 1, 1)).await;
+        f.born("B", date(2000, 1, 1)).await;
         f.client("C").await;
-        f.advance(a, 1_000).await;
-        f.advance(b, 5_000).await;
-        assert_eq!(
-            f.names(&sorted(&[(ClientSortColumn::Balance, true)])).await,
-            ["C", "A", "B"]
-        );
-        assert_eq!(
-            f.names(&sorted(&[(ClientSortColumn::Balance, false)]))
-                .await,
-            ["B", "A", "C"]
-        );
         assert_eq!(
             f.names(&sorted(&[(ClientSortColumn::Name, false)])).await,
             ["C", "B", "A"]
@@ -1195,18 +1094,11 @@ mod tests {
     #[tokio::test]
     async fn composite_sort_with_directions_and_nulls_last() {
         let f = Fixture::new().await;
-        let anna = f.born("Анна", date(1990, 1, 1)).await;
-        let boris = f.born("Борис", date(1990, 1, 1)).await;
+        f.born("Анна", date(1990, 1, 1)).await;
+        f.born("Борис", date(1990, 1, 1)).await;
         f.client("Виктор").await;
         f.client("Александр").await;
-        f.advance(anna, 1_000).await;
-        f.advance(boris, 1_000).await;
         let expected = ["Анна", "Борис", "Александр", "Виктор"];
-        let by_balance = sorted(&[
-            (ClientSortColumn::Balance, false),
-            (ClientSortColumn::Name, true),
-        ]);
-        assert_eq!(f.names(&by_balance).await, expected);
         let by_birthday = sorted(&[
             (ClientSortColumn::Birthday, false),
             (ClientSortColumn::Name, true),

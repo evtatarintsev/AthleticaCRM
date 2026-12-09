@@ -1460,4 +1460,33 @@ mod tests {
         );
         assert_eq!(task_statuses(&db).await, ["COMPLETED"]);
     }
+
+    #[tokio::test]
+    async fn editing_archiving_and_restoring_keep_stored_balance() {
+        let p = crate::testing::FinanceFixture::new().await.unwrap();
+        let (ctx, id) = (&p.f.ctx, p.client);
+        p.sale(athletica_core::money::Money::new(450_000, ctx.currency))
+            .await
+            .unwrap();
+        let balance = async || -> rust_decimal::Decimal {
+            sqlx::query_scalar("SELECT balance FROM clients WHERE id = $1")
+                .bind(id)
+                .fetch_one(&p.f.db.pool)
+                .await
+                .unwrap()
+        };
+        assert_eq!(balance().await, rust_decimal::Decimal::new(-450_000, 2));
+        let mut tx = p.f.db.pool.begin().await.unwrap();
+        let mut client = active_by_id(ctx, &mut tx, id)
+            .await
+            .unwrap()
+            .with_new(ctx, &mut tx, fields("Анна Ли"))
+            .await
+            .unwrap();
+        client.save(ctx, &mut tx).await.unwrap();
+        archive(ctx, &mut tx, id).await.unwrap();
+        restore(ctx, &mut tx, id).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(balance().await, rust_decimal::Decimal::new(-450_000, 2));
+    }
 }

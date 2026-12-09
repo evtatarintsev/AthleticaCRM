@@ -198,7 +198,7 @@ pub async fn balance(
              ) ORDER BY occurred_on DESC, created_at DESC, id DESC) FROM entries WHERE change <> 0), '[]')
          ) AS response
          WHERE EXISTS ({CONNECTED_ACCESS_IDS})",
-        balance = money_json("COALESCE((SELECT SUM(change) FROM entries), 0)"),
+        balance = money_json("(SELECT balance FROM clients WHERE id = $3 AND org_id = $2)"),
         amount = money_json("change"),
     ))
     .bind(profile.account_id)

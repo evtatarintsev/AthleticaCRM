@@ -839,4 +839,140 @@ mod tests {
             ]]
         );
     }
+
+    /// Клиент [name] организации фикстуры [p] в группе фикстуры; баланс — только через главную книгу.
+    async fn member(p: &domain::testing::FinanceFixture, name: &str) -> ClientId {
+        let id = ClientId::generate();
+        sqlx::query("INSERT INTO clients (id, org_id, name, gender) VALUES ($1, $2, $3, 'MALE')")
+            .bind(id)
+            .bind(p.f.ctx.org_id)
+            .bind(name)
+            .execute(&p.f.db.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO enrollments (client_id, group_id) VALUES ($1, $2)")
+            .bind(id)
+            .bind(p.f.group_id)
+            .execute(&p.f.db.pool)
+            .await
+            .unwrap();
+        id
+    }
+
+    /// Аванс клиента [client] на видимую сумму [minor] копеек корректировкой главной книги.
+    async fn adjust(p: &domain::testing::FinanceFixture, client: ClientId, minor: i64) {
+        use domain::ledger::{LedgerOwner, RecordDetails, entries};
+        let ctx = &p.f.ctx;
+        let ledger = domain::testing::FinanceFixture::ledger().unwrap();
+        let mut tx = p.f.db.pool.begin().await.unwrap();
+        let advance = ledger
+            .account(ctx, &mut tx, LedgerOwner::Advance(client))
+            .await
+            .unwrap();
+        let adjustment = ledger
+            .account(ctx, &mut tx, LedgerOwner::Adjustment)
+            .await
+            .unwrap();
+        let amount = athletica_core::money::Money::new(minor, ctx.currency);
+        let entry = entries::adjustment(ctx, advance, adjustment, amount).unwrap();
+        ledger
+            .record(
+                ctx,
+                &mut tx,
+                &entry,
+                domain::testing::FinanceFixture::today(),
+                RecordDetails::default(),
+            )
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn debt_filter_balance_sort_card_and_roster_read_ledger_balance() {
+        use athletica_core::money::Money;
+        use domain::testing::FinanceFixture;
+
+        let p = FinanceFixture::new().await.unwrap();
+        let ctx = &p.f.ctx;
+        let rub = |minor| Money::new(minor, ctx.currency);
+        let ivan = p.client;
+        sqlx::query("INSERT INTO enrollments (client_id, group_id) VALUES ($1, $2)")
+            .bind(ivan)
+            .bind(p.f.group_id)
+            .execute(&p.f.db.pool)
+            .await
+            .unwrap();
+        p.sale(rub(450_000)).await.unwrap();
+        let anna = member(&p, "Анна").await;
+        adjust(&p, anna, 100_000).await;
+        member(&p, "Борис").await;
+        member(&p, "Алла").await;
+
+        let mut conn = p.f.db.pool.acquire().await.unwrap();
+        let today = FinanceFixture::today();
+        let page = async |conn: &mut PgConnection, change: fn(&mut ClientListQuery)| {
+            let mut query = ClientListQuery::on(today);
+            change(&mut query);
+            read::clients::client_list(ctx, conn, &query).await.unwrap()
+        };
+        let names = |response: &ClientListResponse| -> Vec<String> {
+            response.clients.iter().map(|it| it.name.clone()).collect()
+        };
+        let debtors = page(&mut conn, |q| q.has_debt = true).await;
+        assert_eq!(debtors.total, 1);
+        assert_eq!(names(&debtors), ["Иван"]);
+        assert_eq!(debtors.clients[0].balance, rub(-450_000));
+        let by_balance = |ascending| ClientSortCriterion {
+            column: ClientSortColumn::Balance,
+            ascending,
+        };
+        let mut ascending = ClientListQuery::on(today);
+        ascending.sort = vec![by_balance(true)];
+        let response = read::clients::client_list(ctx, &mut conn, &ascending)
+            .await
+            .unwrap();
+        assert_eq!(names(&response)[0], "Иван");
+        assert_eq!(names(&response)[3], "Анна");
+        ascending.sort = vec![
+            by_balance(false),
+            ClientSortCriterion {
+                column: ClientSortColumn::Name,
+                ascending: true,
+            },
+        ];
+        let response = read::clients::client_list(ctx, &mut conn, &ascending)
+            .await
+            .unwrap();
+        assert_eq!(
+            names(&response),
+            ["Анна", "Алла", "Борис", "Иван"],
+            "равные балансы — по имени"
+        );
+        assert_eq!(
+            read::clients::client_balance(ctx, &mut conn, anna)
+                .await
+                .unwrap(),
+            rub(100_000)
+        );
+        let roster = read::groups::group_roster(
+            ctx,
+            &mut conn,
+            p.f.group_id,
+            domain::testing::MembershipFixture::noon(today).unwrap(),
+        )
+        .await
+        .unwrap()
+        .clients;
+        let balance_of = |id| roster.iter().find(|it| it.id == id).unwrap().balance;
+        assert_eq!(balance_of(ivan), rub(-450_000));
+        assert_eq!(balance_of(anna), rub(100_000));
+        let ivan_row = roster.iter().find(|it| it.id == ivan).unwrap();
+        assert_eq!(
+            ivan_row.attention,
+            Some(api::generated::models::GroupClientAttention::Debt),
+            "долг по продаже без неоплаченных занятий — тоже внимание «долг»"
+        );
+        assert!(!ivan_row.can_repay);
+    }
 }

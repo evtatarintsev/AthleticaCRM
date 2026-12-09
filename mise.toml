@@ -123,9 +123,9 @@ description = "E2E на полном стенде (Playwright и фаззер AP
 run = "e2e/stand/run.sh"
 
 [tasks.check]
-description = "Проверки сервера (server/): форматирование, clippy без предупреждений, тесты nextest и check-clock"
+description = "Проверки сервера (server/): форматирование, clippy без предупреждений, тесты nextest, check-clock и check-ledger-writes"
 dir = "server"
-depends = ["check-clock"]
+depends = ["check-clock", "check-ledger-writes"]
 run = [
   "cargo fmt --all --check",
   "cargo clippy --workspace --all-targets -- -D warnings",
@@ -147,6 +147,25 @@ fi
 # CURRENT_DATE/CURRENT_TIMESTAMP ищутся заглавными, как пишется SQL: строчные current_date — обычное имя переменной в Rust
 if grep -rnE --include='*.rs' '(^|[^.:[:alnum:]_])(now|NOW)\(\)|CURRENT_(DATE|TIMESTAMP)|(clock|statement|transaction)_timestamp\(\)' domain/src read/src | grep -vE '^domain/src/(events|mail)/outbox\.rs:|^domain/src/channels\.rs:[0-9]+: +SET last_inbound_at = clock_timestamp\(\)$'; then
   echo "now()/CURRENT_DATE/CURRENT_TIMESTAMP/*_timestamp() в SQL: привяжите время от Clock параметром запроса"
+  fail=1
+fi
+exit $fail
+'''
+
+[tasks.check-ledger-writes]
+description = "Главная книга — единственная точка записи: таблицы ledger_* и хранимый баланс clients.balance пишет только domain/src/ledger/, в том числе в тестах"
+dir = "server/crates"
+run = '''
+# shortcut: построчный grep не видит SQL, разбитый по строкам (INSERT INTO clients (\n … balance), префикс public.
+# и динамические имена таблиц (UPDATE {table}); если такие появятся — сверка clients.balance с проводками в DB-тесте
+fail=0
+if grep -rnE --include='*.rs' '(INSERT INTO|UPDATE|DELETE FROM) ledger_(postings|transactions|accounts)\b' . | grep -v '^\./domain/src/ledger/'; then
+  echo "Запись в таблицы главной книги в обход domain::ledger: пишите через Ledger (record, reverse)"
+  fail=1
+fi
+# clients.balance только для чтения: пишет Ledger при записи проводок по счетам аванса и долга клиента
+if grep -rnE --include='*.rs' '(SET|,)[[:space:]]*balance[[:space:]]*=|INSERT INTO clients[[:space:]]*\([^)]*\bbalance\b' . | grep -v '^\./domain/src/ledger/'; then
+  echo "Запись clients.balance в обход domain::ledger: баланс клиента меняется только проводками главной книги"
   fail=1
 fi
 exit $fail

@@ -846,4 +846,75 @@ mod tests {
             ]})
         );
     }
+
+    #[tokio::test]
+    async fn balance_shows_adjustment_kind_and_amount_without_comment() {
+        use domain::ledger::{Ledger, LedgerOwner, RecordDetails, entries};
+
+        let fixture = ClientAppFixture::new().await;
+        let dynamo = fixture.org("Динамо", true).await;
+        let ivan = fixture.client(dynamo, MOM, Some("CONNECTED"), "Иван").await;
+        let owner = fixture.owner(dynamo).await;
+        let ledger = Ledger::new(NOW);
+        let mut tx = fixture.db.pool.begin().await.unwrap();
+        let advance = ledger
+            .account(&owner, &mut tx, LedgerOwner::Advance(ivan))
+            .await
+            .unwrap();
+        let adjustment = ledger
+            .account(&owner, &mut tx, LedgerOwner::Adjustment)
+            .await
+            .unwrap();
+        let amount = athletica_core::money::Money::new(50_000, owner.currency);
+        let entry = entries::adjustment(&owner, advance, adjustment, amount).unwrap();
+        let details = RecordDetails {
+            comment: Some("компенсация за отмену".into()),
+            ..RecordDetails::default()
+        };
+        ledger
+            .record(
+                &owner,
+                &mut tx,
+                &entry,
+                jiff::civil::date(2030, 1, 5),
+                details,
+            )
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let account = fixture.account(MOM).await;
+
+        let mut conn = fixture.db.pool.acquire().await.unwrap();
+        let response = read::clientapp::balance(
+            &ClientAppFixture::profile(&account, dynamo, ivan),
+            &mut conn,
+        )
+        .await
+        .unwrap();
+
+        let value = serde_json::to_value(&response).unwrap();
+        assert_eq!(
+            value["balance"],
+            serde_json::json!({"minorUnits": 50_000, "currency": "RUB"})
+        );
+        assert_eq!(value["unpaidSessions"], serde_json::json!(0));
+        assert_eq!(
+            value["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|it| (
+                    it["kind"].clone(),
+                    it["occurredOn"].clone(),
+                    it["amount"]["minorUnits"].clone()
+                ))
+                .collect::<Vec<_>>(),
+            vec![(
+                serde_json::json!("ADJUSTMENT"),
+                serde_json::json!("2030-01-05"),
+                serde_json::json!(50_000)
+            )]
+        );
+        assert!(!value.to_string().contains("компенсация"));
+    }
 }

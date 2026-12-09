@@ -8,7 +8,7 @@ Before reporting any task as done that touches `server/` (Rust-сервер, car
 always run from the root:
 ```bash
 export TEST_DATABASE_URL=postgres://athletica:secret@localhost:5433/postgres   # Postgres из dev/ compose
-mise run check   # cargo fmt --check, clippy -D warnings, cargo nextest run; включает check-clock
+mise run check   # cargo fmt --check, clippy -D warnings, cargo nextest run; включает check-clock и check-ledger-writes
 ```
 DB-тестам нужен `TEST_DATABASE_URL` — пользователь с правом `CREATEDB` (без переменной DB-тесты падают);
 тестам хранилища — `TEST_STORAGE_URL` (без него они пропускаются), см. `server/README.md`, «DB-тесты».
@@ -26,6 +26,12 @@ Never propose changes that fail to compile or violate the linter.
 (кроме очередей outbox `domain/src/events/outbox.rs`, `domain/src/mail/outbox.rs` и служебной отметки
 `channel_bindings.last_inbound_at`).
 Технические `created_at` / `updated_at` остаются на `DEFAULT now()` колонки.
+
+`mise run check-ledger-writes` (`check` её включает) держит единственную точку записи главной книги: таблицы
+`ledger_postings`, `ledger_transactions`, `ledger_accounts` и хранимый баланс клиента `clients.balance` пишет только
+`domain/src/ledger/` (`Ledger`), в том числе в тестах. `clients.balance` — колонка только для чтения: её обновляет
+`Ledger` в той же транзакции, что проводки; тестам, которым нужен баланс, данные готовит `Ledger` (см. `docs/ledger.md`,
+«Хранимый баланс клиента»).
 
 When touching `crm/web/` (React-фронтенд), additionally run inside `crm/web/`:
 ```bash
@@ -100,7 +106,7 @@ npm run check   # typecheck + eslint + prettier --check
 (версия Rust совпадает с `server/rust-toolchain.toml`); `cargo nextest` виден в шелле с `mise activate`,
 иначе — `mise exec -- cargo nextest …`.
 ```bash
-# Проверки сервера: fmt, clippy, все тесты, check-clock
+# Проверки сервера: fmt, clippy, все тесты, check-clock, check-ledger-writes
 mise run check
 
 # Все тесты сервера
@@ -238,7 +244,9 @@ mise run admin -- --help
 3. часть полей зависит от прав или локали.
 
 Материализованных (событийных) проекций нет и не планируется: чтение идёт
-синхронным SQL по таблицам записи.
+синхронным SQL по таблицам записи. Единственное исключение — хранимый баланс клиента `clients.balance`:
+колонка только для чтения, её синхронно обновляет главная книга (`domain::ledger`) в транзакции проводок;
+возможно потому, что журнал проводок неизменяем (`docs/ledger.md`, «Хранимый баланс клиента»).
 
 ### 2. Ошибки — `Result<_, AppError>`
 ```rust

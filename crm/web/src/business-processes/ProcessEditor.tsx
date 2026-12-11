@@ -3,17 +3,24 @@ import {
   applyNodeChanges,
   Background,
   Controls,
+  MarkerType,
+  Panel,
   ReactFlow,
   type Connection,
   type Edge,
   type NodeDimensionChange,
   type NodeTypes,
+  type ReactFlowInstance,
+  type Viewport,
+  type XYPosition,
 } from "@xyflow/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "@xyflow/react/dist/style.css";
+import { LinkIcon, PlusIcon, UnlinkIcon } from "lucide-react";
 import type { ApiClient } from "@/api/client";
 import type {
   BranchId,
+  BusinessProcessIssue,
   BusinessProcessNodeId,
   BusinessProcessNodeType,
 } from "@/api/generated/contracts";
@@ -24,18 +31,10 @@ import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/utils";
 import { apiQuery } from "@/query/queries";
 import { ProcessBlockForm } from "./ProcessBlockForms";
-import {
-  StartBlock,
-  ConditionBlock,
-  MembershipCloseBlock,
-  MembershipExtendBlock,
-  TaskCreateBlock,
-  NotificationSendBlock,
-  EmailSendBlock,
-  EndBlock,
-} from "./ProcessBlockNodes";
-import { DraftSelect, type SelectOption } from "./ProcessFormFields";
-import type { ProcessCanvas, ProcessCanvasNode } from "./processCanvas";
+import { BlockNode, type EditorNode } from "./ProcessBlockNodes";
+import type { IssueJump } from "./ProcessIssues";
+import { blockSummary } from "./ProcessBlockSummary";
+import type { ProcessCanvas } from "./processCanvas";
 import {
   canConnect,
   comparisonCount,
@@ -47,18 +46,30 @@ import {
   outputs,
   type Output,
 } from "./processEditorGraph";
-import { blockLabels, outputLabels } from "./processEditorLabels";
+import { blockIcons, blockLabels, eventLabels, outputLabels } from "./processEditorLabels";
 
 const processNodeTypes = {
-  start: StartBlock,
-  condition: ConditionBlock,
-  membership_close: MembershipCloseBlock,
-  membership_extend: MembershipExtendBlock,
-  task_create: TaskCreateBlock,
-  notification_send: NotificationSendBlock,
-  email_send: EmailSendBlock,
-  end: EndBlock,
+  start: BlockNode,
+  condition: BlockNode,
+  membership_close: BlockNode,
+  membership_extend: BlockNode,
+  task_create: BlockNode,
+  notification_send: BlockNode,
+  email_send: BlockNode,
+  end: BlockNode,
 } satisfies NodeTypes;
+
+const groups = ["events", "actions", "conditions"] as const;
+
+interface Port {
+  source: string;
+  sourceHandle: Output;
+}
+interface TargetChoice {
+  port: Port;
+  origin: HTMLElement;
+  replace: boolean;
+}
 
 interface EditorProps {
   readonly api: ApiClient;
@@ -66,7 +77,8 @@ interface EditorProps {
   readonly canvas: ProcessCanvas;
   readonly onChange: (canvas: ProcessCanvas) => void;
   readonly disabled?: boolean;
-  readonly nodeError?: { readonly id: BusinessProcessNodeId; readonly message: string } | null;
+  readonly issues?: readonly BusinessProcessIssue[];
+  readonly jump?: IssueJump | null;
 }
 
 /** Управляемая канва черновика и формы блоков для его события. */
@@ -76,19 +88,23 @@ export function ProcessEditor({
   canvas,
   onChange,
   disabled,
-  nodeError,
+  issues = [],
+  jump,
 }: EditorProps) {
   const { t } = useI18n();
-  const [selection, setSelection] = useState<{
-    id: BusinessProcessNodeId | null;
-    errorId: BusinessProcessNodeId | undefined;
-  }>({ id: null, errorId: undefined });
-  const errorId = nodeError?.id;
-  const selectedId = errorId !== selection.errorId ? (errorId ?? selection.id) : selection.id;
-  function setSelectedId(id: BusinessProcessNodeId | null) {
-    setSelection({ id, errorId });
-  }
-  const [blockType, setBlockType] = useState<BusinessProcessNodeType | null>(null);
+  const [selectedId, setSelectedId] = useState<BusinessProcessNodeId | null>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  const palette = useRef<HTMLElement>(null);
+  const settings = useRef<HTMLFieldSetElement>(null);
+  const flow = useRef<ReactFlowInstance<EditorNode> | null>(null);
+  const issueViewport = useRef<Viewport | null>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [addFrom, setAddFrom] = useState<{ port: Port; origin: HTMLElement } | null>(null);
+  const [targetChoice, setTargetChoice] = useState<TargetChoice | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [connectionError, setConnectionError] = useState(false);
   const [measurements, setMeasurements] = useState(
     new Map<string, NonNullable<NodeDimensionChange["dimensions"]>>(),
   );
@@ -98,6 +114,92 @@ export function ProcessEditor({
       eventType: canvas.eventType,
     }),
   );
+  useEffect(() => {
+    if (addFrom === null) {
+      return;
+    }
+    palette.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }, [addFrom]);
+  const focusId = jump != null && "nodeId" in jump.target ? jump.target.nodeId : null;
+  const focusedNode = canvas.nodes.find(({ id }) => id === focusId);
+  const handledJump = useRef<IssueJump | null>(null);
+  useEffect(() => {
+    if (
+      jump == null ||
+      handledJump.current === jump ||
+      disabled === true ||
+      capabilitiesQuery.data === undefined
+    ) {
+      return;
+    }
+    const { target } = jump;
+    let focusFrame = 0;
+    const frame = requestAnimationFrame(() => {
+      const node = focusedNode;
+      if (node !== undefined) {
+        setSelectedId(node.id);
+        setSettingsOpen(true);
+        setSelectedEdgeId(null);
+        const instance = flow.current;
+        if (instance !== null) {
+          void instance
+            .setCenter(node.position.x + 112, node.position.y + 60, { zoom: instance.getZoom() })
+            .then((moved) => {
+              if (moved) {
+                issueViewport.current = instance.getViewport();
+              }
+            });
+        }
+      } else {
+        setPaletteOpen(true);
+      }
+      focusFrame = requestAnimationFrame(() => {
+        const card =
+          node === undefined
+            ? null
+            : editor.current?.querySelector<HTMLElement>(`[data-process-node="${node.id}"]`);
+        let control: HTMLElement | null | undefined;
+        switch (target.kind) {
+          case "field": {
+            const fields = Array.from(
+              settings.current?.querySelectorAll<HTMLElement>(
+                "[data-process-field]:not(:disabled)",
+              ) ?? [],
+            );
+            const findField = (path: string) =>
+              fields.find((field) => field.dataset["processField"] === path);
+            let path = target.path;
+            control = findField(path);
+            if (control === undefined && /\.comparison\.(operator|value)$/.test(path)) {
+              control = findField(path.replace(/(operator|value)$/, "field"));
+            }
+            while (control === undefined && path.includes(".")) {
+              path = path.slice(0, path.lastIndexOf("."));
+              control = findField(path);
+            }
+            break;
+          }
+          case "output":
+            control = card?.querySelector<HTMLElement>(`[data-process-output="${target.output}"]`);
+            break;
+          case "start":
+            control = (card ?? palette.current)?.querySelector<HTMLElement>("[data-process-start]");
+            break;
+          case "palette":
+            control = palette.current;
+            break;
+          case "node":
+            break;
+        }
+        handledJump.current = jump;
+        (control ?? card?.querySelector("button") ?? palette.current)?.focus();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(focusFrame);
+    };
+  }, [jump, disabled, focusedNode, capabilitiesQuery.data]);
   const capabilities = capabilitiesQuery.data?.selectedEvent;
   if (capabilitiesQuery.isPending) {
     return <Skeleton className="h-96 w-full" />;
@@ -108,17 +210,15 @@ export function ProcessEditor({
   const editing = disabled !== true;
 
   const selected = canvas.nodes.find((node) => node.id === selectedId);
-  const hasStart = canvas.nodes.some(({ data }) => data.block.type === "start");
-  const addOptions = capabilities.nodeTypes
-    .filter((type) => type !== "start" || !hasStart)
-    .map((type) => ({ value: type, label: t(blockLabels[type]) }));
-  const blockOptions = canvas.nodes.map((node, index) => ({
-    value: node.id,
-    label: t("businessProcesses.blockOption", {
-      number: index + 1,
-      name: t(blockLabels[node.data.block.type]),
-    }),
-  }));
+  const starts = canvas.nodes.filter(({ data }) => data.block.type === "start");
+  const primaryStart = starts.find(({ id }) => id === canvas.startNodeId);
+  const nodeLabel = (node: ProcessCanvas["nodes"][number]) =>
+    t(
+      node.data.block.type === "start"
+        ? eventLabels[canvas.eventType]
+        : blockLabels[node.data.block.type],
+    );
+  const selectedEdge = canvas.edges.find((edge) => edge.id === selectedEdgeId);
   const totalComparisons = canvas.nodes.reduce(
     (total, { data }) =>
       total + (data.block.type === "condition" ? comparisonCount(data.block.condition) : 0),
@@ -137,63 +237,426 @@ export function ProcessEditor({
     return fits;
   }
 
-  function connect(source: BusinessProcessNodeId, sourceHandle: Output, target: string | null) {
-    const edges = canvas.edges.filter(
-      (edge) => edge.source !== source || edge.sourceHandle !== sourceHandle,
+  function edgeAt(port: Port) {
+    return canvas.edges.find(
+      (edge) => edge.source === port.source && edge.sourceHandle === port.sourceHandle,
     );
+  }
+
+  function without(port: Port) {
+    return canvas.edges.filter(
+      (edge) => edge.source !== port.source || edge.sourceHandle !== port.sourceHandle,
+    );
+  }
+
+  function validLink(port: Port, target: string, replace: boolean) {
+    return (
+      (replace || edgeAt(port) === undefined) &&
+      canConnect({ ...canvas, edges: without(port) }, { ...port, target })
+    );
+  }
+
+  function changeLink(port: Port, target: string | null, replace: boolean) {
+    if (target !== null && !validLink(port, target, replace)) {
+      setConnectionError(true);
+      return false;
+    }
+    const edges = without(port);
     if (target !== null) {
-      const link = { source, sourceHandle, target };
-      if (!canConnect(canvas, link)) {
+      edges.push({ id: `${port.source}:${port.sourceHandle}`, ...port, target });
+    }
+    if (!update({ ...canvas, edges })) {
+      return false;
+    }
+    setConnectionError(false);
+    return true;
+  }
+
+  function portOf(edge: Pick<Edge, "source" | "sourceHandle">): Port | undefined {
+    const source = canvas.nodes.find((node) => node.id === edge.source);
+    const sourceHandle =
+      source !== undefined
+        ? outputs(source.data.block.type).find((output) => output === edge.sourceHandle)
+        : undefined;
+    return sourceHandle === undefined ? undefined : { source: edge.source, sourceHandle };
+  }
+
+  function selectBlock(id: BusinessProcessNodeId) {
+    setSelectedEdgeId(null);
+    setSelectedId(id);
+    setSettingsOpen(true);
+  }
+
+  function chooseBlock(id: BusinessProcessNodeId) {
+    if (targetChoice !== null) {
+      if (changeLink(targetChoice.port, id, targetChoice.replace)) {
+        setTargetChoice(null);
+        selectBlock(id);
+      }
+    } else {
+      selectBlock(id);
+    }
+  }
+
+  function beginLink(port: Port, origin: HTMLElement, replace: boolean) {
+    setAddFrom(null);
+    setConnectionError(false);
+    setTargetChoice({ port, origin, replace });
+  }
+
+  function removeBlock(id: BusinessProcessNodeId) {
+    if (
+      update({
+        ...canvas,
+        nodes: canvas.nodes.filter((node) => node.id !== id),
+        edges: canvas.edges.filter((edge) => edge.source !== id && edge.target !== id),
+      }) &&
+      selectedId === id
+    ) {
+      setSelectedId(null);
+    }
+  }
+
+  function addBlock(type: BusinessProcessNodeType) {
+    if (canvas.nodes.length >= MAX_NODES) {
+      return;
+    }
+    const block = newBlock(type);
+    const source = canvas.nodes.find((node) => node.id === addFrom?.port.source);
+    const rect = surface.current?.getBoundingClientRect();
+    let position: XYPosition = { x: 40, y: 40 };
+    if (source !== undefined) {
+      const branchOffset =
+        addFrom?.port.sourceHandle === "onFalse"
+          ? 128
+          : addFrom?.port.sourceHandle === "onTrue"
+            ? -128
+            : 0;
+      position = {
+        x: source.position.x + branchOffset,
+        y: source.position.y + (measurements.get(source.id)?.height ?? 110) + 52,
+      };
+    } else if (rect !== undefined && flow.current !== null) {
+      position = flow.current.screenToFlowPosition({
+        x: rect.left + rect.width * 0.2,
+        y: rect.top + 44,
+      });
+    }
+    while (
+      canvas.nodes.some(
+        (node) =>
+          position.x < node.position.x + 240 &&
+          position.x + 240 > node.position.x &&
+          position.y < node.position.y + (measurements.get(node.id)?.height ?? 110) + 16 &&
+          position.y + 126 > node.position.y,
+      )
+    ) {
+      position = { x: position.x, y: position.y + 136 };
+    }
+    const next = {
+      ...canvas,
+      nodes: [...canvas.nodes, { id: block.id, type: block.type, data: { block }, position }],
+      startNodeId: type === "start" ? block.id : canvas.startNodeId,
+    };
+    if (addFrom !== null && type !== "start") {
+      const { port } = addFrom;
+      const link = { ...port, target: block.id };
+      if (edgeAt(port) !== undefined || !canConnect(next, link)) {
         return;
       }
-      edges.push({ id: `${source}:${sourceHandle}`, ...link });
+      next.edges = [...canvas.edges, { id: `${port.source}:${port.sourceHandle}`, ...link }];
     }
-    update({ ...canvas, edges });
+    if (update(next)) {
+      setAddFrom(null);
+      setPaletteOpen(false);
+      selectBlock(block.id);
+      if (rect !== undefined && flow.current !== null && rect.width > 0) {
+        const point = flow.current.flowToScreenPosition(position);
+        if (point.x < rect.left || point.x + 224 > rect.right || point.y + 126 > rect.bottom) {
+          void flow.current.setCenter(position.x + 112, position.y + 60, {
+            zoom: flow.current.getZoom(),
+          });
+        }
+      }
+    }
   }
 
-  function connectOnCanvas(connection: Connection) {
-    const source = canvas.nodes.find((node) => node.id === connection.source);
-    const output =
-      source === undefined
-        ? undefined
-        : outputs(source.data.block.type).find(
-            (candidate) => candidate === connection.sourceHandle,
-          );
-    if (source !== undefined && output !== undefined) {
-      connect(source.id, output, connection.target);
-    }
+  function outlet(node: ProcessCanvas["nodes"][number], output: Output) {
+    const port = { source: node.id, sourceHandle: output };
+    const edge = edgeAt(port);
+    const missing = edge !== undefined && !canvas.nodes.some(({ id }) => id === edge.target);
+    const branch = t(outputLabels[output]);
+    const address = { name: nodeLabel(node), branch };
+    return (
+      <>
+        {output !== "next" && <span className="block text-xs text-muted-foreground">{branch}</span>}
+        {missing && (
+          <span className="block text-xs text-destructive">
+            {t("businessProcesses.missingTarget")}
+          </span>
+        )}
+        {editing && edge !== undefined && !missing && (
+          <button
+            type="button"
+            className="nodrag nopan text-xs text-primary underline"
+            data-process-output={output}
+            aria-label={t("businessProcesses.edge", address)}
+            onClick={(event) => {
+              event.stopPropagation();
+              setSelectedId(null);
+              setSelectedEdgeId(edge.id);
+            }}
+          >
+            <LinkIcon aria-hidden className="size-3" />
+          </button>
+        )}
+        {editing && (edge === undefined || missing) && (
+          <div className="nodrag nopan inline-flex gap-1">
+            {missing ? (
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="outline"
+                aria-label={t("businessProcesses.resetOutput", address)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  changeLink(port, null, true);
+                }}
+              >
+                <UnlinkIcon />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="outline"
+                disabled={canvas.nodes.length >= MAX_NODES}
+                aria-label={t("businessProcesses.addAtOutput", address)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setTargetChoice(null);
+                  setAddFrom({ port, origin: event.currentTarget });
+                  setPaletteOpen(true);
+                }}
+              >
+                <PlusIcon />
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="outline"
+              data-process-output={output}
+              aria-label={t("businessProcesses.chooseTarget", address)}
+              onClick={(event) => {
+                event.stopPropagation();
+                beginLink(port, event.currentTarget, missing);
+              }}
+            >
+              <LinkIcon />
+            </Button>
+          </div>
+        )}
+      </>
+    );
   }
+
+  const selectedPort = selectedEdge === undefined ? undefined : portOf(selectedEdge);
 
   return (
-    <div className="space-y-3">
+    <div
+      ref={editor}
+      className="space-y-3"
+      onKeyDownCapture={(event) => {
+        if (event.key === "Escape" && (targetChoice !== null || addFrom !== null)) {
+          event.stopPropagation();
+          const origin = targetChoice?.origin ?? addFrom?.origin;
+          setTargetChoice(null);
+          setAddFrom(null);
+          setPaletteOpen(false);
+          setConnectionError(false);
+          origin?.focus();
+        }
+      }}
+    >
       {sizeExceeded && <FormAlert message={t("businessProcesses.definitionSizeLimit")} />}
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
-        <div className="h-[32rem] min-w-0 overflow-hidden rounded-lg border bg-background">
-          <ReactFlow<ProcessCanvasNode>
-            nodes={canvas.nodes.map((node, index) => {
+      {connectionError && <FormAlert message={t("businessProcesses.invalidTarget")} />}
+      <div className="flex flex-wrap gap-2 xl:hidden">
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={paletteOpen}
+          onClick={() => {
+            setAddFrom(null);
+            setPaletteOpen(!paletteOpen);
+          }}
+        >
+          {t("businessProcesses.palette")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={settingsOpen}
+          onClick={() => {
+            setSettingsOpen(!settingsOpen);
+          }}
+        >
+          {t("businessProcesses.editorSettings")}
+        </Button>
+      </div>
+      <div className="grid items-start gap-3 xl:grid-cols-[11rem_minmax(0,1fr)_minmax(17rem,21rem)]">
+        <aside
+          ref={palette}
+          tabIndex={-1}
+          aria-label={t("businessProcesses.palette")}
+          className={cn("space-y-3 rounded-lg border p-3", !paletteOpen && "hidden xl:block")}
+        >
+          {addFrom !== null && (
+            <p className="text-sm font-medium">{t(outputLabels[addFrom.port.sourceHandle])}</p>
+          )}
+          {groups.map((group) => (
+            <fieldset
+              key={group}
+              disabled={!editing || canvas.nodes.length >= MAX_NODES}
+              className="space-y-1"
+            >
+              <legend className="pb-1 text-xs font-medium text-muted-foreground">
+                {t(`businessProcesses.${group}`)}
+              </legend>
+              {capabilities.nodeTypes
+                .filter(
+                  (type) =>
+                    type !== "start" &&
+                    (type === "end"
+                      ? "events"
+                      : type === "condition"
+                        ? "conditions"
+                        : "actions") === group,
+                )
+                .map((type) => {
+                  const Icon = blockIcons[type];
+                  return (
+                    <Button
+                      key={type}
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto w-full justify-start whitespace-normal text-left"
+                      onClick={() => {
+                        addBlock(type);
+                      }}
+                    >
+                      <Icon aria-hidden />
+                      {t(blockLabels[type])}
+                    </Button>
+                  );
+                })}
+              {group === "events" && starts.length === 0 && addFrom === null && (
+                <Button
+                  data-process-start
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    addBlock("start");
+                  }}
+                >
+                  {t("businessProcesses.restoreStart")}
+                </Button>
+              )}
+            </fieldset>
+          ))}
+          {canvas.nodes.length >= MAX_NODES && (
+            <p className="text-sm text-muted-foreground">
+              {t("businessProcesses.nodeLimit", { max: MAX_NODES })}
+            </p>
+          )}
+        </aside>
+        <div
+          ref={surface}
+          className="h-[32rem] min-w-0 overflow-hidden rounded-lg border bg-background"
+        >
+          <ReactFlow<EditorNode>
+            onInit={(instance) => {
+              flow.current = instance;
+            }}
+            nodes={canvas.nodes.map((node) => {
               const broken = outputs(node.data.block.type).some((output) => {
-                const edge = canvas.edges.find(
-                  (edge) => edge.source === node.id && edge.sourceHandle === output,
-                );
+                const edge = edgeAt({ source: node.id, sourceHandle: output });
                 return edge === undefined || !canConnect(canvas, edge);
               });
-              const name = blockOptions[index]?.label ?? t(blockLabels[node.data.block.type]);
+              const name = nodeLabel(node);
               const block = node.data.block;
               const invalidComparison =
                 block.type === "condition" &&
                 hasInvalidComparison(block.condition, capabilities.comparisonFields);
-              const incomplete = hasMissingSettings(block);
-              const error =
-                nodeError?.id === node.id
-                  ? nodeError.message
-                  : invalidComparison
-                    ? t("businessProcesses.condition.invalidComparison")
-                    : incomplete
-                      ? t("businessProcesses.blockSettingsIncomplete")
-                      : null;
+              const highlighted = issues.some(
+                ({ target }) => "nodeId" in target && target.nodeId === node.id,
+              );
+              const error = invalidComparison
+                ? t("businessProcesses.condition.invalidComparison")
+                : hasMissingSettings(block)
+                  ? t("businessProcesses.blockSettingsIncomplete")
+                  : null;
               return {
                 ...node,
-                data: { ...node.data, hasError: error !== null, missingTransition: broken },
+                data: {
+                  block,
+
+                  summary: blockSummary(block, t),
+                  hasError: error !== null || highlighted,
+                  missingTransition: broken,
+                  candidate:
+                    targetChoice !== null &&
+                    validLink(targetChoice.port, node.id, targetChoice.replace),
+                  chooseBlock: (
+                    <button
+                      type="button"
+                      className="nodrag nopan text-left"
+                      aria-label={
+                        targetChoice === null ? name : t("businessProcesses.target", { name })
+                      }
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        chooseBlock(node.id);
+                      }}
+                    >
+                      {name}
+                    </button>
+                  ),
+                  repairStart: editing &&
+                    block.type === "start" &&
+                    primaryStart?.id !== node.id && (
+                      <div className="nodrag nopan mt-2 flex flex-wrap gap-1">
+                        <Button
+                          data-process-start
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          onClick={() => {
+                            update({ ...canvas, startNodeId: node.id });
+                          }}
+                        >
+                          {t("businessProcesses.assignStart")}
+                        </Button>
+                        {primaryStart !== undefined && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            onClick={() => {
+                              removeBlock(node.id);
+                            }}
+                          >
+                            {t("businessProcesses.removeExtraStart")}
+                          </Button>
+                        )}
+                      </div>
+                    ),
+                  outlet: (output: Output) => outlet(node, output),
+                  canDragFrom: (sourceHandle: Output) =>
+                    editing && edgeAt({ source: node.id, sourceHandle }) === undefined,
+                },
                 selected: node.id === selected?.id,
                 ariaLabel:
                   error === null
@@ -203,26 +666,43 @@ export function ProcessEditor({
                     : t("businessProcesses.blockError", { name, error }),
                 className: cn(
                   node.className,
-                  error !== null
+                  error !== null || highlighted
                     ? "rounded-lg ring-2 ring-destructive"
                     : broken && "rounded-lg ring-1 ring-amber-500",
                 ),
                 measured: measurements.get(node.id) ?? {},
               };
             })}
-            edges={canvas.edges.map((edge) => {
-              const output = outputs("condition").find((output) => output === edge.sourceHandle);
-              return output === undefined
-                ? edge
-                : {
-                    ...edge,
-                    label: t(outputLabels[output]),
-                    ariaLabel: t(outputLabels[output]),
-                  };
+            edges={canvas.edges.flatMap((edge) => {
+              const port = portOf(edge);
+              const source = canvas.nodes.find(({ id }) => id === edge.source);
+              if (
+                port === undefined ||
+                source === undefined ||
+                !canvas.nodes.some(({ id }) => id === edge.target)
+              ) {
+                return [];
+              }
+              const branch = t(outputLabels[port.sourceHandle]);
+              return [
+                {
+                  ...edge,
+                  label: port.sourceHandle === "next" ? undefined : branch,
+                  ariaLabel: t("businessProcesses.edge", { branch, name: nodeLabel(source) }),
+                  markerEnd: { type: MarkerType.ArrowClosed },
+                  selected: edge.id === selectedEdgeId,
+                  focusable: editing,
+                  interactionWidth: 12,
+                  className:
+                    edge.id === selectedEdgeId
+                      ? "[&>path.react-flow__edge-path]:!stroke-primary"
+                      : "",
+                },
+              ];
             })}
             nodeTypes={processNodeTypes}
             {...(canvas.viewport === null ? {} : { defaultViewport: canvas.viewport })}
-            deleteKeyCode={null}
+            deleteKeyCode={editing ? ["Backspace", "Delete"] : null}
             nodesDraggable={editing}
             {...(editing ? {} : { panActivationKeyCode: null, zoomActivationKeyCode: null })}
             panOnDrag={editing}
@@ -230,26 +710,58 @@ export function ProcessEditor({
             zoomOnPinch={editing}
             zoomOnDoubleClick={editing}
             nodesConnectable={editing}
+            connectOnClick={false}
             edgesReconnectable={false}
-            edgesFocusable={false}
-            isValidConnection={(link: Connection | Edge) => canConnect(canvas, link)}
-            onConnect={connectOnCanvas}
+            isValidConnection={(link: Connection | Edge) => {
+              const port = portOf(link);
+              return port !== undefined && validLink(port, link.target, false);
+            }}
+            onConnect={(link) => {
+              const port = portOf(link);
+              if (port !== undefined) {
+                changeLink(port, link.target, false);
+              }
+            }}
+            onBeforeDelete={({ edges }) => {
+              const edge = edges.find(({ id }) => id === selectedEdgeId);
+              const port = edge === undefined ? undefined : portOf(edge);
+              if (port !== undefined) {
+                changeLink(port, null, true);
+                setSelectedEdgeId(null);
+              }
+              return Promise.resolve(false);
+            }}
+            onEdgesChange={(changes) => {
+              const change = changes.find((change) => change.type === "select" && change.selected);
+              if (change?.type === "select") {
+                setSelectedId(null);
+                setSelectedEdgeId(change.id);
+              } else if (
+                changes.some((change) => change.type === "select" && change.id === selectedEdgeId)
+              ) {
+                setSelectedEdgeId(null);
+              }
+            }}
+            onEdgeClick={(_, edge) => {
+              setSelectedId(null);
+              setSelectedEdgeId(edge.id);
+            }}
             onNodesChange={(changes) => {
               const selection = changes.find(
                 (change) => change.type === "select" && change.selected,
               );
-              if (selection?.type === "select") {
-                setSelectedId(canvas.nodes.find((node) => node.id === selection.id)?.id ?? null);
-              } else if (
-                changes.some((change) => change.type === "select" && change.id === selectedId)
-              ) {
-                setSelectedId(null);
+              const node =
+                selection?.type === "select"
+                  ? canvas.nodes.find(({ id }) => id === selection.id)
+                  : undefined;
+              if (node !== undefined && targetChoice === null) {
+                selectBlock(node.id);
               }
-              const measurements = changes.filter((change) => change.type === "dimensions");
-              if (measurements.length > 0) {
+              const dimensions = changes.filter((change) => change.type === "dimensions");
+              if (dimensions.length > 0) {
                 setMeasurements((previous) => {
                   const next = new Map(previous);
-                  for (const change of measurements) {
+                  for (const change of dimensions) {
                     if (change.dimensions !== undefined) {
                       next.set(change.id, change.dimensions);
                     }
@@ -263,9 +775,25 @@ export function ProcessEditor({
               }
             }}
             onNodeClick={(_, node) => {
-              setSelectedId(node.id);
+              chooseBlock(node.data.block.id);
             }}
-            onMoveEnd={(_, viewport) => {
+            onPaneClick={() => {
+              if (targetChoice === null) {
+                setSelectedId(null);
+                setSelectedEdgeId(null);
+              }
+            }}
+            onMoveEnd={(event, viewport) => {
+              const transient = issueViewport.current;
+              issueViewport.current = null;
+              if (
+                event == null &&
+                transient?.x === viewport.x &&
+                transient.y === viewport.y &&
+                transient.zoom === viewport.zoom
+              ) {
+                return;
+              }
               const previous = canvas.viewport;
               if (
                 editing &&
@@ -287,72 +815,51 @@ export function ProcessEditor({
           >
             <Background />
             {editing && <Controls showInteractive={false} />}
+            {editing && selectedPort !== undefined && (
+              <Panel position="bottom-right" className="flex flex-wrap gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={(event) => {
+                    beginLink(selectedPort, event.currentTarget, true);
+                  }}
+                >
+                  {t("businessProcesses.redirect")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (changeLink(selectedPort, null, true)) {
+                      setSelectedEdgeId(null);
+                    }
+                  }}
+                >
+                  {t("businessProcesses.removeEdge")}
+                </Button>
+              </Panel>
+            )}
           </ReactFlow>
         </div>
-
-        <fieldset disabled={!editing} className="min-w-0 space-y-3 rounded-lg border p-3">
+        <fieldset
+          ref={settings}
+          disabled={!editing}
+          className={cn(
+            "min-w-0 space-y-3 rounded-lg border p-3",
+            !settingsOpen && "hidden xl:block",
+          )}
+        >
           <legend className="px-1 text-sm font-medium">
             {t("businessProcesses.editorSettings")}
           </legend>
-          {canvas.nodes.length < MAX_NODES ? (
-            <div className="space-y-2">
-              <DraftSelect
-                label={t("businessProcesses.blockType")}
-                value={blockType}
-                options={addOptions}
-                onChange={setBlockType}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!addOptions.some(({ value }) => value === blockType)}
-                onClick={() => {
-                  if (blockType === null) {
-                    return;
-                  }
-                  const block = newBlock(blockType);
-                  const last = canvas.nodes.at(-1)?.position;
-                  const position =
-                    last === undefined ? { x: 40, y: 40 } : { x: last.x, y: last.y + 120 };
-                  if (
-                    update({
-                      ...canvas,
-                      nodes: [
-                        ...canvas.nodes,
-                        { id: block.id, type: block.type, data: { block }, position },
-                      ],
-                      startNodeId: block.type === "start" ? block.id : canvas.startNodeId,
-                    })
-                  ) {
-                    setBlockType(null);
-                    setSelectedId(block.id);
-                  }
-                }}
-              >
-                {t("businessProcesses.addBlock")}
-              </Button>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {t("businessProcesses.nodeLimit", { max: MAX_NODES })}
-            </p>
-          )}
-          <DraftSelect
-            label={t("businessProcesses.selectedBlock")}
-            value={selected?.id ?? null}
-            options={blockOptions}
-            onChange={setSelectedId}
-          />
           {selected !== undefined && (
-            <div className="space-y-3 border-t pt-3" key={selected.id}>
-              {nodeError?.id === selected.id ? (
-                <FormAlert message={nodeError.message} />
-              ) : (
-                hasMissingSettings(selected.data.block) && (
-                  <p className="text-sm text-muted-foreground">
-                    {t("businessProcesses.blockSettingsIncomplete")}
-                  </p>
-                )
+            <div className="space-y-3" key={selected.id}>
+              {hasMissingSettings(selected.data.block) && (
+                <p className="text-sm text-muted-foreground">
+                  {t("businessProcesses.blockSettingsIncomplete")}
+                </p>
               )}
               <ProcessBlockForm
                 api={api}
@@ -369,127 +876,22 @@ export function ProcessEditor({
                   });
                 }}
               />
-              {outputs(selected.data.block.type).length > 0 && (
-                <fieldset className="space-y-2 border-t pt-2">
-                  <legend className="pr-1 text-sm font-medium">
-                    {t("businessProcesses.connectBlocks")}
-                  </legend>
-                  {outputs(selected.data.block.type).map((output) => {
-                    const edge = canvas.edges.find(
-                      (edge) => edge.source === selected.id && edge.sourceHandle === output,
-                    );
-                    const options = blockOptions.filter(({ value }) =>
-                      canConnect(canvas, {
-                        source: selected.id,
-                        sourceHandle: output,
-                        target: value,
-                      }),
-                    );
-                    const target =
-                      options.find((option) => option.value === edge?.target)?.value ?? null;
-                    return (
-                      <ConnectionField
-                        key={output}
-                        hasEdge={edge !== undefined}
-                        label={t(outputLabels[output])}
-                        target={target}
-                        options={options}
-                        error={
-                          target === null
-                            ? t(
-                                edge === undefined
-                                  ? "businessProcesses.unconnected"
-                                  : "businessProcesses.invalidConnection",
-                              )
-                            : null
-                        }
-                        onConnect={(target) => {
-                          connect(selected.id, output, target);
-                        }}
-                      />
-                    );
-                  })}
-                </fieldset>
+              {selected.data.block.type !== "start" && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  onClick={() => {
+                    removeBlock(selected.id);
+                  }}
+                >
+                  {t("businessProcesses.removeBlock")}
+                </Button>
               )}
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={() => {
-                  if (
-                    update({
-                      ...canvas,
-                      startNodeId: canvas.startNodeId === selected.id ? null : canvas.startNodeId,
-                      nodes: canvas.nodes.filter((node) => node.id !== selected.id),
-                      edges: canvas.edges.filter(
-                        (edge) => edge.source !== selected.id && edge.target !== selected.id,
-                      ),
-                    })
-                  ) {
-                    setSelectedId(null);
-                  }
-                }}
-              >
-                {t("businessProcesses.removeBlock")}
-              </Button>
             </div>
           )}
         </fieldset>
       </div>
-    </div>
-  );
-}
-
-function ConnectionField({
-  label,
-  target,
-  hasEdge,
-  options,
-  error,
-  onConnect,
-}: {
-  readonly label: string;
-  readonly target: BusinessProcessNodeId | null;
-  readonly hasEdge: boolean;
-  readonly options: readonly SelectOption<BusinessProcessNodeId>[];
-  readonly error: string | null;
-  readonly onConnect: (target: BusinessProcessNodeId | null) => void;
-}) {
-  const { t } = useI18n();
-  const [pending, setPending] = useState<{
-    target: BusinessProcessNodeId | null;
-    choice: BusinessProcessNodeId | null;
-  } | null>(null);
-  const choice = pending?.target === target ? pending.choice : target;
-  const unchanged = choice === target && (target !== null || !hasEdge);
-  return (
-    <div className="space-y-1">
-      <DraftSelect
-        label={label}
-        value={choice}
-        options={options}
-        emptyLabel={t("businessProcesses.unconnected")}
-        invalid={error !== null}
-        onChange={(choice) => {
-          setPending({ target, choice });
-        }}
-      />
-      {error !== null && <p className="text-xs text-destructive">{error}</p>}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-label={t("businessProcesses.applyConnection", { branch: label })}
-        disabled={
-          unchanged || (choice !== null && !options.some((option) => option.value === choice))
-        }
-        onClick={() => {
-          setPending(null);
-          onConnect(choice);
-        }}
-      >
-        {t("businessProcesses.applyTransition")}
-      </Button>
     </div>
   );
 }

@@ -7,41 +7,28 @@ import {
   type BusinessProcessDraftComparison,
   type BusinessProcessDraftCondition,
   type BusinessProcessEventCapabilities,
-  type BusinessProcessMembershipState,
 } from "@/api/generated/contracts";
 import { Button } from "@/components/ui/button";
-import { useI18n, type PlainMessageKey } from "@/i18n/context";
+import { useI18n } from "@/i18n/context";
 import { DraftNumber, DraftSelect } from "./ProcessFormFields";
 import { comparisonIssues, MAX_COMPARISONS, MAX_CONDITION_DEPTH } from "./processEditorGraph";
-import { fieldLabels, operatorLabels } from "./processEditorLabels";
+import {
+  fieldLabels,
+  operatorLabels,
+  membershipStateLabels,
+  termLabels,
+  freezeLabels,
+} from "./processEditorLabels";
 
 type Group = Extract<BusinessProcessDraftCondition, { type: "all" | "any" }>;
 
-const membershipStateLabels: Record<BusinessProcessMembershipState, PlainMessageKey> = {
-  INACTIVE: "membership.phase.inactive",
-  ACTIVE: "businessProcesses.condition.membershipActive",
-  CLOSED: "membership.phase.closed",
-  REVOKED: "membership.phase.revoked",
-};
-
-const termLabels: Record<keyof typeof TermPositionSchema.enum, PlainMessageKey> = {
-  NOT_STARTED: "businessProcesses.condition.term.notStarted",
-  IN_TERM: "businessProcesses.condition.term.inTerm",
-  EXPIRED: "membership.expired",
-};
-
-const freezeLabels: Record<keyof typeof BusinessProcessFreezeStateSchema.enum, PlainMessageKey> = {
-  NONE: "businessProcesses.condition.freeze.none",
-  SCHEDULED: "businessProcesses.condition.freeze.scheduled",
-  ACTIVE: "businessProcesses.condition.freeze.active",
-  EXPIRED: "membership.unfreezeReason.EXPIRED",
-};
-
 function ComparisonValue({
+  path,
   type,
   value,
   onChange,
 }: {
+  readonly path: string;
   readonly type: BusinessProcessComparisonValueType;
   readonly value: BusinessProcessComparisonValue | null;
   readonly onChange: (value: BusinessProcessComparisonValue | null) => void;
@@ -52,6 +39,7 @@ function ComparisonValue({
     case "number":
       return (
         <DraftNumber
+          path={path}
           label={label}
           value={value?.type === type ? value.value : null}
           min={0}
@@ -64,6 +52,7 @@ function ComparisonValue({
     case "boolean":
       return (
         <DraftSelect
+          path={path}
           label={label}
           value={value?.type === type ? String(value.value) : null}
           options={[
@@ -78,6 +67,7 @@ function ComparisonValue({
     case "membership_state":
       return (
         <DraftSelect
+          path={path}
           label={label}
           value={value?.type === type ? value.value : null}
           options={BusinessProcessMembershipStateSchema.options.map((state) => ({
@@ -92,6 +82,7 @@ function ComparisonValue({
     case "term_position":
       return (
         <DraftSelect
+          path={path}
           label={label}
           value={value?.type === type ? value.value : null}
           options={TermPositionSchema.options.map((position) => ({
@@ -106,6 +97,7 @@ function ComparisonValue({
     case "freeze_state":
       return (
         <DraftSelect
+          path={path}
           label={label}
           value={value?.type === type ? value.value : null}
           options={BusinessProcessFreezeStateSchema.options.map((state) => ({
@@ -121,10 +113,12 @@ function ComparisonValue({
 }
 
 function ComparisonForm({
+  path,
   comparison,
   fields,
   onChange,
 }: {
+  readonly path: string;
   readonly comparison: BusinessProcessDraftComparison;
   readonly fields: BusinessProcessEventCapabilities["comparisonFields"];
   readonly onChange: (comparison: BusinessProcessDraftComparison) => void;
@@ -138,6 +132,7 @@ function ComparisonForm({
   return (
     <div className="space-y-2">
       <DraftSelect
+        path={`${path}.field`}
         label={t("businessProcesses.condition.field")}
         value={field?.field ?? null}
         invalid={invalidField}
@@ -149,6 +144,7 @@ function ComparisonForm({
       {field !== undefined && (
         <>
           <DraftSelect
+            path={`${path}.operator`}
             label={t("businessProcesses.condition.operator")}
             value={invalidOperator ? null : comparison.operator}
             invalid={invalidOperator}
@@ -161,6 +157,7 @@ function ComparisonForm({
             }}
           />
           <ComparisonValue
+            path={`${path}.value`}
             key={field.field}
             type={field.valueType}
             value={comparison.value}
@@ -180,13 +177,17 @@ function ComparisonForm({
 }
 
 function ConditionGroup({
+  path,
   group,
   depth,
+  wrappedComparison = false,
   total,
   fields,
   onChange,
 }: {
+  readonly path: string;
   readonly group: Group;
+  readonly wrappedComparison?: boolean;
   readonly depth: number;
   readonly total: number;
   readonly fields: BusinessProcessEventCapabilities["comparisonFields"];
@@ -217,6 +218,7 @@ function ConditionGroup({
         }}
       />
       {group.conditions.map((child, index) => {
+        const childPath = wrappedComparison ? path : `${path}.conditions[${String(index)}]`;
         const name = t(
           child.type === "compare"
             ? "businessProcesses.condition.comparisonNumber"
@@ -228,6 +230,7 @@ function ConditionGroup({
             <legend className="px-1 text-sm font-medium">{name}</legend>
             {child.type === "compare" ? (
               <ComparisonForm
+                path={`${childPath}.comparison`}
                 comparison={child.comparison}
                 fields={fields}
                 onChange={(comparison) => {
@@ -236,6 +239,7 @@ function ConditionGroup({
               />
             ) : (
               <ConditionGroup
+                path={childPath}
                 group={child}
                 depth={depth + 1}
                 total={total}
@@ -267,6 +271,7 @@ function ConditionGroup({
           type="button"
           variant="outline"
           size="sm"
+          data-process-field={path}
           disabled={!canAddComparison}
           onClick={() => {
             onChange({
@@ -317,7 +322,15 @@ export function ProcessConditionForm({
       : condition;
   return (
     <div className="space-y-2">
-      <ConditionGroup group={group} depth={1} fields={fields} total={total} onChange={onChange} />
+      <ConditionGroup
+        path="condition"
+        wrappedComparison={condition?.type === "compare"}
+        group={group}
+        depth={1}
+        fields={fields}
+        total={total}
+        onChange={onChange}
+      />
       <p className="text-xs text-muted-foreground">
         {t("businessProcesses.condition.limits", {
           count: total,

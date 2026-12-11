@@ -23,10 +23,22 @@ const expiredTerms = {
   durationValue: 1,
 } as const;
 
-function block(number: number, name: string) {
-  return t["businessProcesses.blockOption"]
-    .replace("{number}", String(number))
-    .replace("{name}", name);
+const startName = t["businessProcesses.event.membershipExpired"];
+const next = t["businessProcesses.nextBlock"];
+
+function block(page: Page, name: string) {
+  return page.getByRole("application").getByRole("button", { name, exact: true });
+}
+
+function port(page: Page, command: "addAtOutput" | "chooseTarget", source: string, branch: string) {
+  return page.getByRole("button", {
+    name: t[`businessProcesses.${command}`].replace("{name}", source).replace("{branch}", branch),
+    exact: true,
+  });
+}
+
+async function fit(page: Page) {
+  await page.getByRole("button", { name: t["businessProcesses.canvasFit"], exact: true }).click();
 }
 
 function paragraph(page: Page, text: string) {
@@ -38,17 +50,31 @@ async function select(page: Page, name: string, label: string) {
 }
 
 async function addBlock(page: Page, name: string) {
-  await select(page, t["businessProcesses.blockType"], name);
-  await page.getByRole("button", { name: t["businessProcesses.addBlock"] }).click();
+  await expect(page.getByRole("application")).toBeAttached();
+  const palette = page.getByRole("complementary", { name: t["businessProcesses.palette"] });
+  if (!(await palette.isVisible())) {
+    await page.getByRole("button", { name: t["businessProcesses.palette"], exact: true }).click();
+  }
+  await palette.getByRole("button", { name, exact: true }).click();
+  await fit(page);
 }
 
-async function connect(page: Page, branch: string, target: string) {
-  await select(page, branch, target);
+async function connect(page: Page, source: string, branch: string, target: string) {
+  await port(page, "chooseTarget", source, branch).click();
   await page
+    .getByRole("application")
     .getByRole("button", {
-      name: t["businessProcesses.applyConnection"].replace("{branch}", branch),
+      name: t["businessProcesses.target"].replace("{name}", target),
+      exact: true,
     })
     .click();
+}
+
+async function checkProcess(page: Page) {
+  await page.getByRole("button", { name: t["businessProcesses.check"], exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: t["businessProcesses.valid"] }),
+  ).toBeVisible();
 }
 
 async function publish(page: Page, description: string, version: string) {
@@ -119,15 +145,10 @@ test("владелец редактирует, проверяет и публи�
     .fill(reason);
   await addBlock(page, end);
 
-  const selected = t["businessProcesses.selectedBlock"];
-  const next = t["businessProcesses.nextBlock"];
-  await select(page, selected, block(1, t["businessProcesses.block.start"]));
-  await connect(page, next, block(2, condition));
-  await select(page, selected, block(2, condition));
-  await connect(page, yes, block(3, extend));
-  await connect(page, no, block(4, end));
-  await select(page, selected, block(3, extend));
-  await connect(page, next, block(4, end));
+  await connect(page, startName, next, condition);
+  await connect(page, condition, yes, extend);
+  await connect(page, condition, no, end);
+  await connect(page, extend, next, end);
 
   const save = page.getByRole("button", { name: t["businessProcesses.saveDraft"] });
   const publishButton = page.getByRole("button", { name: publishLabel, exact: true });
@@ -136,7 +157,7 @@ test("владелец редактирует, проверяет и публи�
   await expect(publishButton).toBeEnabled();
   await expect(paragraph(page, t["businessProcesses.unpublishedChanges"])).toBeVisible();
   await page.reload();
-  await select(page, selected, block(3, extend));
+  await block(page, extend).click();
   await expect(days).toHaveValue("7");
   expect(
     (await call(api, "business-processes/list", { page: 0, pageSize: 10 })).items.find(
@@ -151,6 +172,7 @@ test("владелец редактирует, проверяет и публи�
   const formatDate = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeZone: "UTC" });
   const chosen = t["businessProcesses.chosenBranch"].replace("{branch}", yes);
 
+  await checkProcess(page);
   const previewLabel = t["businessProcesses.preview"];
   const clientLabel = t["businessProcesses.previewClient"];
   await page.getByRole("button", { name: previewLabel, exact: true }).click();
@@ -216,7 +238,7 @@ test("владелец редактирует, проверяет и публи�
   );
 
   await page.goto(draftUrl);
-  await select(page, selected, block(3, extend));
+  await block(page, extend).click();
   await days.fill("14");
   await save.click();
   await publish(page, t["businessProcesses.publishConfirm"], "2");
@@ -225,6 +247,177 @@ test("владелец редактирует, проверяет и публи�
   await expect(
     step.getByRole("definition").filter({ hasText: formatDate.format(new Date(runEnd)) }),
   ).toBeVisible();
+});
+
+test("собирает развилку, исправляет ошибки по их адресам и пересчитывает пример на узком экране", async ({
+  page,
+  owner,
+}) => {
+  const { api } = owner;
+  const { clientId, groupId } = await clientInGroup(api);
+  const example = await issue(api, clientId, groupId, {
+    name: "Проверка развилки",
+    sessions: 10,
+  });
+  const draft = await call(api, "business-processes/create", {
+    name: "Проверка остатка занятий",
+    eventType: "MembershipExpired",
+  });
+  const active = (await call(api, "business-processes/list", {})).items.find(
+    ({ isActive }) => isActive,
+  );
+  if (active === undefined) throw new Error("Нет действующего процесса");
+  await page.goto(`/business-processes/${draft.id}`);
+
+  const addCondition = port(page, "addAtOutput", startName, next);
+  await addCondition.focus();
+  await addCondition.press("Enter");
+  const palette = page.getByRole("complementary", { name: t["businessProcesses.palette"] });
+  await palette.getByRole("button", { name: condition, exact: true }).press("Enter");
+  await fit(page);
+  const closeName = t["businessProcesses.block.membershipClose"];
+  const taskName = t["businessProcesses.block.taskCreate"];
+  await port(page, "addAtOutput", condition, yes).click();
+  await addBlock(page, closeName);
+  await port(page, "addAtOutput", condition, no).click();
+  await addBlock(page, taskName);
+  await port(page, "addAtOutput", closeName, next).click();
+  await addBlock(page, end);
+  await connect(page, taskName, next, end);
+
+  const save = page.getByRole("button", { name: t["businessProcesses.saveDraft"], exact: true });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.reload();
+  await expect(block(page, startName)).toBeVisible();
+  for (const [source, branch] of [
+    [condition, yes],
+    [condition, no],
+    [taskName, next],
+    [closeName, next],
+  ]) {
+    const arrow = page.getByRole("group", {
+      name: t["businessProcesses.edge"]
+        .replace("{branch}", branch ?? "")
+        .replace("{name}", source ?? ""),
+      exact: true,
+    });
+    await expect(arrow).toBeAttached();
+    expect(
+      await arrow.evaluate((element) => element.querySelector("path[marker-end]") !== null),
+    ).toBe(true);
+    if (source === condition) {
+      await expect(arrow).toHaveText(branch ?? "");
+    }
+  }
+  await page.setViewportSize({ width: 720, height: 900 });
+  const paletteToggle = page.getByRole("button", {
+    name: t["businessProcesses.palette"],
+    exact: true,
+  });
+  await expect(palette).toBeHidden();
+  await paletteToggle.click();
+  await expect(palette).toBeVisible();
+  await paletteToggle.click();
+  const settings = page.getByRole("group", {
+    name: t["businessProcesses.editorSettings"],
+    exact: true,
+  });
+  await expect(settings).toBeHidden();
+
+  const check = page.getByRole("button", { name: t["businessProcesses.check"], exact: true });
+  await check.click();
+  const issueCount = (count: number) =>
+    page.getByRole("status").filter({
+      hasText: t["businessProcesses.issueCount"].replace("{count}", String(count)),
+    });
+  const chooseIssue = (message: string) =>
+    page.getByRole("button", {
+      name: new RegExp(
+        `^${t["businessProcesses.issue.choose"].replace("{detail}", ".*")}.*${message}`,
+      ),
+    });
+  await expect(issueCount(3)).toBeVisible();
+  await chooseIssue(t["businessProcesses.issue.condition"]).click();
+  await expect(settings).toBeVisible();
+  const addComparison = page.getByRole("button", {
+    name: t["businessProcesses.condition.addComparison"],
+    exact: true,
+  });
+  await expect(addComparison).toBeFocused();
+  await addComparison.click();
+  await select(
+    page,
+    t["businessProcesses.condition.field"],
+    t["businessProcesses.condition.field.remainingSessions"],
+  );
+  await select(
+    page,
+    t["businessProcesses.condition.operator"],
+    t["businessProcesses.condition.operator.eq"],
+  );
+  const value = page.getByRole("spinbutton", {
+    name: t["businessProcesses.condition.value"],
+    exact: true,
+  });
+  await value.fill("0");
+  await expect(issueCount(2)).toBeVisible();
+  await chooseIssue(t["businessProcesses.issue.assignee"]).click();
+  await select(page, t["businessProcesses.taskAssignee"], t["businessProcesses.taskUnassigned"]);
+  await expect(issueCount(1)).toBeVisible();
+  await chooseIssue(t["businessProcesses.issue.title"]).click();
+  const title = page.getByRole("textbox", { name: t["businessProcesses.taskTitle"], exact: true });
+  await expect(title).toBeFocused();
+  await title.fill("Проверить остаток");
+  await expect(
+    page.getByRole("status").filter({ hasText: t["businessProcesses.valid"] }),
+  ).toBeVisible();
+
+  const previewName = t["businessProcesses.preview"];
+  const clientLabel = t["businessProcesses.previewClient"];
+  await page.getByRole("button", { name: previewName, exact: true }).click();
+  const preview = page.getByRole("dialog", { name: previewName });
+  await preview.getByRole("button", { name: clientLabel }).click();
+  await page
+    .getByRole("dialog", { name: clientLabel })
+    .getByRole("button", { name: "Вера", exact: true })
+    .click();
+  const subscription = preview.getByRole("combobox", {
+    name: t["businessProcesses.previewSubscription"],
+    exact: true,
+  });
+  await subscription.selectOption(example);
+  await preview
+    .getByRole("button", { name: t["businessProcesses.previewRun"], exact: true })
+    .click();
+  await expect(
+    preview.getByRole("heading", { name: t["businessProcesses.previewSummary"] }),
+  ).toBeVisible();
+  await expect(preview.getByText(/Остаток занятий: фактически 10.*Равно 0/)).toBeVisible();
+  await expect(
+    preview
+      .getByRole("paragraph")
+      .filter({ hasText: t["businessProcesses.chosenBranch"].replace("{branch}", no) }),
+  ).toBeVisible();
+  await preview.getByRole("button", { name: t["action.close"], exact: true }).click();
+
+  await fit(page);
+  await block(page, condition).click();
+  await value.fill("10");
+  const again = page.getByRole("button", {
+    name: t["businessProcesses.previewAgain"],
+    exact: true,
+  });
+  await again.click();
+  await expect(subscription).toHaveValue(example);
+  await expect(
+    preview
+      .getByRole("paragraph")
+      .filter({ hasText: t["businessProcesses.chosenBranch"].replace("{branch}", yes) }),
+  ).toBeVisible();
+  await preview.getByRole("button", { name: t["action.close"], exact: true }).click();
+  await save.click();
+  await publish(page, t["businessProcesses.publishReplace"].replace("{name}", active.name), "1");
 });
 
 test("менеджер открывает отказ из уведомления и повторяет шаг, персональный отзыв закрывает доступ", async ({

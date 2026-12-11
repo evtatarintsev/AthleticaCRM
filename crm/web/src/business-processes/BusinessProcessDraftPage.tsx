@@ -1,12 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { ApiClient, ApiError } from "@/api/client";
 import {
   BusinessProcessIdSchema,
   type BranchId,
   type BusinessProcessDetailResponse,
+  type BusinessProcessDraftDefinition,
+  type BusinessProcessIssue,
   type BusinessProcessId,
 } from "@/api/generated/contracts";
 import { Button } from "@/components/ui/button";
@@ -20,8 +22,9 @@ import { useSession } from "@/query/session";
 import { ConfirmDialog } from "@/ui/ConfirmDialog";
 import { PageHeader } from "@/ui/PageHeader";
 import { ProcessEditor } from "./ProcessEditor";
+import { ProcessIssues, type IssueJump } from "./ProcessIssues";
 import { ProcessPreview } from "./ProcessPreview";
-import { toProcessCanvas } from "./processCanvas";
+import { fromProcessCanvas, toProcessCanvas } from "./processCanvas";
 import { saveProcessCanvas } from "./processEditorGraph";
 import { eventLabels } from "./processEditorLabels";
 
@@ -129,18 +132,72 @@ function DraftEditor({
   const ownActive = binding.active?.processId === id ? binding.active : null;
   const bindingConflict =
     error?.kind === "business" && error.code === "BUSINESS_PROCESS_BINDING_REVISION_CONFLICT";
-  // Текущий ErrorResponse передаёт идентификатор узла в начале сообщения валидатора.
-  const nodeMessage =
-    error?.kind === "business" && error.code.startsWith("BUSINESS_PROCESS_")
-      ? /^(?:Узел|Node) ([\da-f-]+)\. (.+)$/is.exec(error.message)
-      : null;
-  const affected = canvas.nodes.find(
-    (node) => node.id.toLowerCase() === nodeMessage?.[1]?.toLowerCase(),
-  );
-  const nodeError =
-    affected !== undefined && nodeMessage?.[2] !== undefined
-      ? { id: affected.id, message: nodeMessage[2] }
-      : undefined;
+  const definition = useMemo(() => fromProcessCanvas(canvas).definition, [canvas]);
+  const definitionKey = JSON.stringify(definition);
+  const [checked, setChecked] = useState<{
+    definition: BusinessProcessDraftDefinition;
+    key: string;
+    attempt: number;
+  } | null>(null);
+  const [jump, setJump] = useState<IssueJump | null>(null);
+  const validation = useQuery({
+    queryKey: ["process-validation", branchId, id, editorKey, checked?.key, checked?.attempt],
+    enabled: checked !== null,
+    queryFn: async () =>
+      checked === null
+        ? null
+        : api.call("business-processes/validate", {
+            definition: checked.definition,
+          }),
+    gcTime: 0,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+  const [commandIssues, setCommandIssues] = useState<{
+    issues: readonly BusinessProcessIssue[];
+    key: string;
+    attempt: number;
+  } | null>(null);
+  const issues =
+    commandIssues?.attempt === checked?.attempt &&
+    commandIssues !== null &&
+    commandIssues.key === checked?.key
+      ? commandIssues.issues
+      : validation.data?.ok === true
+        ? validation.data.value.issues
+        : null;
+  const stale =
+    checked !== null &&
+    (checked.key !== definitionKey ||
+      (validation.isFetching &&
+        (commandIssues?.key !== definitionKey || commandIssues.attempt !== checked.attempt)));
+  const validationError =
+    !stale && issues === null && validation.data?.ok === false ? validation.data.error : null;
+
+  useEffect(() => {
+    if (checked === null || checked.key === definitionKey) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setChecked({ definition, key: definitionKey, attempt: checked.attempt + 1 });
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [checked, definition, definitionKey]);
+
+  function checkProcess() {
+    setCommandIssues(null);
+    setJump(null);
+    setChecked({ definition, key: definitionKey, attempt: (checked?.attempt ?? 0) + 1 });
+  }
+
+  function showIssues(issues: readonly BusinessProcessIssue[]) {
+    const attempt = (checked?.attempt ?? 0) + 1;
+    setCommandIssues({ key: definitionKey, issues, attempt });
+    setChecked({ definition, key: definitionKey, attempt });
+    setError(null);
+  }
 
   async function refresh(command: "reload" | "refreshBinding") {
     const result = await api.call("business-processes/detail", { id });
@@ -156,6 +213,9 @@ function DraftEditor({
       const canvas = toProcessCanvas(definition, layout);
       setSaved({ canvas, name, draftRevision });
       setCanvas(canvas);
+      setChecked(null);
+      setCommandIssues(null);
+      setJump(null);
       setName(name);
       setDraftConflict(false);
       setHasUnpublishedChanges(detail.hasUnpublishedChanges);
@@ -165,6 +225,10 @@ function DraftEditor({
   }
 
   async function handleFailure(failure: ApiError) {
+    if (failure.kind === "business" && failure.processIssues !== undefined) {
+      showIssues(failure.processIssues);
+      return;
+    }
     if (
       failure.kind === "business" &&
       failure.code === "BUSINESS_PROCESS_DRAFT_REVISION_CONFLICT"
@@ -312,7 +376,17 @@ function DraftEditor({
           >
             {t("businessProcesses.publish")}
           </Button>
-          <ProcessPreview api={api} branchId={branchId} canvas={canvas} disabled={busy} />
+          <Button type="button" variant="outline" disabled={busy} onClick={checkProcess}>
+            {t("businessProcesses.check")}
+          </Button>
+          <ProcessPreview
+            key={editorKey}
+            api={api}
+            branchId={branchId}
+            definition={definition}
+            disabled={busy || stale || issues?.length !== 0}
+            onIssues={showIssues}
+          />
           {ownActive !== null && (
             <Button
               variant="outline"
@@ -367,17 +441,30 @@ function DraftEditor({
             {t("businessProcesses.refreshBinding")}
           </Button>
         )}
-        {error !== null && !bindingConflict && nodeError === undefined && (
-          <FormAlert message={apiErrorMessage(t, error)} />
+        {error !== null && !bindingConflict && <FormAlert message={apiErrorMessage(t, error)} />}
+        {validationError !== null && <FormAlert message={apiErrorMessage(t, validationError)} />}
+        {(issues !== null || stale) && (
+          <ProcessIssues
+            definition={definition}
+            issues={issues ?? []}
+            stale={stale}
+            onChoose={setJump}
+          />
         )}
         <ProcessEditor
           key={editorKey}
           api={api}
           branchId={branchId}
           canvas={canvas}
-          onChange={setCanvas}
+          onChange={(next) => {
+            if (JSON.stringify(fromProcessCanvas(next).definition) !== definitionKey) {
+              setJump(null);
+            }
+            setCanvas(next);
+          }}
           disabled={busy}
-          nodeError={nodeError ?? null}
+          issues={stale ? [] : (issues ?? [])}
+          jump={jump}
         />
       </div>
       {leave.status === "blocked" && (

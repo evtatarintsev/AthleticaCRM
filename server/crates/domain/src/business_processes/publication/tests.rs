@@ -10,6 +10,7 @@ use serde_json::Value;
 use super::super::bindings::lock_for_event;
 use super::super::drafts::{Draft, SaveDraft, create_draft, save_draft};
 use super::super::nodes::DraftNode;
+use super::super::validation::validate_for_execution;
 use super::super::{EventType, Position, PublishedDefinition};
 use super::*;
 

@@ -1,65 +1,68 @@
-import { Handle, Position, type NodeProps } from "@xyflow/react";
-import {
-  BellIcon,
-  CalendarCheckIcon,
-  CalendarPlusIcon,
-  CircleAlertIcon,
-  FlagIcon,
-  GitBranchIcon,
-  ListTodoIcon,
-  MailIcon,
-  PlayIcon,
-  TriangleAlertIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
+import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { BusinessProcessNodeType } from "@/api/generated/contracts";
-import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/utils";
-import { outputs } from "./processEditorGraph";
-import { blockLabels, outputLabels } from "./processEditorLabels";
+import type { ProcessCanvasNode } from "./processCanvas";
+import { outputs, type Output } from "./processEditorGraph";
 
-type BlockNodeProps = Pick<NodeProps, "selected" | "data">;
+import { blockIcons } from "./processEditorLabels";
 
-function BlockNode({
-  type,
-  selected,
-  data,
-  icon: Icon,
-}: BlockNodeProps & { readonly type: BusinessProcessNodeType; readonly icon: LucideIcon }) {
-  const { t } = useI18n();
+export type EditorNode = Node<
+  ProcessCanvasNode["data"] & {
+    summary: string | null;
+    hasError: boolean;
+    missingTransition: boolean;
+    candidate: boolean;
+    chooseBlock: ReactNode;
+    repairStart: ReactNode;
+    outlet: (output: Output) => ReactNode;
+    canDragFrom: (output: Output) => boolean;
+  },
+  BusinessProcessNodeType
+>;
+
+/** Карточка блока с портами и командами своего выхода. */
+export function BlockNode({ selected, data }: NodeProps<EditorNode>) {
+  const { type } = data.block;
+  const Icon = blockIcons[type];
   const branches = outputs(type);
-
   return (
     <div
+      data-process-node={data.block.id}
       className={cn(
         "relative w-56 rounded-lg border bg-card px-3 py-3 text-card-foreground shadow-sm",
         selected && "border-primary ring-2 ring-primary/30",
+        data.candidate && "border-primary ring-2 ring-primary",
       )}
     >
       {type !== "start" && <Handle type="target" position={Position.Top} />}
       <div className="flex items-center gap-2 text-sm font-medium">
         <Icon aria-hidden size={16} className="shrink-0 text-muted-foreground" />
-        {t(blockLabels[type])}
-        {data["hasError"] === true ? (
+        {data.chooseBlock}
+        {data.hasError ? (
           <CircleAlertIcon aria-hidden size={16} className="ml-auto shrink-0 text-destructive" />
         ) : (
-          data["missingTransition"] === true && (
+          data.missingTransition && (
             <TriangleAlertIcon aria-hidden size={16} className="ml-auto shrink-0 text-amber-600" />
           )
         )}
       </div>
+      {data.summary !== null && data.summary !== "" && (
+        <p className="mt-1 text-xs text-muted-foreground">{data.summary}</p>
+      )}
+      {data.repairStart}
       {branches.length > 0 && (
         <div className="mt-2 flex justify-around">
           {branches.map((output, index) => (
-            <div key={output}>
-              {output !== "next" && (
-                <span className="text-xs text-muted-foreground">{t(outputLabels[output])}</span>
-              )}
+            <div className="min-w-0 text-center" key={output}>
+              {data.outlet(output)}
               <Handle
                 id={output}
                 type="source"
                 position={Position.Bottom}
-                aria-label={t(outputLabels[output])}
+                isConnectable={data.canDragFrom(output)}
+                className="!size-3"
                 style={{ left: `${String(((index + 0.5) / branches.length) * 100)}%` }}
               />
             </div>
@@ -68,36 +71,4 @@ function BlockNode({
       )}
     </div>
   );
-}
-
-export function StartBlock(props: BlockNodeProps) {
-  return <BlockNode {...props} type="start" icon={PlayIcon} />;
-}
-
-export function ConditionBlock(props: BlockNodeProps) {
-  return <BlockNode {...props} type="condition" icon={GitBranchIcon} />;
-}
-
-export function MembershipCloseBlock(props: BlockNodeProps) {
-  return <BlockNode {...props} type="membership_close" icon={CalendarCheckIcon} />;
-}
-
-export function MembershipExtendBlock(props: BlockNodeProps) {
-  return <BlockNode {...props} type="membership_extend" icon={CalendarPlusIcon} />;
-}
-
-export function TaskCreateBlock(props: BlockNodeProps) {
-  return <BlockNode {...props} type="task_create" icon={ListTodoIcon} />;
-}
-
-export function NotificationSendBlock(props: BlockNodeProps) {
-  return <BlockNode {...props} type="notification_send" icon={BellIcon} />;
-}
-
-export function EmailSendBlock(props: BlockNodeProps) {
-  return <BlockNode {...props} type="email_send" icon={MailIcon} />;
-}
-
-export function EndBlock(props: BlockNodeProps) {
-  return <BlockNode {...props} type="end" icon={FlagIcon} />;
 }

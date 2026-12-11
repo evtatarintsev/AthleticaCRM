@@ -1,9 +1,12 @@
-import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ApiClient } from "@/api/client";
 import type {
   BranchId,
   BusinessProcessDraftDefinition,
+  BusinessProcessDraftCondition,
+  BusinessProcessPreviewComparison,
+  BusinessProcessIssue,
   BusinessProcessPreviewOutcome,
   BusinessProcessPreviewStep,
   EmployeeId,
@@ -25,29 +28,45 @@ import { apiErrorMessage } from "@/query/apiErrorMessage";
 import { unwrap } from "@/query/apiFailure";
 import { apiQuery } from "@/query/queries";
 import { DraftSelect } from "./ProcessFormFields";
-import { fromProcessCanvas, type ProcessCanvas } from "./processCanvas";
-import { blockLabels, outputLabels } from "./processEditorLabels";
+import { comparisonValueLabel } from "./ProcessBlockSummary";
+import {
+  blockLabels,
+  eventLabels,
+  fieldLabels,
+  operatorLabels,
+  outputLabels,
+} from "./processEditorLabels";
 
 interface PreviewProps {
   readonly api: ApiClient;
   readonly branchId: BranchId;
-  readonly canvas: ProcessCanvas;
+  readonly definition: BusinessProcessDraftDefinition;
+  readonly onIssues: (issues: readonly BusinessProcessIssue[]) => void;
   readonly disabled: boolean;
 }
 
-export function ProcessPreview({ api, branchId, canvas, disabled }: PreviewProps) {
+export function ProcessPreview({ api, branchId, definition, disabled, onIssues }: PreviewProps) {
   const { t } = useI18n();
-  const [definition, setDefinition] = useState<BusinessProcessDraftDefinition | null>(null);
+  const [snapshot, setSnapshot] = useState<BusinessProcessDraftDefinition | null>(null);
+  const [example, setExample] = useState<Example>({ client: null, membershipId: null });
+  const [openCount, setOpenCount] = useState(0);
   return (
     <Dialog
-      open={definition !== null}
+      open={snapshot !== null}
       onOpenChange={(open) => {
-        setDefinition(open ? fromProcessCanvas(canvas).definition : null);
+        if (open) {
+          setOpenCount((count) => count + 1);
+        }
+        setSnapshot(open ? definition : null);
       }}
     >
       <DialogTrigger asChild>
         <Button type="button" variant="outline" disabled={disabled}>
-          {t("businessProcesses.preview")}
+          {t(
+            example.membershipId === null
+              ? "businessProcesses.preview"
+              : "businessProcesses.previewAgain",
+          )}
         </Button>
       </DialogTrigger>
       <DialogContent
@@ -58,25 +77,46 @@ export function ProcessPreview({ api, branchId, canvas, disabled }: PreviewProps
           <DialogTitle>{t("businessProcesses.preview")}</DialogTitle>
           <DialogDescription>{t("businessProcesses.previewHint")}</DialogDescription>
         </DialogHeader>
-        {definition !== null && (
-          <PreviewForm api={api} branchId={branchId} definition={definition} />
+        {snapshot !== null && (
+          <PreviewForm
+            api={api}
+            branchId={branchId}
+            definition={snapshot}
+            example={example}
+            setExample={setExample}
+            openCount={openCount}
+            onIssues={(issues) => {
+              setSnapshot(null);
+              onIssues(issues);
+            }}
+          />
         )}
       </DialogContent>
     </Dialog>
   );
 }
 
+interface Example {
+  readonly client: PickedClient | null;
+  readonly membershipId: MembershipId | null;
+}
+
 function PreviewForm({
   api,
   branchId,
   definition,
-}: Pick<PreviewProps, "api" | "branchId"> & {
-  readonly definition: BusinessProcessDraftDefinition;
+  example,
+  setExample,
+  onIssues,
+  openCount,
+}: Pick<PreviewProps, "api" | "branchId" | "definition" | "onIssues"> & {
+  readonly example: Example;
+  readonly setExample: (example: Example) => void;
+  readonly openCount: number;
 }) {
   const { t, format } = useI18n();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [client, setClient] = useState<PickedClient | null>(null);
-  const [membershipId, setMembershipId] = useState<MembershipId | null>(null);
+  const { client, membershipId } = example;
   const request = client === null ? null : { clientId: client.id };
   const memberships = useQuery({
     queryKey: ["api", branchId, "memberships/list", request],
@@ -85,10 +125,27 @@ function PreviewForm({
         ? skipToken
         : async () => unwrap(await api.call("memberships/list", request)),
   });
-  const preview = useMutation({
-    mutationFn: (selected: MembershipId) =>
-      api.call("business-processes/preview", { definition, membershipId: selected }),
+  const [run, setRun] = useState<{ membershipId: MembershipId; attempt: number } | null>(() =>
+    membershipId === null ? null : { membershipId, attempt: 0 },
+  );
+  const id = useId();
+  const preview = useQuery({
+    queryKey: ["process-preview", id, branchId, openCount, run, definition],
+    queryFn:
+      run === null
+        ? skipToken
+        : () =>
+            api.call("business-processes/preview", { definition, membershipId: run.membershipId }),
+    gcTime: 0,
+    staleTime: Infinity,
   });
+  const error = preview.data?.ok === false ? preview.data.error : null;
+  const issues = error?.kind === "business" ? error.processIssues : undefined;
+  useEffect(() => {
+    if (issues !== undefined) {
+      onIssues(issues);
+    }
+  }, [issues, onIssues]);
   const labelCounts = new Map<string, number>();
   const options = (memberships.data?.memberships ?? [])
     .map(({ id, name, issuedOn, state, sessionsTotal, sessionsRemaining }) => {
@@ -120,12 +177,12 @@ function PreviewForm({
       className="min-w-0 space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!preview.isPending && membershipId !== null) {
-          preview.mutate(membershipId);
+        if (!preview.isFetching && membershipId !== null) {
+          setRun({ membershipId, attempt: (run?.attempt ?? 0) + 1 });
         }
       }}
     >
-      <fieldset disabled={preview.isPending} className="min-w-0 space-y-3">
+      <fieldset disabled={preview.isFetching} className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -153,8 +210,8 @@ function PreviewForm({
             value={membershipId}
             options={options}
             onChange={(id) => {
-              setMembershipId(id);
-              preview.reset();
+              setExample({ client, membershipId: id });
+              setRun(null);
             }}
           />
         )}
@@ -174,16 +231,15 @@ function PreviewForm({
           unavailable={new Map()}
           onSubmit={([picked]) => {
             if (picked !== undefined) {
-              setClient(picked);
-              setMembershipId(null);
-              preview.reset();
+              setExample({ client: picked, membershipId: null });
+              setRun(null);
             }
             return Promise.resolve(null);
           }}
         />
       )}
-      {preview.isPending && <p role="status">{t("businessProcesses.previewRunning")}</p>}
-      {preview.data?.ok === false && <FormAlert message={apiErrorMessage(t, preview.data.error)} />}
+      {preview.isFetching && <p role="status">{t("businessProcesses.previewRunning")}</p>}
+      {error !== null && issues === undefined && <FormAlert message={apiErrorMessage(t, error)} />}
       {preview.data?.ok === true && client !== null && (
         <PreviewPath
           api={api}
@@ -194,6 +250,62 @@ function PreviewForm({
         />
       )}
     </form>
+  );
+}
+
+function PreviewCondition({
+  condition,
+  comparisons,
+  path,
+}: {
+  readonly condition: BusinessProcessDraftCondition;
+  readonly comparisons: ReadonlyMap<string, BusinessProcessPreviewComparison>;
+  readonly path: string;
+}) {
+  const { t } = useI18n();
+  if (condition.type === "compare") {
+    const { field, operator, value } = condition.comparison;
+    const result = comparisons.get(`${path}.comparison`);
+    if (result === undefined || field === null || operator === null || value === null) {
+      return null;
+    }
+    return (
+      <p>
+        {t("businessProcesses.previewComparison", {
+          field: t(fieldLabels[field]),
+          actual:
+            result.actual === null
+              ? t("clients.detail.subscriptionUnlimited")
+              : comparisonValueLabel(result.actual, t),
+          operator: t(operatorLabels[operator]),
+          expected: comparisonValueLabel(value, t),
+          result: t(outputLabels[result.matched ? "onTrue" : "onFalse"]),
+        })}
+      </p>
+    );
+  }
+  return (
+    <div>
+      {condition.conditions.length > 1 && (
+        <p>
+          {t(
+            condition.type === "all"
+              ? "businessProcesses.condition.all"
+              : "businessProcesses.condition.any",
+          )}
+        </p>
+      )}
+      <ul className={condition.conditions.length > 1 ? "list-disc pl-5" : undefined}>
+        {condition.conditions.map((child, index) => {
+          const childPath = `${path}.conditions[${String(index)}]`;
+          return (
+            <li key={childPath}>
+              <PreviewCondition condition={child} comparisons={comparisons} path={childPath} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -220,20 +332,56 @@ function PreviewPath({
   const employeeName = (id: EmployeeId) =>
     employees.data?.employees.find((employee) => employee.id === id)?.name ?? id;
 
+  const actions = steps.flatMap(({ outcome }) => {
+    switch (outcome.type) {
+      case "membership_close":
+        return [t(blockLabels.membership_close)];
+      case "membership_extend":
+        return [t(blockLabels.membership_extend)];
+      case "task_create":
+        return [outcome.title];
+      case "notification_send":
+        return [outcome.title];
+      case "email_send":
+        return [outcome.subject];
+      case "start":
+      case "end":
+      case "condition":
+        return [];
+    }
+  });
+
   return (
     <section className="space-y-2 border-t pt-3">
+      <h3 className="font-medium">{t("businessProcesses.previewSummary")}</h3>
+      {actions.length === 0 ? (
+        <p>{t("businessProcesses.previewNoActions")}</p>
+      ) : (
+        <ol className="list-decimal pl-5">
+          {actions.map((action, index) => (
+            <li key={index}>{action}</li>
+          ))}
+        </ol>
+      )}
       <h3 className="font-medium">{t("businessProcesses.previewPath")}</h3>
       {employees.isError && <FormAlert message={t("businessProcesses.employeeLoadError")} />}
       <ol role="list" className="space-y-2">
         {steps.map(({ nodeId, outcome }) => {
-          const index = definition.nodes.findIndex(({ id }) => id === nodeId);
-          const name = t(blockLabels[outcome.type]);
+          const node = definition.nodes.find(({ id }) => id === nodeId);
+          const name = t(
+            outcome.type === "start"
+              ? eventLabels[definition.eventType]
+              : blockLabels[outcome.type],
+          );
           return (
             <li key={nodeId} className="rounded border p-3 text-sm [overflow-wrap:anywhere]">
-              <h4 className="font-medium">
-                {index < 0 ? name : t("businessProcesses.blockOption", { number: index + 1, name })}
-              </h4>
-              <PreviewOutcome outcome={outcome} client={client} employeeName={employeeName} />
+              <h4 className="font-medium">{name}</h4>
+              <PreviewOutcome
+                outcome={outcome}
+                condition={node?.type === "condition" ? node.condition : null}
+                client={client}
+                employeeName={employeeName}
+              />
             </li>
           );
         })}
@@ -244,10 +392,12 @@ function PreviewPath({
 
 function PreviewOutcome({
   outcome,
+  condition,
   client,
   employeeName,
 }: {
   readonly outcome: BusinessProcessPreviewOutcome;
+  readonly condition: BusinessProcessDraftCondition | null;
   readonly client: PickedClient;
   readonly employeeName: (id: EmployeeId) => string;
 }) {
@@ -259,11 +409,20 @@ function PreviewOutcome({
       return null;
     case "condition":
       return (
-        <p>
-          {t("businessProcesses.chosenBranch", {
-            branch: t(outputLabels[outcome.matched ? "onTrue" : "onFalse"]),
-          })}
-        </p>
+        <div className="space-y-1">
+          <p>
+            {t("businessProcesses.chosenBranch", {
+              branch: t(outputLabels[outcome.matched ? "onTrue" : "onFalse"]),
+            })}
+          </p>
+          {condition !== null && (
+            <PreviewCondition
+              condition={condition}
+              path="condition"
+              comparisons={new Map(outcome.comparisons.map((result) => [result.path, result]))}
+            />
+          )}
+        </div>
       );
     case "membership_close":
       fields = [

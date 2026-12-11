@@ -67,7 +67,7 @@ fn a_branch_cannot_cycle_even_if_the_other_branch_ends() {
     for target in [2, 4] {
         let mut definition = branch();
         definition["nodes"][3]["next"] = json!(node(target));
-        assert_execution_error(definition, "BUSINESS_PROCESS_CYCLE", target);
+        assert_execution_error(definition, "BUSINESS_PROCESS_CYCLE", 4);
     }
 }
 
@@ -388,4 +388,58 @@ fn serialized_json_budget_is_in_bytes_and_is_inclusive() {
     let text = definition["nodes"][8]["text"][0]["text"].as_str().unwrap();
     definition["nodes"][8]["text"][0]["text"] = json!(format!("{text}b"));
     assert_limit(&draft(definition), "BUSINESS_PROCESS_SIZE_LIMIT");
+}
+
+#[test]
+fn collects_independent_field_and_graph_issues_with_repair_addresses() {
+    let bad_value =
+        json!({"field": "unlimited", "operator": "gt", "value": {"type": "number", "value": 0}});
+    let mut definition = branch();
+    definition["startNodeId"] = Value::Null;
+    definition["nodes"][1]["onFalse"] = Value::Null;
+    definition["nodes"][1]["condition"] = json!({"type": "all", "conditions": [
+        {"type": "compare", "comparison": bad_value},
+        {"type": "compare", "comparison": {"field": "remaining_sessions", "operator": "eq", "value": null}},
+    ]});
+    definition["nodes"][2]["next"] = json!(node(100));
+    definition["nodes"][3] = json!({"id": node(4), "type": "email_send", "next": node(4)});
+    let (issues, published) = check_definition(&draft(definition.clone()), Lang::En);
+    assert!(published.is_none());
+    let targets: Vec<_> = issues.iter().map(|issue| &issue.target).collect();
+    assert!(targets.contains(&&Target::Start {
+        node_id: Some(node(1))
+    }));
+    for (id, output, code) in [
+        (2, Output::OnFalse, "BUSINESS_PROCESS_INCOMPLETE"),
+        (3, Output::Next, "BUSINESS_PROCESS_TRANSITION"),
+        (4, Output::Next, "BUSINESS_PROCESS_CYCLE"),
+    ] {
+        assert!(issues.iter().any(|issue| issue.code == code
+            && issue.target
+                == Target::Output {
+                    node_id: node(id),
+                    output
+                }));
+    }
+    for (id, path) in [
+        (2, "condition.conditions[0].comparison.operator"),
+        (2, "condition.conditions[0].comparison.value"),
+        (2, "condition.conditions[1].comparison.value"),
+        (4, "recipient"),
+        (4, "subject"),
+        (4, "text"),
+    ] {
+        assert!(targets.contains(&&Target::Field {
+            node_id: node(id),
+            path: path.into()
+        }));
+    }
+    definition["startNodeId"] = json!(node(1));
+    let (issues, _) = check_definition(&draft(definition), Lang::Ru);
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "BUSINESS_PROCESS_UNREACHABLE"
+                && issue.target == Target::Node { node_id: node(4) })
+    );
 }

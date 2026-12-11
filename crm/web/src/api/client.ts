@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { endpoints, ErrorResponseSchema } from "./generated/contracts";
+import {
+  endpoints,
+  ErrorResponseSchema,
+  BusinessProcessErrorResponseSchema,
+  type BusinessProcessIssue,
+} from "./generated/contracts";
 
 /** Все эндпоинты API из сгенерированного манифеста. */
 type Endpoints = typeof endpoints;
@@ -34,6 +39,7 @@ export type ApiError =
       readonly status: number;
       readonly code: string;
       readonly message: string;
+      readonly processIssues?: readonly BusinessProcessIssue[];
     }
   /** Нет действующей сессии: 401 и обновить её не удалось. */
   | { readonly kind: "unauthenticated" }
@@ -203,7 +209,20 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return failure({ kind: "unauthenticated" });
     }
     if (response.status >= 400 && response.status < 500) {
-      const payload = ErrorResponseSchema.safeParse(await body(response, "json"));
+      const raw = await body(response, "json");
+      if (path === "business-processes/preview" || path === "business-processes/publish") {
+        const process = BusinessProcessErrorResponseSchema.safeParse(raw);
+        if (process.success) {
+          return failure({
+            kind: "business",
+            status: response.status,
+            code: process.data.code,
+            message: process.data.message,
+            processIssues: process.data.issues,
+          });
+        }
+      }
+      const payload = ErrorResponseSchema.safeParse(raw);
       return failure({
         kind: "business",
         status: response.status,

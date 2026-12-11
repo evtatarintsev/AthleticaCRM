@@ -17,6 +17,7 @@ import { ru } from "@/i18n/ru";
 import { createQueryClient } from "@/query/queries";
 import { center, fakeServer, json } from "@/test/app";
 import { ProcessEditor } from "./ProcessEditor";
+import { blockLabels } from "./processEditorLabels";
 import { toProcessCanvas } from "./processCanvas";
 import {
   MAX_COMPARISONS,
@@ -24,6 +25,8 @@ import {
   MAX_TEXT_CHARS,
   saveProcessCanvas,
 } from "./processEditorGraph";
+
+import { mockProcessEditorCanvas } from "./processEditorTestCanvas";
 
 const startId = "0199a0b2-7c3e-7000-8000-000000000001";
 const anna = EmployeeListItemSchema.parse({
@@ -77,9 +80,44 @@ const capabilities = {
   },
 };
 const branchId = BranchIdSchema.parse(center.id);
-const addBlock = ru["businessProcesses.addBlock"];
 const saveLabel = ru["businessProcesses.saveDraft"];
-const selectedBlock = ru["businessProcesses.selectedBlock"];
+const startName = ru["businessProcesses.event.membershipExpired"];
+const endName = ru["businessProcesses.block.end"];
+const conditionName = ru["businessProcesses.block.condition"];
+const closeName = ru["businessProcesses.block.membershipClose"];
+const next = ru["businessProcesses.nextBlock"];
+const yes = ru["businessProcesses.condition.yes"];
+const no = ru["businessProcesses.condition.no"];
+
+function palette() {
+  return within(screen.getByRole("complementary", { name: ru["businessProcesses.palette"] }));
+}
+
+function portCommand(
+  command: "addAtOutput" | "chooseTarget" | "edge" | "resetOutput",
+  name: string,
+  branch: string,
+) {
+  return button(
+    ru[`businessProcesses.${command}`].replace("{name}", name).replace("{branch}", branch),
+  );
+}
+
+function arrow(name: string, branch: string) {
+  return screen.getByRole("group", {
+    name: ru["businessProcesses.edge"].replace("{name}", name).replace("{branch}", branch),
+  });
+}
+
+function target(name: string) {
+  return button(ru["businessProcesses.target"].replace("{name}", name));
+}
+
+function card(name: string) {
+  return within(
+    screen.getByLabelText(new RegExp(`^${name}($|\\.)`), { selector: ".react-flow__node" }),
+  );
+}
 
 function select(name: string) {
   return screen.getByRole("combobox", { name });
@@ -145,7 +183,7 @@ function openEditor(
       </>
     );
   }
-  render(
+  const view = render(
     <I18nProvider initialLocale="ru">
       <QueryClientProvider client={createQueryClient()}>
         <Harness />
@@ -155,12 +193,10 @@ function openEditor(
   const user = userEvent.setup();
   return {
     user,
-    async add(type: string) {
-      await user.selectOptions(
-        await screen.findByRole("combobox", { name: ru["businessProcesses.blockType"] }),
-        type,
-      );
-      await user.click(button(addBlock));
+    close: view.unmount,
+    async add(type: keyof typeof blockLabels) {
+      await screen.findByRole("complementary", { name: ru["businessProcesses.palette"] });
+      await user.click(palette().getByRole("button", { name: ru[blockLabels[type]] }));
     },
     async save() {
       const before = server.to("business-processes/save-draft").length;
@@ -177,19 +213,12 @@ function openEditor(
   };
 }
 
-beforeEach(() => {
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe = vi.fn<() => void>();
-      unobserve = vi.fn<() => void>();
-      disconnect = vi.fn<() => void>();
-    },
-  );
-});
+beforeEach(mockProcessEditorCanvas);
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(SVGElement.prototype, "getBBox");
 });
 
 describe("редактор блоков бизнес-процесса", () => {
@@ -231,23 +260,25 @@ describe("редактор блоков бизнес-процесса", () => {
       },
     });
     const { user } = openEditor(initial);
-    const invalidLabel = "2. Условие. " + ru["businessProcesses.condition.invalidComparison"];
+    const invalidLabel = "Условие. " + ru["businessProcesses.condition.invalidComparison"];
     expect(await screen.findByLabelText(invalidLabel)).toHaveClass("ring-destructive");
 
-    await user.selectOptions(select(selectedBlock), gatewayId);
+    await user.click(card(conditionName).getByRole("button", { name: conditionName }));
     expect(screen.getByRole("alert")).toHaveTextContent(
       ru["businessProcesses.condition.invalidComparison"],
     );
-    await user.selectOptions(select(selectedBlock), startId);
+    await user.click(card(startName).getByRole("button", { name: startName }));
     expect(screen.getByLabelText(invalidLabel)).toHaveClass("ring-destructive");
 
-    await user.selectOptions(select(selectedBlock), gatewayId);
+    await user.click(card(conditionName).getByRole("button", { name: conditionName }));
     fireEvent.change(
       screen.getByRole("spinbutton", { name: ru["businessProcesses.condition.value"] }),
       { target: { value: "0" } },
     );
     expect(screen.queryByLabelText(invalidLabel)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("2. Условие")).not.toHaveClass("ring-destructive");
+    expect(screen.getByLabelText(conditionName, { selector: ".react-flow__node" })).not.toHaveClass(
+      "ring-destructive",
+    );
   });
 
   it("различает одноимённых сотрудников и сохраняет ID выбранного исполнителя", async () => {
@@ -272,90 +303,125 @@ describe("редактор блоков бизнес-процесса", () => {
     });
   });
 
-  it(
-    "добавляет блок и применяет обе подписанные ветки с клавиатуры, сохраняя канонические переходы",
-    { timeout: 10_000 },
-    async () => {
+  it("показывает группы, выбор блока и защищённый старт нового черновика", async () => {
+    const { user, server } = openEditor();
+    await screen.findByRole("button", { name: startName });
+    expect(palette().getByRole("group", { name: "События" })).toHaveTextContent(endName);
+    expect(palette().getByRole("group", { name: "Условия" })).toHaveTextContent(conditionName);
+    expect(
+      within(palette().getByRole("group", { name: "Действия" })).getAllByRole("button"),
+    ).toHaveLength(5);
+    expect(screen.getAllByRole("button", { name: startName })).toHaveLength(1);
+    expect(server.to("business-processes/editor-capabilities")[0]?.query.get("eventType")).toBe(
+      "MembershipExpired",
+    );
+    await user.click(button(startName));
+    expect(
+      screen.queryByRole("button", { name: ru["businessProcesses.removeBlock"] }),
+    ).not.toBeInTheDocument();
+    await user.click(palette().getByRole("button", { name: endName }));
+    expect(screen.getByText(ru["businessProcesses.endHint"])).toBeInTheDocument();
+  });
+
+  it("добавляет блок к выбранной ветке и редактирует две связи к одному концу", async () => {
+    const editor = openEditor();
+    const { user } = editor;
+    await screen.findByRole("button", { name: startName });
+    portCommand("addAtOutput", startName, next).focus();
+    await user.keyboard("{Enter}");
+    expect(palette().getByRole("button", { name: endName })).toHaveFocus();
+    palette().getByRole("button", { name: conditionName }).focus();
+    await user.keyboard("{Enter}");
+
+    await user.click(portCommand("addAtOutput", conditionName, no));
+    await editor.add("end");
+    await user.click(portCommand("addAtOutput", conditionName, yes));
+    await editor.add("membership_close");
+    await user.click(portCommand("chooseTarget", closeName, next));
+    await user.click(target(endName));
+
+    const saved = await editor.save();
+    const [start, gateway, end, close] = saved.definition.nodes;
+    expect(start).toMatchObject({ id: startId, next: gateway?.id });
+    expect(gateway).toMatchObject({ onTrue: close?.id, onFalse: end?.id });
+    expect(close).toMatchObject({ next: end?.id });
+    expect(saved.layout.positions[startId]).toEqual({ x: 10, y: 30 });
+
+    arrow(closeName, next).focus();
+    await user.keyboard("{Enter}");
+    const redirect = button(ru["businessProcesses.redirect"]);
+    await user.click(redirect);
+    await user.click(target(conditionName));
+    expect(screen.getByRole("alert")).toHaveTextContent(ru["businessProcesses.invalidTarget"]);
+    await user.keyboard("{Escape}");
+    expect(redirect).toHaveFocus();
+    expect((await editor.save()).definition).toEqual(saved.definition);
+
+    arrow(conditionName, yes).focus();
+    await user.keyboard("{Enter}");
+    await user.click(redirect);
+    target(endName).focus();
+    await user.keyboard("{Enter}");
+    for (const branch of [yes, no]) {
+      expect(arrow(conditionName, branch)).toHaveTextContent(branch);
+      expect(arrow(conditionName, branch).querySelector("path[marker-end]")).toBeInTheDocument();
+    }
+    expect((await editor.save()).definition.nodes[1]).toMatchObject({
+      onTrue: end?.id,
+      onFalse: end?.id,
+    });
+    arrow(conditionName, yes).focus();
+    await user.keyboard("{Enter}{Escape}{Delete}");
+    expect(arrow(conditionName, yes)).not.toHaveClass("selected");
+    expect((await editor.save()).definition.nodes[1]).toMatchObject({
+      onTrue: end?.id,
+      onFalse: end?.id,
+    });
+
+    arrow(conditionName, yes).focus();
+    await user.keyboard("{Enter}{Delete}");
+    await waitFor(() => {
+      expect(portCommand("addAtOutput", conditionName, yes)).toBeEnabled();
+    });
+    expect((await editor.save()).definition.nodes[1]).toMatchObject({
+      onTrue: null,
+      onFalse: end?.id,
+    });
+  });
+
+  it.each(["all", "any"])(
+    "обновляет карточки после изменения условия %s и задачи",
+    async (mode) => {
       const editor = openEditor();
-      const { user, server } = editor;
-      const type = await screen.findByRole("combobox", { name: ru["businessProcesses.blockType"] });
-      expect(within(type).queryByRole("option", { name: "Действие" })).not.toBeInTheDocument();
-      expect(
-        within(type).queryByRole("option", { name: ru["businessProcesses.block.start"] }),
-      ).not.toBeInTheDocument();
-      expect(server.to("business-processes/editor-capabilities")[0]?.query.get("eventType")).toBe(
-        "MembershipExpired",
+      const { user } = editor;
+      await editor.add("condition");
+      await user.selectOptions(select(ru["businessProcesses.condition.groupMode"]), mode);
+      await user.click(button(ru["businessProcesses.condition.addComparison"]));
+      await user.selectOptions(
+        select(ru["businessProcesses.condition.field"]),
+        "remaining_sessions",
       );
-
-      await user.selectOptions(type, "condition");
-      type.focus();
-      await user.tab();
-      expect(button(addBlock)).toHaveFocus();
-      await user.keyboard("{Enter}");
-      const condition = select(selectedBlock);
-      expect(condition).toHaveDisplayValue("2. Условие");
-      await editor.add("membership_close");
-      await editor.add("end");
-      await choose(user, select(selectedBlock), "2. Условие");
-
-      const yes = select(ru["businessProcesses.condition.yes"]);
-      const no = select(ru["businessProcesses.condition.no"]);
-      expect(yes).toHaveAccessibleName("Да");
-      expect(no).toHaveAccessibleName("Нет");
-      expect(yes).toHaveAttribute("aria-invalid", "true");
-      expect(no).toHaveAttribute("aria-invalid", "true");
+      await user.selectOptions(select(ru["businessProcesses.condition.operator"]), "eq");
+      const value = screen.getByRole("spinbutton", {
+        name: ru["businessProcesses.condition.value"],
+      });
+      await user.type(value, "0");
+      expect(card(conditionName).getByText("Остаток занятий Равно 0")).toBeInTheDocument();
+      await user.clear(value);
+      await user.type(value, "2");
+      expect(card(conditionName).getByText("Остаток занятий Равно 2")).toBeInTheDocument();
+      await editor.add("task_create");
+      await user.selectOptions(select(ru["businessProcesses.taskAssignee"]), "unassigned");
+      const due = screen.getByRole("spinbutton", { name: ru["businessProcesses.taskDueDays"] });
+      await user.type(due, "2");
       expect(
-        within(yes).queryByRole("option", { name: "1. Начало по событию" }),
-      ).not.toBeInTheDocument();
-      expect(within(yes).queryByRole("option", { name: "2. Условие" })).not.toBeInTheDocument();
-
-      await choose(user, yes, "3. Закрыть абонемент");
-      yes.focus();
-      await user.tab();
-      expect(button("Применить переход «Да»")).toHaveFocus();
-      await user.keyboard("{Enter}");
-      await choose(user, no, "4. Завершение");
-      no.focus();
-      await user.tab();
-      expect(button("Применить переход «Нет»")).toHaveFocus();
-      await user.keyboard(" ");
-
-      await user.selectOptions(select(selectedBlock), startId);
-      expect(screen.getByText(ru["businessProcesses.event.membershipExpired"])).toBeInTheDocument();
-      await choose(user, select(ru["businessProcesses.nextBlock"]), "2. Условие");
-      await user.click(button("Применить переход «Следующий блок»"));
-
-      await choose(user, select(selectedBlock), "3. Закрыть абонемент");
-      expect(screen.getByText(ru["businessProcesses.closeHint"])).toBeInTheDocument();
-      const next = select(ru["businessProcesses.nextBlock"]);
-      expect(within(next).queryByRole("option", { name: "2. Условие" })).not.toBeInTheDocument();
-      await choose(user, next, "4. Завершение");
-      await user.click(button("Применить переход «Следующий блок»"));
-
-      await choose(user, select(selectedBlock), "4. Завершение");
-      expect(screen.getByText(ru["businessProcesses.endHint"])).toBeInTheDocument();
+        card(ru["businessProcesses.block.taskCreate"]).getByText(/Без исполнителя.*2/),
+      ).toBeInTheDocument();
+      await user.clear(due);
+      await user.type(due, "3");
       expect(
-        screen.queryByRole("combobox", { name: ru["businessProcesses.nextBlock"] }),
-      ).not.toBeInTheDocument();
-
-      const saved = await editor.save();
-      const [start, gateway, close, end] = saved.definition.nodes;
-      expect(saved).toMatchObject({ id: draft.id, name: draft.name, expectedDraftRevision: 7 });
-      expect(saved.definition.startNodeId).toBe(startId);
-      expect(start).toMatchObject({ id: startId, type: "start", next: gateway?.id });
-      expect(gateway).toMatchObject({ type: "condition", onTrue: close?.id, onFalse: end?.id });
-      expect(close).toMatchObject({ type: "membership_close", next: end?.id });
-      expect(end).toMatchObject({ type: "end" });
-      expect(Object.keys(saved.layout.positions)).toEqual(
-        saved.definition.nodes.map(({ id }) => id),
-      );
-      expect(saved.layout.positions[startId]).toEqual({ x: 10, y: 30 });
-
-      await choose(user, select(selectedBlock), "3. Закрыть абонемент");
-      await user.click(button(ru["businessProcesses.removeBlock"]));
-      const updated = await editor.save();
-      expect(updated.definition.nodes.map(({ id }) => id)).toEqual([startId, gateway?.id, end?.id]);
-      expect(updated.definition.nodes[1]).toMatchObject({ onTrue: null, onFalse: end?.id });
+        card(ru["businessProcesses.block.taskCreate"]).getByText(/Без исполнителя.*3/),
+      ).toBeInTheDocument();
     },
   );
 
@@ -535,9 +601,8 @@ describe("редактор блоков бизнес-процесса", () => {
       selectedEvent: { ...capabilities.selectedEvent, nodeTypes: ["membership_extend"] },
     });
     await editor.add("membership_extend");
-    const type = select(ru["businessProcesses.blockType"]);
     expect(
-      within(type).queryByRole("option", { name: ru["businessProcesses.block.emailSend"] }),
+      palette().queryByRole("button", { name: ru["businessProcesses.block.emailSend"] }),
     ).not.toBeInTheDocument();
     const reason = textbox(ru["businessProcesses.extendReason"]);
     const atLimit = "🏋".repeat(MAX_TEXT_CHARS);
@@ -580,9 +645,143 @@ describe("редактор блоков бизнес-процесса", () => {
         ],
       },
     });
-    const { user } = openEditor(limited);
+    const editor = openEditor(limited);
+    const { user } = editor;
     expect(await screen.findByText("Достигнут предел в 100 блоков.")).toBeInTheDocument();
-    await user.selectOptions(select(selectedBlock), conditionId);
+    expect(portCommand("addAtOutput", startName, next)).toBeDisabled();
+    await user.click(portCommand("addAtOutput", startName, next));
+    expect((await editor.save()).definition).toEqual(limited.definition);
+    await user.click(card(conditionName).getByRole("button", { name: conditionName }));
     expect(button(ru["businessProcesses.condition.addComparison"])).toBeDisabled();
   });
+});
+
+describe("восстановление сохранённой схемы", () => {
+  const gateway = "0199a0b2-7c3e-7000-8000-000000000075";
+  const finish = "0199a0b2-7c3e-7000-8000-000000000076";
+  const missing = "0199a0b2-7c3e-7000-8000-000000000077";
+  const spare = "0199a0b2-7c3e-7000-8000-000000000078";
+  const positions = {
+    [startId]: { x: 10, y: 30 },
+    [gateway]: { x: 35, y: 155 },
+    [finish]: { x: 60, y: 360 },
+  };
+  const gatewayNode = {
+    type: "condition",
+    id: gateway,
+    condition: null,
+    onTrue: finish,
+    onFalse: finish,
+  };
+  const endNode = { type: "end", id: finish };
+
+  function stored(saved: Awaited<ReturnType<ReturnType<typeof openEditor>["save"]>>) {
+    return BusinessProcessDraftSchema.parse({
+      ...saved,
+      draftRevision: saved.expectedDraftRevision + 1,
+    });
+  }
+
+  it.each(["absent", "null", "wrong", "multiple"])(
+    "ремонтирует старт %s с сохранением остальных блоков",
+    async (kind) => {
+      const old = BusinessProcessDraftSchema.parse({
+        ...draft,
+        layout: { ...draft.layout, positions },
+        definition: {
+          ...draft.definition,
+          startNodeId: kind === "null" ? null : kind === "multiple" ? spare : missing,
+          nodes: [
+            ...(kind === "absent" ? [] : [{ type: "start", id: startId, next: gateway }]),
+            ...(kind === "multiple" ? [{ type: "start", id: spare, next: finish }] : []),
+            gatewayNode,
+            endNode,
+          ],
+        },
+      });
+      const editor = openEditor(old);
+      if (kind === "absent") {
+        await editor.user.click(
+          await screen.findByRole("button", { name: ru["businessProcesses.restoreStart"] }),
+        );
+      } else {
+        await editor.user.click(
+          await screen.findByRole("button", { name: ru["businessProcesses.assignStart"] }),
+        );
+        if (kind === "multiple") {
+          await editor.user.click(button(ru["businessProcesses.removeExtraStart"]));
+        }
+      }
+      const saved = await editor.save();
+      const id = saved.definition.startNodeId;
+      expect(id).toBeTruthy();
+      if (kind !== "absent") {
+        expect(id).toBe(startId);
+        expect(saved.layout.positions[startId]).toEqual(positions[startId]);
+        expect(saved.definition.nodes[0]).toMatchObject({ id, next: gateway });
+      }
+      expect(saved.definition.nodes.filter(({ type }) => type === "start")).toHaveLength(1);
+      expect(saved.definition.nodes.filter(({ type }) => type !== "start")).toEqual([
+        gatewayNode,
+        endNode,
+      ]);
+      expect(saved.layout.positions[gateway]).toEqual(positions[gateway]);
+      expect(saved.layout.positions[finish]).toEqual(positions[finish]);
+      editor.close();
+      const reopened = openEditor(stored(saved));
+      await screen.findByRole("button", { name: startName });
+      expect(
+        screen.queryByRole("button", { name: ru["businessProcesses.assignStart"] }),
+      ).not.toBeInTheDocument();
+      expect((await reopened.save()).definition).toEqual(saved.definition);
+    },
+  );
+
+  it.each(["reset", "redirect"])(
+    "исправляет потерянную цель %s только в ветке «Нет»",
+    async (repair) => {
+      const old = BusinessProcessDraftSchema.parse({
+        ...draft,
+        layout: { ...draft.layout, positions },
+        definition: {
+          ...draft.definition,
+          nodes: [
+            { type: "start", id: startId, next: gateway },
+            { ...gatewayNode, onFalse: missing },
+            endNode,
+          ],
+        },
+      });
+      const editor = openEditor(old);
+      await screen.findByText(ru["businessProcesses.missingTarget"]);
+      const choice = portCommand("chooseTarget", conditionName, no);
+      choice.focus();
+      await editor.user.keyboard("{Enter}");
+      await editor.user.click(target(startName));
+      await editor.user.keyboard("{Escape}");
+      expect(choice).toHaveFocus();
+      expect((await editor.save()).definition.nodes[1]).toMatchObject({
+        onTrue: finish,
+        onFalse: missing,
+      });
+      if (repair === "reset") {
+        await editor.user.click(portCommand("resetOutput", conditionName, no));
+        expect(portCommand("addAtOutput", conditionName, no)).toBeEnabled();
+      } else {
+        choice.focus();
+        await editor.user.keyboard("{Enter}");
+        target(endName).focus();
+        await editor.user.keyboard("{Enter}");
+      }
+      const saved = await editor.save();
+      editor.close();
+      const reopened = openEditor(stored(saved));
+      await screen.findByRole("button", { name: startName });
+      expect(screen.queryByText(ru["businessProcesses.missingTarget"])).not.toBeInTheDocument();
+      expect((await reopened.save()).definition.nodes[1]).toMatchObject({
+        onTrue: finish,
+        onFalse: repair === "redirect" ? finish : null,
+      });
+    },
+  );
 });

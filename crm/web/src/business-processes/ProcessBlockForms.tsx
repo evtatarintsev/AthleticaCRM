@@ -64,9 +64,11 @@ function employeeOptions({ employees }: EmployeeListResponse) {
 function EmployeeSelect({
   api,
   branchId,
+  path,
   value,
   onChange,
 }: Pick<FormContext, "api" | "branchId"> & {
+  readonly path: string;
   readonly value: EmployeeId | null;
   readonly onChange: (id: EmployeeId | null) => void;
 }) {
@@ -80,6 +82,7 @@ function EmployeeSelect({
   return (
     <>
       <DraftSelect
+        path={path}
         label={t("businessProcesses.recipient.employee")}
         value={value}
         options={
@@ -101,12 +104,14 @@ function EmployeeSelect({
 function RecipientSelect({
   api,
   branchId,
+  path,
   label,
   value,
   kinds,
   onChange,
 }: Pick<FormContext, "api" | "branchId"> & {
   readonly label: string;
+  readonly path: string;
   readonly value: Recipient | null;
   readonly kinds: readonly RecipientKind[];
   readonly onChange: (value: Recipient | null) => void;
@@ -115,6 +120,7 @@ function RecipientSelect({
   return (
     <>
       <DraftSelect
+        path={path}
         label={label}
         value={value?.type ?? null}
         options={kinds.map((kind) => ({ value: kind, label: t(recipientLabels[kind]) }))}
@@ -128,6 +134,7 @@ function RecipientSelect({
       />
       {value?.type === "employee" && "employeeId" in value && (
         <EmployeeSelect
+          path={`${path}.employeeId`}
           api={api}
           branchId={branchId}
           value={value.employeeId}
@@ -164,6 +171,7 @@ function MembershipExtendForm({
   return (
     <>
       <DraftNumber
+        path="days"
         label={t("businessProcesses.extendDays")}
         value={block.days}
         min={1}
@@ -174,6 +182,7 @@ function MembershipExtendForm({
         }}
       />
       <DraftText
+        path="reason"
         label={t("businessProcesses.extendReason")}
         value={block.reason}
         required
@@ -197,6 +206,7 @@ function TaskCreateForm({
   return (
     <>
       <DraftText
+        path="title"
         label={t("businessProcesses.taskTitle")}
         value={block.title}
         required
@@ -206,6 +216,7 @@ function TaskCreateForm({
         }}
       />
       <DraftText
+        path="description"
         label={t("businessProcesses.taskDescription")}
         value={block.description}
         fields={capabilities.textFields}
@@ -214,6 +225,7 @@ function TaskCreateForm({
         }}
       />
       <DraftNumber
+        path="dueInDays"
         label={t("businessProcesses.taskDueDays")}
         value={block.dueInDays}
         min={0}
@@ -225,6 +237,7 @@ function TaskCreateForm({
       <RecipientSelect
         api={api}
         branchId={branchId}
+        path="assignee"
         label={t("businessProcesses.taskAssignee")}
         kinds={capabilities.taskAssignees}
         value={block.assignee}
@@ -252,6 +265,7 @@ function NotificationSendForm({
       <RecipientSelect
         api={api}
         branchId={branchId}
+        path="recipient"
         label={t("businessProcesses.recipient")}
         kinds={capabilities.notificationRecipients}
         value={block.recipient}
@@ -263,6 +277,7 @@ function NotificationSendForm({
         }}
       />
       <DraftText
+        path="title"
         label={t("businessProcesses.notificationTitle")}
         value={block.title}
         required
@@ -272,6 +287,7 @@ function NotificationSendForm({
         }}
       />
       <DraftText
+        path="text"
         label={t("businessProcesses.messageText")}
         value={block.text}
         required
@@ -297,6 +313,7 @@ function EmailSendForm({
       <RecipientSelect
         api={api}
         branchId={branchId}
+        path="recipient"
         label={t("businessProcesses.recipient")}
         kinds={capabilities.emailRecipients}
         value={block.recipient}
@@ -308,6 +325,7 @@ function EmailSendForm({
         }}
       />
       <DraftText
+        path="subject"
         label={t("businessProcesses.emailSubject")}
         value={block.subject}
         required
@@ -318,6 +336,7 @@ function EmailSendForm({
         }}
       />
       <DraftText
+        path="text"
         label={t("businessProcesses.messageText")}
         value={block.text}
         required

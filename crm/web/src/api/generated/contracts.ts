@@ -1470,6 +1470,83 @@ export type BusinessProcessEditorCapabilitiesResponse = z.output<typeof Business
 export const BusinessProcessEmailStatusSchema = z.enum(["PENDING", "SENT", "FAILED"]);
 export type BusinessProcessEmailStatus = z.output<typeof BusinessProcessEmailStatusSchema>;
 
+export const BusinessProcessIssueScopeSchema = z.enum(["process", "node"]);
+export type BusinessProcessIssueScope = z.output<typeof BusinessProcessIssueScopeSchema>;
+
+export const BusinessProcessIssueFieldSchema = z
+  .object({
+    kind: z.literal("field"),
+    nodeId: BusinessProcessNodeIdSchema,
+    path: z.string(),
+  })
+  .readonly();
+export type BusinessProcessIssueField = z.output<typeof BusinessProcessIssueFieldSchema>;
+
+export const BusinessProcessIssueNodeSchema = z
+  .object({
+    kind: z.literal("node"),
+    nodeId: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessIssueNode = z.output<typeof BusinessProcessIssueNodeSchema>;
+
+export const BusinessProcessOutputSchema = z.enum(["next", "onTrue", "onFalse"]);
+export type BusinessProcessOutput = z.output<typeof BusinessProcessOutputSchema>;
+
+export const BusinessProcessIssueOutputSchema = z
+  .object({
+    kind: z.literal("output"),
+    nodeId: BusinessProcessNodeIdSchema,
+    output: BusinessProcessOutputSchema,
+  })
+  .readonly();
+export type BusinessProcessIssueOutput = z.output<typeof BusinessProcessIssueOutputSchema>;
+
+export const BusinessProcessIssuePaletteSchema = z
+  .object({
+    kind: z.literal("palette"),
+  })
+  .readonly();
+export type BusinessProcessIssuePalette = z.output<typeof BusinessProcessIssuePaletteSchema>;
+
+export const BusinessProcessIssueStartSchema = z
+  .object({
+    kind: z.literal("start"),
+    nodeId: BusinessProcessNodeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessIssueStart = z.output<typeof BusinessProcessIssueStartSchema>;
+
+export const BusinessProcessIssueTargetSchema = z.discriminatedUnion("kind", [BusinessProcessIssueFieldSchema, BusinessProcessIssueNodeSchema, BusinessProcessIssueOutputSchema, BusinessProcessIssuePaletteSchema, BusinessProcessIssueStartSchema]);
+export type BusinessProcessIssueTarget = z.output<typeof BusinessProcessIssueTargetSchema>;
+
+export const BusinessProcessIssueSchema = z
+  .object({
+    code: z.string(),
+    scope: BusinessProcessIssueScopeSchema,
+    target: BusinessProcessIssueTargetSchema,
+  })
+  .readonly();
+export type BusinessProcessIssue = z.output<typeof BusinessProcessIssueSchema>;
+
+export const FieldErrorSchema = z
+  .object({
+    name: z.string(),
+    error: z.string(),
+  })
+  .readonly();
+export type FieldError = z.output<typeof FieldErrorSchema>;
+
+export const BusinessProcessErrorResponseSchema = z
+  .object({
+    code: z.string(),
+    message: z.string(),
+    fields: z.array(FieldErrorSchema).readonly().nullable(),
+    issues: z.array(BusinessProcessIssueSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessErrorResponse = z.output<typeof BusinessProcessErrorResponseSchema>;
+
 export const BusinessProcessFailureIdSchema = z.uuid().brand<"BusinessProcessFailureId">();
 export type BusinessProcessFailureId = z.output<typeof BusinessProcessFailureIdSchema>;
 
@@ -1517,10 +1594,20 @@ export const BusinessProcessListResponseSchema = z
   .readonly();
 export type BusinessProcessListResponse = z.output<typeof BusinessProcessListResponseSchema>;
 
+export const BusinessProcessPreviewComparisonSchema = z
+  .object({
+    path: z.string(),
+    actual: BusinessProcessComparisonValueSchema.nullable(),
+    matched: z.boolean(),
+  })
+  .readonly();
+export type BusinessProcessPreviewComparison = z.output<typeof BusinessProcessPreviewComparisonSchema>;
+
 export const BusinessProcessPreviewOutcomeConditionSchema = z
   .object({
     type: z.literal("condition"),
     matched: z.boolean(),
+    comparisons: z.array(BusinessProcessPreviewComparisonSchema).readonly(),
   })
   .readonly();
 export type BusinessProcessPreviewOutcomeCondition = z.output<typeof BusinessProcessPreviewOutcomeConditionSchema>;
@@ -1776,6 +1863,20 @@ export const BusinessProcessSaveDraftRequestSchema = z
   })
   .readonly();
 export type BusinessProcessSaveDraftRequest = z.output<typeof BusinessProcessSaveDraftRequestSchema>;
+
+export const BusinessProcessValidateRequestSchema = z
+  .object({
+    definition: BusinessProcessDraftDefinitionInputSchema,
+  })
+  .readonly();
+export type BusinessProcessValidateRequest = z.output<typeof BusinessProcessValidateRequestSchema>;
+
+export const BusinessProcessValidationResponseSchema = z
+  .object({
+    issues: z.array(BusinessProcessIssueSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessValidationResponse = z.output<typeof BusinessProcessValidationResponseSchema>;
 
 export const SaleIdSchema = z.uuid().brand<"SaleId">();
 export type SaleId = z.output<typeof SaleIdSchema>;
@@ -3601,14 +3702,6 @@ export const EmployeeListResponseSchema = z
   })
   .readonly();
 export type EmployeeListResponse = z.output<typeof EmployeeListResponseSchema>;
-
-export const FieldErrorSchema = z
-  .object({
-    name: z.string(),
-    error: z.string(),
-  })
-  .readonly();
-export type FieldError = z.output<typeof FieldErrorSchema>;
 
 export const ErrorResponseSchema = z
   .object({
@@ -5828,6 +5921,13 @@ export const endpoints = {
     request: BusinessProcessSaveDraftRequestSchema,
     out: "json",
     response: BusinessProcessDraftSchema,
+  },
+  "business-processes/validate": {
+    method: "POST",
+    in: "body",
+    request: BusinessProcessValidateRequestSchema,
+    out: "json",
+    response: BusinessProcessValidationResponseSchema,
   },
   "channels/create": {
     method: "POST",

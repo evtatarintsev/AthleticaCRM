@@ -12,8 +12,8 @@ use sqlx::types::Json;
 use sqlx::{Postgres, Transaction};
 
 use super::bindings::lock_for_change;
-use super::drafts::{event_key, require_manage, validate_employee_references};
-use super::validation::validate_for_execution;
+use super::drafts::{event_key, require_manage};
+use super::validation::prepare_execution;
 use super::{DraftDefinition, Layout};
 use crate::audit::{self, AuditAction};
 
@@ -68,8 +68,7 @@ pub async fn publish(
         "BUSINESS_PROCESS_DRAFT_EVENT_MISMATCH",
         messages::DRAFT_EVENT_MISMATCH.get(ctx.lang)
     );
-    let definition = validate_for_execution(&draft, ctx.lang)?;
-    validate_employee_references(ctx, tx, &draft, true).await?;
+    let definition = prepare_execution(ctx, tx, &draft, true).await?;
 
     let version_id = BusinessProcessVersionId::generate();
     let version_number = sqlx::query_scalar(

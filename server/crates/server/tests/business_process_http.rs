@@ -331,6 +331,10 @@ async fn management_requires_current_org_permission_and_prepares_paged_history()
     let manager = access_token(&fixture.state, &employee).await?;
     let foreign = access_token(&fixture.state, &outsider).await?;
 
+    error(&fixture.app, &manager, "validate", Some(json!({
+        "definition": {"schemaVersion": 1, "eventType": "MembershipExpired", "startNodeId": null, "nodes": []}
+    })), "PERMISSION_DENIED").await?;
+
     let caps = fixture
         .ok("editor-capabilities?eventType=MembershipExpired", None)
         .await?;
@@ -742,5 +746,115 @@ async fn unsupported_published_node_failure_is_visible_over_http() -> anyhow::Re
         "BUSINESS_PROCESS_DEFINITION"
     );
     assert!(detail["steps"][0]["attempts"][0]["error"]["message"].is_string());
+    Ok(())
+}
+
+#[tokio::test]
+async fn validation_preview_and_publication_agree_on_issue_addresses() -> anyhow::Result<()> {
+    let fixture = Fixture::new().await?;
+    let draft = fixture
+        .ok(
+            "create",
+            Some(json!({"eventType": "MembershipExpired", "name": "Проверка"})),
+        )
+        .await?;
+    let id = draft["id"].as_str().expect("id процесса");
+    let detail_path = format!("detail?id={id}");
+    let before = fixture.ok(&detail_path, None).await?;
+    let [start, condition, email, end] = std::array::from_fn(|_| BusinessProcessNodeId::generate());
+    let definition = json!({
+        "schemaVersion": 1, "eventType": "MembershipExpired", "startNodeId": start,
+        "nodes": [
+            {"id": start, "type": "start", "next": condition},
+            {"id": condition, "type": "condition", "onTrue": email, "condition": {
+                "type": "compare", "comparison": {"field": "remaining_sessions", "operator": "eq", "value": {"type": "number", "value": 0}}
+            }},
+            {"id": email, "type": "email_send", "next": end, "text": [{"type": "text", "text": "Текст"}]},
+            {"id": end, "type": "end"}
+        ]
+    });
+    let checked = fixture
+        .ok("validate", Some(json!({ "definition": definition })))
+        .await?;
+    let targets: Vec<_> = checked["issues"]
+        .as_array()
+        .expect("проблемы схемы")
+        .iter()
+        .map(|issue| &issue["target"])
+        .collect();
+    assert_eq!(targets.len(), 3);
+    assert!(
+        targets.contains(&&json!({"kind": "output", "nodeId": condition, "output": "onFalse"}))
+    );
+    for path in ["recipient", "subject"] {
+        assert!(targets.contains(&&json!({"kind": "field", "nodeId": email, "path": path})));
+    }
+    assert_eq!(fixture.ok(&detail_path, None).await?, before);
+
+    let saved = fixture
+        .ok(
+            "save-draft",
+            Some(json!({
+                "id": id, "name": draft["name"], "expectedDraftRevision": draft["draftRevision"],
+                "layout": {"positions": {}, "viewport": null}, "definition": definition,
+            })),
+        )
+        .await?;
+    let after_save = fixture.ok(&detail_path, None).await?;
+    for (path, body) in [
+        (
+            "preview",
+            json!({"definition": saved["definition"], "membershipId": MembershipId::generate()}),
+        ),
+        (
+            "publish",
+            json!({"id": id, "expectedDraftRevision": saved["draftRevision"], "expectedBindingRevision": after_save["bindingRevision"]}),
+        ),
+    ] {
+        let (status, error) = send(&fixture.app, &fixture.owner_token, path, Some(body)).await?;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(error["issues"], checked["issues"], "{path}");
+        assert_eq!(error["code"], checked["issues"][0]["code"]);
+        assert!(error["fields"].is_null());
+    }
+    assert_eq!(fixture.ok(&detail_path, None).await?, after_save);
+    Ok(())
+}
+
+#[tokio::test]
+async fn validation_and_preview_stop_at_definition_size_limits() -> anyhow::Result<()> {
+    let fixture = Fixture::new().await?;
+    let too_many_nodes: Vec<_> = (0..101)
+        .map(|_| json!({"type": "end", "id": BusinessProcessNodeId::generate()}))
+        .collect();
+    let oversized_text = json!([{
+        "type": "membership_extend", "id": BusinessProcessNodeId::generate(),
+        "reason": [{"type": "text", "text": "а".repeat(128 * 1024)}]
+    }]);
+
+    for (nodes, code) in [
+        (json!(too_many_nodes), "BUSINESS_PROCESS_NODE_LIMIT"),
+        (oversized_text, "BUSINESS_PROCESS_SIZE_LIMIT"),
+    ] {
+        let definition = json!({
+            "schemaVersion": 1, "eventType": "MembershipExpired", "startNodeId": null, "nodes": nodes,
+        });
+        let issues = json!([{ "code": code, "scope": "process", "target": { "kind": "palette" } }]);
+        let checked = fixture
+            .ok("validate", Some(json!({ "definition": definition })))
+            .await?;
+        assert_eq!(checked["issues"], issues);
+
+        let (status, error) = send(
+            &fixture.app,
+            &fixture.owner_token,
+            "preview",
+            Some(json!({"definition": definition, "membershipId": MembershipId::generate()})),
+        )
+        .await?;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(error["code"], code);
+        assert_eq!(error["issues"], issues);
+    }
     Ok(())
 }

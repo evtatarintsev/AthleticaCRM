@@ -212,12 +212,29 @@ fn validate_layout(layout: &Layout, lang: Lang) -> Result<(), AppError> {
 
 /// Проверяет заполненные ссылки без требований к доступности сотрудников при исполнении.
 /// При сохранении или публикации [lock_employees] удерживает ссылки до фиксации.
-pub(super) async fn validate_employee_references(
+async fn validate_employee_references(
     ctx: &EmployeeCtx,
     conn: &mut PgConnection,
     definition: &DraftDefinition,
     lock_employees: bool,
 ) -> Result<(), AppError> {
+    match employee_reference_issues(ctx, conn, definition, lock_employees)
+        .await?
+        .into_iter()
+        .next()
+    {
+        Some(issue) => Err(issue.into_domain()),
+        None => Ok(()),
+    }
+}
+
+/// Возвращает адрес каждого отсутствующего сотрудника по одной выборке организации.
+pub(super) async fn employee_reference_issues(
+    ctx: &EmployeeCtx,
+    conn: &mut PgConnection,
+    definition: &DraftDefinition,
+    lock_employees: bool,
+) -> Result<Vec<super::validation::Issue>, AppError> {
     let references: Vec<_> = definition
         .nodes
         .iter()
@@ -226,7 +243,7 @@ pub(super) async fn validate_employee_references(
         })
         .collect();
     if references.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let ids: Vec<_> = references
         .iter()
@@ -242,18 +259,19 @@ pub(super) async fn validate_employee_references(
     .await?
     .into_iter()
     .collect();
-    for (node, employee, field) in references {
-        ensure!(
-            employees.contains(&employee),
-            "BUSINESS_PROCESS_DRAFT_EMPLOYEE_NOT_FOUND",
-            messages::node_message(
-                ctx.lang,
+    Ok(references
+        .into_iter()
+        .filter(|(_, employee, _)| !employees.contains(employee))
+        .map(|(node, _, field)| {
+            super::validation::Issue::field(
                 node,
-                &messages::draft_employee_not_found(ctx.lang, field)
+                field,
+                "BUSINESS_PROCESS_DRAFT_EMPLOYEE_NOT_FOUND",
+                &messages::draft_employee_not_found(ctx.lang, field),
+                ctx.lang,
             )
-        );
-    }
-    Ok(())
+        })
+        .collect())
 }
 
 /// Ссылка на конкретного сотрудника, если её уже заполнили в [node].

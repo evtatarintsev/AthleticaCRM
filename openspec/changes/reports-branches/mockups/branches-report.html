@@ -1,0 +1,115 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Филиалы — макет Athletica</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5fa;color:#181821;font:15px/1.5 system-ui,sans-serif;display:flex;min-height:100vh}aside{width:216px;flex:none;background:white;border-right:1px solid #e8ebf3;padding:18px 12px}.brand{border-radius:12px;background:#f4f5fa;padding:12px;margin-bottom:14px}.brand b{font-size:17px}.nav{padding:9px 12px;color:#444552}.active{border-radius:9px;background:#2f55d4;color:white;font-weight:650}main{min-width:0;max-width:1180px;width:100%;margin:0 auto;padding:28px 26px}.muted{color:#626575}small{font-size:13px}.head,.top,.hero,.metrics{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:34px;margin:12px 0 0;letter-spacing:-.04em}.period,select{border:1px solid #e1e4ee;border-radius:9px;background:white;padding:9px 12px;font:inherit;color:inherit}.hero{background:#463389;color:white;border-radius:19px;padding:24px;margin:22px 0 16px}.hero h2{color:#f0e9ff;font-size:15px;margin:0}.amount{font-weight:800;font-size:clamp(34px,6vw,52px);letter-spacing:-.05em;line-height:1.2;margin:4px 0 12px}.badge{background:#ffffff29;border-radius:30px;padding:4px 10px;font-weight:700}.metrics{gap:26px;color:#ebe3ff}.metrics strong{color:white;display:block;font-size:19px}.card,details{background:white;border:1px solid #e8ebf3;border-radius:16px}.top{padding:16px 18px}.top h2{margin:0;font-size:18px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:11px 12px;border-top:1px solid #edeef5;white-space:nowrap}th:first-child{text-align:left;padding-left:18px}thead th{font-size:12px;color:#626575}td{font-size:14px}tbody tr:hover{background:#faf9ff}tfoot{background:#f8f8fc}tfoot tr:last-child{background:#eeebfa}.down{color:#a3171b}.up{color:#166534}.link{border:0;background:none;color:#2f55d4;font:inherit;font-weight:700;padding:0;cursor:pointer}.link:hover{text-decoration:underline}details{padding:12px 16px;margin:14px 0}summary{cursor:pointer;font-weight:650}dialog{border:1px solid #e8ebf3;border-radius:18px;padding:22px;width:min(460px,calc(100% - 32px));color:inherit}dialog::backdrop{background:#17112766}.line{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #ececf4}button{cursor:pointer}@media(max-width:820px){aside{display:none}main{padding:18px 14px}}
+
+.hero{background:#2f55d4;border-radius:22px;align-items:flex-end}
+.hero h2,.hero small{color:#dfe6ff}.hero small{font-size:14px}
+.badge{display:inline-flex;align-items:center;height:28px;padding:0 10px;background:#ffffff33;font-size:13.5px}
+.title-lockup,.tile{display:flex;align-items:center;gap:14px}.title-lockup h1{margin-top:0}.head{margin-top:12px}
+.icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:52px;height:52px;border-radius:14px;background:#e9eeff;color:#2f55d4}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px;margin:0 0 16px}
+.tile{border:1px solid #e8ebf3;background:#fff;border-radius:16px;padding:15px}.tile .icon{width:42px;height:42px;border-radius:12px}.tile strong{display:block;font-size:20px;letter-spacing:-.02em}.tile.expense .icon{background:#ffeedf;color:#c2410c}.tile.shared .icon{background:#efe8fe;color:#6d28d9}
+.card{border-radius:18px;box-shadow:0 1px 2px #10101408,0 8px 24px #1e285a08}tfoot tr:last-child{background:#eef2ff}
+.how{background:#fff;border:1px solid #e8ebf3;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:13.5px;color:#3f3f46}.how h2{margin:0 0 6px;font-size:inherit;font-weight:700}.how ol{margin:0;padding-left:22px;display:grid;gap:8px}</style>
+<aside aria-label="Разделы CRM"><div class="brand"><b>Athletica</b><br><small class="muted">Сеть клубов</small></div><div class="nav">Главная</div><div class="nav">Расписание</div><div class="nav">Клиенты</div><div class="nav">Группы</div><div class="nav">Сотрудники</div><div class="nav">Финансы</div><div class="nav active">Отчёты</div><div class="nav">Настройки</div></aside>
+<main><small class="muted">Отчёты / Филиалы</small>
+<header class="head"><div class="title-lockup"><span class="icon" data-icon="building"></span><div><h1>Филиалы</h1><div class="muted">Где сеть зарабатывает и где результат просел</div></div></div><div style="display:flex;flex-wrap:wrap;gap:8px"><span class="period">1–27 октября 2026</span><button class="period" id="excel" type="button" style="font-weight:650">Excel</button></div></header>
+<section class="hero"><div><h2>Финансовый результат сети</h2><div class="amount" id="network"></div><span class="badge" id="change"></span> <small id="base"></small></div></section>
+<div class="tiles" aria-label="Доходы и расходы сети">
+<div class="tile"><span class="icon" data-icon="wallet"></span><div><small class="muted">Доходы сети</small><strong id="income"></strong></div></div>
+<div class="tile expense"><span class="icon" data-icon="receipt"></span><div><small class="muted">Расходы сети</small><strong id="expenses"></strong></div></div>
+<div class="tile shared"><span class="icon" data-icon="building"></span><div><small class="muted">Из них общие расходы</small><strong id="common"></strong></div></div>
+</div>
+<section class="card"><div class="top"><div><h2>Сравнение филиалов</h2><small class="muted">Изменение результата к 4–30 сентября</small></div></div>
+<div class="scroll"><table aria-label="Сравнение филиалов"><thead><tr><th>Филиал</th><th>Доходы</th><th>Расходы</th><th>Результат</th><th>Изменение</th><th>Маржа</th></tr></thead><tbody id="rows"></tbody><tfoot id="totals"></tfoot></table></div></section>
+<section class="how" aria-labelledby="how-title"><h2 id="how-title">Как считается</h2>
+<ol>
+<li><b>Финансовый результат.</b> Из доходов вычитаем расходы. Операции попадают в отчёт по дате движения денег.</li>
+<li><b>Изменение результата.</b> Сравниваем с предыдущим периодом такой же длины. Например, у «Севера» было 260 000 ₽, стало 216 800 ₽. Изменение −43 200 ₽.</li>
+<li><b>Маржа.</b> Делим результат на доходы. У «Юга» это 43 600 ₽ из 642 500 ₽, или 6,8%.</li>
+<li><b>Общие расходы сети.</b> Вычитаем их из итога по филиалам. В примере из 682 700 ₽ вычитаем 185 000 ₽ и получаем 497 700 ₽. Операции без указанного филиала показываем отдельно, если они есть.</li>
+</ol></section>
+<small class="muted">Макет · демонстрационные данные</small></main>
+<dialog id="detail" aria-labelledby="detail-title"><form method="dialog" style="float:right"><button class="period">Закрыть</button></form><div class="muted">Доходы и расходы</div><h2 id="detail-title"></h2><p class="muted">1–27 октября 2026</p><div id="detail-values"></div></dialog>
+<script>
+const data=[
+ ['Центр',1284600,862300,337300],
+ ['Север',918200,701400,260000],
+ ['Юг',642500,598900,66600]
+].map(([name,income,expenses,prev])=>({name,income,expenses,prev,result:income-expenses,delta:income-expenses-prev,margin:(income-expenses)/income}));
+const by=id=>document.getElementById(id), fmt=new Intl.NumberFormat('ru-RU'), pct=new Intl.NumberFormat('ru-RU',{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1}), rub=n=>fmt.format(n)+' ₽', signed=n=>n>0?'+'+rub(n):rub(n), sum=k=>data.reduce((t,b)=>t+b[k],0);
+const common=185000, previousCommon=180000, net=sum('result')-common, delta=net-(sum('prev')-previousCommon);
+by('network').textContent=rub(net);by('change').textContent=signed(delta);by('income').textContent=rub(sum('income'));by('expenses').textContent=rub(sum('expenses')+common);
+by('common').textContent=rub(common);
+by('base').textContent='за 4–30 сентября было '+rub(net-delta);
+const icons={building:'M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h3a1 1 0 0 1 1 1v11M2 21h20M8 7h4M8 11h4M8 15h4',wallet:'M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M16 14h2',receipt:'M5 3h14v18l-3-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3'};
+document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML='<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[el.dataset.icon]+'"/></svg>';});
+const row=(label,values)=>'<tr><th scope="row">'+label+'</th>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+by('totals').innerHTML=row('Итого по филиалам',[rub(sum('income')),rub(sum('expenses')),rub(sum('result')),signed(sum('delta')),pct.format(sum('result')/sum('income'))])+row('Общие расходы сети',['—',rub(common),rub(-common),signed(previousCommon-common),'—'])+row('Итого по сети',[rub(sum('income')),rub(sum('expenses')+common),'<strong>'+rub(net)+'</strong>',signed(delta),pct.format(net/sum('income'))]);
+function render(){
+ by('rows').innerHTML=[...data].sort((a,b)=>a.delta-b.delta).map(b=>row('<button class="link" data-branch="'+b.name+'">'+b.name+' ↗</button>',[rub(b.income),rub(b.expenses),'<strong>'+rub(b.result)+'</strong>','<strong class="'+(b.delta<0?'down':'up')+'">'+signed(b.delta)+'</strong>',pct.format(b.margin)])).join('');
+}
+by('rows').addEventListener('click',e=>{
+ const button=e.target.closest('[data-branch]');if(!button)return;
+ const b=data.find(x=>x.name===button.dataset.branch);
+ by('detail-title').textContent='Филиал «'+b.name+'»';
+ by('detail-values').innerHTML=[['Доходы',b.income],['Расходы',b.expenses],['Результат',b.result],['Результат в прошлом периоде',b.prev]].map(([label,n])=>'<div class="line"><span>'+label+'</span><strong>'+rub(n)+'</strong></div>').join('');
+ by('detail').showModal();
+});
+render();
+
+// A small uncompressed ZIP writer for the standalone XLSX demo.
+function zip(files) {
+ const enc=new TextEncoder(), parts=[], index=[];
+ let offset=0, size=0;
+ const header=n=>{const bytes=new Uint8Array(n), view=new DataView(bytes.buffer);return [bytes,(i,v)=>view.setUint16(i,v,true),(i,v)=>view.setUint32(i,v>>>0,true)];};
+ for(const [path,xml] of Object.entries(files)){
+  const name=enc.encode(path), bytes=enc.encode(xml);
+  let crc=-1;
+  for(const byte of bytes){crc^=byte;for(let i=0;i<8;i++)crc=(crc>>>1)^(-(crc&1)&0xedb88320);}
+  crc=~crc;
+  const [local,l16,l32]=header(30);
+  l32(0,0x04034b50);l16(4,20);l16(12,33);l32(14,crc);l32(18,bytes.length);l32(22,bytes.length);l16(26,name.length);
+  const [central,c16,c32]=header(46);
+  c32(0,0x02014b50);c16(4,20);c16(6,20);c16(14,33);c32(16,crc);c32(20,bytes.length);c32(24,bytes.length);c16(28,name.length);c32(42,offset);
+  parts.push(local,name,bytes);index.push(central,name);
+  offset+=local.length+name.length+bytes.length;size+=central.length+name.length;
+ }
+ const [end,e16,e32]=header(22);
+ e32(0,0x06054b50);e16(8,index.length/2);e16(10,index.length/2);e32(12,size);e32(16,offset);
+ return new Blob([...parts,...index,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function excelFile(){
+ const main='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+ const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ const pkg='http://schemas.openxmlformats.org/package/2006/relationships';
+ const values=[
+  ['Филиалы · 1–27 октября 2026'],
+  ['Сравнение с 4–30 сентября 2026 · демонстрационные данные'],
+  ['Филиал','Доходы, ₽','Расходы, ₽','Результат, ₽','Изменение, ₽','Маржа'],
+  ...[...data].sort((a,b)=>a.delta-b.delta).map(b=>[b.name,b.income,b.expenses,b.result,b.delta,b.margin]),
+  ['Итого по филиалам',sum('income'),sum('expenses'),sum('result'),sum('delta'),sum('result')/sum('income')],
+  ['Общие расходы сети',null,common,-common,previousCommon-common,null],
+  ['Итого по сети',sum('income'),sum('expenses')+common,net,delta,net/sum('income')],
+ ];
+ const escapeXml=v=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ const rows=values.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>{
+  if(v===null)return '';
+  const ref=' r="'+String.fromCharCode(65+j)+(i+1)+'"';
+  return typeof v==='number'?'<c'+ref+(j===5?' s="1"':'')+'><v>'+v+'</v></c>':'<c'+ref+' t="inlineStr"><is><t>'+escapeXml(v)+'</t></is></c>';
+ }).join('')+'</row>').join('');
+ return zip({
+  '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+  '_rels/.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+  'xl/workbook.xml':'<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets><sheet name="Филиалы" sheetId="1" r:id="rId1"/></sheets></workbook>',
+  'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>',
+  'xl/styles.xml':'<styleSheet xmlns="'+main+'"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+  'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+main+'"><cols><col min="1" max="1" width="27" customWidth="1"/><col min="2" max="6" width="18" customWidth="1"/></cols><sheetData>'+rows+'</sheetData><mergeCells count="2"><mergeCell ref="A1:F1"/><mergeCell ref="A2:F2"/></mergeCells></worksheet>',
+ });
+}
+by('excel').addEventListener('click',()=>{
+ const url=URL.createObjectURL(excelFile()), link=document.createElement('a');
+ link.href=url;link.download='filialy-2026-10.xlsx';document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+</script></html>

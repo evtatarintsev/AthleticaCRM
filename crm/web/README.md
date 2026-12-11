@@ -161,6 +161,9 @@ const api = { call: vi.fn<ApiClient["call"]>() } satisfies ApiClient;
   проходит `exactOptionalPropertyTypes`. Код `crm/web/` toolkit не импортирует; подмена описывает только
   типы внутреннего хранилища, которые видны в объявлениях Recharts, и на сборку не влияет — Vite
   берёт настоящий пакет. Новый тип toolkit в объявлениях Recharts уронит `tsc` — дописать в подмену.
+- Скрипт `postinstall` уточняет ограничение обобщённого типа `InternalNodeBase` в
+  декларациях `@xyflow/system` для `exactOptionalPropertyTypes`. При обновлении React Flow
+  проверьте, нужна ли поправка. Исполняемый код библиотеки скрипт не меняет.
 
 ## Деплой
 

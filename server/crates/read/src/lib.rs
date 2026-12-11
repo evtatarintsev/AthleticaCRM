@@ -6,6 +6,7 @@
 
 pub mod attendance;
 pub mod audit;
+pub mod business_processes;
 pub mod cash_accounts;
 pub mod channels;
 pub mod client_import;

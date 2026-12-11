@@ -16,7 +16,7 @@ use super::{
     AuthUser, audit, email_link, is_one_time_token_format, one_time_token, one_time_token_hash,
 };
 use crate::audit::AuditAction;
-use crate::mail::registration_email;
+use crate::mail::{enqueue, registration_email};
 use crate::notifications::{self, NotificationContent};
 
 /// Итог подтверждения email по ссылке — `ConfirmResult`.
@@ -80,9 +80,13 @@ pub async fn register(
     .execute(&mut *tx)
     .await?;
     let link = email_link(crm_public_url, "confirm-email", &token);
-    registration_email(&user.username, name, lang, &link)
-        .schedule(tx, user.org_id)
-        .await
+    enqueue(
+        tx,
+        user.org_id,
+        &registration_email(&user.username, name, lang, &link),
+    )
+    .await?;
+    Ok(())
 }
 
 /// Подтверждает почту по токену [token] из письма в момент [now] (`confirm`): уже подтверждённая —

@@ -104,6 +104,38 @@ scenario("P11 выдача и отзыв права меняют доступ с
   snap("после отзыва", await callError(cashier.api, "finance/journal", journal));
 });
 
+scenario(
+  "P11 право на бизнес-процессы меняется без повторного входа",
+  async ({ owner, request }) => {
+    const permission = "CAN_MANAGE_BUSINESS_PROCESSES";
+    expect((await call(request, "auth/me", undefined)).permissions).toContain(permission);
+
+    const role = { id: uuidv7(), name: "Менеджер задач" };
+    await call(request, "employees/roles/create", { ...role, permissions: ["CAN_MANAGE_TASKS"] });
+    const manager = await employee(owner, "Менеджер", { roleIds: [role.id] });
+    const me = () => call(manager.api, "auth/me", undefined);
+    expect((await me()).permissions).toEqual(["CAN_MANAGE_TASKS"]);
+
+    const update = { id: manager.id, name: "Менеджер", email: manager.email, roleIds: [role.id] };
+    await call(request, "employees/update", { ...update, grantedPermissions: [permission] });
+    expect((await me()).permissions).toContain(permission);
+
+    await call(request, "employees/update", update);
+    expect((await me()).permissions).toEqual(["CAN_MANAGE_TASKS"]);
+    await call(request, "employees/roles/update", {
+      ...role,
+      permissions: ["CAN_MANAGE_TASKS", permission],
+    });
+    expect((await me()).permissions).toContain(permission);
+
+    await call(request, "employees/update", { ...update, revokedPermissions: [permission] });
+    expect((await me()).permissions).toEqual(["CAN_MANAGE_TASKS"]);
+
+    await call(request, "employees/update", update);
+    expect((await me()).permissions).toContain(permission);
+  },
+);
+
 scenario("P12 P13 сотрудник видит только свои филиалы", async ({ owner, request }) => {
   const { currentBranch } = await call(request, "auth/me", undefined);
   await createClient(request, "Клиент основного");

@@ -2,6 +2,7 @@
 
 import "@typespec/http";
 import "typespec-fuzz-emitter";
+import "./lib/contracts.tsp";
 
 using Http;
 using TypeSpec.Fuzz;
@@ -436,7 +437,7 @@ model OrgInfo {
   timezone: string;
 }
 
-enum UserPermission { CAN_MANAGE_ORG_BALANCE, CAN_VIEW_CLIENT_BALANCE, CAN_ACCEPT_PAYMENTS, CAN_MANAGE_FINANCE, CAN_VIEW_FINANCE, CAN_VIEW_REPORTS, CAN_VIEW_ALL_TASKS, CAN_MANAGE_TASKS, CAN_USE_ASSISTANT, CAN_MANAGE_WIDGETS, CAN_MANAGE_CLIENT_APP }
+enum UserPermission { CAN_MANAGE_ORG_BALANCE, CAN_VIEW_CLIENT_BALANCE, CAN_ACCEPT_PAYMENTS, CAN_MANAGE_FINANCE, CAN_VIEW_FINANCE, CAN_VIEW_REPORTS, CAN_VIEW_ALL_TASKS, CAN_MANAGE_TASKS, CAN_USE_ASSISTANT, CAN_MANAGE_WIDGETS, CAN_MANAGE_CLIENT_APP, CAN_MANAGE_BUSINESS_PROCESSES }
 
 model AuthMeResponse {
   id: UserId;
@@ -1342,9 +1343,9 @@ model CloseMembershipRequest {
   membershipId: MembershipId;
 }
 
-enum CloseMode { MANUAL, ON_LAST_SESSION, ON_EXPIRY }
+enum CloseMode { MANUAL, ON_LAST_SESSION }
 
-enum CloseReason { MANUAL, LAST_SESSION, EXPIRY }
+enum CloseReason { MANUAL, LAST_SESSION, EXPIRY, BUSINESS_PROCESS }
 
 model CompleteSessionRequest {
   sessionId: SessionId;
@@ -2272,12 +2273,19 @@ model MembershipGroupSchema {
   name: string;
 }
 
+model MembershipHistoryBusinessProcess {
+  runId: BusinessProcessRunId;
+  stepId: BusinessProcessStepId;
+}
+
 model MembershipHistoryEntrySchema {
   id: Uuid;
   occurredAt: Instant;
   actorId: EmployeeId | null;
   actorName: string | null;
   event: MembershipEventSchema;
+  /** Связанный запуск и шаг доступны сотруднику с правом управления бизнес-процессами. */
+  businessProcess: MembershipHistoryBusinessProcess | null;
 }
 
 model MembershipHistoryRequest {
@@ -2370,6 +2378,755 @@ model NotificationSubjectSchemaGroup {
   id: GroupId;
 }
 
+scalar BusinessProcessRunId extends Uuid;
+
+scalar BusinessProcessId extends Uuid;
+scalar BusinessProcessVersionId extends Uuid;
+scalar BusinessProcessNodeId extends Uuid;
+scalar BusinessProcessStepId extends Uuid;
+scalar BusinessProcessFailureId extends Uuid;
+scalar NotificationId extends Uuid;
+scalar OrgEmailId extends Uuid;
+
+enum BusinessProcessEventType { MembershipExpired }
+
+enum BusinessProcessNodeType {
+  start, condition, membership_close, membership_extend, task_create, notification_send, email_send, end,
+}
+
+enum BusinessProcessComparisonField {
+  membership_state, term_position, remaining_sessions, unlimited, freeze_state,
+  issuer_present, issuer_available, client_email_present,
+}
+
+enum BusinessProcessComparisonOperator { eq, ne, lt, le, gt, ge }
+
+enum BusinessProcessComparisonValueType { boolean, number, membership_state, term_position, freeze_state }
+
+enum BusinessProcessMembershipState { INACTIVE, ACTIVE, CLOSED, REVOKED }
+
+enum BusinessProcessFreezeState { NONE, SCHEDULED, ACTIVE, EXPIRED }
+
+enum BusinessProcessTextField { client_name, membership_name, remaining_sessions, membership_end_date }
+
+enum BusinessProcessTaskAssigneeType { unassigned, employee, issuer }
+
+enum BusinessProcessNotificationRecipientType { employee, issuer }
+
+enum BusinessProcessEmailRecipientType { client_primary_email, employee, issuer }
+
+model BusinessProcessComparisonValueBoolean {
+  type: "boolean";
+  value: boolean;
+}
+
+model BusinessProcessComparisonValueNumber {
+  type: "number";
+  value: uint32;
+}
+
+model BusinessProcessComparisonValueMembershipState {
+  type: "membership_state";
+  value: BusinessProcessMembershipState;
+}
+
+model BusinessProcessComparisonValueTermPosition {
+  type: "term_position";
+  value: TermPosition;
+}
+
+model BusinessProcessComparisonValueFreezeState {
+  type: "freeze_state";
+  value: BusinessProcessFreezeState;
+}
+
+/** Типизированное значение сравнения. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessComparisonValue {
+  boolean: BusinessProcessComparisonValueBoolean,
+  number: BusinessProcessComparisonValueNumber,
+  membership_state: BusinessProcessComparisonValueMembershipState,
+  term_position: BusinessProcessComparisonValueTermPosition,
+  freeze_state: BusinessProcessComparisonValueFreezeState,
+}
+
+model BusinessProcessTextFragmentText {
+  type: "text";
+  text: string;
+}
+
+model BusinessProcessTextFragmentField {
+  type: "field";
+  field: BusinessProcessTextField;
+}
+
+/** Фрагмент шаблона текста. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessTextFragment {
+  text: BusinessProcessTextFragmentText,
+  field: BusinessProcessTextFragmentField,
+}
+
+model BusinessProcessDraftComparison {
+  field?: BusinessProcessComparisonField | null;
+  operator?: BusinessProcessComparisonOperator | null;
+  value?: BusinessProcessComparisonValue | null;
+}
+
+model BusinessProcessDraftConditionAll {
+  type: "all";
+  conditions: BusinessProcessDraftCondition[];
+}
+
+model BusinessProcessDraftConditionAny {
+  type: "any";
+  conditions: BusinessProcessDraftCondition[];
+}
+
+model BusinessProcessDraftConditionCompare {
+  type: "compare";
+  comparison: BusinessProcessDraftComparison;
+}
+
+/** Условие шлюза в черновике. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessDraftCondition {
+  all: BusinessProcessDraftConditionAll,
+  any: BusinessProcessDraftConditionAny,
+  compare: BusinessProcessDraftConditionCompare,
+}
+
+model BusinessProcessDraftTaskAssigneeUnassigned {
+  type: "unassigned";
+}
+
+model BusinessProcessDraftTaskAssigneeEmployee {
+  type: "employee";
+  employeeId?: EmployeeId | null;
+}
+
+model BusinessProcessDraftTaskAssigneeIssuer {
+  type: "issuer";
+}
+
+/** Настройка исполнителя задачи. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessDraftTaskAssignee {
+  unassigned: BusinessProcessDraftTaskAssigneeUnassigned,
+  employee: BusinessProcessDraftTaskAssigneeEmployee,
+  issuer: BusinessProcessDraftTaskAssigneeIssuer,
+}
+
+model BusinessProcessDraftNotificationRecipientEmployee {
+  type: "employee";
+  employeeId?: EmployeeId | null;
+}
+
+model BusinessProcessDraftNotificationRecipientIssuer {
+  type: "issuer";
+}
+
+/** Получатель внутреннего уведомления. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessDraftNotificationRecipient {
+  employee: BusinessProcessDraftNotificationRecipientEmployee,
+  issuer: BusinessProcessDraftNotificationRecipientIssuer,
+}
+
+model BusinessProcessDraftEmailRecipientClientPrimaryEmail {
+  type: "client_primary_email";
+}
+
+model BusinessProcessDraftEmailRecipientEmployee {
+  type: "employee";
+  employeeId?: EmployeeId | null;
+}
+
+model BusinessProcessDraftEmailRecipientIssuer {
+  type: "issuer";
+}
+
+/** Получатель письма. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessDraftEmailRecipient {
+  client_primary_email: BusinessProcessDraftEmailRecipientClientPrimaryEmail,
+  employee: BusinessProcessDraftEmailRecipientEmployee,
+  issuer: BusinessProcessDraftEmailRecipientIssuer,
+}
+
+model BusinessProcessDraftNodeStart {
+  type: "start";
+  id: BusinessProcessNodeId;
+  next?: BusinessProcessNodeId | null;
+}
+
+model BusinessProcessDraftNodeCondition {
+  type: "condition";
+  id: BusinessProcessNodeId;
+  condition?: BusinessProcessDraftCondition | null;
+  onTrue?: BusinessProcessNodeId | null;
+  onFalse?: BusinessProcessNodeId | null;
+}
+
+model BusinessProcessDraftNodeMembershipClose {
+  type: "membership_close";
+  id: BusinessProcessNodeId;
+  next?: BusinessProcessNodeId | null;
+}
+
+model BusinessProcessDraftNodeMembershipExtend {
+  type: "membership_extend";
+  id: BusinessProcessNodeId;
+  days?: PositiveInt | null;
+  reason?: BusinessProcessTextFragment[] | null;
+  next?: BusinessProcessNodeId | null;
+}
+
+model BusinessProcessDraftNodeTaskCreate {
+  type: "task_create";
+  id: BusinessProcessNodeId;
+  title?: BusinessProcessTextFragment[] | null;
+  description?: BusinessProcessTextFragment[] | null;
+  dueInDays?: uint32 | null;
+  assignee?: BusinessProcessDraftTaskAssignee | null;
+  next?: BusinessProcessNodeId | null;
+}
+
+model BusinessProcessDraftNodeNotificationSend {
+  type: "notification_send";
+  id: BusinessProcessNodeId;
+  recipient?: BusinessProcessDraftNotificationRecipient | null;
+  title?: BusinessProcessTextFragment[] | null;
+  text?: BusinessProcessTextFragment[] | null;
+  next?: BusinessProcessNodeId | null;
+}
+
+model BusinessProcessDraftNodeEmailSend {
+  type: "email_send";
+  id: BusinessProcessNodeId;
+  recipient?: BusinessProcessDraftEmailRecipient | null;
+  subject?: BusinessProcessTextFragment[] | null;
+  text?: BusinessProcessTextFragment[] | null;
+  next?: BusinessProcessNodeId | null;
+}
+
+model BusinessProcessDraftNodeEnd {
+  type: "end";
+  id: BusinessProcessNodeId;
+}
+
+/** Узел редактируемого графа с незавершёнными настройками. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessDraftNode {
+  start: BusinessProcessDraftNodeStart,
+  condition: BusinessProcessDraftNodeCondition,
+  membership_close: BusinessProcessDraftNodeMembershipClose,
+  membership_extend: BusinessProcessDraftNodeMembershipExtend,
+  task_create: BusinessProcessDraftNodeTaskCreate,
+  notification_send: BusinessProcessDraftNodeNotificationSend,
+  email_send: BusinessProcessDraftNodeEmailSend,
+  end: BusinessProcessDraftNodeEnd,
+}
+
+/** Редактируемое определение процесса. */
+
+model BusinessProcessDraftDefinition {
+  schemaVersion: 1;
+  eventType: BusinessProcessEventType;
+  startNodeId?: BusinessProcessNodeId | null;
+  nodes: BusinessProcessDraftNode[];
+}
+
+model BusinessProcessPublishedComparison {
+  field: BusinessProcessComparisonField;
+  operator: BusinessProcessComparisonOperator;
+  value: BusinessProcessComparisonValue;
+}
+
+model BusinessProcessPublishedConditionAll {
+  type: "all";
+  conditions: BusinessProcessPublishedCondition[];
+}
+
+model BusinessProcessPublishedConditionAny {
+  type: "any";
+  conditions: BusinessProcessPublishedCondition[];
+}
+
+model BusinessProcessPublishedConditionCompare {
+  type: "compare";
+  comparison: BusinessProcessPublishedComparison;
+}
+
+/** Условие шлюза в опубликованном графе. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessPublishedCondition {
+  all: BusinessProcessPublishedConditionAll,
+  any: BusinessProcessPublishedConditionAny,
+  compare: BusinessProcessPublishedConditionCompare,
+}
+
+model BusinessProcessPublishedTaskAssigneeUnassigned {
+  type: "unassigned";
+}
+
+model BusinessProcessPublishedTaskAssigneeEmployee {
+  type: "employee";
+  employeeId: EmployeeId;
+}
+
+model BusinessProcessPublishedTaskAssigneeIssuer {
+  type: "issuer";
+}
+
+/** Настройка исполнителя задачи. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessPublishedTaskAssignee {
+  unassigned: BusinessProcessPublishedTaskAssigneeUnassigned,
+  employee: BusinessProcessPublishedTaskAssigneeEmployee,
+  issuer: BusinessProcessPublishedTaskAssigneeIssuer,
+}
+
+model BusinessProcessPublishedNotificationRecipientEmployee {
+  type: "employee";
+  employeeId: EmployeeId;
+}
+
+model BusinessProcessPublishedNotificationRecipientIssuer {
+  type: "issuer";
+}
+
+/** Получатель внутреннего уведомления. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessPublishedNotificationRecipient {
+  employee: BusinessProcessPublishedNotificationRecipientEmployee,
+  issuer: BusinessProcessPublishedNotificationRecipientIssuer,
+}
+
+model BusinessProcessPublishedEmailRecipientClientPrimaryEmail {
+  type: "client_primary_email";
+}
+
+model BusinessProcessPublishedEmailRecipientEmployee {
+  type: "employee";
+  employeeId: EmployeeId;
+}
+
+model BusinessProcessPublishedEmailRecipientIssuer {
+  type: "issuer";
+}
+
+/** Получатель письма. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessPublishedEmailRecipient {
+  client_primary_email: BusinessProcessPublishedEmailRecipientClientPrimaryEmail,
+  employee: BusinessProcessPublishedEmailRecipientEmployee,
+  issuer: BusinessProcessPublishedEmailRecipientIssuer,
+}
+
+model BusinessProcessPublishedNodeStart {
+  type: "start";
+  id: BusinessProcessNodeId;
+  next: BusinessProcessNodeId;
+}
+
+model BusinessProcessPublishedNodeCondition {
+  type: "condition";
+  id: BusinessProcessNodeId;
+  condition: BusinessProcessPublishedCondition;
+  onTrue: BusinessProcessNodeId;
+  onFalse: BusinessProcessNodeId;
+}
+
+model BusinessProcessPublishedNodeMembershipClose {
+  type: "membership_close";
+  id: BusinessProcessNodeId;
+  next: BusinessProcessNodeId;
+}
+
+model BusinessProcessPublishedNodeMembershipExtend {
+  type: "membership_extend";
+  id: BusinessProcessNodeId;
+  days: PositiveInt;
+  reason: BusinessProcessTextFragment[];
+  next: BusinessProcessNodeId;
+}
+
+model BusinessProcessPublishedNodeTaskCreate {
+  type: "task_create";
+  id: BusinessProcessNodeId;
+  title: BusinessProcessTextFragment[];
+  description: BusinessProcessTextFragment[];
+  dueInDays: uint32 | null;
+  assignee: BusinessProcessPublishedTaskAssignee;
+  next: BusinessProcessNodeId;
+}
+
+model BusinessProcessPublishedNodeNotificationSend {
+  type: "notification_send";
+  id: BusinessProcessNodeId;
+  recipient: BusinessProcessPublishedNotificationRecipient;
+  title: BusinessProcessTextFragment[];
+  text: BusinessProcessTextFragment[];
+  next: BusinessProcessNodeId;
+}
+
+model BusinessProcessPublishedNodeEmailSend {
+  type: "email_send";
+  id: BusinessProcessNodeId;
+  recipient: BusinessProcessPublishedEmailRecipient;
+  subject: BusinessProcessTextFragment[];
+  text: BusinessProcessTextFragment[];
+  next: BusinessProcessNodeId;
+}
+
+model BusinessProcessPublishedNodeEnd {
+  type: "end";
+  id: BusinessProcessNodeId;
+}
+
+/** Узел опубликованного графа. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessPublishedNode {
+  start: BusinessProcessPublishedNodeStart,
+  condition: BusinessProcessPublishedNodeCondition,
+  membership_close: BusinessProcessPublishedNodeMembershipClose,
+  membership_extend: BusinessProcessPublishedNodeMembershipExtend,
+  task_create: BusinessProcessPublishedNodeTaskCreate,
+  notification_send: BusinessProcessPublishedNodeNotificationSend,
+  email_send: BusinessProcessPublishedNodeEmailSend,
+  end: BusinessProcessPublishedNodeEnd,
+}
+
+/** Неизменяемое определение опубликованной версии. */
+
+model BusinessProcessPublishedDefinition {
+  schemaVersion: 1;
+  eventType: BusinessProcessEventType;
+  startNodeId: BusinessProcessNodeId;
+  nodes: BusinessProcessPublishedNode[];
+}
+
+model BusinessProcessPosition {
+  x: float64;
+  y: float64;
+}
+
+model BusinessProcessViewport {
+  x: float64;
+  y: float64;
+  zoom: float64;
+}
+
+/** UUID узла в записи координат. Допускаются обе формы, которые разбирает сервер. */
+@pattern("^(?:[0-9A-Fa-f]{32}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$")
+scalar BusinessProcessLayoutNodeId extends string;
+
+/** Координаты по идентификатору узла и сохранённое положение камеры. */
+model BusinessProcessLayout {
+  @TypeSpec.Contract.recordKey(BusinessProcessLayoutNodeId)
+  positions: Record<BusinessProcessPosition>;
+  viewport?: BusinessProcessViewport | null;
+}
+
+model BusinessProcessDraft {
+  id: BusinessProcessId;
+  name: string;
+  draftRevision: int64;
+  definition: BusinessProcessDraftDefinition;
+  layout: BusinessProcessLayout;
+}
+
+model BusinessProcessVersionSummary {
+  id: BusinessProcessVersionId;
+  versionNumber: int32;
+  publishedAt: Instant;
+}
+
+model BusinessProcessPublishedVersion {
+  ...BusinessProcessVersionSummary;
+  definition: BusinessProcessPublishedDefinition;
+  layout: BusinessProcessLayout;
+}
+
+/** Активная версия для события. Может принадлежать соседнему процессу того же события. */
+model BusinessProcessActiveVersion {
+  ...BusinessProcessVersionSummary;
+  processId: BusinessProcessId;
+  processName: string;
+}
+
+model BusinessProcessListItem {
+  id: BusinessProcessId;
+  name: string;
+  eventType: BusinessProcessEventType;
+  latestVersion: BusinessProcessVersionSummary | null;
+  isActive: boolean;
+  hasUnpublishedChanges: boolean;
+}
+
+model BusinessProcessListResponse {
+  items: BusinessProcessListItem[];
+  total: int64;
+}
+
+model BusinessProcessDetailResponse {
+  draft: BusinessProcessDraft;
+  latestVersion: BusinessProcessPublishedVersion | null;
+  hasUnpublishedChanges: boolean;
+  bindingRevision: int64;
+  activeVersion: BusinessProcessActiveVersion | null;
+}
+
+model BusinessProcessCreateRequest {
+  name: NonBlankName;
+  eventType: BusinessProcessEventType;
+}
+
+model BusinessProcessSaveDraftRequest {
+  id: BusinessProcessId;
+  name: NonBlankName;
+  expectedDraftRevision: int64;
+  definition: BusinessProcessDraftDefinition;
+  layout: BusinessProcessLayout;
+}
+
+model BusinessProcessPublishRequest {
+  id: BusinessProcessId;
+  expectedDraftRevision: int64;
+  expectedBindingRevision: int64;
+}
+
+model BusinessProcessPublishResponse {
+  versionId: BusinessProcessVersionId;
+  versionNumber: int32;
+  draftRevision: int64;
+  bindingRevision: int64;
+}
+
+model BusinessProcessDisableRequest {
+  id: BusinessProcessId;
+  expectedBindingRevision: int64;
+}
+
+model BusinessProcessDisableResponse {
+  bindingRevision: int64;
+}
+
+model BusinessProcessTemplate {
+  key: string;
+  revision: int32;
+  name: string;
+  description: string;
+  eventType: BusinessProcessEventType;
+}
+
+model BusinessProcessCatalogResponse {
+  templates: BusinessProcessTemplate[];
+}
+
+model BusinessProcessInstallTemplateRequest {
+  templateKey: string;
+}
+
+model BusinessProcessComparisonFieldCapability {
+  field: BusinessProcessComparisonField;
+  valueType: BusinessProcessComparisonValueType;
+  operators: BusinessProcessComparisonOperator[];
+}
+
+model BusinessProcessEventCapabilities {
+  eventType: BusinessProcessEventType;
+  nodeTypes: BusinessProcessNodeType[];
+  comparisonFields: BusinessProcessComparisonFieldCapability[];
+  textFields: BusinessProcessTextField[];
+  taskAssignees: BusinessProcessTaskAssigneeType[];
+  notificationRecipients: BusinessProcessNotificationRecipientType[];
+  emailRecipients: BusinessProcessEmailRecipientType[];
+}
+
+model BusinessProcessEditorCapabilitiesResponse {
+  events: BusinessProcessEventType[];
+  selectedEvent: BusinessProcessEventCapabilities | null;
+}
+
+/** Предпросмотр текущей схемы редактора на абонементе организации. */
+model BusinessProcessPreviewRequest {
+  definition: BusinessProcessDraftDefinition;
+  membershipId: MembershipId;
+}
+
+model BusinessProcessPreviewOutcomeStart {
+  type: "start";
+}
+
+model BusinessProcessPreviewOutcomeCondition {
+  type: "condition";
+  matched: boolean;
+}
+
+model BusinessProcessPreviewOutcomeMembershipClose {
+  type: "membership_close";
+  closedOn: LocalDate;
+}
+
+model BusinessProcessPreviewOutcomeMembershipExtend {
+  type: "membership_extend";
+  endDate: LocalDate;
+  reason: string;
+}
+
+model BusinessProcessPreviewOutcomeTaskCreate {
+  type: "task_create";
+  clientId: ClientId;
+  title: string;
+  description: string;
+  dueDate: Instant | null;
+  assigneeId: EmployeeId | null;
+}
+
+model BusinessProcessPreviewOutcomeNotificationSend {
+  type: "notification_send";
+  employeeId: EmployeeId;
+  title: string;
+  text: string;
+}
+
+model BusinessProcessPreviewOutcomeEmailSend {
+  type: "email_send";
+  to: string[];
+  subject: string;
+  text: string;
+}
+
+model BusinessProcessPreviewOutcomeEnd {
+  type: "end";
+}
+
+/** Рассчитанный эффект узла. */
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "type" })
+union BusinessProcessPreviewOutcome {
+  start: BusinessProcessPreviewOutcomeStart,
+  condition: BusinessProcessPreviewOutcomeCondition,
+  membership_close: BusinessProcessPreviewOutcomeMembershipClose,
+  membership_extend: BusinessProcessPreviewOutcomeMembershipExtend,
+  task_create: BusinessProcessPreviewOutcomeTaskCreate,
+  notification_send: BusinessProcessPreviewOutcomeNotificationSend,
+  email_send: BusinessProcessPreviewOutcomeEmailSend,
+  end: BusinessProcessPreviewOutcomeEnd,
+}
+
+model BusinessProcessPreviewStep {
+  nodeId: BusinessProcessNodeId;
+  outcome: BusinessProcessPreviewOutcome;
+}
+
+model BusinessProcessPreviewResponse {
+  steps: BusinessProcessPreviewStep[];
+}
+
+enum BusinessProcessRunState { READY, WAITING_EMAIL, FAILED, SUCCEEDED }
+
+enum BusinessProcessStepState { PENDING, WAITING_EMAIL, FAILED, SUCCEEDED }
+
+enum BusinessProcessEmailStatus { PENDING, SENT, FAILED }
+
+/** Абонемент и клиент, связанные с исходным событием. */
+model BusinessProcessRunSource {
+  membershipId: MembershipId;
+  membershipName: string;
+  clientId: ClientId;
+  clientName: string;
+}
+
+model BusinessProcessRunListItem {
+  id: BusinessProcessRunId;
+  processId: BusinessProcessId;
+  processName: string;
+  eventType: BusinessProcessEventType;
+  version: BusinessProcessVersionSummary;
+  source: BusinessProcessRunSource | null;
+  state: BusinessProcessRunState;
+  /** Статус письма текущего шага, пока запуск ожидает отправки или обработки её исхода. */
+  waitingEmailStatus: BusinessProcessEmailStatus | null;
+  createdAt: Instant;
+  startedAt: Instant | null;
+  finishedAt: Instant | null;
+}
+
+model BusinessProcessRunListResponse {
+  items: BusinessProcessRunListItem[];
+  total: int64;
+}
+
+model BusinessProcessAttemptError {
+  code: string;
+  message: string;
+}
+
+model BusinessProcessStepAttempt {
+  attemptNumber: int32;
+  startedAt: Instant;
+  finishedAt: Instant | null;
+  outcome: string | null;
+  /** Разрешённые параметры конкретной попытки. */
+  inputValues: Record<unknown> | null;
+  error: BusinessProcessAttemptError | null;
+}
+
+/** Результат шлюза или ссылки и изменения, зафиксированные предметным шагом. */
+model BusinessProcessStepResult {
+  matched: boolean | null;
+  nextNodeId: BusinessProcessNodeId | null;
+  membershipId: MembershipId | null;
+  endDate: LocalDate | null;
+  taskId: TaskId | null;
+  notificationId: NotificationId | null;
+}
+
+/** SENT означает подтверждённый приём сообщения сервером SMTP. */
+model BusinessProcessStepEmail {
+  id: OrgEmailId;
+  status: BusinessProcessEmailStatus;
+}
+
+model BusinessProcessStep {
+  id: BusinessProcessStepId;
+  nodeId: BusinessProcessNodeId;
+  state: BusinessProcessStepState;
+  startedAt: Instant;
+  finishedAt: Instant | null;
+  lastFailureId: BusinessProcessFailureId | null;
+  result: BusinessProcessStepResult | null;
+  email: BusinessProcessStepEmail | null;
+  attempts: BusinessProcessStepAttempt[];
+}
+
+/** Снимок версии запуска. При неподдерживаемой схеме оба поля графа равны null. */
+model BusinessProcessRunVersion {
+  ...BusinessProcessVersionSummary;
+  definition: BusinessProcessPublishedDefinition | null;
+  layout: BusinessProcessLayout | null;
+}
+
+model BusinessProcessRunDetailResponse {
+  run: BusinessProcessRunListItem;
+  version: BusinessProcessRunVersion;
+  currentNodeId: BusinessProcessNodeId | null;
+  nextAttemptAt: Instant | null;
+  steps: BusinessProcessStep[];
+}
+
+model BusinessProcessRetryRequest {
+  runId: BusinessProcessRunId;
+  lastFailureId: BusinessProcessFailureId;
+}
+
+model NotificationSubjectSchemaBusinessProcessRun {
+  type: "business_process_run";
+  id: BusinessProcessRunId;
+}
+
 model NotificationSubjectSchemaNone {
   type: "none";
 }
@@ -2378,6 +3135,7 @@ model NotificationSubjectSchemaNone {
 union NotificationSubjectSchema {
   client: NotificationSubjectSchemaClient,
   group: NotificationSubjectSchemaGroup,
+  business_process_run: NotificationSubjectSchemaBusinessProcessRun,
   none: NotificationSubjectSchemaNone,
 }
 
@@ -3241,6 +3999,22 @@ namespace Crm {
     @route("/branches/update") @post update(@bodyRoot body: BranchUpdateRequest): void | BadRequest | Unauthorized;
   }
 
+  interface BusinessProcesses {
+    @route("/business-processes/list") @get list(@query page?: int32 = 0, @query pageSize?: int32 = 50): BusinessProcessListResponse | BadRequest | Unauthorized;
+    @route("/business-processes/detail") @get detail(@query id: BusinessProcessId): BusinessProcessDetailResponse | BadRequest | Unauthorized;
+    @route("/business-processes/editor-capabilities") @get editorCapabilities(@query eventType?: BusinessProcessEventType): BusinessProcessEditorCapabilitiesResponse | BadRequest | Unauthorized;
+    @route("/business-processes/create") @post create(@bodyRoot body: BusinessProcessCreateRequest): BusinessProcessDraft | BadRequest | Unauthorized;
+    @route("/business-processes/save-draft") @post saveDraft(@bodyRoot body: BusinessProcessSaveDraftRequest): BusinessProcessDraft | BadRequest | Unauthorized;
+    @route("/business-processes/publish") @post publish(@bodyRoot body: BusinessProcessPublishRequest): BusinessProcessPublishResponse | BadRequest | Unauthorized;
+    @route("/business-processes/disable") @post disable(@bodyRoot body: BusinessProcessDisableRequest): BusinessProcessDisableResponse | BadRequest | Unauthorized;
+    @route("/business-processes/catalog") @get catalog(): BusinessProcessCatalogResponse | BadRequest | Unauthorized;
+    @route("/business-processes/install-template") @post installTemplate(@bodyRoot body: BusinessProcessInstallTemplateRequest): BusinessProcessDraft | BadRequest | Unauthorized;
+    @route("/business-processes/preview") @post preview(@bodyRoot body: BusinessProcessPreviewRequest): BusinessProcessPreviewResponse | BadRequest | Unauthorized;
+    @route("/business-processes/runs/list") @get runsList(@query processId?: BusinessProcessId, @query page?: int32 = 0, @query pageSize?: int32 = 50): BusinessProcessRunListResponse | BadRequest | Unauthorized;
+    @route("/business-processes/runs/detail") @get runsDetail(@query id: BusinessProcessRunId): BusinessProcessRunDetailResponse | BadRequest | Unauthorized;
+    @route("/business-processes/runs/retry") @post runsRetry(@bodyRoot body: BusinessProcessRetryRequest): void | BadRequest | Unauthorized;
+  }
+
   interface CashAccounts {
     @route("/finance/cash-accounts") @post list(): CashAccountBalancesResponse | BadRequest | Unauthorized;
     @route("/finance/cash-accounts/archive") @post archive(@bodyRoot body: ArchiveCashAccountRequest): void | BadRequest | Unauthorized;
@@ -3414,7 +4188,8 @@ namespace Crm {
   }
 
   interface Notifications {
-    @route("/notifications") @get list(@query isRead?: boolean | null): NotificationsResponse | BadRequest | Unauthorized;
+    /** Возвращает уведомления получателя. Фильтр id ограничивает список, unreadCount остаётся общим. */
+    @route("/notifications") @get list(@query isRead?: boolean | null, @query id?: NotificationId): NotificationsResponse | BadRequest | Unauthorized;
     @route("/notifications/mark-all-read") @post markAllRead(): void | BadRequest | Unauthorized;
     @route("/notifications/mark-as-read") @post markAsRead(@bodyRoot body: MarkNotificationsReadRequest): void | BadRequest | Unauthorized;
   }

@@ -62,9 +62,13 @@ type ActionSheet =
 export function ClientDetailPage({
   api,
   clientId,
+  linkedMembershipId,
+  onCloseLinkedMembership,
 }: {
   readonly api: ApiClient;
   readonly clientId: ClientId;
+  readonly linkedMembershipId?: MembershipId | undefined;
+  readonly onCloseLinkedMembership?: () => void;
 }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -138,18 +142,30 @@ export function ClientDetailPage({
   const openTask = (id: TaskId) => {
     setSheet({ kind: "task", id });
   };
+  const membershipId = sheet?.kind === "membership" ? sheet.id : linkedMembershipId;
+  const selectedMembership = memberships.data?.memberships.find(
+    (membership) => membership.id === membershipId,
+  );
+  const missingLinkedMembership =
+    linkedMembershipId !== undefined &&
+    membershipId === linkedMembershipId &&
+    memberships.isSuccess &&
+    selectedMembership === undefined;
   const detailPanels = (
     <>
-      {sheet?.kind === "membership" && (
+      {selectedMembership !== undefined && (
         <MembershipSheet
-          membership={
-            memberships.data?.memberships.find((membership) => membership.id === sheet.id) ?? null
-          }
+          membership={selectedMembership}
           open
           api={api}
           branchId={branchId}
           clientId={clientId}
-          onOpenChange={closeOn("membership")}
+          onOpenChange={(open) => {
+            closeOn("membership")(open);
+            if (!open && linkedMembershipId !== undefined) {
+              onCloseLinkedMembership?.();
+            }
+          }}
         />
       )}
 
@@ -199,6 +215,14 @@ export function ClientDetailPage({
         onIssueSubscription={show({ kind: "issue" })}
         onOpenChat={show({ kind: "chat" })}
       />
+      {missingLinkedMembership && (
+        <div className="space-y-2">
+          <FormAlert message={t("membership.linkedNotFound")} />
+          <Button variant="outline" onClick={onCloseLinkedMembership}>
+            {t("action.close")}
+          </Button>
+        </div>
+      )}
       {(sections.isError || unpaid.isError) && <FormAlert message={t("clients.loadClientError")} />}
       {data.state === "ACTIVE" && (
         <Button type="button" variant="outline" onClick={show({ kind: "saleCreate" })}>

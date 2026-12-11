@@ -9,7 +9,7 @@ import {
 } from "@/api/generated/contracts";
 import { testSale } from "@/test/finance";
 import { ru } from "@/i18n/ru";
-import { appServer, empty, json, openApp } from "@/test/app";
+import { appServer, empty, json, openApp, session, type FakeHandler } from "@/test/app";
 import { activeState, testMembership } from "@/test/memberships";
 
 const client = ClientDetailResponseSchema.parse({
@@ -86,6 +86,7 @@ const issuedEntry = {
   occurredAt: "2026-10-01T09:00:00Z",
   actorId: "0199a0b2-7c3e-7d2a-9f10-000000000d01",
   actorName: "Анна Админ",
+  businessProcess: null,
   event: {
     type: "issued",
     activationMode: "IMMEDIATE",
@@ -106,6 +107,7 @@ function membershipsServer(
   revokeError?: string,
   extendError?: string,
   showClientDebt = false,
+  overrides: Readonly<Record<string, FakeHandler>> = {},
 ) {
   let memberships = [...initial];
   let debt = showClientDebt ? unpaidSessions : [];
@@ -146,6 +148,7 @@ function membershipsServer(
         occurredAt: "2026-10-16T09:00:00Z",
         actorId: issuedEntry.actorId,
         actorName: issuedEntry.actorName,
+        businessProcess: null,
         event: { type: "closed", reason: "MANUAL", closedOn: "2026-10-16" },
       });
       return empty();
@@ -191,6 +194,7 @@ function membershipsServer(
       revokeError === undefined
         ? empty()
         : json({ code: "MEMBERSHIP_HAS_DEBITS", message: revokeError, fields: null }, 400),
+    ...overrides,
   });
 }
 
@@ -242,6 +246,72 @@ describe("абонементы в карточке клиента", () => {
     expect(sheet.getByText(ru["membership.close.MANUAL"])).toBeInTheDocument();
     expect(await sheet.findByText("Анна Админ", { exact: false })).toBeInTheDocument();
   });
+
+  it.each([
+    { permission: true, projected: true },
+    { permission: true, projected: false },
+    { permission: false, projected: true },
+  ])(
+    "показывает системную историю при праве $permission и наличии связи $projected",
+    async ({ permission, projected }) => {
+      const runId = "0199a0b2-7c3e-7d2a-9f10-000000000c03";
+      const closeStepId = "0199a0b2-7c3e-7d2a-9f10-000000000c04";
+      const extendStepId = "0199a0b2-7c3e-7d2a-9f10-000000000c05";
+      const systemEntry = { occurredAt: issuedEntry.occurredAt, actorId: null, actorName: null };
+      const api = membershipsServer([ending], undefined, undefined, false, {
+        "auth/me": () =>
+          json(
+            session(
+              undefined,
+              undefined,
+              undefined,
+              permission ? ["CAN_MANAGE_BUSINESS_PROCESSES"] : [],
+            ),
+          ),
+        "memberships/history": () =>
+          json({
+            entries: [
+              {
+                ...systemEntry,
+                id: "0199a0b2-7c3e-7d2a-9f10-000000000c06",
+                event: { type: "closed", reason: "BUSINESS_PROCESS", closedOn: "2026-10-24" },
+                businessProcess: projected ? { runId, stepId: closeStepId } : null,
+              },
+              {
+                ...systemEntry,
+                id: "0199a0b2-7c3e-7d2a-9f10-000000000c07",
+                event: {
+                  type: "extended",
+                  previousEndDate: "2026-10-20",
+                  endDate: "2026-10-23",
+                  reason: "Продление на три дня",
+                },
+                businessProcess: projected ? { runId, stepId: extendStepId } : null,
+              },
+              issuedEntry,
+            ],
+          }),
+      });
+      openApp(`/clients/${client.id}`, api.fetch);
+      await userEvent.setup().click(await tileButton("1111"));
+
+      const sheet = within(await screen.findByRole("dialog", { name: "1111" }));
+      expect(await sheet.findByText("Закрыт бизнес-процессом")).toBeVisible();
+      expect(sheet.getByText(/Продлён: срок до .* → до .* \(Продление на три дня\)/)).toBeVisible();
+      expect(sheet.getAllByText(/· Система$/)).toHaveLength(2);
+      expect(sheet.getByText(/Анна Админ/)).toBeVisible();
+      const links = sheet.queryAllByRole("link", {
+        name: ru["membership.history.openProcessStep"],
+      });
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(
+        permission && projected
+          ? [closeStepId, extendStepId].map(
+              (stepId) => `/business-processes/runs/${runId}?stepId=${stepId}`,
+            )
+          : [],
+      );
+    },
+  );
 
   it("закрытие из панели с подтверждением", async () => {
     const api = membershipsServer([ending]);

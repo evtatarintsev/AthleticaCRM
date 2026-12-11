@@ -1,3 +1,5 @@
+import "typespec-axum-emitter";
+
 @service
 namespace Demo;
 
@@ -12,4 +14,16 @@ model Pet {
 
 model Dog extends Pet {
   breed: string;
+}
+
+enum Status { queued, ready }
+
+@TypeSpec.Axum.strictJson
+model Versioned {
+  schemaVersion: 1;
+  count: uint32;
+  pet: Pet;
+  status: Status;
+  optionalStatus?: Status | null;
+  nullableStatus: Status | null;
 }

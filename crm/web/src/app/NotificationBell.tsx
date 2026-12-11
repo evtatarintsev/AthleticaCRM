@@ -165,7 +165,9 @@ function NotificationRow({
         <p className={cn("text-sm break-words", !notification.isRead && "font-semibold")}>
           <NotificationTitle notification={notification} onOpenSubject={onOpenSubject} />
         </p>
-        <p className="text-sm break-words text-muted-foreground">{notification.body}</p>
+        <p className="text-sm break-words whitespace-pre-wrap text-muted-foreground">
+          {notification.body}
+        </p>
         <time dateTime={notification.createdAt} className="text-xs text-muted-foreground">
           {format.ago(notification.createdAt, new Date())}
         </time>
@@ -215,6 +217,17 @@ function NotificationTitle({
         <Link
           to="/clients/$clientId"
           params={{ clientId: subject.id }}
+          className="hover:underline"
+          onClick={onOpenSubject}
+        >
+          {title}
+        </Link>
+      );
+    case "business_process_run":
+      return (
+        <Link
+          to="/business-processes/runs/$runId"
+          params={{ runId: subject.id }}
           className="hover:underline"
           onClick={onOpenSubject}
         >

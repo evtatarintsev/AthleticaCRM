@@ -179,7 +179,7 @@ mod tests {
     #[tokio::test]
     async fn every_kotlin_event_type_reaches_its_handler() {
         let db = TestDb::new().await.unwrap();
-        let org = db.ctx().await.unwrap().org_id;
+        let ctx = db.ctx().await.unwrap();
         let cancelled = json!({
             "type": "SessionCancelled",
             "sessionId": "0190a1b2-c3d4-7e5f-8a9b-000000000001",
@@ -193,19 +193,31 @@ mod tests {
             ("AttendanceChanged", golden("AttendanceChanged")),
             ("SessionCompleted", golden("SessionCompleted")),
         ];
-        let mut ids = Vec::new();
-        for (event_type, payload) in &payloads {
-            ids.push(insert(&db, org, event_type, payload).await);
+        let mut tx = db.pool.begin().await.unwrap();
+        let now = "2026-12-07T08:00:00Z".parse().unwrap();
+        for (_, payload) in &payloads {
+            let event = serde_json::from_value(payload.clone()).unwrap();
+            domain::events::publish((&ctx).into(), &mut tx, &event, now)
+                .await
+                .unwrap();
         }
+        tx.commit().await.unwrap();
+        let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM domain_events")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
         let (bus, seen) = recording_bus(|| Ok(()));
 
         assert_eq!(bus.process_batch(&db.pool).await.unwrap(), 4);
 
         let seen = seen.lock().unwrap().clone();
         assert_eq!(seen.len(), 4);
-        for ((org_id, event), (event_type, payload)) in seen.iter().zip(&payloads) {
-            assert_eq!(*org_id, org);
-            assert_eq!(event.event_type(), *event_type);
+        for (event_type, payload) in &payloads {
+            let (org_id, event) = seen
+                .iter()
+                .find(|(_, event)| event.event_type() == *event_type)
+                .unwrap();
+            assert_eq!(*org_id, ctx.org_id);
             assert_eq!(
                 &serde_json::to_value(event).unwrap(),
                 payload,

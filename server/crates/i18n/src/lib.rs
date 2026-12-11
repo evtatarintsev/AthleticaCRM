@@ -13,6 +13,7 @@
 
 pub mod attendance;
 pub mod auth;
+pub mod business_processes;
 pub mod clientapp;
 pub mod clients;
 pub mod finance;

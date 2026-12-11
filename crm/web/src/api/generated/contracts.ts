@@ -565,7 +565,7 @@ export const OrgInfoSchema = z
   .readonly();
 export type OrgInfo = z.output<typeof OrgInfoSchema>;
 
-export const UserPermissionSchema = z.enum(["CAN_MANAGE_ORG_BALANCE", "CAN_VIEW_CLIENT_BALANCE", "CAN_ACCEPT_PAYMENTS", "CAN_MANAGE_FINANCE", "CAN_VIEW_FINANCE", "CAN_VIEW_REPORTS", "CAN_VIEW_ALL_TASKS", "CAN_MANAGE_TASKS", "CAN_USE_ASSISTANT", "CAN_MANAGE_WIDGETS", "CAN_MANAGE_CLIENT_APP"]);
+export const UserPermissionSchema = z.enum(["CAN_MANAGE_ORG_BALANCE", "CAN_VIEW_CLIENT_BALANCE", "CAN_ACCEPT_PAYMENTS", "CAN_MANAGE_FINANCE", "CAN_VIEW_FINANCE", "CAN_VIEW_REPORTS", "CAN_VIEW_ALL_TASKS", "CAN_MANAGE_TASKS", "CAN_USE_ASSISTANT", "CAN_MANAGE_WIDGETS", "CAN_MANAGE_CLIENT_APP", "CAN_MANAGE_BUSINESS_PROCESSES"]);
 export type UserPermission = z.output<typeof UserPermissionSchema>;
 
 export const AuthMeResponseSchema = z
@@ -627,6 +627,1155 @@ export const BulkUpdateTasksResponseSchema = z
   })
   .readonly();
 export type BulkUpdateTasksResponse = z.output<typeof BulkUpdateTasksResponseSchema>;
+
+export const BusinessProcessIdSchema = z.uuid().brand<"BusinessProcessId">();
+export type BusinessProcessId = z.output<typeof BusinessProcessIdSchema>;
+
+export const BusinessProcessVersionIdSchema = z.uuid().brand<"BusinessProcessVersionId">();
+export type BusinessProcessVersionId = z.output<typeof BusinessProcessVersionIdSchema>;
+
+export const InstantSchema = z.iso.datetime({ offset: true }).brand<"Instant">();
+export type Instant = z.output<typeof InstantSchema>;
+
+export const BusinessProcessActiveVersionSchema = z
+  .object({
+    id: BusinessProcessVersionIdSchema,
+    versionNumber: z.int32(),
+    publishedAt: InstantSchema,
+    processId: BusinessProcessIdSchema,
+    processName: z.string(),
+  })
+  .readonly();
+export type BusinessProcessActiveVersion = z.output<typeof BusinessProcessActiveVersionSchema>;
+
+export const BusinessProcessAttemptErrorSchema = z
+  .object({
+    code: z.string(),
+    message: z.string(),
+  })
+  .readonly();
+export type BusinessProcessAttemptError = z.output<typeof BusinessProcessAttemptErrorSchema>;
+
+export const BusinessProcessEventTypeSchema = z.enum(["MembershipExpired"]);
+export type BusinessProcessEventType = z.output<typeof BusinessProcessEventTypeSchema>;
+
+export const BusinessProcessTemplateSchema = z
+  .object({
+    key: z.string(),
+    revision: z.int32(),
+    name: z.string(),
+    description: z.string(),
+    eventType: BusinessProcessEventTypeSchema,
+  })
+  .readonly();
+export type BusinessProcessTemplate = z.output<typeof BusinessProcessTemplateSchema>;
+
+export const BusinessProcessCatalogResponseSchema = z
+  .object({
+    templates: z.array(BusinessProcessTemplateSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessCatalogResponse = z.output<typeof BusinessProcessCatalogResponseSchema>;
+
+export const BusinessProcessComparisonFieldSchema = z.enum(["membership_state", "term_position", "remaining_sessions", "unlimited", "freeze_state", "issuer_present", "issuer_available", "client_email_present"]);
+export type BusinessProcessComparisonField = z.output<typeof BusinessProcessComparisonFieldSchema>;
+
+export const BusinessProcessComparisonOperatorSchema = z.enum(["eq", "ne", "lt", "le", "gt", "ge"]);
+export type BusinessProcessComparisonOperator = z.output<typeof BusinessProcessComparisonOperatorSchema>;
+
+export const BusinessProcessComparisonValueTypeSchema = z.enum(["boolean", "number", "membership_state", "term_position", "freeze_state"]);
+export type BusinessProcessComparisonValueType = z.output<typeof BusinessProcessComparisonValueTypeSchema>;
+
+export const BusinessProcessComparisonFieldCapabilitySchema = z
+  .object({
+    field: BusinessProcessComparisonFieldSchema,
+    valueType: BusinessProcessComparisonValueTypeSchema,
+    operators: z.array(BusinessProcessComparisonOperatorSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessComparisonFieldCapability = z.output<typeof BusinessProcessComparisonFieldCapabilitySchema>;
+
+export const BusinessProcessComparisonValueBooleanSchema = z
+  .object({
+    type: z.literal("boolean"),
+    value: z.boolean(),
+  })
+  .readonly();
+export type BusinessProcessComparisonValueBoolean = z.output<typeof BusinessProcessComparisonValueBooleanSchema>;
+
+export const BusinessProcessFreezeStateSchema = z.enum(["NONE", "SCHEDULED", "ACTIVE", "EXPIRED"]);
+export type BusinessProcessFreezeState = z.output<typeof BusinessProcessFreezeStateSchema>;
+
+export const BusinessProcessComparisonValueFreezeStateSchema = z
+  .object({
+    type: z.literal("freeze_state"),
+    value: BusinessProcessFreezeStateSchema,
+  })
+  .readonly();
+export type BusinessProcessComparisonValueFreezeState = z.output<typeof BusinessProcessComparisonValueFreezeStateSchema>;
+
+export const BusinessProcessMembershipStateSchema = z.enum(["INACTIVE", "ACTIVE", "CLOSED", "REVOKED"]);
+export type BusinessProcessMembershipState = z.output<typeof BusinessProcessMembershipStateSchema>;
+
+export const BusinessProcessComparisonValueMembershipStateSchema = z
+  .object({
+    type: z.literal("membership_state"),
+    value: BusinessProcessMembershipStateSchema,
+  })
+  .readonly();
+export type BusinessProcessComparisonValueMembershipState = z.output<typeof BusinessProcessComparisonValueMembershipStateSchema>;
+
+export const BusinessProcessComparisonValueNumberSchema = z
+  .object({
+    type: z.literal("number"),
+    value: z.uint32(),
+  })
+  .readonly();
+export type BusinessProcessComparisonValueNumber = z.output<typeof BusinessProcessComparisonValueNumberSchema>;
+
+export const TermPositionSchema = z.enum(["NOT_STARTED", "IN_TERM", "EXPIRED"]);
+export type TermPosition = z.output<typeof TermPositionSchema>;
+
+export const BusinessProcessComparisonValueTermPositionSchema = z
+  .object({
+    type: z.literal("term_position"),
+    value: TermPositionSchema,
+  })
+  .readonly();
+export type BusinessProcessComparisonValueTermPosition = z.output<typeof BusinessProcessComparisonValueTermPositionSchema>;
+
+export const BusinessProcessComparisonValueSchema = z.discriminatedUnion("type", [BusinessProcessComparisonValueBooleanSchema, BusinessProcessComparisonValueFreezeStateSchema, BusinessProcessComparisonValueMembershipStateSchema, BusinessProcessComparisonValueNumberSchema, BusinessProcessComparisonValueTermPositionSchema]);
+export type BusinessProcessComparisonValue = z.output<typeof BusinessProcessComparisonValueSchema>;
+
+export const BusinessProcessCreateRequestSchema = z
+  .object({
+    name: z.string().min(1),
+    eventType: BusinessProcessEventTypeSchema,
+  })
+  .readonly();
+export type BusinessProcessCreateRequest = z.output<typeof BusinessProcessCreateRequestSchema>;
+
+const BusinessProcessDraftConditionAllFields = {
+  type: z.literal("all"),
+};
+export type BusinessProcessDraftConditionAll = Readonly<z.output<z.ZodObject<typeof BusinessProcessDraftConditionAllFields>>> & {
+  readonly conditions: readonly BusinessProcessDraftCondition[];
+};
+export const BusinessProcessDraftConditionAllSchema = z.object({
+  ...BusinessProcessDraftConditionAllFields,
+  conditions: z.array(z.lazy((): z.ZodType<BusinessProcessDraftCondition> => BusinessProcessDraftConditionSchema)).readonly(),
+}).readonly();
+
+const BusinessProcessDraftConditionAnyFields = {
+  type: z.literal("any"),
+};
+export type BusinessProcessDraftConditionAny = Readonly<z.output<z.ZodObject<typeof BusinessProcessDraftConditionAnyFields>>> & {
+  readonly conditions: readonly BusinessProcessDraftCondition[];
+};
+export const BusinessProcessDraftConditionAnySchema = z.object({
+  ...BusinessProcessDraftConditionAnyFields,
+  conditions: z.array(z.lazy((): z.ZodType<BusinessProcessDraftCondition> => BusinessProcessDraftConditionSchema)).readonly(),
+}).readonly();
+
+export const BusinessProcessDraftComparisonSchema = z
+  .object({
+    field: BusinessProcessComparisonFieldSchema.nullable(),
+    operator: BusinessProcessComparisonOperatorSchema.nullable(),
+    value: BusinessProcessComparisonValueSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftComparison = z.output<typeof BusinessProcessDraftComparisonSchema>;
+
+export const BusinessProcessDraftConditionCompareSchema = z
+  .object({
+    type: z.literal("compare"),
+    comparison: BusinessProcessDraftComparisonSchema,
+  })
+  .readonly();
+export type BusinessProcessDraftConditionCompare = z.output<typeof BusinessProcessDraftConditionCompareSchema>;
+
+export type BusinessProcessDraftCondition = BusinessProcessDraftConditionAll | BusinessProcessDraftConditionAny | BusinessProcessDraftConditionCompare;
+export const BusinessProcessDraftConditionSchema: z.ZodType<BusinessProcessDraftCondition> = z.discriminatedUnion("type", [BusinessProcessDraftConditionAllSchema, BusinessProcessDraftConditionAnySchema, BusinessProcessDraftConditionCompareSchema]);
+
+export const BusinessProcessNodeIdSchema = z.uuid().brand<"BusinessProcessNodeId">();
+export type BusinessProcessNodeId = z.output<typeof BusinessProcessNodeIdSchema>;
+
+export const BusinessProcessDraftNodeConditionSchema = z
+  .object({
+    type: z.literal("condition"),
+    id: BusinessProcessNodeIdSchema,
+    condition: BusinessProcessDraftConditionSchema.nullable(),
+    onTrue: BusinessProcessNodeIdSchema.nullable(),
+    onFalse: BusinessProcessNodeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeCondition = z.output<typeof BusinessProcessDraftNodeConditionSchema>;
+
+export const BusinessProcessDraftEmailRecipientClientPrimaryEmailSchema = z
+  .object({
+    type: z.literal("client_primary_email"),
+  })
+  .readonly();
+export type BusinessProcessDraftEmailRecipientClientPrimaryEmail = z.output<typeof BusinessProcessDraftEmailRecipientClientPrimaryEmailSchema>;
+
+export const BusinessProcessDraftEmailRecipientEmployeeSchema = z
+  .object({
+    type: z.literal("employee"),
+    employeeId: EmployeeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftEmailRecipientEmployee = z.output<typeof BusinessProcessDraftEmailRecipientEmployeeSchema>;
+
+export const BusinessProcessDraftEmailRecipientIssuerSchema = z
+  .object({
+    type: z.literal("issuer"),
+  })
+  .readonly();
+export type BusinessProcessDraftEmailRecipientIssuer = z.output<typeof BusinessProcessDraftEmailRecipientIssuerSchema>;
+
+export const BusinessProcessDraftEmailRecipientSchema = z.discriminatedUnion("type", [BusinessProcessDraftEmailRecipientClientPrimaryEmailSchema, BusinessProcessDraftEmailRecipientEmployeeSchema, BusinessProcessDraftEmailRecipientIssuerSchema]);
+export type BusinessProcessDraftEmailRecipient = z.output<typeof BusinessProcessDraftEmailRecipientSchema>;
+
+export const BusinessProcessTextFieldSchema = z.enum(["client_name", "membership_name", "remaining_sessions", "membership_end_date"]);
+export type BusinessProcessTextField = z.output<typeof BusinessProcessTextFieldSchema>;
+
+export const BusinessProcessTextFragmentFieldSchema = z
+  .object({
+    type: z.literal("field"),
+    field: BusinessProcessTextFieldSchema,
+  })
+  .readonly();
+export type BusinessProcessTextFragmentField = z.output<typeof BusinessProcessTextFragmentFieldSchema>;
+
+export const BusinessProcessTextFragmentTextSchema = z
+  .object({
+    type: z.literal("text"),
+    text: z.string(),
+  })
+  .readonly();
+export type BusinessProcessTextFragmentText = z.output<typeof BusinessProcessTextFragmentTextSchema>;
+
+export const BusinessProcessTextFragmentSchema = z.discriminatedUnion("type", [BusinessProcessTextFragmentFieldSchema, BusinessProcessTextFragmentTextSchema]);
+export type BusinessProcessTextFragment = z.output<typeof BusinessProcessTextFragmentSchema>;
+
+export const BusinessProcessDraftNodeEmailSendSchema = z
+  .object({
+    type: z.literal("email_send"),
+    id: BusinessProcessNodeIdSchema,
+    recipient: BusinessProcessDraftEmailRecipientSchema.nullable(),
+    subject: z.array(BusinessProcessTextFragmentSchema).readonly().nullable(),
+    text: z.array(BusinessProcessTextFragmentSchema).readonly().nullable(),
+    next: BusinessProcessNodeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeEmailSend = z.output<typeof BusinessProcessDraftNodeEmailSendSchema>;
+
+export const BusinessProcessDraftNodeEndSchema = z
+  .object({
+    type: z.literal("end"),
+    id: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessDraftNodeEnd = z.output<typeof BusinessProcessDraftNodeEndSchema>;
+
+export const BusinessProcessDraftNodeMembershipCloseSchema = z
+  .object({
+    type: z.literal("membership_close"),
+    id: BusinessProcessNodeIdSchema,
+    next: BusinessProcessNodeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeMembershipClose = z.output<typeof BusinessProcessDraftNodeMembershipCloseSchema>;
+
+export const BusinessProcessDraftNodeMembershipExtendSchema = z
+  .object({
+    type: z.literal("membership_extend"),
+    id: BusinessProcessNodeIdSchema,
+    days: z.int32().min(1).nullable(),
+    reason: z.array(BusinessProcessTextFragmentSchema).readonly().nullable(),
+    next: BusinessProcessNodeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeMembershipExtend = z.output<typeof BusinessProcessDraftNodeMembershipExtendSchema>;
+
+export const BusinessProcessDraftNotificationRecipientEmployeeSchema = z
+  .object({
+    type: z.literal("employee"),
+    employeeId: EmployeeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftNotificationRecipientEmployee = z.output<typeof BusinessProcessDraftNotificationRecipientEmployeeSchema>;
+
+export const BusinessProcessDraftNotificationRecipientIssuerSchema = z
+  .object({
+    type: z.literal("issuer"),
+  })
+  .readonly();
+export type BusinessProcessDraftNotificationRecipientIssuer = z.output<typeof BusinessProcessDraftNotificationRecipientIssuerSchema>;
+
+export const BusinessProcessDraftNotificationRecipientSchema = z.discriminatedUnion("type", [BusinessProcessDraftNotificationRecipientEmployeeSchema, BusinessProcessDraftNotificationRecipientIssuerSchema]);
+export type BusinessProcessDraftNotificationRecipient = z.output<typeof BusinessProcessDraftNotificationRecipientSchema>;
+
+export const BusinessProcessDraftNodeNotificationSendSchema = z
+  .object({
+    type: z.literal("notification_send"),
+    id: BusinessProcessNodeIdSchema,
+    recipient: BusinessProcessDraftNotificationRecipientSchema.nullable(),
+    title: z.array(BusinessProcessTextFragmentSchema).readonly().nullable(),
+    text: z.array(BusinessProcessTextFragmentSchema).readonly().nullable(),
+    next: BusinessProcessNodeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeNotificationSend = z.output<typeof BusinessProcessDraftNodeNotificationSendSchema>;
+
+export const BusinessProcessDraftNodeStartSchema = z
+  .object({
+    type: z.literal("start"),
+    id: BusinessProcessNodeIdSchema,
+    next: BusinessProcessNodeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeStart = z.output<typeof BusinessProcessDraftNodeStartSchema>;
+
+export const BusinessProcessDraftTaskAssigneeEmployeeSchema = z
+  .object({
+    type: z.literal("employee"),
+    employeeId: EmployeeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftTaskAssigneeEmployee = z.output<typeof BusinessProcessDraftTaskAssigneeEmployeeSchema>;
+
+export const BusinessProcessDraftTaskAssigneeIssuerSchema = z
+  .object({
+    type: z.literal("issuer"),
+  })
+  .readonly();
+export type BusinessProcessDraftTaskAssigneeIssuer = z.output<typeof BusinessProcessDraftTaskAssigneeIssuerSchema>;
+
+export const BusinessProcessDraftTaskAssigneeUnassignedSchema = z
+  .object({
+    type: z.literal("unassigned"),
+  })
+  .readonly();
+export type BusinessProcessDraftTaskAssigneeUnassigned = z.output<typeof BusinessProcessDraftTaskAssigneeUnassignedSchema>;
+
+export const BusinessProcessDraftTaskAssigneeSchema = z.discriminatedUnion("type", [BusinessProcessDraftTaskAssigneeEmployeeSchema, BusinessProcessDraftTaskAssigneeIssuerSchema, BusinessProcessDraftTaskAssigneeUnassignedSchema]);
+export type BusinessProcessDraftTaskAssignee = z.output<typeof BusinessProcessDraftTaskAssigneeSchema>;
+
+export const BusinessProcessDraftNodeTaskCreateSchema = z
+  .object({
+    type: z.literal("task_create"),
+    id: BusinessProcessNodeIdSchema,
+    title: z.array(BusinessProcessTextFragmentSchema).readonly().nullable(),
+    description: z.array(BusinessProcessTextFragmentSchema).readonly().nullable(),
+    dueInDays: z.uint32().nullable(),
+    assignee: BusinessProcessDraftTaskAssigneeSchema.nullable(),
+    next: BusinessProcessNodeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeTaskCreate = z.output<typeof BusinessProcessDraftNodeTaskCreateSchema>;
+
+export const BusinessProcessDraftNodeSchema = z.discriminatedUnion("type", [BusinessProcessDraftNodeConditionSchema, BusinessProcessDraftNodeEmailSendSchema, BusinessProcessDraftNodeEndSchema, BusinessProcessDraftNodeMembershipCloseSchema, BusinessProcessDraftNodeMembershipExtendSchema, BusinessProcessDraftNodeNotificationSendSchema, BusinessProcessDraftNodeStartSchema, BusinessProcessDraftNodeTaskCreateSchema]);
+export type BusinessProcessDraftNode = z.output<typeof BusinessProcessDraftNodeSchema>;
+
+export const BusinessProcessDraftDefinitionSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    eventType: BusinessProcessEventTypeSchema,
+    startNodeId: BusinessProcessNodeIdSchema.nullable(),
+    nodes: z.array(BusinessProcessDraftNodeSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessDraftDefinition = z.output<typeof BusinessProcessDraftDefinitionSchema>;
+
+export const BusinessProcessPositionSchema = z
+  .object({
+    x: z.number(),
+    y: z.number(),
+  })
+  .readonly();
+export type BusinessProcessPosition = z.output<typeof BusinessProcessPositionSchema>;
+
+export const BusinessProcessViewportSchema = z
+  .object({
+    x: z.number(),
+    y: z.number(),
+    zoom: z.number(),
+  })
+  .readonly();
+export type BusinessProcessViewport = z.output<typeof BusinessProcessViewportSchema>;
+
+export const BusinessProcessLayoutSchema = z
+  .object({
+    positions: z.record(z.string().regex(/^(?:[0-9A-Fa-f]{32}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$/), BusinessProcessPositionSchema).readonly(),
+    viewport: BusinessProcessViewportSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessLayout = z.output<typeof BusinessProcessLayoutSchema>;
+
+export const BusinessProcessDraftSchema = z
+  .object({
+    id: BusinessProcessIdSchema,
+    name: z.string(),
+    draftRevision: z.int(),
+    definition: BusinessProcessDraftDefinitionSchema,
+    layout: BusinessProcessLayoutSchema,
+  })
+  .readonly();
+export type BusinessProcessDraft = z.output<typeof BusinessProcessDraftSchema>;
+
+const BusinessProcessPublishedConditionAllFields = {
+  type: z.literal("all"),
+};
+export type BusinessProcessPublishedConditionAll = Readonly<z.output<z.ZodObject<typeof BusinessProcessPublishedConditionAllFields>>> & {
+  readonly conditions: readonly BusinessProcessPublishedCondition[];
+};
+export const BusinessProcessPublishedConditionAllSchema = z.object({
+  ...BusinessProcessPublishedConditionAllFields,
+  conditions: z.array(z.lazy((): z.ZodType<BusinessProcessPublishedCondition> => BusinessProcessPublishedConditionSchema)).readonly(),
+}).readonly();
+
+const BusinessProcessPublishedConditionAnyFields = {
+  type: z.literal("any"),
+};
+export type BusinessProcessPublishedConditionAny = Readonly<z.output<z.ZodObject<typeof BusinessProcessPublishedConditionAnyFields>>> & {
+  readonly conditions: readonly BusinessProcessPublishedCondition[];
+};
+export const BusinessProcessPublishedConditionAnySchema = z.object({
+  ...BusinessProcessPublishedConditionAnyFields,
+  conditions: z.array(z.lazy((): z.ZodType<BusinessProcessPublishedCondition> => BusinessProcessPublishedConditionSchema)).readonly(),
+}).readonly();
+
+export const BusinessProcessPublishedComparisonSchema = z
+  .object({
+    field: BusinessProcessComparisonFieldSchema,
+    operator: BusinessProcessComparisonOperatorSchema,
+    value: BusinessProcessComparisonValueSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedComparison = z.output<typeof BusinessProcessPublishedComparisonSchema>;
+
+export const BusinessProcessPublishedConditionCompareSchema = z
+  .object({
+    type: z.literal("compare"),
+    comparison: BusinessProcessPublishedComparisonSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedConditionCompare = z.output<typeof BusinessProcessPublishedConditionCompareSchema>;
+
+export type BusinessProcessPublishedCondition = BusinessProcessPublishedConditionAll | BusinessProcessPublishedConditionAny | BusinessProcessPublishedConditionCompare;
+export const BusinessProcessPublishedConditionSchema: z.ZodType<BusinessProcessPublishedCondition> = z.discriminatedUnion("type", [BusinessProcessPublishedConditionAllSchema, BusinessProcessPublishedConditionAnySchema, BusinessProcessPublishedConditionCompareSchema]);
+
+export const BusinessProcessPublishedNodeConditionSchema = z
+  .object({
+    type: z.literal("condition"),
+    id: BusinessProcessNodeIdSchema,
+    condition: BusinessProcessPublishedConditionSchema,
+    onTrue: BusinessProcessNodeIdSchema,
+    onFalse: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedNodeCondition = z.output<typeof BusinessProcessPublishedNodeConditionSchema>;
+
+export const BusinessProcessPublishedEmailRecipientClientPrimaryEmailSchema = z
+  .object({
+    type: z.literal("client_primary_email"),
+  })
+  .readonly();
+export type BusinessProcessPublishedEmailRecipientClientPrimaryEmail = z.output<typeof BusinessProcessPublishedEmailRecipientClientPrimaryEmailSchema>;
+
+export const BusinessProcessPublishedEmailRecipientEmployeeSchema = z
+  .object({
+    type: z.literal("employee"),
+    employeeId: EmployeeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedEmailRecipientEmployee = z.output<typeof BusinessProcessPublishedEmailRecipientEmployeeSchema>;
+
+export const BusinessProcessPublishedEmailRecipientIssuerSchema = z
+  .object({
+    type: z.literal("issuer"),
+  })
+  .readonly();
+export type BusinessProcessPublishedEmailRecipientIssuer = z.output<typeof BusinessProcessPublishedEmailRecipientIssuerSchema>;
+
+export const BusinessProcessPublishedEmailRecipientSchema = z.discriminatedUnion("type", [BusinessProcessPublishedEmailRecipientClientPrimaryEmailSchema, BusinessProcessPublishedEmailRecipientEmployeeSchema, BusinessProcessPublishedEmailRecipientIssuerSchema]);
+export type BusinessProcessPublishedEmailRecipient = z.output<typeof BusinessProcessPublishedEmailRecipientSchema>;
+
+export const BusinessProcessPublishedNodeEmailSendSchema = z
+  .object({
+    type: z.literal("email_send"),
+    id: BusinessProcessNodeIdSchema,
+    recipient: BusinessProcessPublishedEmailRecipientSchema,
+    subject: z.array(BusinessProcessTextFragmentSchema).readonly(),
+    text: z.array(BusinessProcessTextFragmentSchema).readonly(),
+    next: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedNodeEmailSend = z.output<typeof BusinessProcessPublishedNodeEmailSendSchema>;
+
+export const BusinessProcessPublishedNodeEndSchema = z
+  .object({
+    type: z.literal("end"),
+    id: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedNodeEnd = z.output<typeof BusinessProcessPublishedNodeEndSchema>;
+
+export const BusinessProcessPublishedNodeMembershipCloseSchema = z
+  .object({
+    type: z.literal("membership_close"),
+    id: BusinessProcessNodeIdSchema,
+    next: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedNodeMembershipClose = z.output<typeof BusinessProcessPublishedNodeMembershipCloseSchema>;
+
+export const BusinessProcessPublishedNodeMembershipExtendSchema = z
+  .object({
+    type: z.literal("membership_extend"),
+    id: BusinessProcessNodeIdSchema,
+    days: z.int32().min(1),
+    reason: z.array(BusinessProcessTextFragmentSchema).readonly(),
+    next: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedNodeMembershipExtend = z.output<typeof BusinessProcessPublishedNodeMembershipExtendSchema>;
+
+export const BusinessProcessPublishedNotificationRecipientEmployeeSchema = z
+  .object({
+    type: z.literal("employee"),
+    employeeId: EmployeeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedNotificationRecipientEmployee = z.output<typeof BusinessProcessPublishedNotificationRecipientEmployeeSchema>;
+
+export const BusinessProcessPublishedNotificationRecipientIssuerSchema = z
+  .object({
+    type: z.literal("issuer"),
+  })
+  .readonly();
+export type BusinessProcessPublishedNotificationRecipientIssuer = z.output<typeof BusinessProcessPublishedNotificationRecipientIssuerSchema>;
+
+export const BusinessProcessPublishedNotificationRecipientSchema = z.discriminatedUnion("type", [BusinessProcessPublishedNotificationRecipientEmployeeSchema, BusinessProcessPublishedNotificationRecipientIssuerSchema]);
+export type BusinessProcessPublishedNotificationRecipient = z.output<typeof BusinessProcessPublishedNotificationRecipientSchema>;
+
+export const BusinessProcessPublishedNodeNotificationSendSchema = z
+  .object({
+    type: z.literal("notification_send"),
+    id: BusinessProcessNodeIdSchema,
+    recipient: BusinessProcessPublishedNotificationRecipientSchema,
+    title: z.array(BusinessProcessTextFragmentSchema).readonly(),
+    text: z.array(BusinessProcessTextFragmentSchema).readonly(),
+    next: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedNodeNotificationSend = z.output<typeof BusinessProcessPublishedNodeNotificationSendSchema>;
+
+export const BusinessProcessPublishedNodeStartSchema = z
+  .object({
+    type: z.literal("start"),
+    id: BusinessProcessNodeIdSchema,
+    next: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedNodeStart = z.output<typeof BusinessProcessPublishedNodeStartSchema>;
+
+export const BusinessProcessPublishedTaskAssigneeEmployeeSchema = z
+  .object({
+    type: z.literal("employee"),
+    employeeId: EmployeeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedTaskAssigneeEmployee = z.output<typeof BusinessProcessPublishedTaskAssigneeEmployeeSchema>;
+
+export const BusinessProcessPublishedTaskAssigneeIssuerSchema = z
+  .object({
+    type: z.literal("issuer"),
+  })
+  .readonly();
+export type BusinessProcessPublishedTaskAssigneeIssuer = z.output<typeof BusinessProcessPublishedTaskAssigneeIssuerSchema>;
+
+export const BusinessProcessPublishedTaskAssigneeUnassignedSchema = z
+  .object({
+    type: z.literal("unassigned"),
+  })
+  .readonly();
+export type BusinessProcessPublishedTaskAssigneeUnassigned = z.output<typeof BusinessProcessPublishedTaskAssigneeUnassignedSchema>;
+
+export const BusinessProcessPublishedTaskAssigneeSchema = z.discriminatedUnion("type", [BusinessProcessPublishedTaskAssigneeEmployeeSchema, BusinessProcessPublishedTaskAssigneeIssuerSchema, BusinessProcessPublishedTaskAssigneeUnassignedSchema]);
+export type BusinessProcessPublishedTaskAssignee = z.output<typeof BusinessProcessPublishedTaskAssigneeSchema>;
+
+export const BusinessProcessPublishedNodeTaskCreateSchema = z
+  .object({
+    type: z.literal("task_create"),
+    id: BusinessProcessNodeIdSchema,
+    title: z.array(BusinessProcessTextFragmentSchema).readonly(),
+    description: z.array(BusinessProcessTextFragmentSchema).readonly(),
+    dueInDays: z.uint32().nullable(),
+    assignee: BusinessProcessPublishedTaskAssigneeSchema,
+    next: BusinessProcessNodeIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedNodeTaskCreate = z.output<typeof BusinessProcessPublishedNodeTaskCreateSchema>;
+
+export const BusinessProcessPublishedNodeSchema = z.discriminatedUnion("type", [BusinessProcessPublishedNodeConditionSchema, BusinessProcessPublishedNodeEmailSendSchema, BusinessProcessPublishedNodeEndSchema, BusinessProcessPublishedNodeMembershipCloseSchema, BusinessProcessPublishedNodeMembershipExtendSchema, BusinessProcessPublishedNodeNotificationSendSchema, BusinessProcessPublishedNodeStartSchema, BusinessProcessPublishedNodeTaskCreateSchema]);
+export type BusinessProcessPublishedNode = z.output<typeof BusinessProcessPublishedNodeSchema>;
+
+export const BusinessProcessPublishedDefinitionSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    eventType: BusinessProcessEventTypeSchema,
+    startNodeId: BusinessProcessNodeIdSchema,
+    nodes: z.array(BusinessProcessPublishedNodeSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessPublishedDefinition = z.output<typeof BusinessProcessPublishedDefinitionSchema>;
+
+export const BusinessProcessPublishedVersionSchema = z
+  .object({
+    id: BusinessProcessVersionIdSchema,
+    versionNumber: z.int32(),
+    publishedAt: InstantSchema,
+    definition: BusinessProcessPublishedDefinitionSchema,
+    layout: BusinessProcessLayoutSchema,
+  })
+  .readonly();
+export type BusinessProcessPublishedVersion = z.output<typeof BusinessProcessPublishedVersionSchema>;
+
+export const BusinessProcessDetailResponseSchema = z
+  .object({
+    draft: BusinessProcessDraftSchema,
+    latestVersion: BusinessProcessPublishedVersionSchema.nullable(),
+    hasUnpublishedChanges: z.boolean(),
+    bindingRevision: z.int(),
+    activeVersion: BusinessProcessActiveVersionSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessDetailResponse = z.output<typeof BusinessProcessDetailResponseSchema>;
+
+export const BusinessProcessDisableRequestSchema = z
+  .object({
+    id: BusinessProcessIdSchema,
+    expectedBindingRevision: z.int(),
+  })
+  .readonly();
+export type BusinessProcessDisableRequest = z.output<typeof BusinessProcessDisableRequestSchema>;
+
+export const BusinessProcessDisableResponseSchema = z
+  .object({
+    bindingRevision: z.int(),
+  })
+  .readonly();
+export type BusinessProcessDisableResponse = z.output<typeof BusinessProcessDisableResponseSchema>;
+
+export const BusinessProcessDraftComparisonInputSchema = z
+  .object({
+    field: BusinessProcessComparisonFieldSchema.nullable().optional(),
+    operator: BusinessProcessComparisonOperatorSchema.nullable().optional(),
+    value: BusinessProcessComparisonValueSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftComparisonInput = z.output<typeof BusinessProcessDraftComparisonInputSchema>;
+
+const BusinessProcessDraftConditionAllInputFields = {
+  type: z.literal("all"),
+};
+export type BusinessProcessDraftConditionAllInput = Readonly<z.output<z.ZodObject<typeof BusinessProcessDraftConditionAllInputFields>>> & {
+  readonly conditions: readonly BusinessProcessDraftConditionInput[];
+};
+export const BusinessProcessDraftConditionAllInputSchema = z.object({
+  ...BusinessProcessDraftConditionAllInputFields,
+  conditions: z.array(z.lazy((): z.ZodType<BusinessProcessDraftConditionInput> => BusinessProcessDraftConditionInputSchema)).readonly(),
+}).readonly();
+
+const BusinessProcessDraftConditionAnyInputFields = {
+  type: z.literal("any"),
+};
+export type BusinessProcessDraftConditionAnyInput = Readonly<z.output<z.ZodObject<typeof BusinessProcessDraftConditionAnyInputFields>>> & {
+  readonly conditions: readonly BusinessProcessDraftConditionInput[];
+};
+export const BusinessProcessDraftConditionAnyInputSchema = z.object({
+  ...BusinessProcessDraftConditionAnyInputFields,
+  conditions: z.array(z.lazy((): z.ZodType<BusinessProcessDraftConditionInput> => BusinessProcessDraftConditionInputSchema)).readonly(),
+}).readonly();
+
+export const BusinessProcessDraftConditionCompareInputSchema = z
+  .object({
+    type: z.literal("compare"),
+    comparison: BusinessProcessDraftComparisonInputSchema,
+  })
+  .readonly();
+export type BusinessProcessDraftConditionCompareInput = z.output<typeof BusinessProcessDraftConditionCompareInputSchema>;
+
+export type BusinessProcessDraftConditionInput = BusinessProcessDraftConditionAllInput | BusinessProcessDraftConditionAnyInput | BusinessProcessDraftConditionCompareInput;
+export const BusinessProcessDraftConditionInputSchema: z.ZodType<BusinessProcessDraftConditionInput> = z.discriminatedUnion("type", [BusinessProcessDraftConditionAllInputSchema, BusinessProcessDraftConditionAnyInputSchema, BusinessProcessDraftConditionCompareInputSchema]);
+
+export const BusinessProcessDraftNodeConditionInputSchema = z
+  .object({
+    type: z.literal("condition"),
+    id: BusinessProcessNodeIdSchema,
+    condition: BusinessProcessDraftConditionInputSchema.nullable().optional(),
+    onTrue: BusinessProcessNodeIdSchema.nullable().optional(),
+    onFalse: BusinessProcessNodeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeConditionInput = z.output<typeof BusinessProcessDraftNodeConditionInputSchema>;
+
+export const BusinessProcessDraftEmailRecipientEmployeeInputSchema = z
+  .object({
+    type: z.literal("employee"),
+    employeeId: EmployeeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftEmailRecipientEmployeeInput = z.output<typeof BusinessProcessDraftEmailRecipientEmployeeInputSchema>;
+
+export const BusinessProcessDraftEmailRecipientInputSchema = z.discriminatedUnion("type", [BusinessProcessDraftEmailRecipientClientPrimaryEmailSchema, BusinessProcessDraftEmailRecipientEmployeeInputSchema, BusinessProcessDraftEmailRecipientIssuerSchema]);
+export type BusinessProcessDraftEmailRecipientInput = z.output<typeof BusinessProcessDraftEmailRecipientInputSchema>;
+
+export const BusinessProcessDraftNodeEmailSendInputSchema = z
+  .object({
+    type: z.literal("email_send"),
+    id: BusinessProcessNodeIdSchema,
+    recipient: BusinessProcessDraftEmailRecipientInputSchema.nullable().optional(),
+    subject: z.array(BusinessProcessTextFragmentSchema).readonly().nullable().optional(),
+    text: z.array(BusinessProcessTextFragmentSchema).readonly().nullable().optional(),
+    next: BusinessProcessNodeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeEmailSendInput = z.output<typeof BusinessProcessDraftNodeEmailSendInputSchema>;
+
+export const BusinessProcessDraftNodeMembershipCloseInputSchema = z
+  .object({
+    type: z.literal("membership_close"),
+    id: BusinessProcessNodeIdSchema,
+    next: BusinessProcessNodeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeMembershipCloseInput = z.output<typeof BusinessProcessDraftNodeMembershipCloseInputSchema>;
+
+export const BusinessProcessDraftNodeMembershipExtendInputSchema = z
+  .object({
+    type: z.literal("membership_extend"),
+    id: BusinessProcessNodeIdSchema,
+    days: z.int32().min(1).nullable().optional(),
+    reason: z.array(BusinessProcessTextFragmentSchema).readonly().nullable().optional(),
+    next: BusinessProcessNodeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeMembershipExtendInput = z.output<typeof BusinessProcessDraftNodeMembershipExtendInputSchema>;
+
+export const BusinessProcessDraftNotificationRecipientEmployeeInputSchema = z
+  .object({
+    type: z.literal("employee"),
+    employeeId: EmployeeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftNotificationRecipientEmployeeInput = z.output<typeof BusinessProcessDraftNotificationRecipientEmployeeInputSchema>;
+
+export const BusinessProcessDraftNotificationRecipientInputSchema = z.discriminatedUnion("type", [BusinessProcessDraftNotificationRecipientEmployeeInputSchema, BusinessProcessDraftNotificationRecipientIssuerSchema]);
+export type BusinessProcessDraftNotificationRecipientInput = z.output<typeof BusinessProcessDraftNotificationRecipientInputSchema>;
+
+export const BusinessProcessDraftNodeNotificationSendInputSchema = z
+  .object({
+    type: z.literal("notification_send"),
+    id: BusinessProcessNodeIdSchema,
+    recipient: BusinessProcessDraftNotificationRecipientInputSchema.nullable().optional(),
+    title: z.array(BusinessProcessTextFragmentSchema).readonly().nullable().optional(),
+    text: z.array(BusinessProcessTextFragmentSchema).readonly().nullable().optional(),
+    next: BusinessProcessNodeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeNotificationSendInput = z.output<typeof BusinessProcessDraftNodeNotificationSendInputSchema>;
+
+export const BusinessProcessDraftNodeStartInputSchema = z
+  .object({
+    type: z.literal("start"),
+    id: BusinessProcessNodeIdSchema,
+    next: BusinessProcessNodeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeStartInput = z.output<typeof BusinessProcessDraftNodeStartInputSchema>;
+
+export const BusinessProcessDraftTaskAssigneeEmployeeInputSchema = z
+  .object({
+    type: z.literal("employee"),
+    employeeId: EmployeeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftTaskAssigneeEmployeeInput = z.output<typeof BusinessProcessDraftTaskAssigneeEmployeeInputSchema>;
+
+export const BusinessProcessDraftTaskAssigneeInputSchema = z.discriminatedUnion("type", [BusinessProcessDraftTaskAssigneeEmployeeInputSchema, BusinessProcessDraftTaskAssigneeIssuerSchema, BusinessProcessDraftTaskAssigneeUnassignedSchema]);
+export type BusinessProcessDraftTaskAssigneeInput = z.output<typeof BusinessProcessDraftTaskAssigneeInputSchema>;
+
+export const BusinessProcessDraftNodeTaskCreateInputSchema = z
+  .object({
+    type: z.literal("task_create"),
+    id: BusinessProcessNodeIdSchema,
+    title: z.array(BusinessProcessTextFragmentSchema).readonly().nullable().optional(),
+    description: z.array(BusinessProcessTextFragmentSchema).readonly().nullable().optional(),
+    dueInDays: z.uint32().nullable().optional(),
+    assignee: BusinessProcessDraftTaskAssigneeInputSchema.nullable().optional(),
+    next: BusinessProcessNodeIdSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessDraftNodeTaskCreateInput = z.output<typeof BusinessProcessDraftNodeTaskCreateInputSchema>;
+
+export const BusinessProcessDraftNodeInputSchema = z.discriminatedUnion("type", [BusinessProcessDraftNodeConditionInputSchema, BusinessProcessDraftNodeEmailSendInputSchema, BusinessProcessDraftNodeEndSchema, BusinessProcessDraftNodeMembershipCloseInputSchema, BusinessProcessDraftNodeMembershipExtendInputSchema, BusinessProcessDraftNodeNotificationSendInputSchema, BusinessProcessDraftNodeStartInputSchema, BusinessProcessDraftNodeTaskCreateInputSchema]);
+export type BusinessProcessDraftNodeInput = z.output<typeof BusinessProcessDraftNodeInputSchema>;
+
+export const BusinessProcessDraftDefinitionInputSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    eventType: BusinessProcessEventTypeSchema,
+    startNodeId: BusinessProcessNodeIdSchema.nullable().optional(),
+    nodes: z.array(BusinessProcessDraftNodeInputSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessDraftDefinitionInput = z.output<typeof BusinessProcessDraftDefinitionInputSchema>;
+
+export const BusinessProcessEmailRecipientTypeSchema = z.enum(["client_primary_email", "employee", "issuer"]);
+export type BusinessProcessEmailRecipientType = z.output<typeof BusinessProcessEmailRecipientTypeSchema>;
+
+export const BusinessProcessNodeTypeSchema = z.enum(["start", "condition", "membership_close", "membership_extend", "task_create", "notification_send", "email_send", "end"]);
+export type BusinessProcessNodeType = z.output<typeof BusinessProcessNodeTypeSchema>;
+
+export const BusinessProcessNotificationRecipientTypeSchema = z.enum(["employee", "issuer"]);
+export type BusinessProcessNotificationRecipientType = z.output<typeof BusinessProcessNotificationRecipientTypeSchema>;
+
+export const BusinessProcessTaskAssigneeTypeSchema = z.enum(["unassigned", "employee", "issuer"]);
+export type BusinessProcessTaskAssigneeType = z.output<typeof BusinessProcessTaskAssigneeTypeSchema>;
+
+export const BusinessProcessEventCapabilitiesSchema = z
+  .object({
+    eventType: BusinessProcessEventTypeSchema,
+    nodeTypes: z.array(BusinessProcessNodeTypeSchema).readonly(),
+    comparisonFields: z.array(BusinessProcessComparisonFieldCapabilitySchema).readonly(),
+    textFields: z.array(BusinessProcessTextFieldSchema).readonly(),
+    taskAssignees: z.array(BusinessProcessTaskAssigneeTypeSchema).readonly(),
+    notificationRecipients: z.array(BusinessProcessNotificationRecipientTypeSchema).readonly(),
+    emailRecipients: z.array(BusinessProcessEmailRecipientTypeSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessEventCapabilities = z.output<typeof BusinessProcessEventCapabilitiesSchema>;
+
+export const BusinessProcessEditorCapabilitiesResponseSchema = z
+  .object({
+    events: z.array(BusinessProcessEventTypeSchema).readonly(),
+    selectedEvent: BusinessProcessEventCapabilitiesSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessEditorCapabilitiesResponse = z.output<typeof BusinessProcessEditorCapabilitiesResponseSchema>;
+
+export const BusinessProcessEmailStatusSchema = z.enum(["PENDING", "SENT", "FAILED"]);
+export type BusinessProcessEmailStatus = z.output<typeof BusinessProcessEmailStatusSchema>;
+
+export const BusinessProcessFailureIdSchema = z.uuid().brand<"BusinessProcessFailureId">();
+export type BusinessProcessFailureId = z.output<typeof BusinessProcessFailureIdSchema>;
+
+export const BusinessProcessInstallTemplateRequestSchema = z
+  .object({
+    templateKey: z.string(),
+  })
+  .readonly();
+export type BusinessProcessInstallTemplateRequest = z.output<typeof BusinessProcessInstallTemplateRequestSchema>;
+
+export const BusinessProcessLayoutInputSchema = z
+  .object({
+    positions: z.record(z.string().regex(/^(?:[0-9A-Fa-f]{32}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$/), BusinessProcessPositionSchema).readonly(),
+    viewport: BusinessProcessViewportSchema.nullable().optional(),
+  })
+  .readonly();
+export type BusinessProcessLayoutInput = z.output<typeof BusinessProcessLayoutInputSchema>;
+
+export const BusinessProcessVersionSummarySchema = z
+  .object({
+    id: BusinessProcessVersionIdSchema,
+    versionNumber: z.int32(),
+    publishedAt: InstantSchema,
+  })
+  .readonly();
+export type BusinessProcessVersionSummary = z.output<typeof BusinessProcessVersionSummarySchema>;
+
+export const BusinessProcessListItemSchema = z
+  .object({
+    id: BusinessProcessIdSchema,
+    name: z.string(),
+    eventType: BusinessProcessEventTypeSchema,
+    latestVersion: BusinessProcessVersionSummarySchema.nullable(),
+    isActive: z.boolean(),
+    hasUnpublishedChanges: z.boolean(),
+  })
+  .readonly();
+export type BusinessProcessListItem = z.output<typeof BusinessProcessListItemSchema>;
+
+export const BusinessProcessListResponseSchema = z
+  .object({
+    items: z.array(BusinessProcessListItemSchema).readonly(),
+    total: z.int(),
+  })
+  .readonly();
+export type BusinessProcessListResponse = z.output<typeof BusinessProcessListResponseSchema>;
+
+export const BusinessProcessPreviewOutcomeConditionSchema = z
+  .object({
+    type: z.literal("condition"),
+    matched: z.boolean(),
+  })
+  .readonly();
+export type BusinessProcessPreviewOutcomeCondition = z.output<typeof BusinessProcessPreviewOutcomeConditionSchema>;
+
+export const BusinessProcessPreviewOutcomeEmailSendSchema = z
+  .object({
+    type: z.literal("email_send"),
+    to: z.array(z.string()).readonly(),
+    subject: z.string(),
+    text: z.string(),
+  })
+  .readonly();
+export type BusinessProcessPreviewOutcomeEmailSend = z.output<typeof BusinessProcessPreviewOutcomeEmailSendSchema>;
+
+export const BusinessProcessPreviewOutcomeEndSchema = z
+  .object({
+    type: z.literal("end"),
+  })
+  .readonly();
+export type BusinessProcessPreviewOutcomeEnd = z.output<typeof BusinessProcessPreviewOutcomeEndSchema>;
+
+export const BusinessProcessPreviewOutcomeMembershipCloseSchema = z
+  .object({
+    type: z.literal("membership_close"),
+    closedOn: LocalDateSchema,
+  })
+  .readonly();
+export type BusinessProcessPreviewOutcomeMembershipClose = z.output<typeof BusinessProcessPreviewOutcomeMembershipCloseSchema>;
+
+export const BusinessProcessPreviewOutcomeMembershipExtendSchema = z
+  .object({
+    type: z.literal("membership_extend"),
+    endDate: LocalDateSchema,
+    reason: z.string(),
+  })
+  .readonly();
+export type BusinessProcessPreviewOutcomeMembershipExtend = z.output<typeof BusinessProcessPreviewOutcomeMembershipExtendSchema>;
+
+export const BusinessProcessPreviewOutcomeNotificationSendSchema = z
+  .object({
+    type: z.literal("notification_send"),
+    employeeId: EmployeeIdSchema,
+    title: z.string(),
+    text: z.string(),
+  })
+  .readonly();
+export type BusinessProcessPreviewOutcomeNotificationSend = z.output<typeof BusinessProcessPreviewOutcomeNotificationSendSchema>;
+
+export const BusinessProcessPreviewOutcomeStartSchema = z
+  .object({
+    type: z.literal("start"),
+  })
+  .readonly();
+export type BusinessProcessPreviewOutcomeStart = z.output<typeof BusinessProcessPreviewOutcomeStartSchema>;
+
+export const BusinessProcessPreviewOutcomeTaskCreateSchema = z
+  .object({
+    type: z.literal("task_create"),
+    clientId: ClientIdSchema,
+    title: z.string(),
+    description: z.string(),
+    dueDate: InstantSchema.nullable(),
+    assigneeId: EmployeeIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessPreviewOutcomeTaskCreate = z.output<typeof BusinessProcessPreviewOutcomeTaskCreateSchema>;
+
+export const BusinessProcessPreviewOutcomeSchema = z.discriminatedUnion("type", [BusinessProcessPreviewOutcomeConditionSchema, BusinessProcessPreviewOutcomeEmailSendSchema, BusinessProcessPreviewOutcomeEndSchema, BusinessProcessPreviewOutcomeMembershipCloseSchema, BusinessProcessPreviewOutcomeMembershipExtendSchema, BusinessProcessPreviewOutcomeNotificationSendSchema, BusinessProcessPreviewOutcomeStartSchema, BusinessProcessPreviewOutcomeTaskCreateSchema]);
+export type BusinessProcessPreviewOutcome = z.output<typeof BusinessProcessPreviewOutcomeSchema>;
+
+export const MembershipIdSchema = z.uuid().brand<"MembershipId">();
+export type MembershipId = z.output<typeof MembershipIdSchema>;
+
+export const BusinessProcessPreviewRequestSchema = z
+  .object({
+    definition: BusinessProcessDraftDefinitionInputSchema,
+    membershipId: MembershipIdSchema,
+  })
+  .readonly();
+export type BusinessProcessPreviewRequest = z.output<typeof BusinessProcessPreviewRequestSchema>;
+
+export const BusinessProcessPreviewStepSchema = z
+  .object({
+    nodeId: BusinessProcessNodeIdSchema,
+    outcome: BusinessProcessPreviewOutcomeSchema,
+  })
+  .readonly();
+export type BusinessProcessPreviewStep = z.output<typeof BusinessProcessPreviewStepSchema>;
+
+export const BusinessProcessPreviewResponseSchema = z
+  .object({
+    steps: z.array(BusinessProcessPreviewStepSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessPreviewResponse = z.output<typeof BusinessProcessPreviewResponseSchema>;
+
+export const BusinessProcessPublishRequestSchema = z
+  .object({
+    id: BusinessProcessIdSchema,
+    expectedDraftRevision: z.int(),
+    expectedBindingRevision: z.int(),
+  })
+  .readonly();
+export type BusinessProcessPublishRequest = z.output<typeof BusinessProcessPublishRequestSchema>;
+
+export const BusinessProcessPublishResponseSchema = z
+  .object({
+    versionId: BusinessProcessVersionIdSchema,
+    versionNumber: z.int32(),
+    draftRevision: z.int(),
+    bindingRevision: z.int(),
+  })
+  .readonly();
+export type BusinessProcessPublishResponse = z.output<typeof BusinessProcessPublishResponseSchema>;
+
+export const BusinessProcessRunIdSchema = z.uuid().brand<"BusinessProcessRunId">();
+export type BusinessProcessRunId = z.output<typeof BusinessProcessRunIdSchema>;
+
+export const BusinessProcessRetryRequestSchema = z
+  .object({
+    runId: BusinessProcessRunIdSchema,
+    lastFailureId: BusinessProcessFailureIdSchema,
+  })
+  .readonly();
+export type BusinessProcessRetryRequest = z.output<typeof BusinessProcessRetryRequestSchema>;
+
+export const BusinessProcessRunSourceSchema = z
+  .object({
+    membershipId: MembershipIdSchema,
+    membershipName: z.string(),
+    clientId: ClientIdSchema,
+    clientName: z.string(),
+  })
+  .readonly();
+export type BusinessProcessRunSource = z.output<typeof BusinessProcessRunSourceSchema>;
+
+export const BusinessProcessRunStateSchema = z.enum(["READY", "WAITING_EMAIL", "FAILED", "SUCCEEDED"]);
+export type BusinessProcessRunState = z.output<typeof BusinessProcessRunStateSchema>;
+
+export const BusinessProcessRunListItemSchema = z
+  .object({
+    id: BusinessProcessRunIdSchema,
+    processId: BusinessProcessIdSchema,
+    processName: z.string(),
+    eventType: BusinessProcessEventTypeSchema,
+    version: BusinessProcessVersionSummarySchema,
+    source: BusinessProcessRunSourceSchema.nullable(),
+    state: BusinessProcessRunStateSchema,
+    waitingEmailStatus: BusinessProcessEmailStatusSchema.nullable(),
+    createdAt: InstantSchema,
+    startedAt: InstantSchema.nullable(),
+    finishedAt: InstantSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessRunListItem = z.output<typeof BusinessProcessRunListItemSchema>;
+
+export const BusinessProcessRunVersionSchema = z
+  .object({
+    id: BusinessProcessVersionIdSchema,
+    versionNumber: z.int32(),
+    publishedAt: InstantSchema,
+    definition: BusinessProcessPublishedDefinitionSchema.nullable(),
+    layout: BusinessProcessLayoutSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessRunVersion = z.output<typeof BusinessProcessRunVersionSchema>;
+
+export const BusinessProcessStepAttemptSchema = z
+  .object({
+    attemptNumber: z.int32(),
+    startedAt: InstantSchema,
+    finishedAt: InstantSchema.nullable(),
+    outcome: z.string().nullable(),
+    inputValues: z.record(z.string(), z.json()).readonly().nullable(),
+    error: BusinessProcessAttemptErrorSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessStepAttempt = z.output<typeof BusinessProcessStepAttemptSchema>;
+
+export const OrgEmailIdSchema = z.uuid().brand<"OrgEmailId">();
+export type OrgEmailId = z.output<typeof OrgEmailIdSchema>;
+
+export const BusinessProcessStepEmailSchema = z
+  .object({
+    id: OrgEmailIdSchema,
+    status: BusinessProcessEmailStatusSchema,
+  })
+  .readonly();
+export type BusinessProcessStepEmail = z.output<typeof BusinessProcessStepEmailSchema>;
+
+export const BusinessProcessStepIdSchema = z.uuid().brand<"BusinessProcessStepId">();
+export type BusinessProcessStepId = z.output<typeof BusinessProcessStepIdSchema>;
+
+export const NotificationIdSchema = z.uuid().brand<"NotificationId">();
+export type NotificationId = z.output<typeof NotificationIdSchema>;
+
+export const BusinessProcessStepResultSchema = z
+  .object({
+    matched: z.boolean().nullable(),
+    nextNodeId: BusinessProcessNodeIdSchema.nullable(),
+    membershipId: MembershipIdSchema.nullable(),
+    endDate: LocalDateSchema.nullable(),
+    taskId: TaskIdSchema.nullable(),
+    notificationId: NotificationIdSchema.nullable(),
+  })
+  .readonly();
+export type BusinessProcessStepResult = z.output<typeof BusinessProcessStepResultSchema>;
+
+export const BusinessProcessStepStateSchema = z.enum(["PENDING", "WAITING_EMAIL", "FAILED", "SUCCEEDED"]);
+export type BusinessProcessStepState = z.output<typeof BusinessProcessStepStateSchema>;
+
+export const BusinessProcessStepSchema = z
+  .object({
+    id: BusinessProcessStepIdSchema,
+    nodeId: BusinessProcessNodeIdSchema,
+    state: BusinessProcessStepStateSchema,
+    startedAt: InstantSchema,
+    finishedAt: InstantSchema.nullable(),
+    lastFailureId: BusinessProcessFailureIdSchema.nullable(),
+    result: BusinessProcessStepResultSchema.nullable(),
+    email: BusinessProcessStepEmailSchema.nullable(),
+    attempts: z.array(BusinessProcessStepAttemptSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessStep = z.output<typeof BusinessProcessStepSchema>;
+
+export const BusinessProcessRunDetailResponseSchema = z
+  .object({
+    run: BusinessProcessRunListItemSchema,
+    version: BusinessProcessRunVersionSchema,
+    currentNodeId: BusinessProcessNodeIdSchema.nullable(),
+    nextAttemptAt: InstantSchema.nullable(),
+    steps: z.array(BusinessProcessStepSchema).readonly(),
+  })
+  .readonly();
+export type BusinessProcessRunDetailResponse = z.output<typeof BusinessProcessRunDetailResponseSchema>;
+
+export const BusinessProcessRunListResponseSchema = z
+  .object({
+    items: z.array(BusinessProcessRunListItemSchema).readonly(),
+    total: z.int(),
+  })
+  .readonly();
+export type BusinessProcessRunListResponse = z.output<typeof BusinessProcessRunListResponseSchema>;
+
+export const BusinessProcessSaveDraftRequestSchema = z
+  .object({
+    id: BusinessProcessIdSchema,
+    name: z.string().min(1),
+    expectedDraftRevision: z.int(),
+    definition: BusinessProcessDraftDefinitionInputSchema,
+    layout: BusinessProcessLayoutInputSchema,
+  })
+  .readonly();
+export type BusinessProcessSaveDraftRequest = z.output<typeof BusinessProcessSaveDraftRequestSchema>;
 
 export const SaleIdSchema = z.uuid().brand<"SaleId">();
 export type SaleId = z.output<typeof SaleIdSchema>;
@@ -940,9 +2089,6 @@ export const ClientAppBulkInviteResponseSchema = z
   })
   .readonly();
 export type ClientAppBulkInviteResponse = z.output<typeof ClientAppBulkInviteResponseSchema>;
-
-export const InstantSchema = z.iso.datetime({ offset: true }).brand<"Instant">();
-export type Instant = z.output<typeof InstantSchema>;
 
 export const ClientAppPhoneAccessSchemaSchema = z
   .object({
@@ -1376,9 +2522,6 @@ export type ClientLedgerResponse = z.output<typeof ClientLedgerResponseSchema>;
 export const EndingSoonReasonSchema = z.enum(["BY_DATE", "BY_SESSIONS"]);
 export type EndingSoonReason = z.output<typeof EndingSoonReasonSchema>;
 
-export const TermPositionSchema = z.enum(["NOT_STARTED", "IN_TERM", "EXPIRED"]);
-export type TermPosition = z.output<typeof TermPositionSchema>;
-
 export const ClientListMembershipStateActiveSchema = z
   .object({
     type: z.literal("active"),
@@ -1402,9 +2545,6 @@ export type ClientListMembershipStateInactive = z.output<typeof ClientListMember
 
 export const ClientListMembershipStateSchema = z.discriminatedUnion("type", [ClientListMembershipStateActiveSchema, ClientListMembershipStateInactiveSchema]);
 export type ClientListMembershipState = z.output<typeof ClientListMembershipStateSchema>;
-
-export const MembershipIdSchema = z.uuid().brand<"MembershipId">();
-export type MembershipId = z.output<typeof MembershipIdSchema>;
 
 export const ClientListMembershipSchema = z
   .object({
@@ -1570,10 +2710,10 @@ export const CloseMembershipRequestSchema = z
   .readonly();
 export type CloseMembershipRequest = z.output<typeof CloseMembershipRequestSchema>;
 
-export const CloseModeSchema = z.enum(["MANUAL", "ON_LAST_SESSION", "ON_EXPIRY"]);
+export const CloseModeSchema = z.enum(["MANUAL", "ON_LAST_SESSION"]);
 export type CloseMode = z.output<typeof CloseModeSchema>;
 
-export const CloseReasonSchema = z.enum(["MANUAL", "LAST_SESSION", "EXPIRY"]);
+export const CloseReasonSchema = z.enum(["MANUAL", "LAST_SESSION", "EXPIRY", "BUSINESS_PROCESS"]);
 export type CloseReason = z.output<typeof CloseReasonSchema>;
 
 export const CompleteSessionRequestSchema = z
@@ -3082,6 +4222,14 @@ export const MembershipGroupSchemaSchema = z
   .readonly();
 export type MembershipGroupSchema = z.output<typeof MembershipGroupSchemaSchema>;
 
+export const MembershipHistoryBusinessProcessSchema = z
+  .object({
+    runId: BusinessProcessRunIdSchema,
+    stepId: BusinessProcessStepIdSchema,
+  })
+  .readonly();
+export type MembershipHistoryBusinessProcess = z.output<typeof MembershipHistoryBusinessProcessSchema>;
+
 export const MembershipHistoryEntrySchemaSchema = z
   .object({
     id: z.uuid(),
@@ -3089,6 +4237,7 @@ export const MembershipHistoryEntrySchemaSchema = z
     actorId: EmployeeIdSchema.nullable(),
     actorName: z.string().nullable(),
     event: MembershipEventSchemaSchema,
+    businessProcess: MembershipHistoryBusinessProcessSchema.nullable(),
   })
   .readonly();
 export type MembershipHistoryEntrySchema = z.output<typeof MembershipHistoryEntrySchemaSchema>;
@@ -3199,6 +4348,14 @@ export const MembershipListResponseSchema = z
   .readonly();
 export type MembershipListResponse = z.output<typeof MembershipListResponseSchema>;
 
+export const NotificationSubjectSchemaBusinessProcessRunSchema = z
+  .object({
+    type: z.literal("business_process_run"),
+    id: BusinessProcessRunIdSchema,
+  })
+  .readonly();
+export type NotificationSubjectSchemaBusinessProcessRun = z.output<typeof NotificationSubjectSchemaBusinessProcessRunSchema>;
+
 export const NotificationSubjectSchemaClientSchema = z
   .object({
     type: z.literal("client"),
@@ -3222,7 +4379,7 @@ export const NotificationSubjectSchemaNoneSchema = z
   .readonly();
 export type NotificationSubjectSchemaNone = z.output<typeof NotificationSubjectSchemaNoneSchema>;
 
-export const NotificationSubjectSchemaSchema = z.discriminatedUnion("type", [NotificationSubjectSchemaClientSchema, NotificationSubjectSchemaGroupSchema, NotificationSubjectSchemaNoneSchema]);
+export const NotificationSubjectSchemaSchema = z.discriminatedUnion("type", [NotificationSubjectSchemaBusinessProcessRunSchema, NotificationSubjectSchemaClientSchema, NotificationSubjectSchemaGroupSchema, NotificationSubjectSchemaNoneSchema]);
 export type NotificationSubjectSchema = z.output<typeof NotificationSubjectSchemaSchema>;
 
 export const NotificationItemSchema = z
@@ -4581,6 +5738,97 @@ export const endpoints = {
     out: "empty",
     response: z.undefined(),
   },
+  "business-processes/catalog": {
+    method: "GET",
+    in: "none",
+    request: z.undefined(),
+    out: "json",
+    response: BusinessProcessCatalogResponseSchema,
+  },
+  "business-processes/create": {
+    method: "POST",
+    in: "body",
+    request: BusinessProcessCreateRequestSchema,
+    out: "json",
+    response: BusinessProcessDraftSchema,
+  },
+  "business-processes/detail": {
+    method: "GET",
+    in: "query",
+    request: z.object({ id: BusinessProcessIdSchema }).readonly(),
+    out: "json",
+    response: BusinessProcessDetailResponseSchema,
+  },
+  "business-processes/disable": {
+    method: "POST",
+    in: "body",
+    request: BusinessProcessDisableRequestSchema,
+    out: "json",
+    response: BusinessProcessDisableResponseSchema,
+  },
+  "business-processes/editor-capabilities": {
+    method: "GET",
+    in: "query",
+    request: z.object({ eventType: BusinessProcessEventTypeSchema.optional() }).readonly(),
+    out: "json",
+    response: BusinessProcessEditorCapabilitiesResponseSchema,
+  },
+  "business-processes/install-template": {
+    method: "POST",
+    in: "body",
+    request: BusinessProcessInstallTemplateRequestSchema,
+    out: "json",
+    response: BusinessProcessDraftSchema,
+  },
+  "business-processes/list": {
+    method: "GET",
+    in: "query",
+    request: z.object({ page: z.int32().optional(), pageSize: z.int32().optional() }).readonly(),
+    out: "json",
+    response: BusinessProcessListResponseSchema,
+  },
+  "business-processes/preview": {
+    method: "POST",
+    in: "body",
+    request: BusinessProcessPreviewRequestSchema,
+    out: "json",
+    response: BusinessProcessPreviewResponseSchema,
+  },
+  "business-processes/publish": {
+    method: "POST",
+    in: "body",
+    request: BusinessProcessPublishRequestSchema,
+    out: "json",
+    response: BusinessProcessPublishResponseSchema,
+  },
+  "business-processes/runs/detail": {
+    method: "GET",
+    in: "query",
+    request: z.object({ id: BusinessProcessRunIdSchema }).readonly(),
+    out: "json",
+    response: BusinessProcessRunDetailResponseSchema,
+  },
+  "business-processes/runs/list": {
+    method: "GET",
+    in: "query",
+    request: z.object({ processId: BusinessProcessIdSchema.optional(), page: z.int32().optional(), pageSize: z.int32().optional() }).readonly(),
+    out: "json",
+    response: BusinessProcessRunListResponseSchema,
+  },
+  "business-processes/runs/retry": {
+    method: "POST",
+    in: "body",
+    request: BusinessProcessRetryRequestSchema,
+    out: "empty",
+    response: z.undefined(),
+  },
+  "business-processes/save-draft": {
+    method: "POST",
+    in: "body",
+    request: BusinessProcessSaveDraftRequestSchema,
+    out: "json",
+    response: BusinessProcessDraftSchema,
+  },
   "channels/create": {
     method: "POST",
     in: "body",
@@ -5403,7 +6651,7 @@ export const endpoints = {
   "notifications": {
     method: "GET",
     in: "query",
-    request: z.object({ isRead: z.boolean().nullable().optional() }).readonly(),
+    request: z.object({ isRead: z.boolean().nullable().optional(), id: NotificationIdSchema.optional() }).readonly(),
     out: "json",
     response: NotificationsResponseSchema,
   },

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import type { ApiClient } from "@/api/client";
 import {
+  CloseModeSchema,
   LocalDateSchema,
   MembershipIdSchema,
   TariffPlanIdSchema,
@@ -118,7 +119,7 @@ function issueSubscriptionSchema(t: I18n["t"], currency: Currency) {
       activationMode: z.enum(["IMMEDIATE", "ON_DATE", "ON_FIRST_VISIT"]),
       activateOn: z.string(),
       activationDeadline: z.string(),
-      closeMode: z.enum(["MANUAL", "ON_LAST_SESSION", "ON_EXPIRY"]),
+      closeMode: CloseModeSchema,
       groupIds: z.custom<readonly GroupId[]>((value) => Array.isArray(value)),
       payNow: z.boolean(),
       payment: z.custom<PaymentDraft>(),
@@ -697,13 +698,13 @@ function IssueSubscriptionSteps({
                             label: t("membership.close.ON_LAST_SESSION"),
                             disabled: unlimited,
                           },
-                          { value: "ON_EXPIRY", label: t("membership.close.ON_EXPIRY") },
                         ]}
                       />
                     )}
                   </form.Field>
                 )}
               </form.Subscribe>
+              <p className="text-sm text-muted-foreground">{t("clients.issue.closeModeHint")}</p>
               <form.Field name="price">
                 {(field) => (
                   <TextField

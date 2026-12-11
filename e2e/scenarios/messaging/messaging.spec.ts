@@ -251,6 +251,11 @@ scenario("N07 уведомления сотрудника", async ({ request, ow
   const { notifications } = await call(coach.api, "notifications", {});
   snap("уведомления тренера", notifications);
   snap("уведомления автора", await call(request, "notifications", {}));
+  const [selected] = notifications;
+  expect(selected).toBeDefined();
+  const id = selected?.id ?? "";
+  expect((await call(coach.api, "notifications", { id })).notifications).toEqual([selected]);
+  expect((await call(owner.api, "notifications", { id })).notifications).toEqual([]);
 
   await call(owner.api, "notifications/mark-as-read", {
     ids: notifications.map((it) => it.id),
@@ -259,7 +264,7 @@ scenario("N07 уведомления сотрудника", async ({ request, ow
     "непрочитанные после чужой отметки",
     await call(coach.api, "notifications", { isRead: false }),
   );
-  await call(coach.api, "notifications/mark-as-read", { ids: [notifications[0]?.id ?? ""] });
+  await call(coach.api, "notifications/mark-as-read", { ids: [id] });
   snap("непрочитанные", await call(coach.api, "notifications", { isRead: false }));
   await call(coach.api, "notifications/mark-all-read", undefined);
   snap(

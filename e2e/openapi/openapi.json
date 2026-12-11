@@ -5186,6 +5186,1963 @@
         ]
       }
     },
+    "/api/business-processes/list": {
+      "get": {
+        "operationId": "BusinessProcesses_list",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            },
+            "explode": false
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessListResponse"
+                }
+              }
+            },
+            "links": {
+              "BusinessProcesses_detail": {
+                "operationId": "BusinessProcesses_detail",
+                "parameters": {
+                  "query.id": "$response.body#/items/0/id"
+                }
+              },
+              "BusinessProcesses_saveDraft": {
+                "operationId": "BusinessProcesses_saveDraft",
+                "requestBody": {
+                  "id": "$response.body#/items/0/id"
+                }
+              },
+              "BusinessProcesses_publish": {
+                "operationId": "BusinessProcesses_publish",
+                "requestBody": {
+                  "id": "$response.body#/items/0/id"
+                }
+              },
+              "BusinessProcesses_disable": {
+                "operationId": "BusinessProcesses_disable",
+                "requestBody": {
+                  "id": "$response.body#/items/0/id"
+                }
+              },
+              "BusinessProcesses_runsList": {
+                "operationId": "BusinessProcesses_runsList",
+                "parameters": {
+                  "query.processId": "$response.body#/items/0/id"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/detail": {
+      "get": {
+        "operationId": "BusinessProcesses_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BusinessProcessId"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessDetailResponse"
+                }
+              }
+            },
+            "links": {
+              "BusinessProcesses_saveDraft": {
+                "operationId": "BusinessProcesses_saveDraft",
+                "requestBody": {
+                  "id": "$response.body#/draft/id"
+                }
+              },
+              "BusinessProcesses_publish": {
+                "operationId": "BusinessProcesses_publish",
+                "requestBody": {
+                  "id": "$response.body#/draft/id"
+                }
+              },
+              "BusinessProcesses_disable": {
+                "operationId": "BusinessProcesses_disable",
+                "requestBody": {
+                  "id": "$response.body#/draft/id"
+                }
+              },
+              "BusinessProcesses_runsList": {
+                "operationId": "BusinessProcesses_runsList",
+                "parameters": {
+                  "query.processId": "$response.body#/draft/id"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/editor-capabilities": {
+      "get": {
+        "operationId": "BusinessProcesses_editorCapabilities",
+        "parameters": [
+          {
+            "name": "eventType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BusinessProcessEventType"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessEditorCapabilitiesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/create": {
+      "post": {
+        "operationId": "BusinessProcesses_create",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessDraft"
+                }
+              }
+            },
+            "links": {
+              "BusinessProcesses_detail": {
+                "operationId": "BusinessProcesses_detail",
+                "parameters": {
+                  "query.id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_saveDraft": {
+                "operationId": "BusinessProcesses_saveDraft",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_publish": {
+                "operationId": "BusinessProcesses_publish",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_disable": {
+                "operationId": "BusinessProcesses_disable",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_runsList": {
+                "operationId": "BusinessProcesses_runsList",
+                "parameters": {
+                  "query.processId": "$response.body#/id"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessProcessCreateRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/save-draft": {
+      "post": {
+        "operationId": "BusinessProcesses_saveDraft",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessDraft"
+                }
+              }
+            },
+            "links": {
+              "BusinessProcesses_detail": {
+                "operationId": "BusinessProcesses_detail",
+                "parameters": {
+                  "query.id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_publish": {
+                "operationId": "BusinessProcesses_publish",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_disable": {
+                "operationId": "BusinessProcesses_disable",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_runsList": {
+                "operationId": "BusinessProcesses_runsList",
+                "parameters": {
+                  "query.processId": "$response.body#/id"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessProcessSaveDraftRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/publish": {
+      "post": {
+        "operationId": "BusinessProcesses_publish",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessPublishResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessProcessPublishRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/disable": {
+      "post": {
+        "operationId": "BusinessProcesses_disable",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessDisableResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessProcessDisableRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/catalog": {
+      "get": {
+        "operationId": "BusinessProcesses_catalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessCatalogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/install-template": {
+      "post": {
+        "operationId": "BusinessProcesses_installTemplate",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessDraft"
+                }
+              }
+            },
+            "links": {
+              "BusinessProcesses_detail": {
+                "operationId": "BusinessProcesses_detail",
+                "parameters": {
+                  "query.id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_saveDraft": {
+                "operationId": "BusinessProcesses_saveDraft",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_publish": {
+                "operationId": "BusinessProcesses_publish",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_disable": {
+                "operationId": "BusinessProcesses_disable",
+                "requestBody": {
+                  "id": "$response.body#/id"
+                }
+              },
+              "BusinessProcesses_runsList": {
+                "operationId": "BusinessProcesses_runsList",
+                "parameters": {
+                  "query.processId": "$response.body#/id"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessProcessInstallTemplateRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/preview": {
+      "post": {
+        "operationId": "BusinessProcesses_preview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessPreviewResponse"
+                }
+              }
+            },
+            "links": {
+              "Attendance_client": {
+                "operationId": "Attendance_client",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Attendance_journalAddParticipant": {
+                "operationId": "Attendance_journalAddParticipant",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Attendance_journalMark": {
+                "operationId": "Attendance_journalMark",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Attendance_journalRemoveParticipant": {
+                "operationId": "Attendance_journalRemoveParticipant",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientAppAdmin_client": {
+                "operationId": "ClientAppAdmin_client",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientAppAdmin_disable": {
+                "operationId": "ClientAppAdmin_disable",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientNotes_add": {
+                "operationId": "ClientNotes_add",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientNotes_list": {
+                "operationId": "ClientNotes_list",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_addToGroups": {
+                "operationId": "Clients_addToGroups",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_create": {
+                "operationId": "Clients_create",
+                "requestBody": {
+                  "id": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_detail": {
+                "operationId": "Clients_detail",
+                "parameters": {
+                  "query.id": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_docsAttach": {
+                "operationId": "Clients_docsAttach",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_docsDelete": {
+                "operationId": "Clients_docsDelete",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_docsRename": {
+                "operationId": "Clients_docsRename",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_edit": {
+                "operationId": "Clients_edit",
+                "requestBody": {
+                  "id": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_medicalCertificateClear": {
+                "operationId": "Clients_medicalCertificateClear",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_medicalCertificateConfirm": {
+                "operationId": "Clients_medicalCertificateConfirm",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_medicalCertificateReject": {
+                "operationId": "Clients_medicalCertificateReject",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_medicalCertificateSet": {
+                "operationId": "Clients_medicalCertificateSet",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Clients_unpaidSessions": {
+                "operationId": "Clients_unpaidSessions",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Employees_create": {
+                "operationId": "Employees_create",
+                "requestBody": {
+                  "id": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Employees_detail": {
+                "operationId": "Employees_detail",
+                "parameters": {
+                  "query.id": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Employees_sendAccess": {
+                "operationId": "Employees_sendAccess",
+                "requestBody": {
+                  "employeeId": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Employees_sessions": {
+                "operationId": "Employees_sessions",
+                "parameters": {
+                  "query.employeeId": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Employees_unblock": {
+                "operationId": "Employees_unblock",
+                "requestBody": {
+                  "employeeId": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Finance_advanceAdjust": {
+                "operationId": "Finance_advanceAdjust",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Finance_advancePayout": {
+                "operationId": "Finance_advancePayout",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Finance_advanceTopUp": {
+                "operationId": "Finance_advanceTopUp",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Finance_clientLedger": {
+                "operationId": "Finance_clientLedger",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Finance_clientPaymentOptions": {
+                "operationId": "Finance_clientPaymentOptions",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Finance_expense": {
+                "operationId": "Finance_expense",
+                "requestBody": {
+                  "counterpartyEmployeeId": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Finance_income": {
+                "operationId": "Finance_income",
+                "requestBody": {
+                  "counterpartyEmployeeId": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Finance_journal": {
+                "operationId": "Finance_journal",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId",
+                  "employeeId": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Finance_journalExport": {
+                "operationId": "Finance_journalExport",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId",
+                  "employeeId": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Memberships_issue": {
+                "operationId": "Memberships_issue",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Memberships_list": {
+                "operationId": "Memberships_list",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Messaging_channels": {
+                "operationId": "Messaging_channels",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Messaging_conversation": {
+                "operationId": "Messaging_conversation",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Messaging_conversationRead": {
+                "operationId": "Messaging_conversationRead",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Messaging_send": {
+                "operationId": "Messaging_send",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Messaging_triageAssign": {
+                "operationId": "Messaging_triageAssign",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Sales_create": {
+                "operationId": "Sales_create",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Tasks_assign": {
+                "operationId": "Tasks_assign",
+                "requestBody": {
+                  "assigneeId": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Tasks_create": {
+                "operationId": "Tasks_create",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId",
+                  "assigneeId": "$response.body#/steps/0/outcome/assigneeId"
+                }
+              },
+              "Tasks_list": {
+                "operationId": "Tasks_list",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "Tasks_update": {
+                "operationId": "Tasks_update",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientApp_absenceNoticesCancel": {
+                "operationId": "ClientApp_absenceNoticesCancel",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientApp_absenceNoticesCreate": {
+                "operationId": "ClientApp_absenceNoticesCreate",
+                "requestBody": {
+                  "clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientApp_balance": {
+                "operationId": "ClientApp_balance",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientApp_home": {
+                "operationId": "ClientApp_home",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientApp_medicalCertificate": {
+                "operationId": "ClientApp_medicalCertificate",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientApp_memberships": {
+                "operationId": "ClientApp_memberships",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientApp_schedule": {
+                "operationId": "ClientApp_schedule",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              },
+              "ClientApp_visits": {
+                "operationId": "ClientApp_visits",
+                "parameters": {
+                  "query.clientId": "$response.body#/steps/0/outcome/clientId"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessProcessPreviewRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/runs/list": {
+      "get": {
+        "operationId": "BusinessProcesses_runsList",
+        "parameters": [
+          {
+            "name": "processId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BusinessProcessId"
+            },
+            "explode": false
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            },
+            "explode": false
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessRunListResponse"
+                }
+              }
+            },
+            "links": {
+              "Attendance_client": {
+                "operationId": "Attendance_client",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Attendance_journalAddParticipant": {
+                "operationId": "Attendance_journalAddParticipant",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Attendance_journalMark": {
+                "operationId": "Attendance_journalMark",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Attendance_journalRemoveParticipant": {
+                "operationId": "Attendance_journalRemoveParticipant",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "BusinessProcesses_detail": {
+                "operationId": "BusinessProcesses_detail",
+                "parameters": {
+                  "query.id": "$response.body#/items/0/processId"
+                }
+              },
+              "BusinessProcesses_saveDraft": {
+                "operationId": "BusinessProcesses_saveDraft",
+                "requestBody": {
+                  "id": "$response.body#/items/0/processId"
+                }
+              },
+              "BusinessProcesses_publish": {
+                "operationId": "BusinessProcesses_publish",
+                "requestBody": {
+                  "id": "$response.body#/items/0/processId"
+                }
+              },
+              "BusinessProcesses_disable": {
+                "operationId": "BusinessProcesses_disable",
+                "requestBody": {
+                  "id": "$response.body#/items/0/processId"
+                }
+              },
+              "BusinessProcesses_preview": {
+                "operationId": "BusinessProcesses_preview",
+                "requestBody": {
+                  "membershipId": "$response.body#/items/0/source/membershipId"
+                }
+              },
+              "BusinessProcesses_runsDetail": {
+                "operationId": "BusinessProcesses_runsDetail",
+                "parameters": {
+                  "query.id": "$response.body#/items/0/id"
+                }
+              },
+              "BusinessProcesses_runsRetry": {
+                "operationId": "BusinessProcesses_runsRetry",
+                "requestBody": {
+                  "runId": "$response.body#/items/0/id"
+                }
+              },
+              "ClientAppAdmin_client": {
+                "operationId": "ClientAppAdmin_client",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientAppAdmin_disable": {
+                "operationId": "ClientAppAdmin_disable",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientNotes_add": {
+                "operationId": "ClientNotes_add",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientNotes_list": {
+                "operationId": "ClientNotes_list",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_addToGroups": {
+                "operationId": "Clients_addToGroups",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_create": {
+                "operationId": "Clients_create",
+                "requestBody": {
+                  "id": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_detail": {
+                "operationId": "Clients_detail",
+                "parameters": {
+                  "query.id": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_docsAttach": {
+                "operationId": "Clients_docsAttach",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_docsDelete": {
+                "operationId": "Clients_docsDelete",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_docsRename": {
+                "operationId": "Clients_docsRename",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_edit": {
+                "operationId": "Clients_edit",
+                "requestBody": {
+                  "id": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_medicalCertificateClear": {
+                "operationId": "Clients_medicalCertificateClear",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_medicalCertificateConfirm": {
+                "operationId": "Clients_medicalCertificateConfirm",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_medicalCertificateReject": {
+                "operationId": "Clients_medicalCertificateReject",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_medicalCertificateSet": {
+                "operationId": "Clients_medicalCertificateSet",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Clients_unpaidSessions": {
+                "operationId": "Clients_unpaidSessions",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Finance_advanceAdjust": {
+                "operationId": "Finance_advanceAdjust",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Finance_advancePayout": {
+                "operationId": "Finance_advancePayout",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Finance_advanceTopUp": {
+                "operationId": "Finance_advanceTopUp",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Finance_clientLedger": {
+                "operationId": "Finance_clientLedger",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Finance_clientPaymentOptions": {
+                "operationId": "Finance_clientPaymentOptions",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Finance_journal": {
+                "operationId": "Finance_journal",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Finance_journalExport": {
+                "operationId": "Finance_journalExport",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Memberships_close": {
+                "operationId": "Memberships_close",
+                "requestBody": {
+                  "membershipId": "$response.body#/items/0/source/membershipId"
+                }
+              },
+              "Memberships_extend": {
+                "operationId": "Memberships_extend",
+                "requestBody": {
+                  "membershipId": "$response.body#/items/0/source/membershipId"
+                }
+              },
+              "Memberships_freeze": {
+                "operationId": "Memberships_freeze",
+                "requestBody": {
+                  "membershipId": "$response.body#/items/0/source/membershipId"
+                }
+              },
+              "Memberships_history": {
+                "operationId": "Memberships_history",
+                "requestBody": {
+                  "membershipId": "$response.body#/items/0/source/membershipId"
+                }
+              },
+              "Memberships_issue": {
+                "operationId": "Memberships_issue",
+                "requestBody": {
+                  "id": "$response.body#/items/0/source/membershipId",
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Memberships_list": {
+                "operationId": "Memberships_list",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Memberships_repayDebt": {
+                "operationId": "Memberships_repayDebt",
+                "requestBody": {
+                  "membershipId": "$response.body#/items/0/source/membershipId"
+                }
+              },
+              "Memberships_revoke": {
+                "operationId": "Memberships_revoke",
+                "requestBody": {
+                  "membershipId": "$response.body#/items/0/source/membershipId"
+                }
+              },
+              "Memberships_unfreeze": {
+                "operationId": "Memberships_unfreeze",
+                "requestBody": {
+                  "membershipId": "$response.body#/items/0/source/membershipId"
+                }
+              },
+              "Memberships_unpaidSessions": {
+                "operationId": "Memberships_unpaidSessions",
+                "requestBody": {
+                  "membershipId": "$response.body#/items/0/source/membershipId"
+                }
+              },
+              "Messaging_channels": {
+                "operationId": "Messaging_channels",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Messaging_conversation": {
+                "operationId": "Messaging_conversation",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Messaging_conversationRead": {
+                "operationId": "Messaging_conversationRead",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Messaging_send": {
+                "operationId": "Messaging_send",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Messaging_triageAssign": {
+                "operationId": "Messaging_triageAssign",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Sales_create": {
+                "operationId": "Sales_create",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Tasks_create": {
+                "operationId": "Tasks_create",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Tasks_list": {
+                "operationId": "Tasks_list",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "Tasks_update": {
+                "operationId": "Tasks_update",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientApp_absenceNoticesCancel": {
+                "operationId": "ClientApp_absenceNoticesCancel",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientApp_absenceNoticesCreate": {
+                "operationId": "ClientApp_absenceNoticesCreate",
+                "requestBody": {
+                  "clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientApp_balance": {
+                "operationId": "ClientApp_balance",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientApp_home": {
+                "operationId": "ClientApp_home",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientApp_medicalCertificate": {
+                "operationId": "ClientApp_medicalCertificate",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientApp_memberships": {
+                "operationId": "ClientApp_memberships",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientApp_schedule": {
+                "operationId": "ClientApp_schedule",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              },
+              "ClientApp_visits": {
+                "operationId": "ClientApp_visits",
+                "parameters": {
+                  "query.clientId": "$response.body#/items/0/source/clientId"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/runs/detail": {
+      "get": {
+        "operationId": "BusinessProcesses_runsDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BusinessProcessRunId"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessRunDetailResponse"
+                }
+              }
+            },
+            "links": {
+              "Attendance_client": {
+                "operationId": "Attendance_client",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Attendance_journalAddParticipant": {
+                "operationId": "Attendance_journalAddParticipant",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Attendance_journalMark": {
+                "operationId": "Attendance_journalMark",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Attendance_journalRemoveParticipant": {
+                "operationId": "Attendance_journalRemoveParticipant",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "BusinessProcesses_detail": {
+                "operationId": "BusinessProcesses_detail",
+                "parameters": {
+                  "query.id": "$response.body#/run/processId"
+                }
+              },
+              "BusinessProcesses_saveDraft": {
+                "operationId": "BusinessProcesses_saveDraft",
+                "requestBody": {
+                  "id": "$response.body#/run/processId"
+                }
+              },
+              "BusinessProcesses_publish": {
+                "operationId": "BusinessProcesses_publish",
+                "requestBody": {
+                  "id": "$response.body#/run/processId"
+                }
+              },
+              "BusinessProcesses_disable": {
+                "operationId": "BusinessProcesses_disable",
+                "requestBody": {
+                  "id": "$response.body#/run/processId"
+                }
+              },
+              "BusinessProcesses_preview": {
+                "operationId": "BusinessProcesses_preview",
+                "requestBody": {
+                  "membershipId": "$response.body#/run/source/membershipId"
+                }
+              },
+              "BusinessProcesses_runsList": {
+                "operationId": "BusinessProcesses_runsList",
+                "parameters": {
+                  "query.processId": "$response.body#/run/processId"
+                }
+              },
+              "BusinessProcesses_runsRetry": {
+                "operationId": "BusinessProcesses_runsRetry",
+                "requestBody": {
+                  "runId": "$response.body#/run/id",
+                  "lastFailureId": "$response.body#/steps/0/lastFailureId"
+                }
+              },
+              "ClientAppAdmin_client": {
+                "operationId": "ClientAppAdmin_client",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientAppAdmin_disable": {
+                "operationId": "ClientAppAdmin_disable",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientNotes_add": {
+                "operationId": "ClientNotes_add",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientNotes_list": {
+                "operationId": "ClientNotes_list",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_addToGroups": {
+                "operationId": "Clients_addToGroups",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_create": {
+                "operationId": "Clients_create",
+                "requestBody": {
+                  "id": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_detail": {
+                "operationId": "Clients_detail",
+                "parameters": {
+                  "query.id": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_docsAttach": {
+                "operationId": "Clients_docsAttach",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_docsDelete": {
+                "operationId": "Clients_docsDelete",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_docsRename": {
+                "operationId": "Clients_docsRename",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_edit": {
+                "operationId": "Clients_edit",
+                "requestBody": {
+                  "id": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_medicalCertificateClear": {
+                "operationId": "Clients_medicalCertificateClear",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_medicalCertificateConfirm": {
+                "operationId": "Clients_medicalCertificateConfirm",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_medicalCertificateReject": {
+                "operationId": "Clients_medicalCertificateReject",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_medicalCertificateSet": {
+                "operationId": "Clients_medicalCertificateSet",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Clients_unpaidSessions": {
+                "operationId": "Clients_unpaidSessions",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Finance_advanceAdjust": {
+                "operationId": "Finance_advanceAdjust",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Finance_advancePayout": {
+                "operationId": "Finance_advancePayout",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Finance_advanceTopUp": {
+                "operationId": "Finance_advanceTopUp",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Finance_clientLedger": {
+                "operationId": "Finance_clientLedger",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Finance_clientPaymentOptions": {
+                "operationId": "Finance_clientPaymentOptions",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Finance_journal": {
+                "operationId": "Finance_journal",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Finance_journalExport": {
+                "operationId": "Finance_journalExport",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Memberships_close": {
+                "operationId": "Memberships_close",
+                "requestBody": {
+                  "membershipId": "$response.body#/run/source/membershipId"
+                }
+              },
+              "Memberships_extend": {
+                "operationId": "Memberships_extend",
+                "requestBody": {
+                  "membershipId": "$response.body#/run/source/membershipId"
+                }
+              },
+              "Memberships_freeze": {
+                "operationId": "Memberships_freeze",
+                "requestBody": {
+                  "membershipId": "$response.body#/run/source/membershipId"
+                }
+              },
+              "Memberships_history": {
+                "operationId": "Memberships_history",
+                "requestBody": {
+                  "membershipId": "$response.body#/run/source/membershipId"
+                }
+              },
+              "Memberships_issue": {
+                "operationId": "Memberships_issue",
+                "requestBody": {
+                  "id": "$response.body#/run/source/membershipId",
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Memberships_list": {
+                "operationId": "Memberships_list",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Memberships_repayDebt": {
+                "operationId": "Memberships_repayDebt",
+                "requestBody": {
+                  "membershipId": "$response.body#/run/source/membershipId"
+                }
+              },
+              "Memberships_revoke": {
+                "operationId": "Memberships_revoke",
+                "requestBody": {
+                  "membershipId": "$response.body#/run/source/membershipId"
+                }
+              },
+              "Memberships_unfreeze": {
+                "operationId": "Memberships_unfreeze",
+                "requestBody": {
+                  "membershipId": "$response.body#/run/source/membershipId"
+                }
+              },
+              "Memberships_unpaidSessions": {
+                "operationId": "Memberships_unpaidSessions",
+                "requestBody": {
+                  "membershipId": "$response.body#/run/source/membershipId"
+                }
+              },
+              "Messaging_channels": {
+                "operationId": "Messaging_channels",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Messaging_conversation": {
+                "operationId": "Messaging_conversation",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Messaging_conversationRead": {
+                "operationId": "Messaging_conversationRead",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Messaging_send": {
+                "operationId": "Messaging_send",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Messaging_triageAssign": {
+                "operationId": "Messaging_triageAssign",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Notifications_list": {
+                "operationId": "Notifications_list",
+                "parameters": {
+                  "query.id": "$response.body#/steps/0/result/notificationId"
+                }
+              },
+              "Sales_create": {
+                "operationId": "Sales_create",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Tasks_attach": {
+                "operationId": "Tasks_attach",
+                "requestBody": {
+                  "taskId": "$response.body#/steps/0/result/taskId"
+                }
+              },
+              "Tasks_create": {
+                "operationId": "Tasks_create",
+                "requestBody": {
+                  "id": "$response.body#/steps/0/result/taskId",
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Tasks_detach": {
+                "operationId": "Tasks_detach",
+                "requestBody": {
+                  "taskId": "$response.body#/steps/0/result/taskId"
+                }
+              },
+              "Tasks_detail": {
+                "operationId": "Tasks_detail",
+                "requestBody": {
+                  "taskId": "$response.body#/steps/0/result/taskId"
+                }
+              },
+              "Tasks_list": {
+                "operationId": "Tasks_list",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "Tasks_update": {
+                "operationId": "Tasks_update",
+                "requestBody": {
+                  "id": "$response.body#/steps/0/result/taskId",
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientApp_absenceNoticesCancel": {
+                "operationId": "ClientApp_absenceNoticesCancel",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientApp_absenceNoticesCreate": {
+                "operationId": "ClientApp_absenceNoticesCreate",
+                "requestBody": {
+                  "clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientApp_balance": {
+                "operationId": "ClientApp_balance",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientApp_home": {
+                "operationId": "ClientApp_home",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientApp_medicalCertificate": {
+                "operationId": "ClientApp_medicalCertificate",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientApp_memberships": {
+                "operationId": "ClientApp_memberships",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientApp_schedule": {
+                "operationId": "ClientApp_schedule",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              },
+              "ClientApp_visits": {
+                "operationId": "ClientApp_visits",
+                "parameters": {
+                  "query.clientId": "$response.body#/run/source/clientId"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/runs/retry": {
+      "post": {
+        "operationId": "BusinessProcesses_runsRetry",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "There is no content to send for this request, but the headers may be useful. ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "maxProperties": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessProcessRetryRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
     "/api/finance/cash-accounts": {
       "post": {
         "operationId": "CashAccounts_list",
@@ -12634,6 +14591,12 @@
                   "clientId": "$response.body#/clients/0/id"
                 }
               },
+              "BusinessProcesses_preview": {
+                "operationId": "BusinessProcesses_preview",
+                "requestBody": {
+                  "membershipId": "$response.body#/clients/0/membership/id"
+                }
+              },
               "ClientAppAdmin_client": {
                 "operationId": "ClientAppAdmin_client",
                 "parameters": {
@@ -14657,6 +16620,18 @@
                   "sessionId": "$response.body#/entries/0/event/sessionId"
                 }
               },
+              "BusinessProcesses_runsDetail": {
+                "operationId": "BusinessProcesses_runsDetail",
+                "parameters": {
+                  "query.id": "$response.body#/entries/0/businessProcess/runId"
+                }
+              },
+              "BusinessProcesses_runsRetry": {
+                "operationId": "BusinessProcesses_runsRetry",
+                "requestBody": {
+                  "runId": "$response.body#/entries/0/businessProcess/runId"
+                }
+              },
               "Employees_create": {
                 "operationId": "Employees_create",
                 "requestBody": {
@@ -14862,6 +16837,12 @@
               }
             },
             "links": {
+              "BusinessProcesses_preview": {
+                "operationId": "BusinessProcesses_preview",
+                "requestBody": {
+                  "membershipId": "$response.body#/memberships/0/id"
+                }
+              },
               "Memberships_close": {
                 "operationId": "Memberships_close",
                 "requestBody": {
@@ -16837,6 +18818,7 @@
     "/api/notifications": {
       "get": {
         "operationId": "Notifications_list",
+        "description": "Возвращает уведомления получателя. Фильтр id ограничивает список, unreadCount остаётся общим.",
         "parameters": [
           {
             "name": "isRead",
@@ -16845,6 +18827,15 @@
             "schema": {
               "type": "boolean",
               "nullable": true
+            },
+            "explode": false
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/NotificationId"
             },
             "explode": false
           }
@@ -16888,6 +18879,18 @@
                 "operationId": "Attendance_journalRemoveParticipant",
                 "requestBody": {
                   "clientId": "$response.body#/notifications/0/subject/id"
+                }
+              },
+              "BusinessProcesses_runsDetail": {
+                "operationId": "BusinessProcesses_runsDetail",
+                "parameters": {
+                  "query.id": "$response.body#/notifications/0/subject/id"
+                }
+              },
+              "BusinessProcesses_runsRetry": {
+                "operationId": "BusinessProcesses_runsRetry",
+                "requestBody": {
+                  "runId": "$response.body#/notifications/0/subject/id"
                 }
               },
               "ClientAppAdmin_client": {
@@ -25007,6 +27010,12 @@
               }
             },
             "links": {
+              "BusinessProcesses_preview": {
+                "operationId": "BusinessProcesses_preview",
+                "requestBody": {
+                  "membershipId": "$response.body#/memberships/0/id"
+                }
+              },
               "Memberships_close": {
                 "operationId": "Memberships_close",
                 "requestBody": {
@@ -28110,6 +30119,2918 @@
           }
         }
       },
+      "BusinessProcessId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "BusinessProcessEventType": {
+        "type": "string",
+        "enum": [
+          "MembershipExpired"
+        ]
+      },
+      "BusinessProcessVersionId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "BusinessProcessVersionSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "versionNumber",
+          "publishedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessVersionId"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publishedAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        }
+      },
+      "BusinessProcessListItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "eventType",
+          "latestVersion",
+          "isActive",
+          "hasUnpublishedChanges"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "eventType": {
+            "$ref": "#/components/schemas/BusinessProcessEventType"
+          },
+          "latestVersion": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessVersionSummary"
+              }
+            ],
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "hasUnpublishedChanges": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BusinessProcessListResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessListItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BusinessProcessNodeId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "BusinessProcessDraftNodeStart": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "start"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "next": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftConditionAll": {
+        "type": "object",
+        "required": [
+          "type",
+          "conditions"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "all"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessDraftCondition"
+            }
+          }
+        }
+      },
+      "BusinessProcessDraftConditionAny": {
+        "type": "object",
+        "required": [
+          "type",
+          "conditions"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "any"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessDraftCondition"
+            }
+          }
+        }
+      },
+      "BusinessProcessComparisonField": {
+        "type": "string",
+        "enum": [
+          "membership_state",
+          "term_position",
+          "remaining_sessions",
+          "unlimited",
+          "freeze_state",
+          "issuer_present",
+          "issuer_available",
+          "client_email_present"
+        ]
+      },
+      "BusinessProcessComparisonOperator": {
+        "type": "string",
+        "enum": [
+          "eq",
+          "ne",
+          "lt",
+          "le",
+          "gt",
+          "ge"
+        ]
+      },
+      "BusinessProcessComparisonValueBoolean": {
+        "type": "object",
+        "required": [
+          "type",
+          "value"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "boolean"
+            ]
+          },
+          "value": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BusinessProcessComparisonValueNumber": {
+        "type": "object",
+        "required": [
+          "type",
+          "value"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "number"
+            ]
+          },
+          "value": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "BusinessProcessMembershipState": {
+        "type": "string",
+        "enum": [
+          "INACTIVE",
+          "ACTIVE",
+          "CLOSED",
+          "REVOKED"
+        ]
+      },
+      "BusinessProcessComparisonValueMembershipState": {
+        "type": "object",
+        "required": [
+          "type",
+          "value"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "membership_state"
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/BusinessProcessMembershipState"
+          }
+        }
+      },
+      "TermPosition": {
+        "type": "string",
+        "enum": [
+          "NOT_STARTED",
+          "IN_TERM",
+          "EXPIRED"
+        ]
+      },
+      "BusinessProcessComparisonValueTermPosition": {
+        "type": "object",
+        "required": [
+          "type",
+          "value"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "term_position"
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/TermPosition"
+          }
+        }
+      },
+      "BusinessProcessFreezeState": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "SCHEDULED",
+          "ACTIVE",
+          "EXPIRED"
+        ]
+      },
+      "BusinessProcessComparisonValueFreezeState": {
+        "type": "object",
+        "required": [
+          "type",
+          "value"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "freeze_state"
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/BusinessProcessFreezeState"
+          }
+        }
+      },
+      "BusinessProcessComparisonValue": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessComparisonValueBoolean"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessComparisonValueNumber"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessComparisonValueMembershipState"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessComparisonValueTermPosition"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessComparisonValueFreezeState"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "boolean": "#/components/schemas/BusinessProcessComparisonValueBoolean",
+            "number": "#/components/schemas/BusinessProcessComparisonValueNumber",
+            "membership_state": "#/components/schemas/BusinessProcessComparisonValueMembershipState",
+            "term_position": "#/components/schemas/BusinessProcessComparisonValueTermPosition",
+            "freeze_state": "#/components/schemas/BusinessProcessComparisonValueFreezeState"
+          }
+        },
+        "description": "Типизированное значение сравнения."
+      },
+      "BusinessProcessDraftComparison": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessComparisonField"
+              }
+            ],
+            "nullable": true
+          },
+          "operator": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessComparisonOperator"
+              }
+            ],
+            "nullable": true
+          },
+          "value": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessComparisonValue"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftConditionCompare": {
+        "type": "object",
+        "required": [
+          "type",
+          "comparison"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "compare"
+            ]
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/BusinessProcessDraftComparison"
+          }
+        }
+      },
+      "BusinessProcessDraftCondition": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftConditionAll"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftConditionAny"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftConditionCompare"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "all": "#/components/schemas/BusinessProcessDraftConditionAll",
+            "any": "#/components/schemas/BusinessProcessDraftConditionAny",
+            "compare": "#/components/schemas/BusinessProcessDraftConditionCompare"
+          }
+        },
+        "description": "Условие шлюза в черновике."
+      },
+      "BusinessProcessDraftNodeCondition": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "condition"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "condition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessDraftCondition"
+              }
+            ],
+            "nullable": true
+          },
+          "onTrue": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          },
+          "onFalse": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftNodeMembershipClose": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "membership_close"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "next": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "PositiveInt": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 1
+      },
+      "BusinessProcessTextFragmentText": {
+        "type": "object",
+        "required": [
+          "type",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessProcessTextField": {
+        "type": "string",
+        "enum": [
+          "client_name",
+          "membership_name",
+          "remaining_sessions",
+          "membership_end_date"
+        ]
+      },
+      "BusinessProcessTextFragmentField": {
+        "type": "object",
+        "required": [
+          "type",
+          "field"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "field"
+            ]
+          },
+          "field": {
+            "$ref": "#/components/schemas/BusinessProcessTextField"
+          }
+        }
+      },
+      "BusinessProcessTextFragment": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessTextFragmentText"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessTextFragmentField"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "text": "#/components/schemas/BusinessProcessTextFragmentText",
+            "field": "#/components/schemas/BusinessProcessTextFragmentField"
+          }
+        },
+        "description": "Фрагмент шаблона текста."
+      },
+      "BusinessProcessDraftNodeMembershipExtend": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "membership_extend"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "days": {
+            "type": "integer",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PositiveInt"
+              }
+            ],
+            "nullable": true
+          },
+          "reason": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            },
+            "nullable": true
+          },
+          "next": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftTaskAssigneeUnassigned": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "unassigned"
+            ]
+          }
+        }
+      },
+      "BusinessProcessDraftTaskAssigneeEmployee": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "employee"
+            ]
+          },
+          "employeeId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftTaskAssigneeIssuer": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "issuer"
+            ]
+          }
+        }
+      },
+      "BusinessProcessDraftTaskAssignee": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftTaskAssigneeUnassigned"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftTaskAssigneeEmployee"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftTaskAssigneeIssuer"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "unassigned": "#/components/schemas/BusinessProcessDraftTaskAssigneeUnassigned",
+            "employee": "#/components/schemas/BusinessProcessDraftTaskAssigneeEmployee",
+            "issuer": "#/components/schemas/BusinessProcessDraftTaskAssigneeIssuer"
+          }
+        },
+        "description": "Настройка исполнителя задачи."
+      },
+      "BusinessProcessDraftNodeTaskCreate": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "task_create"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            },
+            "nullable": true
+          },
+          "description": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            },
+            "nullable": true
+          },
+          "dueInDays": {
+            "type": "integer",
+            "format": "uint32",
+            "nullable": true
+          },
+          "assignee": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessDraftTaskAssignee"
+              }
+            ],
+            "nullable": true
+          },
+          "next": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftNotificationRecipientEmployee": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "employee"
+            ]
+          },
+          "employeeId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftNotificationRecipientIssuer": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "issuer"
+            ]
+          }
+        }
+      },
+      "BusinessProcessDraftNotificationRecipient": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNotificationRecipientEmployee"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNotificationRecipientIssuer"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "employee": "#/components/schemas/BusinessProcessDraftNotificationRecipientEmployee",
+            "issuer": "#/components/schemas/BusinessProcessDraftNotificationRecipientIssuer"
+          }
+        },
+        "description": "Получатель внутреннего уведомления."
+      },
+      "BusinessProcessDraftNodeNotificationSend": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "notification_send"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "recipient": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessDraftNotificationRecipient"
+              }
+            ],
+            "nullable": true
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            },
+            "nullable": true
+          },
+          "text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            },
+            "nullable": true
+          },
+          "next": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftEmailRecipientClientPrimaryEmail": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "client_primary_email"
+            ]
+          }
+        }
+      },
+      "BusinessProcessDraftEmailRecipientEmployee": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "employee"
+            ]
+          },
+          "employeeId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftEmailRecipientIssuer": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "issuer"
+            ]
+          }
+        }
+      },
+      "BusinessProcessDraftEmailRecipient": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftEmailRecipientClientPrimaryEmail"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftEmailRecipientEmployee"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftEmailRecipientIssuer"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "client_primary_email": "#/components/schemas/BusinessProcessDraftEmailRecipientClientPrimaryEmail",
+            "employee": "#/components/schemas/BusinessProcessDraftEmailRecipientEmployee",
+            "issuer": "#/components/schemas/BusinessProcessDraftEmailRecipientIssuer"
+          }
+        },
+        "description": "Получатель письма."
+      },
+      "BusinessProcessDraftNodeEmailSend": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "email_send"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "recipient": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessDraftEmailRecipient"
+              }
+            ],
+            "nullable": true
+          },
+          "subject": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            },
+            "nullable": true
+          },
+          "text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            },
+            "nullable": true
+          },
+          "next": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessDraftNodeEnd": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "end"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessDraftNode": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNodeStart"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNodeCondition"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNodeMembershipClose"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNodeMembershipExtend"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNodeTaskCreate"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNodeNotificationSend"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNodeEmailSend"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessDraftNodeEnd"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "start": "#/components/schemas/BusinessProcessDraftNodeStart",
+            "condition": "#/components/schemas/BusinessProcessDraftNodeCondition",
+            "membership_close": "#/components/schemas/BusinessProcessDraftNodeMembershipClose",
+            "membership_extend": "#/components/schemas/BusinessProcessDraftNodeMembershipExtend",
+            "task_create": "#/components/schemas/BusinessProcessDraftNodeTaskCreate",
+            "notification_send": "#/components/schemas/BusinessProcessDraftNodeNotificationSend",
+            "email_send": "#/components/schemas/BusinessProcessDraftNodeEmailSend",
+            "end": "#/components/schemas/BusinessProcessDraftNodeEnd"
+          }
+        },
+        "description": "Узел редактируемого графа с незавершёнными настройками."
+      },
+      "BusinessProcessDraftDefinition": {
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "eventType",
+          "nodes"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "eventType": {
+            "$ref": "#/components/schemas/BusinessProcessEventType"
+          },
+          "startNodeId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessDraftNode"
+            }
+          }
+        },
+        "description": "Редактируемое определение процесса."
+      },
+      "BusinessProcessPosition": {
+        "type": "object",
+        "required": [
+          "x",
+          "y"
+        ],
+        "properties": {
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "BusinessProcessViewport": {
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "zoom"
+        ],
+        "properties": {
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "zoom": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "BusinessProcessLayout": {
+        "type": "object",
+        "required": [
+          "positions"
+        ],
+        "properties": {
+          "positions": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BusinessProcessPosition"
+            }
+          },
+          "viewport": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessViewport"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "Координаты по идентификатору узла и сохранённое положение камеры."
+      },
+      "BusinessProcessDraft": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "draftRevision",
+          "definition",
+          "layout"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "draftRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/BusinessProcessDraftDefinition"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/BusinessProcessLayout"
+          }
+        }
+      },
+      "BusinessProcessPublishedNodeStart": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "next"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "start"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "next": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedConditionAll": {
+        "type": "object",
+        "required": [
+          "type",
+          "conditions"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "all"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessPublishedCondition"
+            }
+          }
+        }
+      },
+      "BusinessProcessPublishedConditionAny": {
+        "type": "object",
+        "required": [
+          "type",
+          "conditions"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "any"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessPublishedCondition"
+            }
+          }
+        }
+      },
+      "BusinessProcessPublishedComparison": {
+        "type": "object",
+        "required": [
+          "field",
+          "operator",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/BusinessProcessComparisonField"
+          },
+          "operator": {
+            "$ref": "#/components/schemas/BusinessProcessComparisonOperator"
+          },
+          "value": {
+            "$ref": "#/components/schemas/BusinessProcessComparisonValue"
+          }
+        }
+      },
+      "BusinessProcessPublishedConditionCompare": {
+        "type": "object",
+        "required": [
+          "type",
+          "comparison"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "compare"
+            ]
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/BusinessProcessPublishedComparison"
+          }
+        }
+      },
+      "BusinessProcessPublishedCondition": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedConditionAll"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedConditionAny"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedConditionCompare"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "all": "#/components/schemas/BusinessProcessPublishedConditionAll",
+            "any": "#/components/schemas/BusinessProcessPublishedConditionAny",
+            "compare": "#/components/schemas/BusinessProcessPublishedConditionCompare"
+          }
+        },
+        "description": "Условие шлюза в опубликованном графе."
+      },
+      "BusinessProcessPublishedNodeCondition": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "condition",
+          "onTrue",
+          "onFalse"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "condition"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/BusinessProcessPublishedCondition"
+          },
+          "onTrue": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "onFalse": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedNodeMembershipClose": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "next"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "membership_close"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "next": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedNodeMembershipExtend": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "days",
+          "reason",
+          "next"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "membership_extend"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "days": {
+            "$ref": "#/components/schemas/PositiveInt"
+          },
+          "reason": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            }
+          },
+          "next": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedTaskAssigneeUnassigned": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "unassigned"
+            ]
+          }
+        }
+      },
+      "BusinessProcessPublishedTaskAssigneeEmployee": {
+        "type": "object",
+        "required": [
+          "type",
+          "employeeId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "employee"
+            ]
+          },
+          "employeeId": {
+            "$ref": "#/components/schemas/EmployeeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedTaskAssigneeIssuer": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "issuer"
+            ]
+          }
+        }
+      },
+      "BusinessProcessPublishedTaskAssignee": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedTaskAssigneeUnassigned"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedTaskAssigneeEmployee"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedTaskAssigneeIssuer"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "unassigned": "#/components/schemas/BusinessProcessPublishedTaskAssigneeUnassigned",
+            "employee": "#/components/schemas/BusinessProcessPublishedTaskAssigneeEmployee",
+            "issuer": "#/components/schemas/BusinessProcessPublishedTaskAssigneeIssuer"
+          }
+        },
+        "description": "Настройка исполнителя задачи."
+      },
+      "BusinessProcessPublishedNodeTaskCreate": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "title",
+          "description",
+          "dueInDays",
+          "assignee",
+          "next"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "task_create"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            }
+          },
+          "description": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            }
+          },
+          "dueInDays": {
+            "type": "integer",
+            "format": "uint32",
+            "nullable": true
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/BusinessProcessPublishedTaskAssignee"
+          },
+          "next": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedNotificationRecipientEmployee": {
+        "type": "object",
+        "required": [
+          "type",
+          "employeeId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "employee"
+            ]
+          },
+          "employeeId": {
+            "$ref": "#/components/schemas/EmployeeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedNotificationRecipientIssuer": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "issuer"
+            ]
+          }
+        }
+      },
+      "BusinessProcessPublishedNotificationRecipient": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNotificationRecipientEmployee"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNotificationRecipientIssuer"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "employee": "#/components/schemas/BusinessProcessPublishedNotificationRecipientEmployee",
+            "issuer": "#/components/schemas/BusinessProcessPublishedNotificationRecipientIssuer"
+          }
+        },
+        "description": "Получатель внутреннего уведомления."
+      },
+      "BusinessProcessPublishedNodeNotificationSend": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "recipient",
+          "title",
+          "text",
+          "next"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "notification_send"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNotificationRecipient"
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            }
+          },
+          "text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            }
+          },
+          "next": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedEmailRecipientClientPrimaryEmail": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "client_primary_email"
+            ]
+          }
+        }
+      },
+      "BusinessProcessPublishedEmailRecipientEmployee": {
+        "type": "object",
+        "required": [
+          "type",
+          "employeeId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "employee"
+            ]
+          },
+          "employeeId": {
+            "$ref": "#/components/schemas/EmployeeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedEmailRecipientIssuer": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "issuer"
+            ]
+          }
+        }
+      },
+      "BusinessProcessPublishedEmailRecipient": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedEmailRecipientClientPrimaryEmail"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedEmailRecipientEmployee"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedEmailRecipientIssuer"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "client_primary_email": "#/components/schemas/BusinessProcessPublishedEmailRecipientClientPrimaryEmail",
+            "employee": "#/components/schemas/BusinessProcessPublishedEmailRecipientEmployee",
+            "issuer": "#/components/schemas/BusinessProcessPublishedEmailRecipientIssuer"
+          }
+        },
+        "description": "Получатель письма."
+      },
+      "BusinessProcessPublishedNodeEmailSend": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "recipient",
+          "subject",
+          "text",
+          "next"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "email_send"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/BusinessProcessPublishedEmailRecipient"
+          },
+          "subject": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            }
+          },
+          "text": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextFragment"
+            }
+          },
+          "next": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedNodeEnd": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "end"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessPublishedNode": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNodeStart"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNodeCondition"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNodeMembershipClose"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNodeMembershipExtend"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNodeTaskCreate"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNodeNotificationSend"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNodeEmailSend"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPublishedNodeEnd"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "start": "#/components/schemas/BusinessProcessPublishedNodeStart",
+            "condition": "#/components/schemas/BusinessProcessPublishedNodeCondition",
+            "membership_close": "#/components/schemas/BusinessProcessPublishedNodeMembershipClose",
+            "membership_extend": "#/components/schemas/BusinessProcessPublishedNodeMembershipExtend",
+            "task_create": "#/components/schemas/BusinessProcessPublishedNodeTaskCreate",
+            "notification_send": "#/components/schemas/BusinessProcessPublishedNodeNotificationSend",
+            "email_send": "#/components/schemas/BusinessProcessPublishedNodeEmailSend",
+            "end": "#/components/schemas/BusinessProcessPublishedNodeEnd"
+          }
+        },
+        "description": "Узел опубликованного графа."
+      },
+      "BusinessProcessPublishedDefinition": {
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "eventType",
+          "startNodeId",
+          "nodes"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "eventType": {
+            "$ref": "#/components/schemas/BusinessProcessEventType"
+          },
+          "startNodeId": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessPublishedNode"
+            }
+          }
+        },
+        "description": "Неизменяемое определение опубликованной версии."
+      },
+      "BusinessProcessPublishedVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "versionNumber",
+          "publishedAt",
+          "definition",
+          "layout"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessVersionId"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publishedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/BusinessProcessPublishedDefinition"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/BusinessProcessLayout"
+          }
+        }
+      },
+      "BusinessProcessActiveVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "versionNumber",
+          "publishedAt",
+          "processId",
+          "processName"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessVersionId"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publishedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "processId": {
+            "$ref": "#/components/schemas/BusinessProcessId"
+          },
+          "processName": {
+            "type": "string"
+          }
+        },
+        "description": "Активная версия для события. Может принадлежать соседнему процессу того же события."
+      },
+      "BusinessProcessDetailResponse": {
+        "type": "object",
+        "required": [
+          "draft",
+          "latestVersion",
+          "hasUnpublishedChanges",
+          "bindingRevision",
+          "activeVersion"
+        ],
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/BusinessProcessDraft"
+          },
+          "latestVersion": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessPublishedVersion"
+              }
+            ],
+            "nullable": true
+          },
+          "hasUnpublishedChanges": {
+            "type": "boolean"
+          },
+          "bindingRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "activeVersion": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessActiveVersion"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessNodeType": {
+        "type": "string",
+        "enum": [
+          "start",
+          "condition",
+          "membership_close",
+          "membership_extend",
+          "task_create",
+          "notification_send",
+          "email_send",
+          "end"
+        ]
+      },
+      "BusinessProcessComparisonValueType": {
+        "type": "string",
+        "enum": [
+          "boolean",
+          "number",
+          "membership_state",
+          "term_position",
+          "freeze_state"
+        ]
+      },
+      "BusinessProcessComparisonFieldCapability": {
+        "type": "object",
+        "required": [
+          "field",
+          "valueType",
+          "operators"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/BusinessProcessComparisonField"
+          },
+          "valueType": {
+            "$ref": "#/components/schemas/BusinessProcessComparisonValueType"
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessComparisonOperator"
+            }
+          }
+        }
+      },
+      "BusinessProcessTaskAssigneeType": {
+        "type": "string",
+        "enum": [
+          "unassigned",
+          "employee",
+          "issuer"
+        ]
+      },
+      "BusinessProcessNotificationRecipientType": {
+        "type": "string",
+        "enum": [
+          "employee",
+          "issuer"
+        ]
+      },
+      "BusinessProcessEmailRecipientType": {
+        "type": "string",
+        "enum": [
+          "client_primary_email",
+          "employee",
+          "issuer"
+        ]
+      },
+      "BusinessProcessEventCapabilities": {
+        "type": "object",
+        "required": [
+          "eventType",
+          "nodeTypes",
+          "comparisonFields",
+          "textFields",
+          "taskAssignees",
+          "notificationRecipients",
+          "emailRecipients"
+        ],
+        "properties": {
+          "eventType": {
+            "$ref": "#/components/schemas/BusinessProcessEventType"
+          },
+          "nodeTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessNodeType"
+            }
+          },
+          "comparisonFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessComparisonFieldCapability"
+            }
+          },
+          "textFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTextField"
+            }
+          },
+          "taskAssignees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTaskAssigneeType"
+            }
+          },
+          "notificationRecipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessNotificationRecipientType"
+            }
+          },
+          "emailRecipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessEmailRecipientType"
+            }
+          }
+        }
+      },
+      "BusinessProcessEditorCapabilitiesResponse": {
+        "type": "object",
+        "required": [
+          "events",
+          "selectedEvent"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessEventType"
+            }
+          },
+          "selectedEvent": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessEventCapabilities"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessCreateRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "eventType"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NonBlankName"
+          },
+          "eventType": {
+            "$ref": "#/components/schemas/BusinessProcessEventType"
+          }
+        }
+      },
+      "BusinessProcessSaveDraftRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "expectedDraftRevision",
+          "definition",
+          "layout"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonBlankName"
+          },
+          "expectedDraftRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/BusinessProcessDraftDefinition"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/BusinessProcessLayout"
+          }
+        }
+      },
+      "BusinessProcessPublishResponse": {
+        "type": "object",
+        "required": [
+          "versionId",
+          "versionNumber",
+          "draftRevision",
+          "bindingRevision"
+        ],
+        "properties": {
+          "versionId": {
+            "$ref": "#/components/schemas/BusinessProcessVersionId"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "draftRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bindingRevision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BusinessProcessPublishRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "expectedDraftRevision",
+          "expectedBindingRevision"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessId"
+          },
+          "expectedDraftRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expectedBindingRevision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BusinessProcessDisableResponse": {
+        "type": "object",
+        "required": [
+          "bindingRevision"
+        ],
+        "properties": {
+          "bindingRevision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BusinessProcessDisableRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "expectedBindingRevision"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessId"
+          },
+          "expectedBindingRevision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BusinessProcessTemplate": {
+        "type": "object",
+        "required": [
+          "key",
+          "revision",
+          "name",
+          "description",
+          "eventType"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "eventType": {
+            "$ref": "#/components/schemas/BusinessProcessEventType"
+          }
+        }
+      },
+      "BusinessProcessCatalogResponse": {
+        "type": "object",
+        "required": [
+          "templates"
+        ],
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessTemplate"
+            }
+          }
+        }
+      },
+      "BusinessProcessInstallTemplateRequest": {
+        "type": "object",
+        "required": [
+          "templateKey"
+        ],
+        "properties": {
+          "templateKey": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessProcessPreviewOutcomeStart": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "start"
+            ]
+          }
+        }
+      },
+      "BusinessProcessPreviewOutcomeCondition": {
+        "type": "object",
+        "required": [
+          "type",
+          "matched"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "condition"
+            ]
+          },
+          "matched": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BusinessProcessPreviewOutcomeMembershipClose": {
+        "type": "object",
+        "required": [
+          "type",
+          "closedOn"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "membership_close"
+            ]
+          },
+          "closedOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          }
+        }
+      },
+      "BusinessProcessPreviewOutcomeMembershipExtend": {
+        "type": "object",
+        "required": [
+          "type",
+          "endDate",
+          "reason"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "membership_extend"
+            ]
+          },
+          "endDate": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessProcessPreviewOutcomeTaskCreate": {
+        "type": "object",
+        "required": [
+          "type",
+          "clientId",
+          "title",
+          "description",
+          "dueDate",
+          "assigneeId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "task_create"
+            ]
+          },
+          "clientId": {
+            "$ref": "#/components/schemas/ClientId"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              }
+            ],
+            "nullable": true
+          },
+          "assigneeId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessPreviewOutcomeNotificationSend": {
+        "type": "object",
+        "required": [
+          "type",
+          "employeeId",
+          "title",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "notification_send"
+            ]
+          },
+          "employeeId": {
+            "$ref": "#/components/schemas/EmployeeId"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessProcessPreviewOutcomeEmailSend": {
+        "type": "object",
+        "required": [
+          "type",
+          "to",
+          "subject",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "email_send"
+            ]
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subject": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessProcessPreviewOutcomeEnd": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "end"
+            ]
+          }
+        }
+      },
+      "BusinessProcessPreviewOutcome": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessPreviewOutcomeStart"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPreviewOutcomeCondition"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPreviewOutcomeMembershipClose"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPreviewOutcomeMembershipExtend"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPreviewOutcomeTaskCreate"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPreviewOutcomeNotificationSend"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPreviewOutcomeEmailSend"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessPreviewOutcomeEnd"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "start": "#/components/schemas/BusinessProcessPreviewOutcomeStart",
+            "condition": "#/components/schemas/BusinessProcessPreviewOutcomeCondition",
+            "membership_close": "#/components/schemas/BusinessProcessPreviewOutcomeMembershipClose",
+            "membership_extend": "#/components/schemas/BusinessProcessPreviewOutcomeMembershipExtend",
+            "task_create": "#/components/schemas/BusinessProcessPreviewOutcomeTaskCreate",
+            "notification_send": "#/components/schemas/BusinessProcessPreviewOutcomeNotificationSend",
+            "email_send": "#/components/schemas/BusinessProcessPreviewOutcomeEmailSend",
+            "end": "#/components/schemas/BusinessProcessPreviewOutcomeEnd"
+          }
+        },
+        "description": "Рассчитанный эффект узла."
+      },
+      "BusinessProcessPreviewStep": {
+        "type": "object",
+        "required": [
+          "nodeId",
+          "outcome"
+        ],
+        "properties": {
+          "nodeId": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BusinessProcessPreviewOutcome"
+          }
+        }
+      },
+      "BusinessProcessPreviewResponse": {
+        "type": "object",
+        "required": [
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessPreviewStep"
+            }
+          }
+        }
+      },
+      "BusinessProcessPreviewRequest": {
+        "type": "object",
+        "required": [
+          "definition",
+          "membershipId"
+        ],
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/BusinessProcessDraftDefinition"
+          },
+          "membershipId": {
+            "$ref": "#/components/schemas/MembershipId"
+          }
+        },
+        "description": "Предпросмотр текущей схемы редактора на абонементе организации."
+      },
+      "BusinessProcessRunId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "BusinessProcessRunSource": {
+        "type": "object",
+        "required": [
+          "membershipId",
+          "membershipName",
+          "clientId",
+          "clientName"
+        ],
+        "properties": {
+          "membershipId": {
+            "$ref": "#/components/schemas/MembershipId"
+          },
+          "membershipName": {
+            "type": "string"
+          },
+          "clientId": {
+            "$ref": "#/components/schemas/ClientId"
+          },
+          "clientName": {
+            "type": "string"
+          }
+        },
+        "description": "Абонемент и клиент, связанные с исходным событием."
+      },
+      "BusinessProcessRunState": {
+        "type": "string",
+        "enum": [
+          "READY",
+          "WAITING_EMAIL",
+          "FAILED",
+          "SUCCEEDED"
+        ]
+      },
+      "BusinessProcessEmailStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "SENT",
+          "FAILED"
+        ]
+      },
+      "BusinessProcessRunListItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "processId",
+          "processName",
+          "eventType",
+          "version",
+          "source",
+          "state",
+          "waitingEmailStatus",
+          "createdAt",
+          "startedAt",
+          "finishedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessRunId"
+          },
+          "processId": {
+            "$ref": "#/components/schemas/BusinessProcessId"
+          },
+          "processName": {
+            "type": "string"
+          },
+          "eventType": {
+            "$ref": "#/components/schemas/BusinessProcessEventType"
+          },
+          "version": {
+            "$ref": "#/components/schemas/BusinessProcessVersionSummary"
+          },
+          "source": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessRunSource"
+              }
+            ],
+            "nullable": true
+          },
+          "state": {
+            "$ref": "#/components/schemas/BusinessProcessRunState"
+          },
+          "waitingEmailStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessEmailStatus"
+              }
+            ],
+            "nullable": true,
+            "description": "Статус письма текущего шага, пока запуск ожидает отправки или обработки её исхода."
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "startedAt": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              }
+            ],
+            "nullable": true
+          },
+          "finishedAt": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessRunListResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessRunListItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BusinessProcessRunVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "versionNumber",
+          "publishedAt",
+          "definition",
+          "layout"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessVersionId"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publishedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "definition": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessPublishedDefinition"
+              }
+            ],
+            "nullable": true
+          },
+          "layout": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessLayout"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "Снимок версии запуска. При неподдерживаемой схеме оба поля графа равны null."
+      },
+      "BusinessProcessStepId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "BusinessProcessStepState": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "WAITING_EMAIL",
+          "FAILED",
+          "SUCCEEDED"
+        ]
+      },
+      "BusinessProcessFailureId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "TaskId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "NotificationId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "BusinessProcessStepResult": {
+        "type": "object",
+        "required": [
+          "matched",
+          "nextNodeId",
+          "membershipId",
+          "endDate",
+          "taskId",
+          "notificationId"
+        ],
+        "properties": {
+          "matched": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "nextNodeId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          },
+          "membershipId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MembershipId"
+              }
+            ],
+            "nullable": true
+          },
+          "endDate": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LocalDate"
+              }
+            ],
+            "nullable": true
+          },
+          "taskId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskId"
+              }
+            ],
+            "nullable": true
+          },
+          "notificationId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationId"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "Результат шлюза или ссылки и изменения, зафиксированные предметным шагом."
+      },
+      "OrgEmailId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "BusinessProcessStepEmail": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OrgEmailId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BusinessProcessEmailStatus"
+          }
+        },
+        "description": "SENT означает подтверждённый приём сообщения сервером SMTP."
+      },
+      "BusinessProcessAttemptError": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessProcessStepAttempt": {
+        "type": "object",
+        "required": [
+          "attemptNumber",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "inputValues",
+          "error"
+        ],
+        "properties": {
+          "attemptNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "finishedAt": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              }
+            ],
+            "nullable": true
+          },
+          "outcome": {
+            "type": "string",
+            "nullable": true
+          },
+          "inputValues": {
+            "type": "object",
+            "additionalProperties": {},
+            "nullable": true,
+            "description": "Разрешённые параметры конкретной попытки."
+          },
+          "error": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessAttemptError"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "nodeId",
+          "state",
+          "startedAt",
+          "finishedAt",
+          "lastFailureId",
+          "result",
+          "email",
+          "attempts"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessStepId"
+          },
+          "nodeId": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "state": {
+            "$ref": "#/components/schemas/BusinessProcessStepState"
+          },
+          "startedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "finishedAt": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              }
+            ],
+            "nullable": true
+          },
+          "lastFailureId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessFailureId"
+              }
+            ],
+            "nullable": true
+          },
+          "result": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessStepResult"
+              }
+            ],
+            "nullable": true
+          },
+          "email": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessStepEmail"
+              }
+            ],
+            "nullable": true
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessStepAttempt"
+            }
+          }
+        }
+      },
+      "BusinessProcessRunDetailResponse": {
+        "type": "object",
+        "required": [
+          "run",
+          "version",
+          "currentNodeId",
+          "nextAttemptAt",
+          "steps"
+        ],
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/BusinessProcessRunListItem"
+          },
+          "version": {
+            "$ref": "#/components/schemas/BusinessProcessRunVersion"
+          },
+          "currentNodeId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          },
+          "nextAttemptAt": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              }
+            ],
+            "nullable": true
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessStep"
+            }
+          }
+        }
+      },
+      "BusinessProcessRetryRequest": {
+        "type": "object",
+        "required": [
+          "runId",
+          "lastFailureId"
+        ],
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/BusinessProcessRunId"
+          },
+          "lastFailureId": {
+            "$ref": "#/components/schemas/BusinessProcessFailureId"
+          }
+        }
+      },
       "CashAccountId": {
         "type": "string",
         "format": "uuid"
@@ -30143,14 +35064,6 @@
           }
         }
       },
-      "TermPosition": {
-        "type": "string",
-        "enum": [
-          "NOT_STARTED",
-          "IN_TERM",
-          "EXPIRED"
-        ]
-      },
       "EndingSoonReason": {
         "type": "string",
         "enum": [
@@ -31620,7 +36533,8 @@
           "CAN_MANAGE_TASKS",
           "CAN_USE_ASSISTANT",
           "CAN_MANAGE_WIDGETS",
-          "CAN_MANAGE_CLIENT_APP"
+          "CAN_MANAGE_CLIENT_APP",
+          "CAN_MANAGE_BUSINESS_PROCESSES"
         ]
       },
       "CreateEmployeeRequest": {
@@ -33673,7 +38587,8 @@
         "enum": [
           "MANUAL",
           "LAST_SESSION",
-          "EXPIRY"
+          "EXPIRY",
+          "BUSINESS_PROCESS"
         ]
       },
       "MembershipEventSchemaClosed": {
@@ -33806,8 +38721,7 @@
         "type": "string",
         "enum": [
           "MANUAL",
-          "ON_LAST_SESSION",
-          "ON_EXPIRY"
+          "ON_LAST_SESSION"
         ]
       },
       "MembershipEventSchemaIssued": {
@@ -33955,6 +38869,21 @@
           }
         }
       },
+      "MembershipHistoryBusinessProcess": {
+        "type": "object",
+        "required": [
+          "runId",
+          "stepId"
+        ],
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/BusinessProcessRunId"
+          },
+          "stepId": {
+            "$ref": "#/components/schemas/BusinessProcessStepId"
+          }
+        }
+      },
       "MembershipHistoryEntrySchema": {
         "type": "object",
         "required": [
@@ -33962,7 +38891,8 @@
           "occurredAt",
           "actorId",
           "actorName",
-          "event"
+          "event",
+          "businessProcess"
         ],
         "properties": {
           "id": {
@@ -33986,6 +38916,16 @@
           },
           "event": {
             "$ref": "#/components/schemas/MembershipEventSchema"
+          },
+          "businessProcess": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MembershipHistoryBusinessProcess"
+              }
+            ],
+            "nullable": true,
+            "description": "Связанный запуск и шаг доступны сотруднику с правом управления бизнес-процессами."
           }
         }
       },
@@ -34017,11 +38957,6 @@
       "TariffPlanId": {
         "type": "string",
         "format": "uuid"
-      },
-      "PositiveInt": {
-        "type": "integer",
-        "format": "int32",
-        "minimum": 1
       },
       "DurationUnit": {
         "type": "string",
@@ -35022,6 +39957,24 @@
           }
         }
       },
+      "NotificationSubjectSchemaBusinessProcessRun": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "business_process_run"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/BusinessProcessRunId"
+          }
+        }
+      },
       "NotificationSubjectSchemaNone": {
         "type": "object",
         "required": [
@@ -35046,6 +39999,9 @@
             "$ref": "#/components/schemas/NotificationSubjectSchemaGroup"
           },
           {
+            "$ref": "#/components/schemas/NotificationSubjectSchemaBusinessProcessRun"
+          },
+          {
             "$ref": "#/components/schemas/NotificationSubjectSchemaNone"
           }
         ],
@@ -35054,6 +40010,7 @@
           "mapping": {
             "client": "#/components/schemas/NotificationSubjectSchemaClient",
             "group": "#/components/schemas/NotificationSubjectSchemaGroup",
+            "business_process_run": "#/components/schemas/NotificationSubjectSchemaBusinessProcessRun",
             "none": "#/components/schemas/NotificationSubjectSchemaNone"
           }
         }
@@ -36907,10 +41864,6 @@
           }
         }
       },
-      "TaskId": {
-        "type": "string",
-        "format": "uuid"
-      },
       "AssignTaskRequest": {
         "type": "object",
         "required": [
@@ -38174,6 +43127,11 @@
             "$ref": "#/components/schemas/YookassaWebhookPayment"
           }
         }
+      },
+      "BusinessProcessLayoutNodeId": {
+        "type": "string",
+        "pattern": "^(?:[0-9A-Fa-f]{32}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$",
+        "description": "UUID узла в записи координат. Допускаются обе формы, которые разбирает сервер."
       }
     },
     "securitySchemes": {

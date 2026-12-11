@@ -20,6 +20,7 @@ use domain::mail::Mailbox;
 use sqlx::PgPool;
 use tokio::task::JoinSet;
 
+mod business_processes;
 pub mod events;
 pub mod journals;
 pub mod mail;
@@ -28,6 +29,7 @@ pub mod messages;
 pub mod schedules;
 pub mod telegram;
 
+use business_processes::ProcessExecutor;
 use events::EventBus;
 use mail::EmailDispatcher;
 use messages::MessageDispatcher;
@@ -36,7 +38,7 @@ use telegram::{Supervisor, TelegramPolling};
 use crate::smsaero::SmsAeroApi;
 use crate::telegram::TelegramBotApi;
 
-/// Шаг фонового цикла: `Ok(true)` — очередь выбрана полной пачкой, следующий шаг без паузы.
+/// Шаг фонового цикла: `Ok(true)` запускает следующий шаг без паузы.
 pub type StepFuture = Pin<Box<dyn Future<Output = Result<bool, AppError>> + Send>>;
 
 /// Проход периодической задачи.
@@ -48,8 +50,8 @@ const EVENTS_PAUSE: Duration = Duration::from_secs(1);
 const MAIL_PAUSE: Duration = Duration::from_secs(10);
 /// Пауза между проходами отправки сообщений в каналы.
 const MESSAGES_PAUSE: Duration = Duration::from_secs(5);
-/// Предел кругов дожима: временные ошибки доставки не должны зациклить [`Workers::drain`].
-const MAX_DRAIN_ROUNDS: usize = 50;
+/// Лимит дожима вмещает граф из 100 узлов, подтверждения его писем и пустой круг.
+const MAX_DRAIN_ROUNDS: usize = 200;
 
 /// Периодическая задача: один проход раз в [`Job::interval`].
 pub struct Job {
@@ -65,6 +67,8 @@ pub struct Job {
 pub struct Workers {
     /// Пул базы.
     db: PgPool,
+    /// Очередь шагов бизнес-процессов.
+    processes: ProcessExecutor,
     /// Обработчики доменных событий.
     events: EventBus,
     /// Отправка писем.
@@ -96,6 +100,7 @@ impl Workers {
         ];
         Self {
             db,
+            processes: ProcessExecutor::new(clock),
             events,
             mail: EmailDispatcher::new(mailbox),
             jobs,
@@ -118,7 +123,7 @@ impl Workers {
         self
     }
 
-    /// Запускает циклы воркеров: события и письма всегда, сообщения в каналы и опрос Telegram — если подключены
+    /// Запускает циклы воркеров: события, бизнес-процессы и письма всегда, сообщения в каналы и опрос Telegram — если подключены
     /// ([`Workers::with_messaging`]), периодические задачи — только при [periodic]
     /// (как в Kotlin: со стендовыми хуками их запускает `jobs/run`, а не таймер). Циклы живут, пока жив
     /// возвращённый [`JoinSet`]: его сброс при завершении процесса их останавливает.
@@ -140,11 +145,23 @@ impl Workers {
         let workers = self.clone();
         spawn_loop(
             &mut set,
+            "Исполнитель бизнес-процессов",
+            business_processes::PAUSE,
+            move || {
+                let workers = workers.clone();
+                Box::pin(async move { workers.processes.poll(&workers.db).await })
+            },
+        );
+        let workers = self.clone();
+        spawn_loop(
+            &mut set,
             "Отправка писем",
             MAIL_PAUSE,
             move || {
                 let workers = workers.clone();
-                Box::pin(async move { workers.mail.poll_once(&workers.db).await.map(|_| false) })
+                Box::pin(async move {
+                    Ok(workers.mail.poll_once(&workers.db).await? == mail::SMTP_SLOTS as usize)
+                })
             },
         );
         if let Some(messaging) = &self.messaging {
@@ -181,19 +198,21 @@ impl Workers {
         set
     }
 
-    /// Синхронно обрабатывает отложенные эффекты — доменные события, письма, сообщения в каналы — по кругу, пока
-    /// за круг ничего не обработано (не больше [`MAX_DRAIN_ROUNDS`] кругов); `POST /api/test/drain`. Опрос Telegram
-    /// сюда не входит, как и в Kotlin.
+    /// Синхронно обрабатывает очереди до первого пустого круга. При исчерпании
+    /// [`MAX_DRAIN_ROUNDS`] возвращает `TEST_DRAIN_LIMIT`; `POST /api/test/drain`.
     pub async fn drain(&self) -> Result<(), AppError> {
         for _ in 0..MAX_DRAIN_ROUNDS {
-            let processed = self.events.process_batch(&self.db).await?
-                + self.mail.poll_once(&self.db).await?
-                + self.poll_messages().await?;
-            if processed == 0 {
-                break;
+            let events = self.events.process_batch(&self.db).await?;
+            let process_worked = self.processes.drain_step(&self.db, &self.mail).await?;
+            let messages = self.poll_messages().await?;
+            if events == 0 && messages == 0 && !process_worked {
+                return Ok(());
             }
         }
-        Ok(())
+        Err(AppError::domain(
+            "TEST_DRAIN_LIMIT",
+            "Достигнут предел обработки очередей. Повторите вызов drain.",
+        ))
     }
 
     /// Одна порция отправки сообщений в каналы; без подключённых каналов — ноль.
@@ -253,6 +272,7 @@ pub(crate) mod testing {
     use std::sync::Mutex;
 
     use athletica_core::clock::SystemClock;
+    use athletica_core::ids::OrgEmailId;
     use domain::mail::{Email, MailFuture};
     use jiff::Timestamp;
 
@@ -309,7 +329,7 @@ pub(crate) mod testing {
     }
 
     impl Mailbox for StubMailbox {
-        fn send<'a>(&'a self, email: &'a Email) -> MailFuture<'a> {
+        fn send<'a>(&'a self, _: OrgEmailId, email: &'a Email) -> MailFuture<'a> {
             Box::pin(async move {
                 if self.failing {
                     return Err(anyhow::anyhow!("SMTP недоступен").into());
@@ -422,10 +442,13 @@ mod tests {
         let db = TestDb::new().await.unwrap();
         let org = db.ctx().await.unwrap().org_id;
         let mut conn = db.pool.acquire().await.unwrap();
-        domain::mail::employee_access_email("Анна", "anna@example.com", "pw")
-            .schedule(&mut conn, org)
-            .await
-            .unwrap();
+        domain::mail::enqueue(
+            &mut conn,
+            org,
+            &domain::mail::employee_access_email("Анна", "anna@example.com", "pw"),
+        )
+        .await
+        .unwrap();
         sqlx::query(
             "INSERT INTO domain_events (id, org_id, event_type, payload) VALUES (uuidv7(), $1, 'GroupCreated', $2)",
         )
@@ -460,10 +483,13 @@ mod tests {
         let org = db.ctx().await.unwrap().org_id;
         let mut conn = db.pool.acquire().await.unwrap();
         for n in 0..25 {
-            domain::mail::employee_access_email("Анна", &format!("a{n}@example.com"), "pw")
-                .schedule(&mut conn, org)
-                .await
-                .unwrap();
+            domain::mail::enqueue(
+                &mut conn,
+                org,
+                &domain::mail::employee_access_email("Анна", &format!("a{n}@example.com"), "pw"),
+            )
+            .await
+            .unwrap();
         }
         for _ in 0..15 {
             sqlx::query(
@@ -493,10 +519,13 @@ mod tests {
         let db = TestDb::new().await.unwrap();
         let org = db.ctx().await.unwrap().org_id;
         let mut conn = db.pool.acquire().await.unwrap();
-        domain::mail::employee_access_email("Анна", "anna@example.com", "pw")
-            .schedule(&mut conn, org)
-            .await
-            .unwrap();
+        domain::mail::enqueue(
+            &mut conn,
+            org,
+            &domain::mail::employee_access_email("Анна", "anna@example.com", "pw"),
+        )
+        .await
+        .unwrap();
         let workers = Workers::new(
             db.pool.clone(),
             testing::clock(),

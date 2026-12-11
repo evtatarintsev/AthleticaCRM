@@ -2,13 +2,14 @@
 //! `NotificationContent`, `NotificationSubject`): запись нового уведомления, уведомления текущего сотрудника,
 //! отметка о прочтении.
 //!
-//! `notifications.content` — запись kotlinx `NotificationContent` с дискриминатором `kind`: пока её пишут и
-//! читают обе реализации; эталоны — `testdata/notifications`, их сверяют тест Rust и `RustNotificationContentTest`
-//! Kotlin.
+//! `notifications.content` — JSON с дискриминатором `kind`. Для прежних видов формат Kotlin закреплён
+//! эталонами в `testdata/notifications`.
 
 use athletica_core::auth::{Actor, EmployeeCtx};
 use athletica_core::errors::AppError;
-use athletica_core::ids::{ClientId, EmployeeId, GroupId, MembershipId, NotificationId};
+use athletica_core::ids::{
+    BusinessProcessRunId, ClientId, EmployeeId, GroupId, MembershipId, NotificationId,
+};
 use athletica_core::lang::Lang;
 use athletica_core::time::LocalDate;
 use i18n::notifications as texts;
@@ -54,6 +55,24 @@ pub enum NotificationContent {
     },
     /// Долг организации дошёл до порога после списания за вход в кабинет — `ClientAppLoginSuspended`.
     ClientAppLoginSuspended,
+    /// Предметное уведомление с текстом из блока бизнес-процесса.
+    BusinessProcessMessage {
+        /// Подготовленный заголовок.
+        title: String,
+        /// Подготовленный текст.
+        body: String,
+    },
+    /// Окончательный отказ бизнес-процесса.
+    BusinessProcessFailed {
+        /// Запуск, доступный в истории процессов.
+        run_id: BusinessProcessRunId,
+        /// Публичный код отказа.
+        error_code: String,
+        /// Безопасное пользовательское объяснение по-русски.
+        explanation_ru: String,
+        /// Безопасное пользовательское объяснение по-английски.
+        explanation_en: String,
+    },
 }
 
 /// Объект уведомления, по которому клиент строит ссылку.
@@ -65,18 +84,23 @@ pub enum NotificationSubject {
     Group(GroupId),
     /// Клиент.
     Client(ClientId),
+    /// Запуск бизнес-процесса.
+    BusinessProcessRun(BusinessProcessRunId),
 }
 
 impl NotificationContent {
     /// Объект уведомления.
     pub fn subject(&self) -> NotificationSubject {
         match self {
-            Self::EmailConfirmed { .. } | Self::ClientAppLoginSuspended => {
-                NotificationSubject::None
-            }
+            Self::EmailConfirmed { .. }
+            | Self::ClientAppLoginSuspended
+            | Self::BusinessProcessMessage { .. } => NotificationSubject::None,
             Self::GroupScheduleChanged { group_id, .. } => NotificationSubject::Group(*group_id),
             Self::MembershipClosePending { client_id, .. } => {
                 NotificationSubject::Client(*client_id)
+            }
+            Self::BusinessProcessFailed { run_id, .. } => {
+                NotificationSubject::BusinessProcessRun(*run_id)
             }
         }
     }
@@ -93,6 +117,10 @@ impl NotificationContent {
             } => texts::membership_close_pending_title(lang, membership_name),
             Self::ClientAppLoginSuspended => {
                 texts::CLIENT_APP_LOGIN_SUSPENDED_TITLE.get(lang).to_owned()
+            }
+            Self::BusinessProcessMessage { title, .. } => title.clone(),
+            Self::BusinessProcessFailed { .. } => {
+                texts::BUSINESS_PROCESS_FAILED_TITLE.get(lang).to_owned()
             }
         }
     }
@@ -112,6 +140,20 @@ impl NotificationContent {
             Self::ClientAppLoginSuspended => {
                 texts::CLIENT_APP_LOGIN_SUSPENDED_BODY.get(lang).to_owned()
             }
+            Self::BusinessProcessMessage { body, .. } => body.clone(),
+            Self::BusinessProcessFailed {
+                error_code,
+                explanation_ru,
+                explanation_en,
+                ..
+            } => texts::business_process_failed_body(
+                lang,
+                error_code,
+                match lang {
+                    Lang::Ru => explanation_ru,
+                    Lang::En => explanation_en,
+                },
+            ),
         }
     }
 }
@@ -130,7 +172,9 @@ pub struct Notification {
 }
 
 /// Записывает новое уведомление [content] организации [actor] в момент [now] для получателей [recipients] и
-/// возвращает его идентификатор; без получателей ничего не пишет (`Notifications.new(...).save()`).
+/// возвращает его идентификатор. Пустой список пропускает рассылку, а для предметного сообщения БП
+/// требуется ровно один получатель. Уведомления БП проверяют доступность адресатов и принадлежность
+/// связанного запуска организации. Право управления у получателей отказа проверяет вызывающий.
 pub async fn send(
     actor: Actor<'_>,
     tx: &mut PgConnection,
@@ -139,8 +183,50 @@ pub async fn send(
     now: Timestamp,
 ) -> Result<NotificationId, AppError> {
     let id = NotificationId::generate();
+    if matches!(content, NotificationContent::BusinessProcessMessage { .. }) {
+        athletica_core::ensure!(
+            recipients.len() == 1,
+            "BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE",
+            texts::BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE.get(actor.lang())
+        );
+    }
     if recipients.is_empty() {
         return Ok(id);
+    }
+    if let NotificationContent::BusinessProcessFailed { run_id, .. } = content {
+        let run: Option<BusinessProcessRunId> = sqlx::query_scalar(
+            "SELECT id FROM business_process_runs WHERE org_id = $1 AND id = $2 FOR KEY SHARE",
+        )
+        .bind(actor.org_id())
+        .bind(run_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        athletica_core::ensure!(
+            run.is_some(),
+            "BUSINESS_PROCESS_RUN_NOT_FOUND",
+            texts::BUSINESS_PROCESS_RUN_NOT_FOUND.get(actor.lang())
+        );
+    }
+    let recipient_ids: Vec<Uuid> = recipients.iter().map(|it| it.0).collect();
+    if matches!(
+        content,
+        NotificationContent::BusinessProcessMessage { .. }
+            | NotificationContent::BusinessProcessFailed { .. }
+    ) {
+        let active: Vec<EmployeeId> = sqlx::query_scalar(
+            "SELECT id FROM employees
+             WHERE org_id = $1 AND id = ANY($2) AND user_id IS NOT NULL AND blocked_at IS NULL
+             ORDER BY id FOR SHARE",
+        )
+        .bind(actor.org_id())
+        .bind(&recipient_ids)
+        .fetch_all(&mut *tx)
+        .await?;
+        athletica_core::ensure!(
+            active.len() == recipients.len(),
+            "BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE",
+            texts::BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE.get(actor.lang())
+        );
     }
     sqlx::query(
         "INSERT INTO notifications (id, org_id, content, created_at) VALUES ($1, $2, $3, $4)",
@@ -156,18 +242,19 @@ pub async fn send(
          SELECT $1, e FROM unnest($2::uuid[]) AS e",
     )
     .bind(id)
-    .bind(recipients.iter().map(|it| it.0).collect::<Vec<Uuid>>())
+    .bind(recipient_ids)
     .execute(tx)
     .await?;
     Ok(id)
 }
 
 /// Не более 50 последних уведомлений сотрудника [ctx] в его организации, новые первыми; [is_read] — фильтр
-/// по прочтению, `None` — все (`DbNotifications.of`).
+/// по прочтению, [id] — точный поиск независимо от позиции уведомления в списке.
 pub async fn of(
     ctx: &EmployeeCtx,
     conn: &mut PgConnection,
     is_read: Option<bool>,
+    id: Option<NotificationId>,
 ) -> Result<Vec<Notification>, AppError> {
     let rows: Vec<(
         NotificationId,
@@ -179,12 +266,14 @@ pub async fn of(
          FROM notifications n
          JOIN notification_recipients nr ON nr.notification_id = n.id
          WHERE nr.employee_id = $1 AND n.org_id = $2 AND ($3::boolean IS NULL OR nr.is_read = $3)
+           AND ($4::uuid IS NULL OR n.id = $4)
          ORDER BY n.created_at DESC
          LIMIT 50",
     )
     .bind(ctx.employee.id)
     .bind(ctx.org_id)
     .bind(is_read)
+    .bind(id)
     .fetch_all(conn)
     .await?;
     Ok(rows
@@ -470,7 +559,7 @@ mod tests {
         let id = notify(&db, &first, &schedule_changed("Йога")).await;
         let mut conn = db.pool.acquire().await.unwrap();
 
-        let mine = of(&first, &mut conn, None).await.unwrap();
+        let mine = of(&first, &mut conn, None, None).await.unwrap();
         assert_eq!(
             mine,
             vec![Notification {
@@ -482,7 +571,12 @@ mod tests {
         );
         assert_eq!(unread_count(&first, &mut conn).await.unwrap(), 1);
         for other in [&second, &stranger] {
-            assert!(of(other, &mut conn, None).await.unwrap().is_empty());
+            assert!(
+                of(other, &mut conn, None, Some(id))
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
             assert_eq!(unread_count(other, &mut conn).await.unwrap(), 0);
         }
         let forged = EmployeeCtx {
@@ -490,9 +584,38 @@ mod tests {
             ..first.clone()
         };
         assert!(
-            of(&forged, &mut conn, None).await.unwrap().is_empty(),
+            of(&forged, &mut conn, None, Some(id))
+                .await
+                .unwrap()
+                .is_empty(),
             "уведомление другой организации не видно"
         );
+    }
+
+    #[tokio::test]
+    async fn recipient_can_find_a_notification_outside_the_recent_list() {
+        let (db, first, _, _) = fixture().await;
+        let id = notify(&db, &first, &schedule_changed("Йога")).await;
+        let mut tx = db.pool.begin().await.unwrap();
+        let newer = Timestamp::from_second(1).unwrap();
+        for _ in 0..50 {
+            send(
+                Actor::Employee(&first),
+                &mut tx,
+                &schedule_changed("Пилатес"),
+                &[first.employee.id],
+                newer,
+            )
+            .await
+            .unwrap();
+        }
+
+        let recent = of(&first, &mut tx, None, None).await.unwrap();
+        assert_eq!(recent.len(), 50);
+        assert!(recent.iter().all(|notification| notification.id != id));
+        let exact = of(&first, &mut tx, None, Some(id)).await.unwrap();
+        assert_eq!(exact.len(), 1);
+        assert_eq!(exact[0].id, id);
     }
 
     #[tokio::test]
@@ -520,8 +643,16 @@ mod tests {
         mark_as_read(&first, &mut conn, &[id, NotificationId::generate()], now)
             .await
             .unwrap();
-        assert!(of(&first, &mut conn, Some(false)).await.unwrap().is_empty());
-        assert_eq!(of(&first, &mut conn, Some(true)).await.unwrap().len(), 1);
+        assert!(
+            of(&first, &mut conn, Some(false), None)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            of(&first, &mut conn, Some(true), None).await.unwrap().len(),
+            1
+        );
         let read_at: jiff_sqlx::Timestamp =
             sqlx::query_scalar("SELECT read_at FROM notification_recipients")
                 .fetch_one(&db.pool)

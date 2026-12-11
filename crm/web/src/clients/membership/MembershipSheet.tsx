@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import type { ApiClient } from "@/api/client";
 import type {
@@ -15,6 +16,7 @@ import { SaleSheet } from "@/finance/SaleSheet";
 import { FormAlert } from "@/forms/FormAlert";
 import { useI18n } from "@/i18n/context";
 import { apiErrorMessage } from "@/query/apiErrorMessage";
+import { hasPermission, useSession } from "@/query/session";
 import { ConfirmDialog } from "@/ui/ConfirmDialog";
 import { useActionSheet } from "@/ui/actionSheet";
 import { EditSheet, EditSheetBody } from "@/ui/EditSheet";
@@ -401,6 +403,7 @@ function MembershipHistory({
   readonly membershipId: MembershipId;
 }) {
   const { t } = useI18n();
+  const canManageProcesses = hasPermission(useSession(api), "CAN_MANAGE_BUSINESS_PROCESSES");
   const history = useQuery(membershipHistoryQuery(api, branchId, membershipId));
   return (
     <section className="space-y-2">
@@ -410,7 +413,7 @@ function MembershipHistory({
       {history.data !== undefined && (
         <ol className="divide-y rounded-lg border bg-card text-sm">
           {history.data.entries.map((entry) => (
-            <HistoryEntry key={entry.id} entry={entry} />
+            <HistoryEntry key={entry.id} entry={entry} canManageProcesses={canManageProcesses} />
           ))}
         </ol>
       )}
@@ -419,8 +422,15 @@ function MembershipHistory({
 }
 
 /** Запись истории [entry]: момент, действие с данными и автор (сотрудник или «Система»). */
-function HistoryEntry({ entry }: { readonly entry: MembershipHistoryEntrySchema }) {
+function HistoryEntry({
+  entry,
+  canManageProcesses,
+}: {
+  readonly entry: MembershipHistoryEntrySchema;
+  readonly canManageProcesses: boolean;
+}) {
   const { t, format } = useI18n();
+  const step = entry.businessProcess;
   return (
     <li className="space-y-0.5 px-4 py-2.5">
       <div className="font-medium">
@@ -429,6 +439,16 @@ function HistoryEntry({ entry }: { readonly entry: MembershipHistoryEntrySchema 
       <div className="text-xs text-muted-foreground">
         {format.dateTime(entry.occurredAt)} · {entry.actorName ?? t("membership.history.system")}
       </div>
+      {canManageProcesses && step !== null && (
+        <Link
+          to="/business-processes/runs/$runId"
+          params={{ runId: step.runId }}
+          search={{ stepId: step.stepId }}
+          className="text-primary underline-offset-4 hover:underline"
+        >
+          {t("membership.history.openProcessStep")}
+        </Link>
+      )}
     </li>
   );
 }

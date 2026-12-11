@@ -55,7 +55,8 @@
         "startDate": "2045-03-10",
         "endDate": "2045-03-14",
         "membershipEndDate": "2045-04-02"
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:6>",
@@ -68,7 +69,8 @@
         "endDate": "2045-03-14",
         "reason": "Болезнь",
         "membershipEndDate": "2045-04-05"
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:7>",
@@ -80,7 +82,8 @@
         "reason": "ON_ISSUE",
         "startDate": "2045-03-01",
         "endDate": "2045-03-31"
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:8>",
@@ -93,7 +96,8 @@
         "activateOn": null,
         "activationDeadline": null,
         "closeMode": "MANUAL"
-      }
+      },
+      "businessProcess": null
     }
   ]
 }

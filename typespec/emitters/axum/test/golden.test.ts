@@ -5,14 +5,17 @@ import { test } from "node:test";
 import assert from "node:assert";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { createTester } from "@typespec/compiler/testing";
+import { createTester, mockFile } from "@typespec/compiler/testing";
 
 const root = resolve(import.meta.dirname, "../..");
 const casesDir = join(root, "test/cases");
 const update = process.env.UPDATE === "1";
 
 // npm workspaces hoist the libraries into node_modules of typespec/, two levels up
-const Tester = createTester(resolve(root, "../.."), { libraries: ["@typespec/http", "typespec-axum-emitter"] });
+const Tester = createTester(resolve(root, "../.."), { libraries: ["@typespec/http", "typespec-axum-emitter"] }).files({
+  "contracts.tsp": readFileSync(resolve(root, "../../lib/contracts.tsp"), "utf8"),
+  "contracts.js": mockFile.js(await import(new URL("../../../../lib/contracts.js", import.meta.url).href)),
+});
 
 function readTree(dir: string): Record<string, string> {
   const files: Record<string, string> = {};

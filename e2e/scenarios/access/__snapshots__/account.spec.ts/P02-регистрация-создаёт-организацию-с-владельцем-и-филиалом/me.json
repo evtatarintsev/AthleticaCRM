@@ -27,7 +27,8 @@
     "CAN_MANAGE_TASKS",
     "CAN_USE_ASSISTANT",
     "CAN_MANAGE_WIDGETS",
-    "CAN_MANAGE_CLIENT_APP"
+    "CAN_MANAGE_CLIENT_APP",
+    "CAN_MANAGE_BUSINESS_PROCESSES"
   ],
   "emailVerificationPending": true,
   "demo": false,

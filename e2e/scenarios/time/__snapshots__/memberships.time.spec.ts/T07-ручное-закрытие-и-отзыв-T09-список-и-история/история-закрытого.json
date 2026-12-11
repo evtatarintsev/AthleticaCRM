@@ -9,7 +9,8 @@
         "type": "closed",
         "reason": "MANUAL",
         "closedOn": "2049-02-01"
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:8>",
@@ -21,7 +22,8 @@
         "reason": "ON_ISSUE",
         "startDate": "2049-02-01",
         "endDate": "2049-02-28"
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:9>",
@@ -34,7 +36,8 @@
         "activateOn": null,
         "activationDeadline": null,
         "closeMode": "MANUAL"
-      }
+      },
+      "businessProcess": null
     }
   ]
 }

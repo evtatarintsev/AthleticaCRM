@@ -27,8 +27,8 @@ pub type MailFuture<'a> = Pin<Box<dyn Future<Output = Result<(), AppError>> + Se
 /// Почтовый ящик отправителя (`Mailbox`); реализация SMTP — `server::smtp`. Любая ошибка отправки
 /// считается временной: воркер повторяет письмо, пока не исчерпает попытки.
 pub trait Mailbox: Send + Sync {
-    /// Отправляет письмо [email].
-    fn send<'a>(&'a self, email: &'a Email) -> MailFuture<'a>;
+    /// Отправляет письмо [email] с сохранённым идентификатором [id].
+    fn send<'a>(&'a self, id: OrgEmailId, email: &'a Email) -> MailFuture<'a>;
 }
 
 /// Письмо: тема, текст, HTML и адреса.
@@ -44,23 +44,26 @@ pub struct Email {
     pub to: Vec<String>,
 }
 
-impl Email {
-    /// Ставит письмо в очередь отправки от имени организации [org_id].
-    pub async fn schedule(&self, tx: &mut PgConnection, org_id: OrgId) -> Result<(), AppError> {
-        sqlx::query(
-            "INSERT INTO org_emails (id, org_id, to_addresses, subject, text_body, html_body)
-             VALUES ($1, $2, $3, $4, $5, $6)",
-        )
-        .bind(OrgEmailId::generate())
-        .bind(org_id)
-        .bind(&self.to)
-        .bind(&self.subject)
-        .bind(&self.text)
-        .bind(&self.html)
-        .execute(tx)
-        .await?;
-        Ok(())
-    }
+/// Ставит письмо в очередь отправки организации и возвращает идентификатор записи.
+pub async fn enqueue(
+    tx: &mut PgConnection,
+    org_id: OrgId,
+    email: &Email,
+) -> Result<OrgEmailId, AppError> {
+    let id = OrgEmailId::generate();
+    sqlx::query(
+        "INSERT INTO org_emails (id, org_id, to_addresses, subject, text_body, html_body)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(id)
+    .bind(org_id)
+    .bind(&email.to)
+    .bind(&email.subject)
+    .bind(&email.text)
+    .bind(&email.html)
+    .execute(tx)
+    .await?;
+    Ok(id)
 }
 
 /// Кнопка-ссылка системного письма.
@@ -139,7 +142,7 @@ fn system_email(
 }
 
 /// Экранирование HTML, как `String.html()` Kotlin.
-fn html(value: &str) -> String {
+pub(crate) fn html(value: &str) -> String {
     value
         .replace('&', "&amp;")
         .replace('<', "&lt;")

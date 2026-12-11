@@ -4,7 +4,7 @@ import { otherOrganization } from "../../support/actors";
 import { call, callError } from "../../support/api";
 import { createTariff, rub } from "../../support/data";
 import { expect, scenario } from "../../support/fixtures";
-import { runJob } from "../../support/hooks";
+import { drain, runJob } from "../../support/hooks";
 import { snap } from "../../support/snap";
 import { attend, clientInGroup, issue, membership, sessionOn, setDate, stateOf } from "./helpers";
 
@@ -107,14 +107,15 @@ scenario(
   async ({ request }) => {
     const { groupId, clientId } = await clientInGroup(request);
     await setDate(request, "2044-01-30");
-    const id = await issue(request, clientId, groupId, { closeMode: "ON_EXPIRY" });
+    const id = await issue(request, clientId, groupId, { sessions: 1 });
     expect(await stateOf(request, clientId, id)).toMatchObject({ endDate: "2044-02-29" });
 
     await setDate(request, "2044-02-29");
     await runJob(request, "memberships");
     const lastDay = await stateOf(request, clientId, id);
     expect(lastDay).toMatchObject({ type: "active", termPosition: "IN_TERM", closePending: false });
-    snap("последний день", lastDay);
+    await attend(request, await sessionOn(request, groupId, "2044-02-29"), clientId);
+    expect((await call(request, "notifications", {})).notifications).toHaveLength(1);
 
     await setDate(request, "2044-03-01");
     const expired = await stateOf(request, clientId, id);
@@ -122,17 +123,26 @@ scenario(
     snap("истёк до прохода", expired);
 
     await runJob(request, "memberships");
+    await drain(request);
     const closed = await stateOf(request, clientId, id);
     expect(closed).toEqual({
       type: "closed",
       startDate: "2044-01-30",
       endDate: "2044-02-29",
       closedOn: "2044-03-01",
-      reason: "EXPIRY",
+      reason: "BUSINESS_PROCESS",
     });
-    snap("закрыт по сроку", await withHistory(request, clientId, id));
+    const { entries } = await call(request, "memberships/history", { membershipId: id });
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          actorId: null,
+          event: expect.objectContaining({ type: "closed", reason: "BUSINESS_PROCESS" }),
+        }),
+      ]),
+    );
     const { notifications } = await call(request, "notifications", {});
-    expect(notifications).toEqual([]);
+    expect(notifications).toHaveLength(1);
     snap(
       "продление закрытого",
       await callError(request, "memberships/extend", {
@@ -288,50 +298,62 @@ scenario("T05 «заканчивается» по дате и по заняти�
   );
 });
 
-scenario(
-  "T06 проход по абонементам: закрытие по сроку и уведомление «к закрытию»",
-  async ({ request }) => {
-    const { groupId, clientId } = await clientInGroup(request);
-    await setDate(request, "2048-05-01");
-    const onExpiry = await issue(request, clientId, groupId, {
-      name: "Закрывается сам",
+scenario("T06 истечение с остатком создаёт задачу через бизнес-процесс", async ({ request }) => {
+  const { groupId, clientId } = await clientInGroup(request);
+  await setDate(request, "2048-05-01");
+  const legacy = await request.post("/api/memberships/issue", {
+    data: {
+      id: uuidv7(),
+      clientId,
+      tariffPlanId: null,
+      name: "Устаревший режим",
+      sessions: 8,
+      groupIds: [groupId],
       durationValue: 10,
       durationUnit: "DAYS",
+      price: rub(3000),
+      activationMode: "IMMEDIATE",
       closeMode: "ON_EXPIRY",
-    });
-    const manual = await issue(request, clientId, groupId, {
-      name: "Закрывается вручную",
-      durationValue: 10,
-      durationUnit: "DAYS",
-    });
+    },
+  });
+  expect(legacy.status()).toBe(400);
+  expect(await legacy.json()).toMatchObject({ code: "INVALID_REQUEST" });
+  expect((await call(request, "memberships/list", { clientId })).memberships).toEqual([]);
 
-    await setDate(request, "2048-05-10");
-    await runJob(request, "memberships");
-    expect((await stateOf(request, clientId, onExpiry)).type).toBe("active");
-    expect((await call(request, "notifications", {})).notifications).toEqual([]);
+  const onLastSession = await issue(request, clientId, groupId, {
+    name: "Закрывается последним списанием",
+    durationValue: 10,
+    durationUnit: "DAYS",
+    closeMode: "ON_LAST_SESSION",
+  });
+  const manual = await issue(request, clientId, groupId, {
+    name: "Закрывается вручную",
+    durationValue: 10,
+    durationUnit: "DAYS",
+  });
 
-    await setDate(request, "2048-05-11");
-    await runJob(request, "memberships");
-    expect(await stateOf(request, clientId, onExpiry)).toMatchObject({
-      type: "closed",
-      reason: "EXPIRY",
-    });
-    expect(await stateOf(request, clientId, manual)).toMatchObject({
+  await setDate(request, "2048-05-10");
+  await runJob(request, "memberships");
+  expect((await call(request, "tasks/list", { clientId })).tasks).toEqual([]);
+  expect((await call(request, "notifications", {})).notifications).toEqual([]);
+
+  await setDate(request, "2048-05-11");
+  await runJob(request, "memberships");
+  await drain(request);
+  for (const id of [onLastSession, manual]) {
+    expect(await stateOf(request, clientId, id)).toMatchObject({
       type: "active",
+      termPosition: "EXPIRED",
       closePending: true,
     });
-    const after = await call(request, "notifications", {});
-    expect(after.notifications).toHaveLength(1);
-    snap("уведомления", after);
+  }
+  expect((await call(request, "tasks/list", { clientId })).tasks).toHaveLength(2);
 
-    await runJob(request, "memberships");
-    expect((await call(request, "notifications", {})).notifications).toHaveLength(1);
-    snap(
-      "ручное закрытие закрытого проходом",
-      await callError(request, "memberships/close", { membershipId: onExpiry }),
-    );
-  },
-);
+  await runJob(request, "memberships");
+  await drain(request);
+  expect((await call(request, "tasks/list", { clientId })).tasks).toHaveLength(2);
+  expect((await call(request, "notifications", {})).notifications).toEqual([]);
+});
 
 scenario("T07 ручное закрытие и отзыв; T09 список и история", async ({ request }) => {
   const { groupId, clientId } = await clientInGroup(request);

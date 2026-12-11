@@ -40,6 +40,15 @@
       ]
     },
     {
+      "title": "Автоматизация",
+      "articles": [
+        {
+          "id": "business-processes",
+          "title": "Бизнес-процессы"
+        }
+      ]
+    },
+    {
       "title": "Сотрудники",
       "articles": [
         {

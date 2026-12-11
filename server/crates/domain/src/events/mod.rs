@@ -5,22 +5,37 @@
 //! (`@SerialName`) и полями в camelCase, `event_type` — простое имя класса, по которому `DomainEventBus`
 //! находит обработчики; организация — в колонке `org_id`, а не в `payload`.
 
-use athletica_core::auth::EmployeeCtx;
+use athletica_core::auth::Actor;
 use athletica_core::enums::{AttendancePresence, ParticipationKind};
 use athletica_core::errors::AppError;
-use athletica_core::ids::{AttendanceLabelId, ClientId, EmployeeId, GroupId, SessionId};
+use athletica_core::ids::{
+    AttendanceLabelId, ClientId, EmployeeId, GroupId, MembershipId, SessionId,
+};
 use athletica_core::time::LocalDate;
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use sqlx::types::Json;
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
+
+use crate::business_processes::{EventType, bindings};
 
 pub mod outbox;
 
-/// Доменное событие (`sealed interface DomainEvent`); вариант — подтип Kotlin с тем же именем.
+#[cfg(test)]
+mod process_tests;
+
+/// Доменное событие с дискриминатором типа в outbox.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum DomainEvent {
+    /// Истёк срок действия абонемента.
+    #[serde(rename_all = "camelCase")]
+    MembershipExpired {
+        /// Абонемент.
+        membership_id: MembershipId,
+    },
     /// Занятие отменено; его отметки перестают учитываться (`SessionCancelled`).
     #[serde(rename_all = "camelCase")]
     SessionCancelled {
@@ -101,32 +116,72 @@ pub struct CompletedParticipant {
 }
 
 impl DomainEvent {
-    /// Имя класса события Kotlin — колонка `event_type` (`event::class.simpleName`).
+    /// Имя события в колонке `event_type`; прежние имена сохранены для подписчиков Kotlin.
     pub fn event_type(&self) -> &'static str {
         match self {
+            Self::MembershipExpired { .. } => "MembershipExpired",
             Self::SessionCancelled { .. } => "SessionCancelled",
             Self::AttendanceMarked { .. } => "AttendanceMarked",
             Self::AttendanceChanged { .. } => "AttendanceChanged",
             Self::SessionCompleted { .. } => "SessionCompleted",
         }
     }
+
+    /// Тип события для выбора активного назначения бизнес-процесса.
+    fn process_event_type(&self) -> Option<EventType> {
+        match self {
+            Self::MembershipExpired { .. } => Some(EventType::MembershipExpired),
+            Self::SessionCancelled { .. }
+            | Self::AttendanceMarked { .. }
+            | Self::AttendanceChanged { .. }
+            | Self::SessionCompleted { .. } => None,
+        }
+    }
 }
 
-/// Записывает событие [event] организации [ctx] в outbox в транзакции [tx] (`DomainEventBus.publish`).
+/// Записывает событие [event] организации [actor] и запуск активного процесса в транзакции [tx].
+/// Момент [now] задаёт время создания и готовности запуска.
 pub async fn publish(
-    ctx: &EmployeeCtx,
-    tx: &mut PgConnection,
+    actor: Actor<'_>,
+    tx: &mut Transaction<'_, Postgres>,
     event: &DomainEvent,
+    now: Timestamp,
 ) -> Result<(), AppError> {
+    let org_id = actor.org_id();
+    let version = match event.process_event_type() {
+        Some(event_type) => bindings::lock_for_event(tx, org_id, event_type).await?,
+        None => None,
+    };
+    let event_id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO domain_events (id, org_id, event_type, payload) VALUES ($1, $2, $3, $4)",
     )
-    .bind(Uuid::now_v7())
-    .bind(ctx.org_id)
+    .bind(event_id)
+    .bind(org_id)
     .bind(event.event_type())
     .bind(Json(event))
-    .execute(tx)
+    .execute(&mut **tx)
     .await?;
+    if let Some(version) = version {
+        let result = sqlx::query(
+            "INSERT INTO business_process_runs
+                (org_id, source_event_id, process_id, version_id, state, current_node_id,
+                 created_at)
+             SELECT org_id, $2, process_id, id, 'READY', start_node_id, $4
+             FROM business_process_versions WHERE org_id = $1 AND id = $3",
+        )
+        .bind(org_id)
+        .bind(event_id)
+        .bind(version)
+        .bind(now.to_sqlx())
+        .execute(&mut **tx)
+        .await?;
+        if result.rows_affected() != 1 {
+            return Err(AppError::Internal(anyhow::anyhow!(
+                "Active business process version {version} missing for organization {org_id}"
+            )));
+        }
+    }
     Ok(())
 }
 
@@ -222,7 +277,14 @@ mod tests {
             cancelled_by: ctx.employee.id,
         };
         let mut tx = db.pool.begin().await.unwrap();
-        publish(&ctx, &mut tx, &event).await.unwrap();
+        publish(
+            Actor::Employee(&ctx),
+            &mut tx,
+            &event,
+            "2026-12-07T08:00:00Z".parse().unwrap(),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         let (org_id, event_type, payload, processed): (Uuid, String, Json<Value>, bool) =

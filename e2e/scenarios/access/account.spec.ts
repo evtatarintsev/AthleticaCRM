@@ -34,6 +34,8 @@ scenario(
         currency: "RUB",
       }),
     );
+    const processAudit = await call(request, "audit/log", { entityType: "business_process" });
+    expect(processAudit.items.map(({ actionType }) => actionType)).toEqual(["update"]);
   },
 );
 

@@ -5,7 +5,6 @@
 
 use api::generated::models::{DebitFreezeSchema, ParticipantDebitStateSchema};
 use athletica_core::auth::Actor;
-use athletica_core::enums::CloseMode;
 use athletica_core::ids::{ClientId, SessionId};
 use athletica_core::time::LocalDate;
 use domain::memberships::{self, Activation};
@@ -107,12 +106,9 @@ async fn scenario(
             ("первое посещение подбирается", Some("Первое"), days(-2))
         }
         7 => {
-            let closed = id(issue(f, client, "Закрыт", days(-40), |it| {
-                it.close_mode = CloseMode::OnExpiry;
-            })
-            .await);
+            let closed = id(issue(f, client, "Закрыт", days(-40), |_| ()).await);
             sqlx::query(
-                "UPDATE memberships SET state = 'CLOSED', closed_on = $1, close_reason = 'EXPIRY' WHERE id = $2",
+                "UPDATE memberships SET state = 'CLOSED', closed_on = $1, close_reason = 'BUSINESS_PROCESS' WHERE id = $2",
             )
             .bind(days(-1).to_sqlx())
             .bind(closed)

@@ -37,9 +37,8 @@ jiff-sqlx = { version = "0.1", features = ["postgres"] }
 jsonwebtoken = { version = "10", default-features = false }
 # S3-хранилище файлов (README, «Хранилище файлов»); TLS — rustls с aws-lc-rs, как у reqwest по умолчанию
 object_store = { version = "0.14", default-features = false, features = ["aws"] }
-# SMTP почтового воркера; TLS — rustls с aws-lc-rs и системными корнями, как у reqwest; без пула соединений,
-# как `Transport.send` Kotlin; hostname — имя машины в EHLO, как у Jakarta Mail
-lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "hostname", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
+# Общий разбор получателей при подготовке и отправке письма.
+lettre = { version = "0.11", default-features = false, features = ["builder"] }
 # логин и пароль прокси Telegram из TELEGRAM_PROXIES (уже в дереве через url)
 percent-encoding = "2"
 # socks — SOCKS5-прокси Telegram Bot API из TELEGRAM_PROXIES

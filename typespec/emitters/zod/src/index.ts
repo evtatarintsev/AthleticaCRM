@@ -67,7 +67,7 @@ type Expr =
   | { kind: "ref"; def: Def }
   | { kind: "nullable"; inner: Expr }
   | { kind: "array"; element: Expr }
-  | { kind: "record"; value: Expr }
+  | { kind: "record"; key?: string; value: Expr }
   | { kind: "object"; fields: Field[] };
 
 interface Field {
@@ -89,6 +89,7 @@ const stdScalars: Record<string, string> = {
   int16: "z.int32()",
   int32: "z.int32()",
   int64: "z.int()",
+  uint32: "z.uint32()",
   integer: "z.int()",
   float32: "z.number()",
   float64: "z.number()",
@@ -99,6 +100,7 @@ const stdScalars: Record<string, string> = {
   utcDateTime: "z.iso.datetime({ offset: true })",
 };
 const temporal = new Set(["plainDate", "plainTime", "plainDateTime", "offsetDateTime", "utcDateTime"]);
+const recordKey = Symbol.for("TypeSpec.Contract.recordKey");
 
 const literal = (value: string) => JSON.stringify(value);
 const property = (name: string) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : literal(name));
@@ -206,7 +208,9 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
     }
     if (disc.options.envelope !== "none") unsupported("discriminated unions with an envelope", union);
     const discriminator = disc.options.discriminatorPropertyName;
-    const variants = [...disc.variants.entries()]
+    const def: Def = { kind: "union", name: union.name!, discriminator, variants: [] };
+    defs.set(union, def);
+    def.variants = [...disc.variants.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .flatMap(([, type]) => {
         if (type.kind !== "Model") {
@@ -216,7 +220,7 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
         const variant = expr(type, union);
         return variant.kind === "ref" ? [variant.def] : [];
       });
-    return { kind: "union", name: union.name!, discriminator, variants };
+    return def;
   }
 
   function expr(type: Type, target: DiagnosticTarget): Expr {
@@ -234,7 +238,18 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
           // registered before its fields are read: a recursive model would loop otherwise
           const def: Def = { kind: "object", name: type.name, fields: [] };
           defs.set(type, def);
-          def.fields = props(type).map((p) => ({ name: p.name, type: expr(p.type, p), optional: p.optional }));
+          def.fields = props(type).map((p) => {
+            const field = expr(p.type, p);
+            const key: Scalar | undefined = program.stateMap(recordKey).get(p);
+            const inner = field.kind === "nullable" ? field.inner : field;
+            if (key && inner.kind === "record") {
+              const schema = scalarExpr(key);
+              inner.key = schema.kind === "ref" && schema.def.kind === "scalar"
+                ? unbranded(schema.def.zod)
+                : inlineZod(schema);
+            }
+            return { name: p.name, type: field, optional: p.optional };
+          });
           return def;
         });
       case "Enum":
@@ -359,41 +374,62 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
     }
     for (const e of errors) mark(e, "response");
 
-    // a definition with optional fields somewhere inside prints differently per role
-    const sensitivity = new Map<Def, boolean>();
-    const sensitive = (def: Def): boolean => {
-      if (!sensitivity.has(def)) {
-        sensitivity.set(def, false);
-        const value =
-          def.kind === "object"
-            ? def.fields.some((f) => f.optional) || dependencies(def).some(sensitive)
-            : def.kind === "union" && def.variants.some(sensitive);
-        sensitivity.set(def, value);
-      }
-      return sensitivity.get(def)!;
+    const reaches = (def: Def, match: (candidate: Def) => boolean, seen: Set<Def>): boolean => {
+      if (seen.has(def)) return false;
+      seen.add(def);
+      return match(def) || dependencies(def).some((dep) => reaches(dep, match, seen));
     };
+    // a definition with optional fields somewhere inside prints differently per role
+    const roleSensitive = new Set([...roles.keys()].filter((def) =>
+      reaches(def, (candidate) => candidate.kind === "object" && candidate.fields.some((f) => f.optional), new Set()),
+    ));
+    const sensitive = (def: Def): boolean => roleSensitive.has(def);
     // a role-sensitive definition used in both roles gets a second schema `XxxInput` for requests
     const instanceRole = (def: Def, role: Role): Role => (sensitive(def) ? role : roles.get(def)!.has("request") ? "request" : "response");
     const instanceName = (def: Def, role: Role) =>
       role === "request" && sensitive(def) && roles.get(def)!.has("response") ? `${def.name}Input` : def.name;
 
-    const exprText = (e: Expr, role: Role): string => {
+    const exprText = (e: Expr, role: Role, deferred = false): string => {
       switch (e.kind) {
         case "inline":
           return e.zod;
-        case "ref":
-          return `${instanceName(e.def, role)}Schema`;
+        case "ref": {
+          const name = instanceName(e.def, role);
+          return deferred ? `z.lazy((): z.ZodType<${name}> => ${name}Schema)` : `${name}Schema`;
+        }
         case "nullable":
-          return `${exprText(e.inner, role)}.nullable()`;
+          return `${exprText(e.inner, role, deferred)}.nullable()`;
         case "array":
-          return `z.array(${exprText(e.element, role)}).readonly()`;
+          return `z.array(${exprText(e.element, role, deferred)}).readonly()`;
         case "record":
-          return `z.record(z.string(), ${exprText(e.value, role)}).readonly()`;
+          return `z.record(${e.key ?? "z.string()"}, ${exprText(e.value, role, deferred)}).readonly()`;
         case "object":
           return `z.object({ ${e.fields.map((f) => `${fieldText(f, role)}`).join(", ")} }).readonly()`;
       }
     };
-    const fieldText = (f: Field, role: Role) => `${property(f.name)}: ${exprText(f.type, role)}${role === "request" && f.optional ? ".optional()" : ""}`;
+    const fieldText = (f: Field, role: Role, deferred = false) => `${property(f.name)}: ${exprText(f.type, role, deferred)}${role === "request" && f.optional ? ".optional()" : ""}`;
+    const linksBack = (dep: Def, def: Def) => reaches(dep, (candidate) => candidate === def, new Set());
+    const cyclic = (def: Def) => dependencies(def).some((dep) => linksBack(dep, def));
+    const lazyField = (f: Field, def: Def) => refs(f.type).some((dep) => linksBack(dep, def));
+    // Recursive fields need an explicit output type to break TypeScript's schema inference cycle.
+    const recursiveType = (expr: Expr, role: Role): string => {
+      switch (expr.kind) {
+        case "ref":
+          return instanceName(expr.def, role);
+        case "nullable":
+          return `${recursiveType(expr.inner, role)} | null`;
+        case "array": {
+          const element = recursiveType(expr.element, role);
+          return expr.element.kind === "nullable" || expr.element.kind === "array"
+            ? `readonly (${element})[]`
+            : `readonly ${element}[]`;
+        }
+        case "record":
+          return `Readonly<Record<string, ${recursiveType(expr.value, role)}>>`;
+        default:
+          throw new Error("A recursive model field must refer to a named definition");
+      }
+    };
 
     const definitionText = (def: Def, role: Role): string => {
       const name = instanceName(def, role);
@@ -406,12 +442,27 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
           schema = `z.enum([${def.values.map(literal).join(", ")}])`;
           break;
         case "object": {
+          const lazy = def.fields.filter((f) => lazyField(f, def));
+          if (lazy.length) {
+            const eager = def.fields.filter((f) => !lazy.includes(f));
+            const fieldsName = `${name}Fields`;
+            const eagerFields = eager.map((f) => `  ${fieldText(f, role)},\n`).join("");
+            const lazyFields = lazy.map((f) => `  ${fieldText(f, role, true)},\n`).join("");
+            const lazyTypes = lazy.map((f) => {
+              const optional = role === "request" && f.optional;
+              return `  readonly ${property(f.name)}${optional ? "?" : ""}: ${recursiveType(f.type, role)}${optional ? " | undefined" : ""};\n`;
+            }).join("");
+            return `const ${fieldsName} = {\n${eagerFields}};\nexport type ${name} = Readonly<z.output<z.ZodObject<typeof ${fieldsName}>>> & {\n${lazyTypes}};\nexport const ${name}Schema = z.object({\n  ...${fieldsName},\n${lazyFields}}).readonly();\n`;
+          }
           const lines = def.fields.map((f) => fieldText(f, role));
           schema = lines.length ? `z\n  .object({\n${lines.map((l) => `    ${l},\n`).join("")}  })\n  .readonly()` : "z.object({}).readonly()";
           break;
         }
         case "union":
           schema = `z.discriminatedUnion(${literal(def.discriminator)}, [${def.variants.map((v) => `${instanceName(v, role)}Schema`).join(", ")}])`;
+          if (cyclic(def)) {
+            return `export type ${name} = ${def.variants.map((v) => instanceName(v, role)).join(" | ")};\nexport const ${name}Schema: z.ZodType<${name}> = ${schema};\n`;
+          }
           break;
       }
       return `export const ${name}Schema = ${schema};\nexport type ${name} = z.output<typeof ${name}Schema>;\n`;
@@ -429,7 +480,10 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
       const name = instanceName(def, role);
       if (emitted.has(name)) return;
       emitted.set(name, ""); // recursion guard; zod consts must be declared before use
-      const deps = dependencies(def).map((d): [Def, Role] => [d, instanceRole(d, role)]);
+      const eager = def.kind === "object"
+        ? def.fields.filter((f) => !lazyField(f, def)).flatMap((f) => refs(f.type))
+        : dependencies(def);
+      const deps = eager.map((d): [Def, Role] => [d, instanceRole(d, role)]);
       deps.sort(byName).forEach(emit);
       emitted.delete(name);
       emitted.set(name, definitionText(def, role));

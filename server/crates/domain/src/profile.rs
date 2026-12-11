@@ -16,7 +16,7 @@ use sqlx::types::Json;
 
 use crate::audit::{self, AuditAction};
 use crate::auth::{email_link, one_time_token, one_time_token_hash};
-use crate::mail::registration_email;
+use crate::mail::{enqueue, registration_email};
 use crate::passwords::{password_hash, password_matches};
 use crate::uploads;
 
@@ -164,9 +164,12 @@ pub async fn resend_email_confirmation(
     .execute(&mut *tx)
     .await?;
     let link = email_link(crm_public_url, "confirm-email", &token);
-    registration_email(&row.email, &row.name, ctx.lang, &link)
-        .schedule(tx, row.org_id)
-        .await?;
+    enqueue(
+        tx,
+        row.org_id,
+        &registration_email(&row.email, &row.name, ctx.lang, &link),
+    )
+    .await?;
     Ok(ResendResult::Queued(60))
 }
 

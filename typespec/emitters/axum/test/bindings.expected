@@ -7,6 +7,17 @@ Athletica.AuthSessionId -> athletica_core::ids::AuthSessionId
 Athletica.BranchId -> athletica_core::ids::BranchId
 Athletica.CashAccountId -> athletica_core::ids::CashAccountId
 Athletica.CashArticleId -> athletica_core::ids::CashArticleId
+Athletica.BusinessProcessRunId -> athletica_core::ids::BusinessProcessRunId
+Athletica.BusinessProcessId -> athletica_core::ids::BusinessProcessId
+Athletica.BusinessProcessVersionId -> athletica_core::ids::BusinessProcessVersionId
+Athletica.BusinessProcessNodeId -> athletica_core::ids::BusinessProcessNodeId
+Athletica.BusinessProcessLayoutNodeId -> athletica_core::ids::BusinessProcessNodeId
+Athletica.BusinessProcessStepId -> athletica_core::ids::BusinessProcessStepId
+Athletica.BusinessProcessFailureId -> athletica_core::ids::BusinessProcessFailureId
+Athletica.BusinessProcessRunState -> athletica_core::enums::BusinessProcessRunState
+Athletica.BusinessProcessStepState -> athletica_core::enums::BusinessProcessStepState
+Athletica.NotificationId -> athletica_core::ids::NotificationId
+Athletica.OrgEmailId -> athletica_core::ids::OrgEmailId
 Athletica.ChannelIntegrationId -> athletica_core::ids::ChannelIntegrationId
 Athletica.ClientAppSessionId -> athletica_core::ids::ClientAppSessionId
 Athletica.ClientContactId -> athletica_core::ids::ClientContactId

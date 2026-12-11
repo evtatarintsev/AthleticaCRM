@@ -20,7 +20,7 @@ use jiff::Timestamp;
 use jiff::civil::{Date, Time};
 use jiff_sqlx::ToSqlx;
 use serde_json::{Value, json};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::attendance;
@@ -237,7 +237,7 @@ impl Session {
     pub async fn cancel(
         self,
         ctx: &EmployeeCtx,
-        tx: &mut PgConnection,
+        tx: &mut Transaction<'_, Postgres>,
         now: Timestamp,
     ) -> Result<Self, AppError> {
         let error = || {
@@ -254,7 +254,7 @@ impl Session {
         .bind(self.id)
         .bind(ctx.org_id)
         .bind(now.to_sqlx())
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
         require_transition(updated.rows_affected(), error)?;
         let event = DomainEvent::SessionCancelled {
@@ -263,7 +263,7 @@ impl Session {
             date: LocalDate(self.date),
             cancelled_by: ctx.employee.id,
         };
-        events::publish(ctx, tx, &event).await?;
+        events::publish(ctx.into(), tx, &event, now).await?;
         let cancelled = Self {
             status: SessionStatus::Cancelled,
             ..self
@@ -281,7 +281,7 @@ impl Session {
     pub async fn complete(
         self,
         ctx: &EmployeeCtx,
-        tx: &mut PgConnection,
+        tx: &mut Transaction<'_, Postgres>,
         now: Timestamp,
     ) -> Result<Self, AppError> {
         let error = || {
@@ -300,7 +300,7 @@ impl Session {
         .bind(self.id)
         .bind(ctx.org_id)
         .bind(now.to_sqlx())
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await?;
         athletica_core::ensure!(
             started == Some(true),
@@ -314,7 +314,7 @@ impl Session {
         .bind(self.id)
         .bind(ctx.org_id)
         .bind(now.to_sqlx())
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
         require_transition(updated.rows_affected(), error)?;
         let participants = attendance::roster(
@@ -347,7 +347,7 @@ impl Session {
             participants,
             completed_by: ctx.employee.id,
         };
-        events::publish(ctx, tx, &event).await?;
+        events::publish(ctx.into(), tx, &event, now).await?;
         let completed = Self {
             status: SessionStatus::Completed,
             ..self

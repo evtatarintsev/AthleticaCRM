@@ -60,3 +60,29 @@ pub const CLIENT_APP_LOGIN_SUSPENDED_BODY: Text = Text {
     ru: "Долг организации дошёл до порога. Пополните баланс, чтобы клиенты снова могли входить в кабинет.",
     en: "The organization's debt has reached the limit. Top up the balance so clients can sign in to the portal again.",
 };
+
+/// Заголовок уведомления об окончательном отказе бизнес-процесса.
+pub const BUSINESS_PROCESS_FAILED_TITLE: Text = Text {
+    ru: "Бизнес-процесс завершился с ошибкой",
+    en: "Business process failed",
+};
+
+/// Текст уведомления с публичным кодом и пользовательским объяснением отказа.
+pub fn business_process_failed_body(lang: Lang, error_code: &str, explanation: &str) -> String {
+    match lang {
+        Lang::Ru => format!("Причина ({error_code}): {explanation}"),
+        Lang::En => format!("Reason ({error_code}): {explanation}"),
+    }
+}
+
+/// Адресат предметного сообщения или отказа недоступен.
+pub const BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE: Text = Text {
+    ru: "Получатель уведомления недоступен.",
+    en: "The notification recipient is unavailable.",
+};
+
+/// Указанного запуска нет в организации.
+pub const BUSINESS_PROCESS_RUN_NOT_FOUND: Text = Text {
+    ru: "Запуск бизнес-процесса не найден.",
+    en: "The business process run was not found.",
+};

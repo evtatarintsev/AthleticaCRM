@@ -15,6 +15,12 @@ pub const TASK_ALREADY_EXISTS: Text = Text {
     en: "Задача с таким идентификатором уже существует",
 };
 
+/// Календарный срок системной задачи выходит за пределы представимых дат.
+pub const TASK_DUE_DATE_OUT_OF_RANGE: Text = Text {
+    ru: "Срок задачи выходит за допустимые пределы",
+    en: "The task due date is out of range",
+};
+
 /// `CLIENT_NOT_FOUND` из `DbTask.save`.
 pub const TASK_CLIENT_NOT_FOUND: Text = Text {
     ru: "Клиент не найден",

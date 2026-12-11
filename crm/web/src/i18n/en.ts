@@ -1,8 +1,11 @@
+import { businessProcessesEn } from "./businessProcesses.en";
 import type { Messages } from "./messages";
 import type { ru } from "./ru";
 
 /** Английский словарь. */
 export const en: Messages<typeof ru> = {
+  ...businessProcessesEn,
+
   "finance.clearClient": "Clear client",
   "finance.counterpartyEmployee": "Counterparty employee",
 
@@ -372,6 +375,7 @@ export const en: Messages<typeof ru> = {
   "notifications.markRead": "Mark as read",
   "notifications.empty": "No notifications",
   "notifications.loadError": "Failed to load notifications",
+  "notifications.unavailable": "Notification unavailable",
   "notifications.unread": "Unread",
 
   "action.add": "Add",
@@ -512,6 +516,10 @@ export const en: Messages<typeof ru> = {
   "permission.CAN_MANAGE_CLIENT_APP.name": "Can manage the client cabinet",
   "permission.CAN_MANAGE_CLIENT_APP.description":
     "Employee can enable the client cabinet and invite all clients at once",
+  "permission.CAN_MANAGE_BUSINESS_PROCESSES.label": "Business process management",
+  "permission.CAN_MANAGE_BUSINESS_PROCESSES.name": "Can manage business processes",
+  "permission.CAN_MANAGE_BUSINESS_PROCESSES.description":
+    "Employee can configure, publish and disable the organisation’s business processes, view run history and retry failed steps",
   "permission.CAN_MANAGE_TASKS.label": "Manage tasks",
   "permission.CAN_MANAGE_TASKS.name": "Can manage tasks",
   "permission.CAN_MANAGE_TASKS.description": "Employee can edit and delete tasks of other members",
@@ -962,6 +970,8 @@ export const en: Messages<typeof ru> = {
   "clients.issue.activationDeadlineHint":
     "If the client does not come by this date, the membership activates on its own",
   "clients.issue.closeMode": "Closing",
+  "clients.issue.closeModeHint":
+    "The closing mode applies when sessions run out. The organisation’s business process determines what happens when the membership expires.",
   "membership.phase.inactive": "Not activated",
   "membership.phase.closePending": "To close",
   "membership.phase.closed": "Closed",
@@ -971,13 +981,14 @@ export const en: Messages<typeof ru> = {
   "membership.activation.ON_FIRST_VISIT": "On first visit",
   "membership.close.MANUAL": "Manually",
   "membership.close.ON_LAST_SESSION": "On the last session",
-  "membership.close.ON_EXPIRY": "When the term ends",
+  "membership.linkedNotFound": "The linked membership could not be found",
   "membership.activationReason.ON_ISSUE": "on issue",
   "membership.activationReason.ON_DATE": "on the date",
   "membership.activationReason.ON_DEADLINE": "on the deadline",
   "membership.activationReason.FIRST_VISIT": "by the first visit",
   "membership.closeReason.MANUAL": "manually",
   "membership.closeReason.LAST_SESSION": "by the last session",
+  "membership.closeReason.BUSINESS_PROCESS": "by a business process",
   "membership.closeReason.EXPIRY": "at term end",
   "membership.activatesOn": "Activates on {date}",
   "membership.firstVisitUntil": "On first visit, no later than {date}",
@@ -995,6 +1006,7 @@ export const en: Messages<typeof ru> = {
   "membership.durationOnly": "{duration} from activation",
   "membership.history": "History",
   "membership.history.system": "System",
+  "membership.history.openProcessStep": "Open business process step",
   "membership.history.issued": "Issued: activation “{activation}”, closing “{close}”",
   "membership.history.activated": "Activated {reason}: {from} — {to}",
   "membership.history.closeNotified": "“To close” notification sent",

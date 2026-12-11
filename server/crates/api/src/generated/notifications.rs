@@ -4,6 +4,7 @@
 use athletica_core::auth::AuthResolver;
 use athletica_core::auth::EmployeeCtx;
 use athletica_core::errors::AppError;
+use athletica_core::ids::NotificationId;
 use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -14,7 +15,8 @@ use std::sync::Arc;
 use super::models::*;
 
 pub trait NotificationsApi: Send + Sync + 'static {
-    fn list(&self, call: &mut Call, ctx: EmployeeCtx, is_read: Option<bool>) -> impl Future<Output = Result<NotificationsResponse, AppError>> + Send;
+    /// Возвращает уведомления получателя. Фильтр id ограничивает список, unreadCount остаётся общим.
+    fn list(&self, call: &mut Call, ctx: EmployeeCtx, is_read: Option<bool>, id: Option<NotificationId>) -> impl Future<Output = Result<NotificationsResponse, AppError>> + Send;
     fn mark_all_read(&self, call: &mut Call, ctx: EmployeeCtx) -> impl Future<Output = Result<(), AppError>> + Send;
     fn mark_as_read(&self, call: &mut Call, ctx: EmployeeCtx, body: MarkNotificationsReadRequest) -> impl Future<Output = Result<(), AppError>> + Send;
 }
@@ -30,7 +32,7 @@ pub fn notifications_routes<S: NotificationsApi, R: AuthResolver>(api: Arc<S>, a
                     let (mut call, _) = Call::new(request);
                     let ctx = auth.employee(&call.request).await?;
                     let query: NotificationsListQuery = support::query(&call)?;
-                    let result = api.list(&mut call, ctx, query.is_read).await?;
+                    let result = api.list(&mut call, ctx, query.is_read, query.id).await?;
                     Ok::<Response, AppError>(support::json_response(call, StatusCode::OK, &result))
                 }
             }),
@@ -66,4 +68,6 @@ pub fn notifications_routes<S: NotificationsApi, R: AuthResolver>(api: Arc<S>, a
 struct NotificationsListQuery {
     #[serde(rename = "isRead", default)]
     is_read: Option<bool>,
+    #[serde(default)]
+    id: Option<NotificationId>,
 }

@@ -76,6 +76,8 @@ export const $lib = createTypeSpecLibrary({
 });
 
 const rustTypeKey = $lib.createStateSymbol("rustType");
+const strictJsonKey = $lib.createStateSymbol("strictJson");
+const recordKey = Symbol.for("TypeSpec.Contract.recordKey");
 
 // not exported as `$rustType`: an exported `$` function would also register as a global decorator
 function rustTypeDecorator(context: DecoratorContext, target: Scalar | Model | Enum | Union, path: string) {
@@ -83,7 +85,14 @@ function rustTypeDecorator(context: DecoratorContext, target: Scalar | Model | E
 }
 
 /** @internal */
-export const $decorators = { "TypeSpec.Axum": { rustType: rustTypeDecorator } };
+export const $decorators = {
+  "TypeSpec.Axum": {
+    rustType: rustTypeDecorator,
+    strictJson(context: DecoratorContext, target: Model) {
+      context.program.stateSet(strictJsonKey).add(target);
+    },
+  },
+};
 
 // TypeSpec scalar -> Rust type; `variant` is set for scalars allowed in primitive (untagged) unions
 interface ScalarInfo {
@@ -97,6 +106,7 @@ const scalars: Record<string, ScalarInfo> = {
   int16: { rs: "i16" },
   int32: { rs: "i32", variant: "Int32" },
   int64: { rs: "i64", variant: "Int64" },
+  uint32: { rs: "u32" },
   float32: { rs: "f32", variant: "Float32" },
   float64: { rs: "f64", variant: "Float64" },
   // jiff serde is laxer than kotlinx-datetime; an application binds its strict types with @rustType
@@ -154,6 +164,18 @@ export async function $onEmit(context: EmitContext<AxumEmitterOptions>) {
   }
 
   const boundTo = (type: Type): string | undefined => program.stateMap(rustTypeKey).get(type);
+  const strictJson = new Set<Type>();
+  function markStrictJson(type: Type) {
+    if (strictJson.has(type) || boundTo(type)) return;
+    strictJson.add(type);
+    if (type.kind === "Model") {
+      if (type.indexer) markStrictJson(type.indexer.value);
+      for (const prop of props(type)) markStrictJson(prop.type);
+    } else if (type.kind === "Union") {
+      for (const variant of type.variants.values()) markStrictJson(variant.type);
+    }
+  }
+  for (const type of program.stateSet(strictJsonKey)) markStrictJson(type);
 
   // `///` doc comment from the spec's doc comments / @doc
   function docs(type: Type, indent = ""): string {
@@ -331,8 +353,17 @@ export async function $onEmit(context: EmitContext<AxumEmitterOptions>) {
       .filter((p) => !dropped.includes(p.name))
       .map((p) => {
         const name = fieldName(p.name, p);
-        let type = rustType(p.type, p);
+        const key: Scalar | undefined = program.stateMap(recordKey).get(p);
+        const inner = nonNull(p.type);
+        let type: string;
+        if (key && inner.kind === "Model" && isRecordModelType(inner)) {
+          const record = generic(usePath("indexmap::IndexMap"), `${rustType(key, p)}, ${rustType(inner.indexer.value, p)}`);
+          type = inner === p.type ? record : generic("Option", record);
+        } else {
+          type = rustType(p.type, p);
+        }
         const attrs = renamed(name, p.name);
+        const stringEnum = strictJson.has(model) && nonNull(p.type).kind === "Enum";
         let init: string | undefined;
         let zero = false;
         if (p.defaultValue) {
@@ -354,7 +385,13 @@ export async function $onEmit(context: EmitContext<AxumEmitterOptions>) {
           zero = true;
         } else if (type.startsWith("Option<")) {
           // kotlinx requires a nullable property without a default; serde would take a missing Option as None
-          attrs.push('deserialize_with = "Option::deserialize"');
+          if (!stringEnum) attrs.push('deserialize_with = "Option::deserialize"');
+        } else if (p.type.kind === "Number" && type === "i32") {
+          attrs.push(`deserialize_with = "${support}::deserialize_literal_i32::<_, ${p.type.value}>"`);
+        }
+        if (stringEnum) {
+          const decoder = type.startsWith("Option<") ? "deserialize_optional_string_enum" : "deserialize_string_enum";
+          attrs.push(`deserialize_with = "${support}::${decoder}"`);
         }
         return { name, type, attrs, init, zero, prop: p };
       });
@@ -367,7 +404,10 @@ export async function $onEmit(context: EmitContext<AxumEmitterOptions>) {
       .join("");
     // a `#{}` default of a model whose fields all default to Default::default() is a derived Default
     const derived = defaultedModels.has(model) && fs.every((f) => f.zero);
-    let code = `${docs(model)}#[derive(Debug, Clone, ${derived ? "Default, " : ""}PartialEq, Serialize, Deserialize)]\npub struct ${model.name} {${body ? `\n${body}` : ""}}\n`;
+    const strict = strictJson.has(model);
+    const derives = `Debug, Clone, ${derived ? "Default, " : ""}PartialEq${strict ? "" : ", Serialize, Deserialize"}`;
+    const declaration = `${docs(model)}#[derive(${derives})]\npub struct ${model.name}${strict ? ` as "${model.name}"` : ""} {${body ? `\n${body}` : ""}}\n`;
+    let code = strict ? `${support}::json_object! {\n${declaration.replace(/^.+/gm, "    $&")}}\n` : declaration;
     if (defaultedModels.has(model) && !derived) {
       const missing = fs.filter((f) => f.init === undefined);
       if (missing.length) unsupported(`#{} default of ${model.name}: ${missing.map((f) => f.prop.name).join(", ")} have no default`, model);

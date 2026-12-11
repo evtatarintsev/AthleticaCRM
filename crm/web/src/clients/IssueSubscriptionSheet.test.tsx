@@ -148,6 +148,10 @@ describe("выдача абонемента", () => {
 
     await user.click(await pick(dialog, "Месяц"));
     expect(panel.getByLabelText(ru["clients.detail.subscriptionSessionsField"])).toHaveValue("8");
+    const closeModes = within(panel.getByRole("group", { name: ru["clients.issue.closeMode"] }));
+    expect(closeModes.getAllByRole("radio")).toHaveLength(2);
+    expect(closeModes.getByRole("radio", { name: ru["membership.close.MANUAL"] })).toBeChecked();
+    expect(panel.getByText(ru["clients.issue.closeModeHint"])).toBeVisible();
     await user.clear(panel.getByLabelText(PRICE));
     await user.type(panel.getByLabelText(PRICE), "4800");
     await user.click(panel.getByRole("button", { name: ru["clients.issue.submit"] }));
@@ -176,6 +180,26 @@ describe("выдача абонемента", () => {
     expect(panel.getByLabelText(ru["clients.detail.subscriptionUnlimitedLabel"])).toBeChecked();
     expect(panel.queryByLabelText(ru["clients.detail.subscriptionSessionsField"])).toBeNull();
     expect(panel.getByLabelText(PRICE)).toHaveValue("7500");
+  });
+
+  it("выдаёт абонемент по индивидуальным условиям с закрытием после последнего занятия", async () => {
+    const api = issueServer();
+    const { user, dialog, panel } = await openIssue(api);
+
+    await user.click(await pick(dialog, ru["clients.detail.subscriptionIndividual"]));
+    await user.type(panel.getByLabelText(ru["clients.detail.subscriptionSessionsField"]), "3");
+    await user.type(panel.getByLabelText(PRICE), "900");
+    await user.click(panel.getByRole("radio", { name: ru["membership.close.ON_LAST_SESSION"] }));
+    await user.click(panel.getByRole("button", { name: ru["clients.issue.submit"] }));
+
+    await waitFor(() => {
+      expect(api.to("memberships/issue")).toHaveLength(1);
+    });
+    const request = IssueMembershipRequestSchema.parse(api.to("memberships/issue").at(-1)?.body);
+    expect(request.tariffPlanId).toBeNull();
+    expect(request.groupIds).toEqual(dana.groups.map((group) => group.id));
+    expect(request.sessions).toBe(3);
+    expect(request.closeMode).toBe("ON_LAST_SESSION");
   });
 
   it("не отправляет форму с ошибками", async () => {
@@ -300,7 +324,7 @@ describe("выдача абонемента", () => {
     const date = panel.getByLabelText(ru["clients.issue.activateOn"]);
     await user.clear(date);
     await user.type(date, "2026-10-20");
-    await user.click(panel.getByRole("radio", { name: ru["membership.close.ON_EXPIRY"] }));
+    await user.click(panel.getByRole("radio", { name: ru["membership.close.ON_LAST_SESSION"] }));
     await user.click(panel.getByRole("button", { name: ru["clients.issue.submit"] }));
 
     await waitFor(() => {
@@ -310,7 +334,7 @@ describe("выдача абонемента", () => {
     expect(request.activationMode).toBe("ON_DATE");
     expect(request.activateOn).toBe("2026-10-20");
     expect(request.activationDeadline).toBeNull();
-    expect(request.closeMode).toBe("ON_EXPIRY");
+    expect(request.closeMode).toBe("ON_LAST_SESSION");
   });
 
   it("при первом посещении без крайней даты поле даты не обязательно", async () => {

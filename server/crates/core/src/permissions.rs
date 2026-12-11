@@ -28,11 +28,13 @@ pub enum UserPermission {
     CanManageWidgets,
     /// Включение и выключение кабинета клиента и приглашение в него всех клиентов сразу.
     CanManageClientApp,
+    /// Управление бизнес-процессами организации, просмотр истории и повтор запусков.
+    CanManageBusinessProcesses,
 }
 
 impl UserPermission {
     /// Все права в порядке объявления `UserPermission.entries` Kotlin.
-    pub const ALL: [UserPermission; 11] = [
+    pub const ALL: [UserPermission; 12] = [
         Self::CanManageOrgBalance,
         Self::CanViewClientBalance,
         Self::CanAcceptPayments,
@@ -44,6 +46,7 @@ impl UserPermission {
         Self::CanUseAssistant,
         Self::CanManageWidgets,
         Self::CanManageClientApp,
+        Self::CanManageBusinessProcesses,
     ];
 }
 

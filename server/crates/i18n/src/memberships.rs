@@ -135,6 +135,12 @@ pub const MEMBERSHIP_EXTENSION_FROZEN: Text = Text {
     en: "A frozen membership cannot be extended",
 };
 
+/// Новая дата окончания выходит за пределы представимых дат.
+pub const MEMBERSHIP_EXTENSION_DATE_OUT_OF_RANGE: Text = Text {
+    ru: "Дата окончания после продления вне допустимого диапазона",
+    en: "The extended end date is out of range",
+};
+
 /// `AuditSystemActor` — автор записи аудита без сотрудника.
 pub const AUDIT_SYSTEM_ACTOR: Text = Text {
     ru: "Система",

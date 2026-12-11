@@ -64,19 +64,19 @@ describe("панель прав сотрудника", () => {
 
   it("переключение из «Выдано» в «Отозвано» отдаёт только отзыв", async () => {
     const onApply = vi.fn();
-    openPermissions({ value: { CAN_VIEW_ALL_TASKS: "grant" }, onApply });
+    openPermissions({ value: { CAN_MANAGE_BUSINESS_PROCESSES: "grant" }, onApply });
     const user = userEvent.setup();
 
     await screen.findByRole("dialog");
     await user.click(
-      within(stateGroup("CAN_VIEW_ALL_TASKS")).getByRole("radio", {
+      within(stateGroup("CAN_MANAGE_BUSINESS_PROCESSES")).getByRole("radio", {
         name: ru["employees.permissionRevoke"],
       }),
     );
     await user.click(screen.getByRole("button", { name: ru["action.done"] }));
 
     await closed();
-    expect(onApply).toHaveBeenCalledWith({ CAN_VIEW_ALL_TASKS: "revoke" });
+    expect(onApply).toHaveBeenCalledWith({ CAN_MANAGE_BUSINESS_PROCESSES: "revoke" });
   });
 
   it("возврат в «По роли» убирает решение", async () => {

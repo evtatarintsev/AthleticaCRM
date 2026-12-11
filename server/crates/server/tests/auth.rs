@@ -913,6 +913,42 @@ async fn counts<const N: usize>(db: &TestDb, tables: &[&str; N]) -> [i64; N] {
     result
 }
 
+#[tokio::test]
+async fn default_process_activation_failure_rolls_back_sign_up() {
+    let fixture = fixture();
+    let db = TestDb::new().await.unwrap();
+    sqlx::query(
+        "ALTER TABLE business_process_bindings ADD CONSTRAINT test_reject_activation
+         CHECK (active_version_id IS NULL)",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let app = server::app(state(&fixture, &db));
+    let request = Some(sign_up("new@example.com"));
+    let (status, cookies, _) = send(&app, "POST", "/api/auth/sign-up", &[], request).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(cookies.is_empty());
+    assert_eq!(
+        counts(
+            &db,
+            &[
+                "organizations",
+                "users",
+                "employees",
+                "org_emails",
+                "user_email_verifications",
+                "audit_logs",
+                "business_processes",
+                "business_process_versions",
+                "business_process_bindings",
+            ]
+        )
+        .await,
+        [0; 9]
+    );
+}
+
 /// Состояние демо-экземпляра над базой [db].
 fn demo_state(fixture: &Value, db: &TestDb) -> Arc<AppState> {
     let mut state = state(fixture, db);
@@ -957,6 +993,10 @@ async fn demo_sign_up_fills_organization_and_issues_working_tokens() {
         counts(&db, &["organizations", "clients", "sales", "branches"]).await;
     assert_eq!((orgs, clients, branches), (1, 60, 2));
     assert!(sales > 0);
+    assert_eq!(
+        counts(&db, &["business_processes", "business_process_versions"]).await,
+        [1, 1]
+    );
     let completed: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE status = 'completed'")
             .fetch_one(&db.pool)

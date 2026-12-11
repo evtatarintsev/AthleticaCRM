@@ -68,7 +68,7 @@ describe("панель ролей", () => {
     await user.type(within(editor).getByLabelText(ru["roles.name"]), "Администратор");
     await user.click(
       within(editor).getByRole("checkbox", {
-        name: new RegExp(ru["permission.CAN_MANAGE_TASKS.name"]),
+        name: new RegExp(ru["permission.CAN_MANAGE_BUSINESS_PROCESSES.name"]),
       }),
     );
     await user.click(
@@ -86,7 +86,10 @@ describe("панель ролей", () => {
       .to("employees/roles/create")
       .map((r) => CreateRoleRequestSchema.parse(r.body));
     expect(created?.name).toBe("Администратор");
-    expect(created?.permissions).toEqual(["CAN_MANAGE_ORG_BALANCE", "CAN_MANAGE_TASKS"]);
+    expect(created?.permissions).toEqual([
+      "CAN_MANAGE_ORG_BALANCE",
+      "CAN_MANAGE_BUSINESS_PROCESSES",
+    ]);
   });
 
   it("изменяет права существующей роли", async () => {

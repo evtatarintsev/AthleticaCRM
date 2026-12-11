@@ -54,7 +54,8 @@
         "previousEndDate": "2046-02-09",
         "endDate": "2046-02-28",
         "reason": "Перенос"
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:6>",
@@ -66,7 +67,8 @@
         "reason": "ON_ISSUE",
         "startDate": "2046-01-10",
         "endDate": "2046-02-09"
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:7>",
@@ -79,7 +81,8 @@
         "activateOn": null,
         "activationDeadline": null,
         "closeMode": "MANUAL"
-      }
+      },
+      "businessProcess": null
     }
   ]
 }

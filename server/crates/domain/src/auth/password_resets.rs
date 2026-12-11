@@ -14,7 +14,7 @@ use super::{
     one_time_token, one_time_token_hash, sessions,
 };
 use crate::audit::AuditAction;
-use crate::mail::password_reset_email;
+use crate::mail::{enqueue, password_reset_email};
 use crate::passwords::password_hash;
 
 /// Ставит в очередь письмо со ссылкой сброса на [email] на языке [lang] в момент [now], если адрес принадлежит
@@ -54,9 +54,13 @@ pub async fn request(
         return Ok(());
     };
     let link = email_link(crm_public_url, "reset-password", &token);
-    password_reset_email(&login, &name, lang, &link)
-        .schedule(tx, org_id)
-        .await
+    enqueue(
+        tx,
+        org_id,
+        &password_reset_email(&login, &name, lang, &link),
+    )
+    .await?;
+    Ok(())
 }
 
 /// Устанавливает пароль [new_password] по токену [token] из письма в момент [now] (`reset`): расходует ссылку,

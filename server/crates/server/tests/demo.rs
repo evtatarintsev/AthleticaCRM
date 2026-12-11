@@ -1,6 +1,6 @@
 //! Демо-наполнение на эталоне Kotlin (`fixtures/kotlin_demo.json`, эталон заморожен):
 //! то же зерно, профиль и дата дают ту же организацию — справочники, клиенты, расписание, журналы, абонементы,
-//! продажи, оплаты, задачи и события совпадают пробами SQL Kotlin (задача 14.2).
+//! продажи, оплаты, задачи и события сравниваются пробами SQL Kotlin с учётом ожидаемых различий.
 #![allow(
     clippy::unwrap_used,
     reason = "тестовый крейт: вспомогательные функции вне #[test]"
@@ -43,6 +43,7 @@ async fn signed_up(db: &TestDb, timezone: &str) -> OrgId {
         None,
         Timestamp::now(),
         "https://crm.test",
+        &SystemClock,
     )
     .await
     .unwrap();
@@ -62,6 +63,7 @@ fn rust_audit(kotlin: &str, sessions: &str) -> String {
         .sum::<i64>();
     let mut entries: Vec<String> = kotlin.split(',').map(str::to_owned).collect();
     entries.push("-/auth_signup=1".to_owned());
+    entries.push("business_process/update=1".to_owned());
     entries.push("custom_field/create=3".to_owned());
     entries.push(format!("session/update={completed}"));
     entries.sort();
@@ -69,11 +71,13 @@ fn rust_audit(kotlin: &str, sessions: &str) -> String {
 }
 
 /// Отбор аудита без записей, которых в Kotlin-наполнении нет (см. [`rust_audit`]).
-const RUST_ONLY_AUDIT: &str =
-    "WHERE org_id = $1 AND entity_type IS DISTINCT FROM 'session' AND action_type <> 'auth_signup'";
+const RUST_ONLY_AUDIT: &str = "WHERE org_id = $1 AND entity_type IS DISTINCT FROM 'session'
+    AND entity_type IS DISTINCT FROM 'business_process' AND action_type <> 'auth_signup'";
 
 #[tokio::test]
 async fn small_profile_with_seed_equals_kotlin_fill() {
+    const UNLIMITED_MEMBERSHIP: &str = "Безлимит на месяц";
+
     let fixture = fixture();
     let db = TestDb::new().await.unwrap();
     let org_id = signed_up(&db, fixture["timezone"].as_str().unwrap()).await;
@@ -104,6 +108,16 @@ async fn small_profile_with_seed_equals_kotlin_fill() {
         ],
         ["clients", "groups", "sessions", "sales"].map(|it| expected[it].as_i64().unwrap())
     );
+    let unlimited_modes: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT close_mode FROM memberships WHERE org_id = $1 AND name = $2",
+    )
+    .bind(org_id)
+    .bind(UNLIMITED_MEMBERSHIP)
+    .fetch_all(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(unlimited_modes, ["MANUAL"]);
+
     let probes = fixture["probes"].as_array().unwrap();
     let kotlin = |name: &str| {
         probes.iter().find(|it| it["name"] == name).unwrap()["value"]
@@ -115,14 +129,23 @@ async fn small_profile_with_seed_equals_kotlin_fill() {
     for probe in probes {
         let name = probe["name"].as_str().unwrap();
         let mut sql = probe["sql"].as_str().unwrap().replace(":org", "$1");
-        if name == "auditDays" {
-            sql = sql.replace("WHERE org_id = $1", RUST_ONLY_AUDIT);
+        match name {
+            "auditDays" => sql = sql.replace("WHERE org_id = $1", RUST_ONLY_AUDIT),
+            // Сохраняем контрольную сумму Kotlin после отдельной проверки нового режима.
+            "memberships" => {
+                assert!(sql.contains("m.close_mode"));
+                sql = sql.replace(
+                    "m.close_mode",
+                    "CASE WHEN m.name = $2 AND m.close_mode = 'MANUAL' THEN 'ON_EXPIRY' ELSE m.close_mode END",
+                );
+            }
+            _ => {}
         }
-        let actual: Option<String> = sqlx::query_scalar(&sql)
-            .bind(org_id)
-            .fetch_one(&db.pool)
-            .await
-            .unwrap();
+        let mut query = sqlx::query_scalar(&sql).bind(org_id);
+        if name == "memberships" {
+            query = query.bind(UNLIMITED_MEMBERSHIP);
+        }
+        let actual: Option<String> = query.fetch_one(&db.pool).await.unwrap();
         let expected = match name {
             "audit" => Some(rust_audit(&kotlin("audit"), &kotlin("sessionsByStatus"))),
             _ => probe["value"].as_str().map(str::to_owned),

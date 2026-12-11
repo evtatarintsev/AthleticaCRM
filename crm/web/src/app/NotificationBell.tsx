@@ -7,6 +7,7 @@ import type { BranchId, NotificationItem } from "@/api/generated/contracts";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BASE_PATH } from "@/config";
 import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/utils";
 import { apiQuery } from "@/query/queries";
@@ -165,7 +166,9 @@ function NotificationRow({
         <p className={cn("text-sm break-words", !notification.isRead && "font-semibold")}>
           <NotificationTitle notification={notification} onOpenSubject={onOpenSubject} />
         </p>
-        <p className="text-sm break-words text-muted-foreground">{notification.body}</p>
+        <p className="text-sm break-words whitespace-pre-wrap text-muted-foreground">
+          {notification.body}
+        </p>
         <time dateTime={notification.createdAt} className="text-xs text-muted-foreground">
           {format.ago(notification.createdAt, new Date())}
         </time>
@@ -220,6 +223,16 @@ function NotificationTitle({
         >
           {title}
         </Link>
+      );
+    case "business_process_run":
+      return (
+        <a
+          href={`${BASE_PATH}/business-processes/runs/${subject.id}`}
+          className="hover:underline"
+          onClick={onOpenSubject}
+        >
+          {title}
+        </a>
       );
   }
 }

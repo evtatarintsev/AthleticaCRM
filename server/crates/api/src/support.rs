@@ -14,8 +14,88 @@ use axum::extract::{FromRequest, FromRequestParts, Multipart, Path, Request};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::de::value::StringDeserializer;
+
+/// Объявляет модель, которая при чтении требует объект с именованными полями.
+macro_rules! json_object {
+    (
+        $(#[$model_attr:meta])*
+        pub struct $name:ident as $remote:literal {
+            $($(#[$attr:meta])* pub $field:ident: $ty:ty,)*
+        }
+    ) => {
+        $(#[$model_attr])*
+        #[derive(serde::Serialize)]
+        pub struct $name {
+            $($(#[$attr])* pub $field: $ty,)*
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                struct ObjectVisitor;
+
+                impl<'de> serde::de::Visitor<'de> for ObjectVisitor {
+                    type Value = $name;
+
+                    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        formatter.write_str("объект с именованными полями")
+                    }
+
+                    fn visit_map<M: serde::de::MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
+                        #[derive(serde::Deserialize)]
+                        #[serde(remote = $remote, deny_unknown_fields)]
+                        struct Fields {
+                            $($(#[$attr])* $field: $ty,)*
+                        }
+
+                        Fields::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    }
+                }
+
+                deserializer.deserialize_map(ObjectVisitor)
+            }
+        }
+    };
+}
+pub(crate) use json_object;
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// Разбирает перечисление с каноническим строковым представлением в JSON.
+pub(crate) fn deserialize_string_enum<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(StringDeserializer::new(String::deserialize(deserializer)?))
+}
+
+/// Разбирает строковое перечисление или JSON null.
+pub(crate) fn deserialize_optional_string_enum<'de, D, T>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<String>::deserialize(deserializer)?
+        .map(|name| T::deserialize(StringDeserializer::new(name)))
+        .transpose()
+}
+
+/// Разбирает поле, для которого контракт допускает единственное целочисленное значение.
+pub fn deserialize_literal_i32<'de, D: Deserializer<'de>, const VALUE: i32>(
+    deserializer: D,
+) -> Result<i32, D::Error> {
+    let value = i32::deserialize(deserializer)?;
+    if value == VALUE {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(format_args!(
+            "expected {VALUE}, got {value}"
+        )))
+    }
+}
 
 /// Запрос операции и заголовки её ответа — аналог `RoutingCall`, который получает реализация Kotlin.
 ///

@@ -48,6 +48,8 @@ interface ClientPickerSheetProps {
   readonly submitLabel?: string;
   /** Поисковый запрос, с которым панель открывается (например, присланный номер телефона). */
   readonly initialQuery?: string;
+  /** Разрешает искать также в архиве клиентов организации. */
+  readonly allowArchived?: boolean;
   /**
    * Обработка выбора: `null` — успех, панель закрывается; строка — текст ошибки,
    * панель остаётся открытой с прежним выбором.
@@ -76,11 +78,13 @@ function ClientPickerContent({
   unavailable,
   submitLabel,
   initialQuery = "",
+  allowArchived = false,
   onSubmit,
 }: Omit<ClientPickerSheetProps, "open" | "onOpenChange" | "title">) {
   const { t } = useI18n();
   const { close, reportGuard } = useEditSheet();
   const [query, setQuery] = useState(initialQuery);
+  const [archived, setArchived] = useState(false);
   const [name, setName] = useState<string | null>(
     initialQuery.trim() === "" ? null : initialQuery.trim(),
   );
@@ -105,16 +109,24 @@ function ClientPickerContent({
     reportGuard({ dirty: selected.size > 0, submitting });
   }, [reportGuard, selected, submitting]);
 
+  const archiveFilter = archived ? { archived } : {};
   const pages = useInfiniteQuery({
-    queryKey: ["api", branchId, "clients/list", { picker: name }] as const,
+    queryKey: ["api", branchId, "clients/list", { picker: name, ...archiveFilter }] as const,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) =>
-      unwrap(await api.call("clients/list", { name, limit: CLIENTS_PAGE_SIZE, offset: pageParam })),
+      unwrap(
+        await api.call("clients/list", {
+          name,
+          ...archiveFilter,
+          limit: CLIENTS_PAGE_SIZE,
+          offset: pageParam,
+        }),
+      ),
     getNextPageParam: (last, all) => {
       const loaded = all.reduce((count, page) => count + page.clients.length, 0);
       return loaded < last.total ? loaded : undefined;
     },
-    placeholderData: keepPreviousData,
+    ...(allowArchived ? {} : { placeholderData: keepPreviousData }),
   });
   const clients = pages.data?.pages.flatMap((page) => page.clients) ?? [];
 
@@ -152,6 +164,20 @@ function ClientPickerContent({
           placeholder={t("clientPicker.search")}
           aria-label={t("clientPicker.search")}
         />
+        {allowArchived && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="accent-primary"
+              checked={archived}
+              disabled={submitting}
+              onChange={(event) => {
+                setArchived(event.target.checked);
+              }}
+            />
+            {t("clients.view.archived")}
+          </label>
+        )}
         {error !== null && <FormAlert message={error} />}
         {pages.isError && <FormAlert message={t("clientPicker.loadError")} />}
         {pages.data !== undefined &&

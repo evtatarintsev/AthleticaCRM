@@ -54,7 +54,8 @@
         "reason": "ON_DATE",
         "startDate": "2043-01-31",
         "endDate": "2043-02-28"
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:9>",
@@ -67,7 +68,8 @@
         "activateOn": "2043-01-31",
         "activationDeadline": null,
         "closeMode": "MANUAL"
-      }
+      },
+      "businessProcess": null
     }
   ]
 }

@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run type-coverage && npm run format:check && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run type-coverage && npm run format:check && npm run test",
+    "postinstall": "node scripts/patch-xyflow-types.js"
   },
   "type": "module",
   "dependencies": {
@@ -28,6 +29,7 @@
     "@tanstack/react-query": "^5.103.2",
     "@tanstack/react-router": "^1.170.39",
     "@tanstack/react-table": "^9.2.4",
+    "@xyflow/react": "12.12.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.48.0",

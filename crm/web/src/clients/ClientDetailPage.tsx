@@ -62,9 +62,13 @@ type ActionSheet =
 export function ClientDetailPage({
   api,
   clientId,
+  linkedMembershipId,
+  onCloseLinkedMembership,
 }: {
   readonly api: ApiClient;
   readonly clientId: ClientId;
+  readonly linkedMembershipId?: MembershipId | undefined;
+  readonly onCloseLinkedMembership?: () => void;
 }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -138,18 +142,25 @@ export function ClientDetailPage({
   const openTask = (id: TaskId) => {
     setSheet({ kind: "task", id });
   };
+  const membershipId = sheet?.kind === "membership" ? sheet.id : linkedMembershipId;
   const detailPanels = (
     <>
-      {sheet?.kind === "membership" && (
+      {membershipId !== undefined && (
         <MembershipSheet
           membership={
-            memberships.data?.memberships.find((membership) => membership.id === sheet.id) ?? null
+            memberships.data?.memberships.find((membership) => membership.id === membershipId) ??
+            null
           }
           open
           api={api}
           branchId={branchId}
           clientId={clientId}
-          onOpenChange={closeOn("membership")}
+          onOpenChange={(open) => {
+            closeOn("membership")(open);
+            if (!open && linkedMembershipId !== undefined) {
+              onCloseLinkedMembership?.();
+            }
+          }}
         />
       )}
 

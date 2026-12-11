@@ -34,6 +34,7 @@ use domain::attendance::{self, AttendanceMark};
 use domain::attendance_labels::AttendanceLabel;
 use domain::auth::AuthUser;
 use domain::branches::Branch;
+use domain::business_processes::templates::install_default_process;
 use domain::cash_accounts::{self, SaveCashAccount};
 use domain::client_contacts::{self, ClientContact};
 use domain::client_notes;
@@ -57,7 +58,7 @@ use i18n::auth::{DEMO_ORG_NOT_EMPTY, DEMO_OWNER_NOT_FOUND};
 use jiff::civil::{Date, time};
 use jiff::{Timestamp, ToSpan};
 use jiff_sqlx::ToSqlx;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 pub use random::DemoRandom;
@@ -102,7 +103,7 @@ pub struct DemoSummary {
 /// профилем `small` от имени владельца на языке [lang] на сегодняшнюю дату по часам [clock]. Наполнение идёт в
 /// транзакции регистрации [tx]: если оно не удалось, не сохраняется ни организация, ни пользователь, ни письмо.
 pub async fn fill_signed_up(
-    tx: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     user: &AuthUser,
     lang: Lang,
     clock: &dyn Clock,
@@ -165,13 +166,14 @@ pub async fn owner_ctx(
 /// заполненная организация отклоняется `DEMO_ORG_NOT_EMPTY` до первой записи (`DemoData.fill`).
 pub async fn fill(
     ctx: &EmployeeCtx,
-    tx: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     clock: &dyn Clock,
     profile: DemoProfile,
     random: &mut DemoRandom,
     today: Date,
 ) -> Result<DemoSummary, AppError> {
     ensure_empty(ctx, tx).await?;
+    install_default_process(ctx, tx, clock.now()).await?;
     let (clients, groups, branches, months) = profile.sizes();
     let start = today.saturating_sub(months.months());
     let mut run = Run {
@@ -201,7 +203,7 @@ pub async fn fill(
     .bind(ctx.org_id)
     .bind(start.to_sqlx())
     .bind(today.saturating_add(1.year()).to_sqlx())
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await?;
     let world = &run.world;
     Ok(DemoSummary {
@@ -624,7 +626,7 @@ impl Run<'_> {
                 1,
                 DurationUnit::Months,
                 6500,
-                CloseMode::OnExpiry,
+                CloseMode::Manual,
             ),
         ];
         for (name, sessions, duration, unit, price, close_mode) in tariffs {
@@ -733,7 +735,11 @@ impl Run<'_> {
     }
 
     /// Шаги одного дня [day] в порядке, в котором их выполнила бы организация.
-    async fn simulate(&mut self, tx: &mut PgConnection, day: Date) -> Result<(), AppError> {
+    async fn simulate(
+        &mut self,
+        tx: &mut Transaction<'_, Postgres>,
+        day: Date,
+    ) -> Result<(), AppError> {
         self.open_groups(tx, day).await?;
         schedule_sync::sync(self.ctx.org_id, tx, day).await?;
         self.arrive(tx, day).await?;
@@ -1241,7 +1247,11 @@ impl Run<'_> {
 
     /// Занятия дня [day]: редкая отмена, отметки по вероятности посещения, изредка разовый участник, закрытие
     /// журнала. В последние три дня до сегодня часть журналов остаётся открытой; сегодняшние не трогаются.
-    async fn hold(&mut self, tx: &mut PgConnection, day: Date) -> Result<(), AppError> {
+    async fn hold(
+        &mut self,
+        tx: &mut Transaction<'_, Postgres>,
+        day: Date,
+    ) -> Result<(), AppError> {
         if day >= self.today {
             return Ok(());
         }
@@ -1253,7 +1263,7 @@ impl Run<'_> {
         )
         .bind(self.ctx.org_id)
         .bind(day.to_sqlx())
-        .fetch_all(&mut *tx)
+        .fetch_all(&mut **tx)
         .await?;
         let mut scheduled = Vec::new();
         for (id, group_id, start) in rows {
@@ -1289,7 +1299,7 @@ impl Run<'_> {
     /// и не закрывает журнал.
     async fn hold_session(
         &mut self,
-        tx: &mut PgConnection,
+        tx: &mut Transaction<'_, Postgres>,
         ctx: &EmployeeCtx,
         session_id: SessionId,
         group_id: GroupId,

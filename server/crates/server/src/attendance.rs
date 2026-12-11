@@ -23,7 +23,7 @@ use domain::attendance::{self, AttendanceMark};
 use domain::sessions;
 use i18n::attendance::{ATTENDANCE_PERIOD_TOO_LONG, INVALID_ATTENDANCE_PERIOD};
 use jiff::civil::Date;
-use sqlx::PgConnection;
+use sqlx::{Postgres, Transaction};
 
 use crate::state::AppState;
 
@@ -45,7 +45,10 @@ impl AppState {
         command: F,
     ) -> Result<SessionJournalResponse, AppError>
     where
-        F: AsyncFnOnce(&attendance::SessionJournal, &mut PgConnection) -> Result<(), AppError>,
+        F: AsyncFnOnce(
+            &attendance::SessionJournal,
+            &mut Transaction<'_, Postgres>,
+        ) -> Result<(), AppError>,
     {
         let mut tx = self.db.begin().await?;
         let journal = attendance::by_id(ctx, &mut tx, session_id).await?;

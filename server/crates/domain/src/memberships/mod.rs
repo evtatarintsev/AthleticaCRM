@@ -10,6 +10,7 @@
 //! Правило подбора абонемента для списания — общее с предпросмотром
 //! (`athletica_core::subscription::candidate_condition`).
 
+mod business_process;
 mod debit;
 mod rules;
 #[cfg(test)]
@@ -26,11 +27,12 @@ pub use rules::{
 use athletica_core::auth::{Actor, EmployeeCtx};
 use athletica_core::enums::{
     ActivationMode, ActivationReason, CloseMode, CloseReason, DurationUnit, FreezeStatus,
-    SaleItemKind, TermPosition, UnfreezeReason, db_code, from_db_code,
+    SaleItemKind, UnfreezeReason, db_code, from_db_code,
 };
 use athletica_core::errors::AppError;
 use athletica_core::ids::{
-    ClientId, EmployeeId, GroupId, MembershipId, SaleId, SaleItemId, TariffPlanId,
+    BusinessProcessRunId, BusinessProcessStepId, ClientId, EmployeeId, GroupId, MembershipId,
+    SaleId, SaleItemId, TariffPlanId,
 };
 use athletica_core::money::Money;
 use athletica_core::subscription::{ActiveStatus, candidate_condition, candidate_order};
@@ -47,10 +49,11 @@ use jiff_sqlx::ToSqlx;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use sqlx::PgConnection;
 use sqlx::types::Json;
+use sqlx::{PgConnection, Postgres, Transaction};
 
 use crate::audit::{self, AuditAction};
+use crate::events::{self, DomainEvent};
 use crate::ledger::Ledger;
 use crate::sales::{self, SaleLine};
 use rules::error;
@@ -293,9 +296,7 @@ impl Membership {
         today: Date,
     ) -> Result<ActiveMembership, AppError> {
         self.active_for_transition(actor)?
-            .clear_expired_freeze(actor, tx, today)
-            .await?
-            .extend(actor, tx, end, reason, today)
+            .extend(actor, tx, end, reason, today, None)
             .await
     }
 
@@ -317,12 +318,11 @@ impl Membership {
         } else {
             UnfreezeReason::Manual
         };
-        active.unfreeze(actor, tx, today, reason).await
+        active.unfreeze(actor, tx, today, today, reason).await
     }
 
     /// Применяет положенный на дату [today] календарный переход (`advanceCalendar`): «с даты» активируется этой
-    /// датой, «при первом посещении» — крайней датой, у активного снимается закончившаяся заморозка и при режиме
-    /// «по истечении срока» он закрывается на следующий день после окончания. Иначе абонемент не меняется.
+    /// датой, «при первом посещении» — крайней датой, у активного снимается закончившаяся заморозка.
     pub async fn advance_calendar(
         self,
         actor: Actor<'_>,
@@ -341,21 +341,14 @@ impl Membership {
                 )),
                 _ => Ok(Self::Inactive(it)),
             },
-            Self::Active(it) => {
-                let active = it.clear_expired_freeze(actor, tx, today).await?;
-                if active.terms.close_mode == CloseMode::OnExpiry && active.end_date < today {
-                    Ok(Self::Closed(
-                        active.close(actor, tx, CloseReason::Expiry, today).await?,
-                    ))
-                } else {
-                    Ok(Self::Active(active))
-                }
-            }
+            Self::Active(it) => Ok(Self::Active(
+                it.clear_expired_freeze(actor, tx, today).await?,
+            )),
             Self::Closed(_) | Self::Revoked(_) => Ok(self),
         }
     }
 
-    /// Активный абонемент для ручного перехода: неактивированный — `MEMBERSHIP_NOT_ACTIVE`, финальный —
+    /// Активный абонемент для перехода: неактивированный — `MEMBERSHIP_NOT_ACTIVE`, финальный —
     /// `MEMBERSHIP_FINAL`.
     fn active_for_transition(self, actor: Actor<'_>) -> Result<ActiveMembership, AppError> {
         match self {
@@ -434,6 +427,18 @@ impl ActiveMembership {
         reason: CloseReason,
         closed_on: Date,
     ) -> Result<ClosedMembership, AppError> {
+        self.close_with_step(actor, tx, reason, closed_on, None)
+            .await
+    }
+
+    async fn close_with_step(
+        self,
+        actor: Actor<'_>,
+        tx: &mut PgConnection,
+        reason: CloseReason,
+        closed_on: Date,
+        step_id: Option<BusinessProcessStepId>,
+    ) -> Result<ClosedMembership, AppError> {
         let updated = sqlx::query(&format!(
             "UPDATE memberships SET state = 'CLOSED', closed_on = $1, close_reason = $2, {CLEAR_FREEZE}
              WHERE id = $3 AND org_id = $4 AND state = 'ACTIVE'"
@@ -446,21 +451,23 @@ impl ActiveMembership {
         .await?
         .rows_affected();
         require_transition(actor, updated)?;
-        record_event(
-            actor,
-            tx,
-            self.terms.id,
-            "CLOSED",
-            json!({"reason": reason, "closedOn": closed_on.to_string()}),
-        )
-        .await?;
-        Ok(ClosedMembership {
+        let payload = json!({"reason": reason, "closedOn": closed_on.to_string()});
+        record_event_with_step(actor, tx, self.terms.id, "CLOSED", &payload, step_id).await?;
+        if let Some(step_id) = step_id {
+            audit_transition(actor, tx, self.terms.id, "CLOSED", payload, Some(step_id)).await?;
+        }
+        Ok(self.closed(reason, closed_on))
+    }
+
+    /// Предметное состояние после закрытия, включая снятие заморозки.
+    fn closed(self, close_reason: CloseReason, closed_on: Date) -> ClosedMembership {
+        ClosedMembership {
             terms: self.terms,
             start_date: self.start_date,
             end_date: self.end_date,
             closed_on,
-            close_reason: reason,
-        })
+            close_reason,
+        }
     }
 
     /// Отзывает абонемент; с действующими списаниями — `MEMBERSHIP_HAS_DEBITS`.
@@ -524,7 +531,8 @@ impl ActiveMembership {
             .saturating_add(i64::from(frozen.days()).days());
         let updated = sqlx::query(
             "UPDATE memberships
-             SET end_date = $1, freeze_start = $2, freeze_end = $3, freeze_reason = $4, freeze_by = $5
+             SET end_date = $1, freeze_start = $2, freeze_end = $3, freeze_reason = $4, freeze_by = $5,
+                 expiration_reported_at = CASE WHEN $8 THEN NULL ELSE expiration_reported_at END
              WHERE id = $6 AND org_id = $7 AND state = 'ACTIVE' AND freeze_start IS NULL",
         )
         .bind(new_end.to_sqlx())
@@ -534,6 +542,7 @@ impl ActiveMembership {
         .bind(frozen.frozen_by)
         .bind(self.terms.id)
         .bind(actor.org_id())
+        .bind(new_end >= today)
         .execute(&mut *tx)
         .await?
         .rows_affected();
@@ -559,13 +568,14 @@ impl ActiveMembership {
         })
     }
 
-    /// Снимает заморозку в день [day] по основанию [reason] и уменьшает окончание на неиспользованные дни; без
-    /// заморозки — `MEMBERSHIP_NOT_FROZEN`. Пишет историю и аудит.
+    /// Снимает заморозку в день [day] по основанию [reason] и уменьшает окончание на неиспользованные дни.
+    /// Для отметки истечения использует текущую дату организации [today]. Пишет историю и аудит.
     pub async fn unfreeze(
         self,
         actor: Actor<'_>,
         tx: &mut PgConnection,
         day: Date,
+        today: Date,
         reason: UnfreezeReason,
     ) -> Result<ActiveMembership, AppError> {
         let current = athletica_core::ensure_some!(
@@ -576,12 +586,14 @@ impl ActiveMembership {
             .end_date
             .saturating_sub(i64::from(current.unused_days_from(day)).days());
         let updated = sqlx::query(&format!(
-            "UPDATE memberships SET end_date = $1, {CLEAR_FREEZE}
+            "UPDATE memberships SET end_date = $1, {CLEAR_FREEZE},
+                 expiration_reported_at = CASE WHEN $4 THEN NULL ELSE expiration_reported_at END
              WHERE id = $2 AND org_id = $3 AND state = 'ACTIVE' AND freeze_start IS NOT NULL"
         ))
         .bind(new_end.to_sqlx())
         .bind(self.terms.id)
         .bind(actor.org_id())
+        .bind(new_end >= today)
         .execute(&mut *tx)
         .await?
         .rows_affected();
@@ -608,17 +620,56 @@ impl ActiveMembership {
     }
 
     /// Продлевает абонемент до [new_end] по причине [reason] (без пробелов по краям): причина обязательна, дата
-    /// позже текущей, без сохранённой заморозки. Если на [today] абонемент перестаёт быть «к закрытию», эпизод
+    /// позже текущей, без действующей или запланированной заморозки. Закончившаяся заморозка снимается.
+    /// Если на [today] абонемент перестаёт быть «к закрытию», эпизод
     /// уведомления закрывается. Пишет историю и аудит.
-    pub async fn extend(
+    async fn extend(
         self,
         actor: Actor<'_>,
         tx: &mut PgConnection,
         new_end: Date,
         reason: &str,
         today: Date,
+        step_id: Option<BusinessProcessStepId>,
     ) -> Result<ActiveMembership, AppError> {
-        let trimmed = kotlin_trim(reason).to_owned();
+        let trimmed = self.validate_extension(actor, new_end, reason, today)?;
+        let active = self.clear_expired_freeze(actor, tx, today).await?;
+        let previous_end = active.end_date;
+        let extended = active.extended_to(new_end, today);
+        let updated = sqlx::query(
+            "UPDATE memberships SET end_date = $1, close_notified_at = $2,
+                 expiration_reported_at = CASE WHEN $5 THEN NULL ELSE expiration_reported_at END
+             WHERE id = $3 AND org_id = $4 AND state = 'ACTIVE' AND freeze_start IS NULL",
+        )
+        .bind(new_end.to_sqlx())
+        .bind(extended.close_notified_at.map(ToSqlx::to_sqlx))
+        .bind(extended.terms.id)
+        .bind(actor.org_id())
+        .bind(new_end >= today)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        require_transition(actor, updated)?;
+        let id = extended.terms.id;
+        let data = json!({
+            "previousEndDate": previous_end.to_string(),
+            "endDate": new_end.to_string(),
+            "reason": trimmed,
+        });
+        record_event_with_step(actor, tx, id, "EXTENDED", &data, step_id).await?;
+        audit_transition(actor, tx, id, "EXTENDED", data, step_id).await?;
+        Ok(extended)
+    }
+
+    /// Проверяет возможность продления и нормализует его причину.
+    fn validate_extension<'a>(
+        &self,
+        actor: Actor<'_>,
+        new_end: Date,
+        reason: &'a str,
+        today: Date,
+    ) -> Result<&'a str, AppError> {
+        let trimmed = kotlin_trim(reason);
         athletica_core::ensure!(
             !trimmed.is_empty(),
             error(
@@ -632,69 +683,74 @@ impl ActiveMembership {
             error(actor, "EXTENSION_NOT_LATER", MEMBERSHIP_EXTENSION_NOT_LATER)
         );
         athletica_core::ensure!(
-            self.freeze.is_none(),
+            self.freeze_at(today).is_none(),
             error(actor, "MEMBERSHIP_FROZEN", MEMBERSHIP_EXTENSION_FROZEN)
         );
-        let previous_end = self.end_date;
-        let extended = Self {
-            end_date: new_end,
-            ..self
-        };
-        let notified_at = extended
-            .close_notified_at
-            .filter(|_| extended.status_at(today).close_pending);
-        let updated = sqlx::query(
-            "UPDATE memberships SET end_date = $1, close_notified_at = $2
-             WHERE id = $3 AND org_id = $4 AND state = 'ACTIVE' AND freeze_start IS NULL",
-        )
-        .bind(new_end.to_sqlx())
-        .bind(notified_at.map(ToSqlx::to_sqlx))
-        .bind(extended.terms.id)
-        .bind(actor.org_id())
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        require_transition(actor, updated)?;
-        let id = extended.terms.id;
-        record_event(
-            actor,
-            tx,
-            id,
-            "EXTENDED",
-            json!({
-                "previousEndDate": previous_end.to_string(),
-                "endDate": new_end.to_string(),
-                "reason": trimmed,
-            }),
-        )
-        .await?;
-        let data = json!({
-            "action": "EXTENDED",
-            "previousEndDate": previous_end.to_string(),
-            "endDate": new_end.to_string(),
-            "reason": trimmed,
-        });
-        audit::log_by(actor, tx, AuditAction::Update, AUDIT_ENTITY, id, Some(data)).await?;
-        Ok(Self {
-            close_notified_at: notified_at,
-            ..extended
-        })
+        Ok(trimmed)
     }
 
-    /// Положено ли выдавшему уведомление «к закрытию» на дату [date] (`closeNotificationDueAt`): в эпизоде его
-    /// ещё не было, абонемент «к закрытию», а режим закрытия не закроет его сам — «вручную» при любом «к
-    /// закрытию», «при списании последнего» при вышедшем сроке и оставшихся занятиях, «по истечении срока» никогда.
-    pub fn close_notification_due_at(&self, date: Date) -> bool {
-        let status = self.status_at(date);
-        let needed = match self.terms.close_mode {
-            CloseMode::Manual => status.close_pending,
-            CloseMode::OnLastSession => {
-                status.term_position == TermPosition::Expired
-                    && self.terms.sessions_remaining.is_some_and(|it| it > 0)
-            }
-            CloseMode::OnExpiry => false,
+    /// Вычисляет состояние после проверенного продления и снятия закончившейся заморозки.
+    fn extended_to(self, new_end: Date, today: Date) -> Self {
+        let mut extended = Self {
+            end_date: new_end,
+            freeze: None,
+            ..self
         };
-        self.close_notified_at.is_none() && needed
+        if !extended.status_at(today).close_pending {
+            extended.close_notified_at = None;
+        }
+        extended
+    }
+
+    /// Публикует первое истечение активного абонемента на дату организации [today] и ставит отметку [now].
+    /// Строка абонемента остаётся заблокированной до завершения транзакции [tx].
+    pub async fn report_expiration_if_due(
+        &self,
+        actor: Actor<'_>,
+        tx: &mut Transaction<'_, Postgres>,
+        today: Date,
+        now: Timestamp,
+    ) -> Result<(), AppError> {
+        let id = self.terms.id;
+        let due: Option<bool> = sqlx::query_scalar(
+            "SELECT TRUE FROM memberships
+             WHERE id = $1 AND org_id = $2 AND state = 'ACTIVE' AND end_date < $3
+               AND expiration_reported_at IS NULL
+             FOR UPDATE",
+        )
+        .bind(id)
+        .bind(actor.org_id())
+        .bind(today.to_sqlx())
+        .fetch_optional(&mut **tx)
+        .await?;
+        if due.is_some() {
+            events::publish(
+                actor,
+                tx,
+                &DomainEvent::MembershipExpired { membership_id: id },
+                now,
+            )
+            .await?;
+            let updated = sqlx::query(
+                "UPDATE memberships SET expiration_reported_at = $1 WHERE id = $2 AND org_id = $3",
+            )
+            .bind(now.to_sqlx())
+            .bind(id)
+            .bind(actor.org_id())
+            .execute(&mut **tx)
+            .await?
+            .rows_affected();
+            require_transition(actor, updated)?;
+        }
+        Ok(())
+    }
+
+    /// Положено ли выдавшему первое уведомление об исчерпании занятий до истечения срока на дату [date].
+    pub fn close_notification_due_at(&self, date: Date) -> bool {
+        self.close_notified_at.is_none()
+            && self.terms.close_mode == CloseMode::Manual
+            && self.terms.sessions_remaining == Some(0)
+            && self.end_date >= date
     }
 
     /// Отмечает уведомление «к закрытию» отправленным в момент [now] и пишет историю с получателем — выдавшим
@@ -743,7 +799,7 @@ impl ActiveMembership {
     ) -> Result<ActiveMembership, AppError> {
         match &self.freeze {
             Some(freeze) if today > freeze.end => {
-                self.unfreeze(actor, tx, today, UnfreezeReason::Expired)
+                self.unfreeze(actor, tx, today, today, UnfreezeReason::Expired)
                     .await
             }
             _ => Ok(self),
@@ -758,12 +814,31 @@ pub async fn by_id(
     tx: &mut PgConnection,
     id: MembershipId,
 ) -> Result<Membership, AppError> {
+    load_by_id(actor, tx, id, " FOR UPDATE OF m").await
+}
+
+/// Снимок абонемента [id] организации для чтения без блокировки строки.
+pub(crate) async fn snapshot_by_id(
+    actor: Actor<'_>,
+    conn: &mut PgConnection,
+    id: MembershipId,
+) -> Result<Membership, AppError> {
+    load_by_id(actor, conn, id, "").await
+}
+
+/// Читает абонемент с блокировкой, заданной статическим SQL-фрагментом [lock].
+async fn load_by_id(
+    actor: Actor<'_>,
+    conn: &mut PgConnection,
+    id: MembershipId,
+    lock: &'static str,
+) -> Result<Membership, AppError> {
     let row: Option<MembershipRow> = sqlx::query_as(&format!(
-        "{SELECT_MEMBERSHIP} WHERE m.id = $1 AND m.org_id = $2 FOR UPDATE OF m"
+        "{SELECT_MEMBERSHIP} WHERE m.id = $1 AND m.org_id = $2{lock}"
     ))
     .bind(id)
     .bind(actor.org_id())
-    .fetch_optional(tx)
+    .fetch_optional(conn)
     .await?;
     let row = athletica_core::ensure_some!(
         row,
@@ -1181,18 +1256,53 @@ async fn record_event(
     kind: &str,
     payload: Value,
 ) -> Result<(), AppError> {
+    record_event_with_step(actor, tx, id, kind, &payload, None).await
+}
+
+async fn record_event_with_step(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    id: MembershipId,
+    kind: &str,
+    payload: &Value,
+    step_id: Option<BusinessProcessStepId>,
+) -> Result<(), AppError> {
     sqlx::query(
-        "INSERT INTO membership_events (org_id, membership_id, actor_id, kind, payload)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO membership_events (org_id, membership_id, actor_id, kind, payload, business_process_step_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(actor.org_id())
     .bind(id)
     .bind(actor.employee_id())
     .bind(kind)
     .bind(Json(payload))
+    .bind(step_id)
     .execute(tx)
     .await?;
     Ok(())
+}
+
+async fn audit_transition(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    id: MembershipId,
+    action: &str,
+    mut data: Value,
+    step_id: Option<BusinessProcessStepId>,
+) -> Result<(), AppError> {
+    data["action"] = json!(action);
+    if let Some(step_id) = step_id {
+        let run_id: BusinessProcessRunId = sqlx::query_scalar(
+            "SELECT run_id FROM business_process_steps WHERE org_id = $1 AND id = $2",
+        )
+        .bind(actor.org_id())
+        .bind(step_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        data["businessProcessRunId"] = json!(run_id);
+        data["businessProcessStepId"] = json!(step_id);
+    }
+    audit::log_by(actor, tx, AuditAction::Update, AUDIT_ENTITY, id, Some(data)).await
 }
 
 /// Пишет в аудит оформление ([unfreeze_reason] `None`) или снятие заморозки [freeze] с новой датой окончания

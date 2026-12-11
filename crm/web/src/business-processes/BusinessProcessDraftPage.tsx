@@ -1,0 +1,386 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import type { ApiClient, ApiError } from "@/api/client";
+import {
+  BusinessProcessIdSchema,
+  type BranchId,
+  type BusinessProcessDetailResponse,
+  type BusinessProcessId,
+} from "@/api/generated/contracts";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { FormAlert } from "@/forms/FormAlert";
+import { useI18n } from "@/i18n/context";
+import { apiErrorMessage } from "@/query/apiErrorMessage";
+import { apiQuery } from "@/query/queries";
+import { useSession } from "@/query/session";
+import { ConfirmDialog } from "@/ui/ConfirmDialog";
+import { PageHeader } from "@/ui/PageHeader";
+import { ProcessEditor } from "./ProcessEditor";
+import { ProcessPreview } from "./ProcessPreview";
+import { toProcessCanvas } from "./processCanvas";
+import { saveProcessCanvas } from "./processEditorGraph";
+import { eventLabels } from "./processEditorLabels";
+
+type Command = "save" | "publish" | "disable" | "reload" | "refreshBinding";
+
+/** Карточка процесса открывает черновик по отдельному адресу раздела. */
+export function BusinessProcessDraftPage({
+  api,
+  processId,
+}: {
+  readonly api: ApiClient;
+  readonly processId: string;
+}) {
+  const { t } = useI18n();
+  const branchId = useSession(api).currentBranch.id;
+  const parsed = BusinessProcessIdSchema.safeParse(processId);
+
+  return (
+    <section>
+      <Link
+        to="/business-processes"
+        className="mb-3 inline-block text-sm text-primary hover:underline"
+      >
+        {t("businessProcesses.title")}
+      </Link>
+      {parsed.success ? (
+        <DraftLoader
+          key={`${branchId}:${parsed.data}`}
+          api={api}
+          branchId={branchId}
+          id={parsed.data}
+        />
+      ) : (
+        <FormAlert message={t("businessProcesses.loadError")} />
+      )}
+    </section>
+  );
+}
+
+function DraftLoader({
+  api,
+  branchId,
+  id,
+}: {
+  readonly api: ApiClient;
+  readonly branchId: BranchId;
+  readonly id: BusinessProcessId;
+}) {
+  const { t } = useI18n();
+  const detail = useQuery({
+    ...apiQuery(api, branchId, "business-processes/detail", { id }),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  if (detail.isPending) {
+    return <Skeleton className="h-96 w-full" />;
+  }
+  if (detail.data === undefined) {
+    return <FormAlert message={t("businessProcesses.loadError")} />;
+  }
+  return <DraftEditor api={api} branchId={branchId} initial={detail.data} />;
+}
+
+function DraftEditor({
+  api,
+  branchId,
+  initial,
+}: {
+  readonly api: ApiClient;
+  readonly branchId: BranchId;
+  readonly initial: BusinessProcessDetailResponse;
+}) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const { id } = initial.draft;
+  const [saved, setSaved] = useState(() => ({
+    canvas: toProcessCanvas(initial.draft.definition, initial.draft.layout),
+    name: initial.draft.name,
+    draftRevision: initial.draft.draftRevision,
+  }));
+  const [canvas, setCanvas] = useState(saved.canvas);
+  const [name, setName] = useState(saved.name);
+  const dirty = canvas !== saved.canvas || name !== saved.name;
+  const [draftConflict, setDraftConflict] = useState(false);
+  const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState(initial.hasUnpublishedChanges);
+  const [hasPublished, setHasPublished] = useState(initial.latestVersion !== null);
+  const [binding, setBinding] = useState({
+    revision: initial.bindingRevision,
+    active: activeSummary(initial.activeVersion),
+  });
+  const [bindingBlocked, setBindingBlocked] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [confirm, setConfirm] = useState<"publish" | "disable" | "reload" | null>(null);
+  const [editorKey, setEditorKey] = useState(0);
+  const nameId = useId();
+  const ownActive = binding.active?.processId === id ? binding.active : null;
+  const bindingConflict =
+    error?.kind === "business" && error.code === "BUSINESS_PROCESS_BINDING_REVISION_CONFLICT";
+  // Текущий ErrorResponse передаёт идентификатор узла в начале сообщения валидатора.
+  const nodeMessage =
+    error?.kind === "business" && error.code.startsWith("BUSINESS_PROCESS_")
+      ? /^(?:Узел|Node) ([\da-f-]+)\. (.+)$/is.exec(error.message)
+      : null;
+  const affected = canvas.nodes.find(
+    (node) => node.id.toLowerCase() === nodeMessage?.[1]?.toLowerCase(),
+  );
+  const nodeError =
+    affected !== undefined && nodeMessage?.[2] !== undefined
+      ? { id: affected.id, message: nodeMessage[2] }
+      : undefined;
+
+  async function refresh(command: "reload" | "refreshBinding") {
+    const result = await api.call("business-processes/detail", { id });
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    const detail = result.value;
+    setBinding({ revision: detail.bindingRevision, active: activeSummary(detail.activeVersion) });
+    setBindingBlocked(false);
+    if (command === "reload") {
+      const { name, draftRevision, definition, layout } = detail.draft;
+      const canvas = toProcessCanvas(definition, layout);
+      setSaved({ canvas, name, draftRevision });
+      setCanvas(canvas);
+      setName(name);
+      setDraftConflict(false);
+      setHasUnpublishedChanges(detail.hasUnpublishedChanges);
+      setHasPublished(detail.latestVersion !== null);
+      setEditorKey((key) => key + 1);
+    }
+  }
+
+  async function handleFailure(failure: ApiError) {
+    if (
+      failure.kind === "business" &&
+      failure.code === "BUSINESS_PROCESS_DRAFT_REVISION_CONFLICT"
+    ) {
+      setDraftConflict(true);
+      return;
+    }
+    if (
+      failure.kind === "business" &&
+      failure.code === "BUSINESS_PROCESS_BINDING_REVISION_CONFLICT"
+    ) {
+      setBindingBlocked(true);
+      await refresh("refreshBinding");
+    }
+    setError(failure);
+  }
+
+  const mutation = useMutation({
+    mutationFn: async (command: Command) => {
+      setError(null);
+      switch (command) {
+        case "save": {
+          const result = await saveProcessCanvas(
+            api,
+            { id, name: name.trim(), draftRevision: saved.draftRevision },
+            canvas,
+          );
+          if (!result.ok) {
+            await handleFailure(result.error);
+            return;
+          }
+          setName(result.value.name);
+          setSaved({ canvas, name: result.value.name, draftRevision: result.value.draftRevision });
+          setHasUnpublishedChanges(true);
+          toast.success(t("businessProcesses.draftSaved"));
+          break;
+        }
+        case "publish": {
+          const result = await api.call("business-processes/publish", {
+            id,
+            expectedDraftRevision: saved.draftRevision,
+            expectedBindingRevision: binding.revision,
+          });
+          if (!result.ok) {
+            await handleFailure(result.error);
+            return;
+          }
+          setSaved({ ...saved, draftRevision: result.value.draftRevision });
+          setBinding({
+            revision: result.value.bindingRevision,
+            active: { processId: id, processName: name, versionNumber: result.value.versionNumber },
+          });
+          setHasPublished(true);
+          setHasUnpublishedChanges(false);
+          toast.success(t("businessProcesses.published"));
+          break;
+        }
+        case "disable": {
+          const result = await api.call("business-processes/disable", {
+            id,
+            expectedBindingRevision: binding.revision,
+          });
+          if (!result.ok) {
+            await handleFailure(result.error);
+            return;
+          }
+          setBinding({ revision: result.value.bindingRevision, active: null });
+          break;
+        }
+        case "reload":
+        case "refreshBinding":
+          await refresh(command);
+          return;
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ["api", branchId, "business-processes/list"],
+      });
+    },
+  });
+  const busy = mutation.isPending || confirm !== null;
+  const replace =
+    binding.active !== null && ownActive === null
+      ? t("businessProcesses.publishReplace", { name: binding.active.processName })
+      : null;
+  const status =
+    ownActive !== null
+      ? t("businessProcesses.activeVersion", { version: ownActive.versionNumber })
+      : t(hasPublished ? "businessProcesses.disabled" : "businessProcesses.unpublished");
+
+  return (
+    <>
+      <PageHeader
+        title={name === "" ? t("businessProcesses.draft") : name}
+        description={t(eventLabels[canvas.eventType])}
+      />
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">
+          {t("businessProcesses.draft")} · {status}
+          {hasUnpublishedChanges && ` · ${t("businessProcesses.unpublishedChanges")}`}
+        </p>
+        <div className="max-w-sm space-y-1">
+          <label htmlFor={nameId} className="block text-sm font-medium">
+            {t("businessProcesses.name")}
+          </label>
+          <Input
+            id={nameId}
+            value={name}
+            disabled={busy}
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={busy || !dirty || name.trim() === ""}
+            onClick={() => {
+              mutation.mutate("save");
+            }}
+          >
+            {t("businessProcesses.saveDraft")}
+          </Button>
+          <Button
+            disabled={busy || dirty || bindingBlocked}
+            onClick={() => {
+              setConfirm("publish");
+            }}
+          >
+            {t("businessProcesses.publish")}
+          </Button>
+          <ProcessPreview api={api} branchId={branchId} canvas={canvas} disabled={busy} />
+          {ownActive !== null && (
+            <Button
+              variant="outline"
+              disabled={busy || bindingBlocked}
+              onClick={() => {
+                setConfirm("disable");
+              }}
+            >
+              {t("businessProcesses.disable")}
+            </Button>
+          )}
+        </div>
+        {dirty && (
+          <p className="text-sm text-muted-foreground">
+            {t("businessProcesses.saveBeforePublish")}
+          </p>
+        )}
+        {replace !== null && <p className="text-sm text-muted-foreground">{replace}</p>}
+        {draftConflict && (
+          <div className="space-y-2">
+            <FormAlert message={t("businessProcesses.draftConflict")} />
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setConfirm("reload");
+              }}
+            >
+              {t("businessProcesses.reloadDraft")}
+            </Button>
+          </div>
+        )}
+        {bindingConflict && <FormAlert message={t("businessProcesses.publishConflict")} />}
+        {bindingBlocked && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              mutation.mutate("refreshBinding");
+            }}
+          >
+            {t("businessProcesses.refreshBinding")}
+          </Button>
+        )}
+        {error !== null && !bindingConflict && nodeError === undefined && (
+          <FormAlert message={apiErrorMessage(t, error)} />
+        )}
+        <ProcessEditor
+          key={editorKey}
+          api={api}
+          branchId={branchId}
+          canvas={canvas}
+          onChange={setCanvas}
+          disabled={busy}
+          nodeError={nodeError ?? null}
+        />
+      </div>
+      {confirm !== null && (
+        <ConfirmDialog
+          open
+          title={t(commandLabels[confirm])}
+          description={
+            confirm === "publish"
+              ? (replace ?? t("businessProcesses.publishConfirm"))
+              : t(
+                  confirm === "disable"
+                    ? "businessProcesses.disableConfirm"
+                    : "businessProcesses.reloadConfirm",
+                )
+          }
+          confirmLabel={t(commandLabels[confirm])}
+          onOpenChange={(open) => {
+            if (!open) {
+              setConfirm(null);
+            }
+          }}
+          onConfirm={() => mutation.mutateAsync(confirm)}
+        />
+      )}
+    </>
+  );
+}
+
+const commandLabels = {
+  publish: "businessProcesses.publish",
+  disable: "businessProcesses.disable",
+  reload: "businessProcesses.reloadDraft",
+} as const;
+
+function activeSummary(active: BusinessProcessDetailResponse["activeVersion"]) {
+  if (active === null) {
+    return null;
+  }
+  const { processId, processName, versionNumber } = active;
+  return { processId, processName, versionNumber };
+}

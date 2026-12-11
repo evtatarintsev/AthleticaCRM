@@ -13,16 +13,30 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { z } from "zod";
 import type { ApiClient } from "@/api/client";
 import {
+  BusinessProcessRunIdSchema,
+  BusinessProcessStepIdSchema,
   ClientIdSchema,
   GroupIdSchema,
+  MembershipIdSchema,
+  NotificationIdSchema,
   SessionIdSchema,
   type ClientId,
+  type BusinessProcessRunId,
   type GroupId,
+  type NotificationId,
   type SessionId,
 } from "@/api/generated/contracts";
 import { createAuthApi } from "@/auth/authApi";
+import { BusinessProcessDraftPage } from "@/business-processes/BusinessProcessDraftPage";
+import { BusinessProcessesPage } from "@/business-processes/BusinessProcessesPage";
+import { BusinessProcessRunHistoryPage } from "@/business-processes/BusinessProcessRunHistoryPage";
+import { BusinessProcessRunPage } from "@/business-processes/BusinessProcessRunPage";
+import { useI18n } from "@/i18n/context";
+import { hasPermission, useSession } from "@/query/session";
+import { PageHeader } from "@/ui/PageHeader";
 import { FinancePage } from "@/finance/FinancePage";
 import { FinanceSearchSchema, type FinanceSearch } from "@/finance/financeSearch";
 import { ReportSearchSchema, type ReportSearch } from "@/reports/reportSearch";
@@ -61,6 +75,7 @@ import { InboxPage } from "@/messaging/InboxPage";
 import { InboxSearchSchema, type InboxSearch } from "@/messaging/inboxSearch";
 import { PublicWidgetPage } from "@/widget/PublicWidgetPage";
 import { AppLayout } from "./AppLayout";
+import { NotificationDetailPage } from "./NotificationDetailPage";
 import { NotFoundPage } from "./NotFoundPage";
 import { SessionErrorPage } from "./SessionErrorPage";
 
@@ -693,6 +708,7 @@ const clientNewRoute = createRoute({
 const clientRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/clients/$clientId",
+  validateSearch: z.object({ membership: MembershipIdSchema.optional().catch(undefined) }),
   params: {
     parse: ({ clientId }): { clientId: ClientId } | false => {
       const parsed = ClientIdSchema.safeParse(clientId);
@@ -703,7 +719,18 @@ const clientRoute = createRoute({
   component: function ClientRoute() {
     const { api } = clientRoute.useRouteContext();
     const { clientId } = clientRoute.useParams();
-    return <ClientDetailPage api={api} clientId={clientId} />;
+    const { membership } = clientRoute.useSearch();
+    const navigate = clientRoute.useNavigate();
+    return (
+      <ClientDetailPage
+        api={api}
+        clientId={clientId}
+        linkedMembershipId={membership}
+        onCloseLinkedMembership={() => {
+          void navigate({ search: {}, replace: true });
+        }}
+      />
+    );
   },
 });
 
@@ -768,6 +795,114 @@ const tasksRoute = createRoute({
   },
 });
 
+/** Общая проверка доступа перед показом любого экрана раздела бизнес-процессов. */
+const businessProcessesAccessRoute = createRoute({
+  getParentRoute: () => appRoute,
+  id: "businessProcessesAccess",
+  component: function BusinessProcessesAccess() {
+    const { api } = businessProcessesAccessRoute.useRouteContext();
+    const { t } = useI18n();
+    const session = useSession(api);
+    return hasPermission(session, "CAN_MANAGE_BUSINESS_PROCESSES") ? (
+      <Outlet />
+    ) : (
+      <section>
+        <PageHeader title={t("businessProcesses.title")} />
+        <p>{t("businessProcesses.noAccess")}</p>
+      </section>
+    );
+  },
+});
+
+const businessProcessesRoute = createRoute({
+  getParentRoute: () => businessProcessesAccessRoute,
+  path: "/business-processes",
+  component: function BusinessProcessesRoute() {
+    const { api } = businessProcessesRoute.useRouteContext();
+    return <BusinessProcessesPage api={api} />;
+  },
+});
+
+const businessProcessDraftRoute = createRoute({
+  getParentRoute: () => businessProcessesAccessRoute,
+  path: "/business-processes/$processId",
+  component: function BusinessProcessDraftRoute() {
+    const { api } = businessProcessDraftRoute.useRouteContext();
+    const { processId } = businessProcessDraftRoute.useParams();
+    return <BusinessProcessDraftPage api={api} processId={processId} />;
+  },
+});
+
+const businessProcessRunHistoryRoute = createRoute({
+  getParentRoute: () => businessProcessesAccessRoute,
+  path: "/business-processes/runs",
+  validateSearch: z.object({ page: z.int32().min(0).optional().catch(undefined) }),
+  component: function BusinessProcessRunHistoryRoute() {
+    const { api } = businessProcessRunHistoryRoute.useRouteContext();
+    const { page = 0 } = businessProcessRunHistoryRoute.useSearch();
+    const navigate = businessProcessRunHistoryRoute.useNavigate();
+    return (
+      <BusinessProcessRunHistoryPage
+        api={api}
+        page={page}
+        onPageChange={(next) => {
+          void navigate({ search: next === 0 ? {} : { page: next } });
+        }}
+      />
+    );
+  },
+});
+
+const businessProcessRunRoute = createRoute({
+  getParentRoute: () => businessProcessesAccessRoute,
+  path: "/business-processes/runs/$runId",
+  validateSearch: z.object({ stepId: BusinessProcessStepIdSchema.optional().catch(undefined) }),
+  params: {
+    parse: ({ runId }): { runId: BusinessProcessRunId } | false => {
+      const parsed = BusinessProcessRunIdSchema.safeParse(runId);
+      return parsed.success ? { runId: parsed.data } : false;
+    },
+    stringify: ({ runId }) => ({ runId }),
+  },
+  component: function BusinessProcessRunRoute() {
+    const { api } = businessProcessRunRoute.useRouteContext();
+    const { runId } = businessProcessRunRoute.useParams();
+    const { stepId } = businessProcessRunRoute.useSearch();
+    return <BusinessProcessRunPage api={api} runId={runId} stepId={stepId} />;
+  },
+});
+
+const notificationRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/notifications/$notificationId",
+  params: {
+    parse: ({ notificationId }): { notificationId: NotificationId } | false => {
+      const parsed = NotificationIdSchema.safeParse(notificationId);
+      return parsed.success ? { notificationId: parsed.data } : false;
+    },
+    stringify: ({ notificationId }) => ({ notificationId }),
+  },
+  component: function NotificationRoute() {
+    const { api } = notificationRoute.useRouteContext();
+    const { notificationId } = notificationRoute.useParams();
+    const router = useRouter();
+    const canGoBack = useCanGoBack();
+    return (
+      <NotificationDetailPage
+        api={api}
+        notificationId={notificationId}
+        onBack={
+          canGoBack
+            ? () => {
+                router.history.back();
+              }
+            : undefined
+        }
+      />
+    );
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   widgetRoute,
   loginRoute,
@@ -810,6 +945,13 @@ const routeTree = rootRoute.addChildren([
     clientEditRoute,
     clientVisitHistoryRoute,
     tasksRoute,
+    notificationRoute,
+    businessProcessesAccessRoute.addChildren([
+      businessProcessesRoute,
+      businessProcessDraftRoute,
+      businessProcessRunHistoryRoute,
+      businessProcessRunRoute,
+    ]),
   ]),
 ]);
 
@@ -874,6 +1016,8 @@ const staticAppPaths: Readonly<Record<StaticAppPath, true>> = {
   "/help": true,
   "/clients/new": true,
   "/tasks": true,
+  "/business-processes": true,
+  "/business-processes/runs": true,
 };
 
 /** Истина, если [path] — маршрут веб-клиента без параметров. */

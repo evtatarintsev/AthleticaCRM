@@ -24,7 +24,7 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 use crate::audit::{self, AuditAction};
-use crate::mail::employee_access_email;
+use crate::mail::{employee_access_email, enqueue};
 use crate::passwords::password_hash;
 use crate::roles::{self, Role, distinct, permission_key};
 use crate::uploads;
@@ -355,9 +355,12 @@ impl Employee {
             ..self
         };
         invited.write(ctx, tx).await?;
-        employee_access_email(&name, &email, password)
-            .schedule(tx, ctx.org_id)
-            .await?;
+        enqueue(
+            tx,
+            ctx.org_id,
+            &employee_access_email(&name, &email, password),
+        )
+        .await?;
         audit::log(
             ctx,
             tx,
@@ -619,6 +622,26 @@ pub async fn is_active(
     .fetch_optional(tx)
     .await?;
     Ok(found.is_some())
+}
+
+/// Проверяет действующий доступ сотрудника [id] в организации [actor] и удерживает
+/// строку активного сотрудника от изменения до конца транзакции [tx].
+pub(crate) async fn lock_active(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    id: EmployeeId,
+) -> Result<bool, AppError> {
+    let active = sqlx::query_scalar(&format!(
+        "SELECT TRUE FROM employees e
+          WHERE e.id = $1 AND e.org_id = $2 AND {}
+          FOR SHARE",
+        crate::auth::EMPLOYEE_ACTIVE_SQL
+    ))
+    .bind(id)
+    .bind(actor.org_id())
+    .fetch_optional(tx)
+    .await?;
+    Ok(active.unwrap_or(false))
 }
 
 /// Филиалы выборочного доступа [access] из организации [ctx] (`BRANCH_NOT_FOUND`, если какого-то нет);

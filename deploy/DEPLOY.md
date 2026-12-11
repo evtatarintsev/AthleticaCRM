@@ -215,6 +215,174 @@ Change visibility), иначе `pull` получит `denied` и деплой у
 Скрипт заполняет их сам, если установлен и авторизован `gh` (`gh auth login`).
 Иначе он печатает таблицу значений и ссылку на страницу секретов.
 
+### Разовый ручной выпуск бизнес-процессов
+
+Сначала отрепетируйте выпуск и откат на [изолированном стенде](#репетиция-на-изолированном-стенде).
+Перенос старых настроек реакции на истечение и истории процессов не требуется.
+
+1. Дождитесь завершения предыдущих автодеплоев. В релизном коммите под `jobs.deploy` в
+   `.github/workflows/docker.yml` добавьте `if: ${{ false }}`. Проверьте в Actions для SHA релиза,
+   что `deploy` имеет статус `skipped`, а сборки `server`, `frontend` и `cabinet` завершились успешно.
+   На время ручного выпуска приостановите другие push в `master` и ручные выкатки.
+2. На целевом хосте запишите ID образов действующих контейнеров `server` и `frontend`
+   (`docker inspect --format '{{.Image}}' <container-id>`), а по этим ID найдите их registry digest
+   (`docker image inspect --format '{{json .RepoDigests}}' <image-id>`). Для новой пары возьмите
+   digests двух образов по `sha-<короткий SHA релизного коммита>`. Сохраните два Compose-оверлея
+   `release-old.yaml` и `release-new.yaml` с точными ссылками. Пример структуры для каждой пары:
+
+   ```yaml
+   services:
+     server:
+       image: ghcr.io/<repo>/server@sha256:<digest>
+     frontend:
+       image: ghcr.io/<repo>/frontend@sha256:<digest>
+   ```
+
+   Если старый образ собран локально и у него нет registry digest, сохраните его под уникальным
+   локальным тегом из записанного ID и сделайте `docker save` пары. Проверьте `config --images`,
+   наличие обеих пар на хосте и соответствие старых образов контейнерам. Для новой пары выполните
+   `pull server frontend` с новым оверлеем до окна обслуживания. Теги `latest` меняются при сборке
+   релиза, поэтому команды переключения ниже используют `--pull never`.
+3. Закройте внешний доступ ко всем хостам nginx на 80/443, включая вебхуки, сохранив приватный
+   маршрут для проверки. Блокировка должна действовать и для портов, опубликованных Docker.
+   Убедитесь с внешней точки, что приложение недоступно. Запускайте команды из каталога
+   действующего Compose-проекта, с его `.env` и прежним именем проекта.
+
+   ```bash
+   old() { docker compose -f docker-compose.prod.yaml -f release-old.yaml "$@"; }
+   new() { docker compose -f docker-compose.prod.yaml -f release-new.yaml "$@"; }
+
+   old stop nginx server frontend
+   old ps -a nginx server frontend
+   ```
+
+   Продолжайте только когда контейнеры остановлены и больше нет экземпляров сервера с доступом к
+   этой БД. Остановка `server` останавливает и его календарный воркер, исполнитель и почтовый воркер.
+   Снимите резервную копию БД. Сохраните список версий и контрольных сумм `_sqlx_migrations`
+   и проверьте читаемость архива. Задайте абсолютный путь `backup_dir` к существующему закрытому
+   каталогу для копии. При ошибке любой команды сохраняйте блокировку доступа и остановите переключение.
+
+   ```bash
+   umask 077
+   migration_log() {
+     "$1" exec -T postgres sh -ec 'psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+       -c "SELECT version, success, checksum FROM _sqlx_migrations ORDER BY version"'
+   }
+   migration_log old > "$backup_dir/pre-release-migrations.txt"
+   old exec -T postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$backup_dir/pre-release.dump"
+   old exec -T postgres pg_restore --exit-on-error --file=/dev/null < "$backup_dir/pre-release.dump"
+   ```
+
+4. Запустите новый сервер при закрытом доступе. `serve` применяет миграции до запуска воркеров.
+   Проверьте журнал `server` до сообщения `Слушаю порт`, версии миграций и устойчивый старт контейнера.
+   Поднимите новую CRM и nginx, сохраняя блокировку внешнего доступа. БД, хранилище и `cabinet`
+   остаются запущенными. Флаг `--no-deps` ограничивает запуск указанным сервисом.
+
+   ```bash
+   new up -d --no-deps --pull never server
+   new logs --tail=100 server
+   new up -d --no-deps --pull never frontend
+   new up -d --no-deps --pull never nginx
+   ```
+
+   Проверьте ID обоих запущенных образов, вход в CRM и ответ API через приватный маршрут. На
+   стенде проверьте историю запуска и ожидаемый результат истечения тестового абонемента.
+   После проверки откройте доступ и убедитесь, что CRM и API отвечают извне. Только после
+   успешного переключения верните штатный `deploy` отдельным коммитом, удалив `if: ${{ false }}`.
+
+#### Откат до открытия доступа
+
+Оставьте внешний доступ закрытым. Перед восстановлением проверьте имя Compose-проекта и целевую
+БД. Блок ниже останавливает новую пару и nginx, требует, чтобы контейнер `server` вместе с
+почтовым воркером завершился, и проверяет чтение всего архива до удаления БД.
+
+```bash
+(
+  if ! new stop nginx server frontend ||
+     ! server_state=$(new ps -a --format '{{.State}}' server) ||
+     [ "$server_state" != exited ]; then
+    printf '%s\n' 'Откат прерван: новый server не подтверждён как остановленный.' >&2
+    exit 1
+  fi
+
+  test -s "$backup_dir/pre-release.dump" &&
+  old exec -T postgres pg_restore --exit-on-error --file=/dev/null < "$backup_dir/pre-release.dump" &&
+  old exec -T postgres sh -ec '
+    dropdb --force -U "$POSTGRES_USER" "$POSTGRES_DB"
+    pg_restore --create --exit-on-error -U "$POSTGRES_USER" -d postgres
+  ' < "$backup_dir/pre-release.dump" &&
+  migration_log old > "$backup_dir/restored-migrations.txt" &&
+  cmp "$backup_dir/pre-release-migrations.txt" "$backup_dir/restored-migrations.txt"
+)
+```
+
+Продолжайте только после успешного восстановления и сверки `_sqlx_migrations` с предрелизным
+списком. Запустите закреплённый старый `server`, подтвердите успешный старт на восстановленной
+схеме, затем поднимите старый `frontend` и `nginx` теми же командами `up` через `old`. Проверьте
+вход и предрелизные данные через приватный маршрут и только после этого откройте доступ.
+Оставьте `deploy` отключённым до успешного выпуска. На одноразовом стенде вместо восстановления
+можно пересоздать тома его Compose-проекта и поднять старую пару с чистой прежней схемой.
+
+Дамп возвращает БД к моменту остановки старого сервера. Он не возвращает отправленные письма
+и не сохраняет записи, сделанные после копирования. Если после открытия доступа появились
+реальные данные, исправляющий выпуск вперёд позволяет их сохранить.
+
+#### Репетиция на изолированном стенде
+
+Из корня репозитория подготовьте локальные старые и новые образы `server`/`frontend` и образ
+`cabinet` для всей репетиции. Для старой пары возьмите одну предрелизную ревизию, для новой —
+один снимок релизной рабочей копии. Запишите ID образов и присвойте им отдельные локальные теги
+для репетиции. Зафиксируйте их в аргументах функций ниже. Перед первым стартом убедитесь, что
+проекта `athletica-release-rehearsal-104` ещё нет в Docker Desktop. Выполните `e2e/stand/certs.sh`
+после завершения параллельного E2E-прогона, с которым этот скрипт делит каталог сертификатов.
+На чистой копии до запуска контейнеров установите зависимости Playwright на хосте командой
+`(cd e2e && npm ci --no-audit --no-fund)`. Изолированный раннер использует готовый `e2e/node_modules`.
+
+```bash
+stand() {
+  local server_image="$1" frontend_image="$2"
+  shift 2
+  env -i PATH="$PATH" \
+    REHEARSAL_SERVER_IMAGE="$server_image" REHEARSAL_FRONTEND_IMAGE="$frontend_image" \
+    REHEARSAL_CABINET_IMAGE=athletica-cabinet:rehearsal-104 \
+    docker --config "$HOME/.docker" --context desktop-linux compose \
+      -p athletica-release-rehearsal-104 --env-file e2e/stand/e2e.env \
+      -f deploy/docker-compose.prod.yaml -f e2e/stand/docker-compose.e2e.yaml \
+      -f deploy/docker-compose.release-rehearsal.yaml "$@"
+}
+old() { stand athletica-server:rehearsal-104-old athletica-frontend:rehearsal-104-old "$@"; }
+new() { stand athletica-server:rehearsal-104-new athletica-frontend:rehearsal-104-new "$@"; }
+```
+
+1. Для обеих пар проверьте итоговый `config`. У nginx и остальных сервисов нет опубликованных
+   портов, сеть `default` внутренняя, тома принадлежат отдельному проекту, SMTP указывает на
+   Mailpit, а внешние провайдеры — на WireMock. Проверьте соответствие тегов записанным ID.
+   Заранее загрузите отсутствующие образы зависимостей. Команды `up` запускайте с `--pull never`.
+2. Поднимите старую пару и зависимости (`old up -d --pull never nginx`), заведите синтетическую
+   организацию, проверьте её вход и сохраните журнал миграций. Закройте тестовый вход через nginx,
+   остановите старый сервер и снимите дамп. Используйте отдельный временный каталог для дампа
+   и журнала вне общей рабочей копии. Затем повторите переключение из инструкции выше.
+   Приватную проверку выполните из контейнера в сети стенда, например
+   `new run --rm --no-deps --pull never --entrypoint curl playwright -kfsS https://app.e2e.test/`.
+   Прогон сценариев `time` проверяет истечение с `setClock`, `runJob(request, "memberships")`
+   и `drain`, историю запуска и письмо в Mailpit. Браузерный прогон проверяет работу редактора
+   и истории через новую CRM. Открытие доступа в репетиции означает возобновление тестового входа
+   внутри сети.
+
+   ```bash
+   new run --rm --no-deps --pull never playwright --project time --workers 1 \
+     --reporter line --output /tmp/rehearsal-time-results scenarios/time/processes.time.spec.ts
+   new run --rm --no-deps --pull never playwright --project ui --workers 1 \
+     --reporter line --output /tmp/rehearsal-ui-results tests/business-processes.spec.ts
+   ```
+
+3. До открытия тестового доступа имитируйте отказ после миграций, например остановкой
+   `frontend` перед проверкой входа. Зафиксируйте число писем в Mailpit после остановки нового
+   `server` и убедитесь, что до запуска старого сервера новых писем нет. Восстановите дамп.
+   Сверьте версии и контрольные суммы миграций с предрелизными, проверьте вход и данные старой
+   пары. Повторите переключение до открытия тестового доступа, чтобы проверить успешную ветку.
+   Зафиксируйте результаты обеих веток и удалите только ресурсы репетиции командой `old down -v`.
+
 ---
 
 ## 5. Переезд на другой сервер

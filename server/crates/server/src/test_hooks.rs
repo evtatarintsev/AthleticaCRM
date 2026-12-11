@@ -254,10 +254,13 @@ mod tests {
         let db = athletica_core::testing::TestDb::new().await.unwrap();
         let org = db.ctx().await.unwrap().org_id;
         let mut conn = db.pool.acquire().await.unwrap();
-        domain::mail::employee_access_email("Анна", "anna@example.com", "pw")
-            .schedule(&mut conn, org)
-            .await
-            .unwrap();
+        domain::mail::enqueue(
+            &mut conn,
+            org,
+            &domain::mail::employee_access_email("Анна", "anna@example.com", "pw"),
+        )
+        .await
+        .unwrap();
         let config =
             Config::from_lookup(|name| (name == "E2E_TEST_HOOKS_TOKEN").then(|| "secret".into()))
                 .unwrap();
@@ -291,7 +294,6 @@ mod tests {
 
         let f = MembershipFixture::new().await.unwrap();
         let issue = Issue {
-            close_mode: athletica_core::enums::CloseMode::OnExpiry,
             issued_on: date(2099, 1, 1),
             ..Issue::default()
         };
@@ -308,20 +310,28 @@ mod tests {
         let ok = (StatusCode::OK, String::new());
         let body = |job: &str| format!(r#"{{"job":"{job}"}}"#);
         let path = "/api/test/jobs/run";
+        let expiration_reported = || {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT expiration_reported_at IS NOT NULL FROM memberships WHERE id = $1",
+            )
+            .bind(id)
+            .fetch_one(&f.db.pool)
+        };
 
         set(&state, Some("secret"), r#"{"now":"2099-01-31T12:00:00Z"}"#).await;
         assert_eq!(
             post_hook(&state, path, Some("secret"), &body("memberships")).await,
             ok
         );
-        assert!(matches!(f.reload(id).await.unwrap(), Membership::Active(_)));
+        assert!(!expiration_reported().await.unwrap());
 
         set(&state, Some("secret"), r#"{"now":"2099-02-01T12:00:00Z"}"#).await;
         assert_eq!(
             post_hook(&state, path, Some("secret"), &body("memberships")).await,
             ok
         );
-        assert!(matches!(f.reload(id).await.unwrap(), Membership::Closed(_)));
+        assert!(expiration_reported().await.unwrap());
+        assert!(matches!(f.reload(id).await.unwrap(), Membership::Active(_)));
 
         for job in ["overdue-journals", "schedule-sync"] {
             assert_eq!(

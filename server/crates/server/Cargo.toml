@@ -27,7 +27,9 @@ indexmap.workspace = true
 jiff.workspace = true
 jiff-sqlx.workspace = true
 jsonwebtoken.workspace = true
-lettre.workspace = true
+# TLS — rustls с aws-lc-rs и системными корнями, как у reqwest; без пула соединений.
+# hostname — имя машины в EHLO, как у Jakarta Mail.
+lettre = { workspace = true, features = ["smtp-transport", "hostname", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 object_store.workspace = true
 percent-encoding.workspace = true
 reqwest.workspace = true

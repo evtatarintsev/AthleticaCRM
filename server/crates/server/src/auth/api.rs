@@ -294,6 +294,7 @@ impl AuthApi for AppState {
             ip.as_deref(),
             system_now(),
             &self.crm_public_url,
+            &*self.clock,
         )
         .await?;
         if self.demo {

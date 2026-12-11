@@ -8,6 +8,7 @@ pub mod attendance_labels;
 pub mod audit;
 pub mod auth;
 pub mod branches;
+pub mod business_processes;
 pub mod cash_accounts;
 pub mod cash_articles;
 pub mod channels;

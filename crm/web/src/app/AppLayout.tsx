@@ -36,6 +36,7 @@ export function AppLayout({ api, onLogout }: { api: ApiClient; onLogout: () => P
           badges={badges}
           canViewFinance={me.permissions.includes("CAN_VIEW_FINANCE")}
           canViewReports={me.permissions.includes("CAN_VIEW_REPORTS")}
+          canManageBusinessProcesses={me.permissions.includes("CAN_MANAGE_BUSINESS_PROCESSES")}
         />
         <ProductMark />
       </aside>
@@ -60,6 +61,9 @@ export function AppLayout({ api, onLogout }: { api: ApiClient; onLogout: () => P
               <Navigation
                 canViewFinance={me.permissions.includes("CAN_VIEW_FINANCE")}
                 canViewReports={me.permissions.includes("CAN_VIEW_REPORTS")}
+                canManageBusinessProcesses={me.permissions.includes(
+                  "CAN_MANAGE_BUSINESS_PROCESSES",
+                )}
                 badges={badges}
                 onNavigate={() => {
                   setMenuOpen(false);

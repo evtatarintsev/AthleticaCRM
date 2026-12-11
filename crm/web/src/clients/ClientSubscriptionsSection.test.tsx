@@ -60,6 +60,22 @@ function subscriptionsServer(
 }
 
 describe("абонементы клиента", () => {
+  it("открывает указанный в адресе абонемент и убирает параметр при закрытии", async () => {
+    const membership = testMembership({
+      name: "Связанный абонемент",
+      state: activeState("2026-10-01", "2026-10-31"),
+    });
+    const api = subscriptionsServer(dana, [membership]);
+    const { history } = openApp(`/clients/${dana.id}?membership=${membership.id}`, api.fetch);
+
+    const panel = await screen.findByRole("dialog", { name: membership.name });
+    await userEvent.setup().click(within(panel).getByRole("button", { name: ru["action.close"] }));
+    await waitFor(() => {
+      expect(history.location.href).toBe(`/clients/${dana.id}`);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
   it("выдаёт индивидуальный абонемент и показывает его в истории", async () => {
     const api = subscriptionsServer(dana);
     openApp(`/clients/${dana.id}?tab=memberships`, api.fetch);

@@ -1,6 +1,7 @@
 import {
   CalendarDaysIcon,
   ChartColumnIcon,
+  WorkflowIcon,
   WalletIcon,
   CheckSquareIcon,
   HomeIcon,
@@ -24,7 +25,8 @@ export type SectionId =
   | "tasks"
   | "settings"
   | "finance"
-  | "reports";
+  | "reports"
+  | "businessProcesses";
 
 /** Пункт основной навигации. */
 export interface Section {
@@ -49,6 +51,12 @@ export const sections: readonly Section[] = [
   { id: "tasks", path: "/tasks", label: "nav.tasks", icon: CheckSquareIcon },
   { id: "finance", path: "/finance", label: "nav.finance", icon: WalletIcon },
   { id: "reports", path: "/reports", label: "nav.reports", icon: ChartColumnIcon },
+  {
+    id: "businessProcesses",
+    path: "/business-processes",
+    label: "nav.businessProcesses",
+    icon: WorkflowIcon,
+  },
   { id: "settings", path: "/settings", label: "nav.settings", icon: SettingsIcon },
 ];
 

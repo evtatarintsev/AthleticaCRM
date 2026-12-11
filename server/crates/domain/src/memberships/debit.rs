@@ -17,13 +17,13 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff_sqlx::ToSqlx;
 use serde_json::{Value, json};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::rules::error;
 use super::{
-    ActiveMembership, ClosedMembership, Membership, by_id, debit_candidate, debit_conflict,
-    record_event, require_transition,
+    Activation, ActiveMembership, ClosedMembership, Membership, by_id, debit_candidate,
+    debit_conflict, record_event, require_transition,
 };
 use crate::attendance::{Participation, lock_participation};
 
@@ -102,7 +102,7 @@ impl Membership {
             Self::Active(active) => {
                 if active.freeze_at(today).is_some_and(|it| it.covers(day)) {
                     active
-                        .unfreeze(actor, tx, day, UnfreezeReason::Visit)
+                        .unfreeze(actor, tx, day, today, UnfreezeReason::Visit)
                         .await?
                 } else {
                     active
@@ -376,11 +376,12 @@ pub async fn repay_debt(
 /// Сверяет списание за участие клиента [client_id] в занятии [session_id] с журналом в транзакции фоновой сверки
 /// (`DebitReconciliation.reconcileParticipation` без уведомления «к закрытию» и задачи «Проверить клиента» — их
 /// добавляет обработчик `server::workers::memberships`): блокирует участие, при «не должно» возвращает действующее списание, при
-/// «должно, но нет» подбирает абонемент на сегодняшнюю дату [today] и списывает. `None` — списания не было
+/// «должно, но нет» подбирает абонемент на сегодняшнюю дату [today] и списывает. При поздней активации первым
+/// посещением публикует истечение в [tx], если абонемент после списания активен. `None` — списания не было
 /// (нормальный исход: занятие остаётся неоплаченным).
 pub async fn reconcile_debit(
     actor: Actor<'_>,
-    tx: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     session_id: SessionId,
     client_id: ClientId,
     today: Date,
@@ -429,9 +430,16 @@ pub async fn reconcile_debit(
         return Ok(None);
     };
     let activated = matches!(membership, Membership::Inactive(_));
+    let first_visit =
+        activated && matches!(membership.terms().activation, Activation::OnFirstVisit(_));
     let membership = membership
         .apply_attendance_debit(actor, tx, &participation, today)
         .await?;
+    if first_visit && let Membership::Active(active) = &membership {
+        active
+            .report_expiration_if_due(actor, tx, today, now)
+            .await?;
+    }
     Ok(Some(AppliedDebit {
         membership,
         activated,

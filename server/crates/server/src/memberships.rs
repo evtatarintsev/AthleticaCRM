@@ -411,6 +411,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn issue_contract_rejects_on_expiry_close_mode() {
+        let request = issue_request(ClientId::generate(), GroupId::generate(), None);
+        let mut body = serde_json::to_value(request).unwrap();
+        for mode in ["MANUAL", "ON_LAST_SESSION"] {
+            body["closeMode"] = serde_json::json!(mode);
+            assert!(api::support::from_json::<IssueMembershipRequest>(body.clone()).is_ok());
+        }
+        body["closeMode"] = serde_json::json!("ON_EXPIRY");
+        assert!(matches!(
+            api::support::from_json::<IssueMembershipRequest>(body),
+            Err(AppError::InvalidRequest(_))
+        ));
+    }
+
     #[tokio::test]
     async fn issue_with_payment_then_list_history_and_unpaid_sessions() {
         let f = MembershipFixture::new().await.unwrap();

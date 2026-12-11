@@ -1,8 +1,12 @@
+import { businessProcessesRu } from "./businessProcesses.ru";
+
 /**
  * Русский словарь — источник ключей и параметров сообщений.
  * Остальные словари объявляются как `Messages<typeof ru>`.
  */
 export const ru = {
+  ...businessProcessesRu,
+
   "finance.clearClient": "Сбросить клиента",
   "finance.counterpartyEmployee": "Контрагент — сотрудник",
 
@@ -392,6 +396,7 @@ export const ru = {
   "notifications.markRead": "Отметить как прочитанное",
   "notifications.empty": "Нет уведомлений",
   "notifications.loadError": "Не удалось загрузить уведомления",
+  "notifications.unavailable": "Уведомление недоступно",
   "notifications.unread": "Не прочитано",
 
   "action.add": "Добавить",
@@ -544,6 +549,10 @@ export const ru = {
   "permission.CAN_MANAGE_CLIENT_APP.name": "Может управлять клиентским кабинетом",
   "permission.CAN_MANAGE_CLIENT_APP.description":
     "Сотрудник сможет включать клиентский кабинет и приглашать в него всех клиентов сразу",
+  "permission.CAN_MANAGE_BUSINESS_PROCESSES.label": "Управление бизнес-процессами",
+  "permission.CAN_MANAGE_BUSINESS_PROCESSES.name": "Может управлять бизнес-процессами",
+  "permission.CAN_MANAGE_BUSINESS_PROCESSES.description":
+    "Сотрудник сможет настраивать, публиковать и отключать бизнес-процессы организации, просматривать историю и повторять неудавшиеся шаги",
   "permission.CAN_MANAGE_TASKS.label": "Управление задачами",
   "permission.CAN_MANAGE_TASKS.name": "Может управлять задачами",
   "permission.CAN_MANAGE_TASKS.description":
@@ -1028,6 +1037,8 @@ export const ru = {
   "clients.issue.activationDeadlineHint":
     "Если клиент не придёт до этой даты, абонемент активируется сам",
   "clients.issue.closeMode": "Закрытие",
+  "clients.issue.closeModeHint":
+    "Режим закрытия применяется, когда заканчиваются занятия. Что происходит по истечении срока, определяет бизнес-процесс организации.",
   "membership.phase.inactive": "Не активирован",
   "membership.phase.closePending": "К закрытию",
   "membership.phase.closed": "Закрыт",
@@ -1044,6 +1055,7 @@ export const ru = {
   "membership.activationReason.FIRST_VISIT": "первым посещением",
   "membership.closeReason.MANUAL": "вручную",
   "membership.closeReason.LAST_SESSION": "последним списанием",
+  "membership.closeReason.BUSINESS_PROCESS": "бизнес-процессом",
   "membership.closeReason.EXPIRY": "по сроку",
   "membership.activatesOn": "Активируется {date}",
   "membership.firstVisitUntil": "При первом посещении, не позже {date}",
@@ -1061,6 +1073,7 @@ export const ru = {
   "membership.durationOnly": "{duration} с даты активации",
   "membership.history": "История",
   "membership.history.system": "Система",
+  "membership.history.openProcessStep": "Открыть шаг бизнес-процесса",
   "membership.history.issued": "Выдан: активация «{activation}», закрытие «{close}»",
   "membership.history.activated": "Активирован {reason}: {from} — {to}",
   "membership.history.closeNotified": "Отправлено уведомление «к закрытию»",

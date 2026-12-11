@@ -11,16 +11,18 @@ use athletica_core::errors::{AppError, OnViolation};
 use athletica_core::ids::{ClientId, EmployeeId, OrgId, TaskId, UploadId};
 use athletica_core::permissions::UserPermission;
 use athletica_core::values::NonBlankName;
+use i18n::business_processes::EMPLOYEE_RECIPIENT_UNAVAILABLE;
 use i18n::clients::CLIENT_NOT_FOUND;
+use i18n::org::ORG_NOT_FOUND;
 use i18n::tasks::{
-    TASK_ALREADY_EXISTS, TASK_CLIENT_NOT_FOUND, TASK_NOT_FOUND, TASK_UPLOAD_NOT_FOUND,
-    task_already_assigned, task_permission_denied,
+    TASK_ALREADY_EXISTS, TASK_CLIENT_NOT_FOUND, TASK_DUE_DATE_OUT_OF_RANGE, TASK_NOT_FOUND,
+    TASK_UPLOAD_NOT_FOUND, task_already_assigned, task_permission_denied,
 };
-use jiff::Timestamp;
+use jiff::{Span, Timestamp, tz::TimeZone};
 use jiff_sqlx::ToSqlx;
 use sqlx::PgConnection;
 
-use crate::uploads;
+use crate::{employees, uploads};
 
 /// Состояние задачи; момент завершения есть только у завершённой.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +73,21 @@ pub struct TaskFields {
     pub due_date: Option<Timestamp>,
     /// Конец срока выполнения.
     pub due_date_end: Option<Timestamp>,
+}
+
+/// Данные новой системной задачи, связанной с клиентом.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemTaskFields {
+    /// Заголовок.
+    pub title: NonBlankName,
+    /// Описание.
+    pub description: String,
+    /// Клиент организации.
+    pub client_id: ClientId,
+    /// Выбранный исполнитель; `None` оставляет задачу свободной.
+    pub assignee_id: Option<EmployeeId>,
+    /// Срок в календарных днях от создания в часовом поясе организации.
+    pub due_in_days: Option<u32>,
 }
 
 /// Задача организации.
@@ -334,6 +351,92 @@ pub async fn create(
     fields: TaskFields,
     now: Timestamp,
 ) -> Result<Task, AppError> {
+    insert(actor, tx, id, fields, None, now).await
+}
+
+/// Создаёт для системы [actor] задачу [id] с клиентом из [fields]. Назначенный сотрудник
+/// должен иметь действующий доступ в той же организации. Вызывать в транзакции [tx],
+/// которая удерживает блокировку сотрудника до фиксации задачи.
+pub async fn create_by_system(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    id: TaskId,
+    fields: SystemTaskFields,
+    now: Timestamp,
+) -> Result<Task, AppError> {
+    athletica_core::ensure!(
+        matches!(actor, Actor::System(_)),
+        "PERMISSION_DENIED",
+        "Системную задачу может создать только система"
+    );
+    if let Some(assignee_id) = fields.assignee_id {
+        athletica_core::ensure!(
+            employees::lock_active(actor, tx, assignee_id).await?,
+            "BUSINESS_PROCESS_RECIPIENT_UNAVAILABLE",
+            EMPLOYEE_RECIPIENT_UNAVAILABLE.get(actor.lang())
+        );
+    }
+    let due_date = system_task_due_date(actor, tx, now, fields.due_in_days).await?;
+    let task_fields = TaskFields {
+        title: fields.title,
+        description: fields.description,
+        client_id: Some(fields.client_id),
+        due_date,
+        due_date_end: None,
+    };
+    insert(actor, tx, id, task_fields, fields.assignee_id, now).await
+}
+
+/// Вычисляет срок системной задачи по правилам календаря организации.
+pub(crate) async fn system_task_due_date(
+    actor: Actor<'_>,
+    conn: &mut PgConnection,
+    now: Timestamp,
+    due_in_days: Option<u32>,
+) -> Result<Option<Timestamp>, AppError> {
+    match due_in_days {
+        None => Ok(None),
+        Some(0) => Ok(Some(now)),
+        Some(days) => Ok(Some(calendar_due_date(actor, conn, now, days).await?)),
+    }
+}
+
+/// Прибавляет [days] календарных дней к местному времени [now] организации [actor].
+async fn calendar_due_date(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    now: Timestamp,
+    days: u32,
+) -> Result<Timestamp, AppError> {
+    let timezone: Option<String> =
+        sqlx::query_scalar("SELECT timezone FROM organizations WHERE id = $1")
+            .bind(actor.org_id())
+            .fetch_optional(tx)
+            .await?;
+    let timezone =
+        athletica_core::ensure_some!(timezone, "ORG_NOT_FOUND", ORG_NOT_FOUND.get(actor.lang()));
+    let timezone = TimeZone::get(&timezone).map_err(|error| AppError::Internal(error.into()))?;
+    Span::new()
+        .try_days(days)
+        .and_then(|span| now.to_zoned(timezone).checked_add(span))
+        .map(|due| due.timestamp())
+        .map_err(|_| {
+            AppError::domain(
+                "TASK_DUE_DATE_OUT_OF_RANGE",
+                TASK_DUE_DATE_OUT_OF_RANGE.get(actor.lang()),
+            )
+        })
+}
+
+/// Записывает новую задачу с выбранным автором и уже проверенным исполнителем.
+async fn insert(
+    actor: Actor<'_>,
+    tx: &mut PgConnection,
+    id: TaskId,
+    fields: TaskFields,
+    assignee_id: Option<EmployeeId>,
+    now: Timestamp,
+) -> Result<Task, AppError> {
     let org_id = actor.org_id();
     if let Some(client_id) = fields.client_id {
         athletica_core::ensure!(
@@ -346,11 +449,12 @@ pub async fn create(
     sqlx::query(
         "INSERT INTO tasks (id, org_id, created_by, assignee_id, client_id, title, description,
                             status, due_date, due_date_end, created_at, updated_at)
-         VALUES ($1, $2, $3, NULL, $4, $5, $6, 'PENDING', $7, $8, $9, $9)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8, $9, $10, $10)",
     )
     .bind(id)
     .bind(org_id)
     .bind(created_by)
+    .bind(assignee_id)
     .bind(fields.client_id)
     .bind(fields.title.as_str())
     .bind(&fields.description)
@@ -366,7 +470,7 @@ pub async fn create(
         id,
         org_id,
         created_by,
-        assignee_id: None,
+        assignee_id,
         client_id: fields.client_id,
         title: fields.title.into(),
         description: fields.description,
@@ -507,6 +611,7 @@ pub async fn complete_by_system(
 mod tests {
     use std::collections::HashSet;
     use std::sync::Arc;
+    use std::time::Duration;
 
     use athletica_core::auth::{EmployeePermissions, SystemCtx};
     use athletica_core::ids::UserId;
@@ -516,6 +621,10 @@ mod tests {
     use tokio::sync::Barrier;
 
     use super::*;
+    use crate::business_processes::context::MembershipContext;
+    use crate::business_processes::nodes::{TaskAssignee, TextFragment};
+    use crate::business_processes::preparation::prepare_task;
+    use crate::testing::{Issue, MembershipFixture};
 
     const NOW: Timestamp = Timestamp::constant(1_790_000_000, 0);
 
@@ -664,6 +773,207 @@ mod tests {
 
     fn code<T: std::fmt::Debug>(result: Result<T, AppError>) -> String {
         result.unwrap_err().code().to_owned()
+    }
+
+    #[tokio::test]
+    async fn system_task_uses_selected_assignee_and_calendar_deadline() -> anyhow::Result<()> {
+        let f = MembershipFixture::new().await?;
+        let client_id = f.client().await?;
+        let membership_id = f.issue(client_id, Issue::default()).await?.terms().id;
+        let selected = colleague(&f.db, f.ctx.org_id, HashSet::new()).await;
+        sqlx::query("UPDATE organizations SET timezone = 'Europe/Berlin' WHERE id = $1")
+            .bind(f.ctx.org_id)
+            .execute(&f.db.pool)
+            .await?;
+        let now: Timestamp = "2026-03-28T11:00:00Z".parse()?;
+        let tomorrow: Timestamp = "2026-03-29T10:00:00Z".parse()?;
+        let actor = Actor::System(&f.system);
+        let mut tx = f.db.pool.begin().await?;
+        let context = MembershipContext::load(
+            actor,
+            &mut tx,
+            membership_id,
+            jiff::civil::date(2026, 3, 28),
+        )
+        .await?;
+        let title = [TextFragment::Text {
+            text: "Позвонить".into(),
+        }];
+        let assignments = [
+            (TaskAssignee::Unassigned, None),
+            (
+                TaskAssignee::Employee {
+                    employee_id: selected.employee.id,
+                },
+                Some(selected.employee.id),
+            ),
+            (TaskAssignee::Issuer, Some(f.ctx.employee.id)),
+        ];
+        let mut created = Vec::new();
+        for (assignee, assignee_id) in assignments {
+            for (days, deadline) in [
+                (None, None),
+                (Some(0), Some(now)),
+                (Some(1), Some(tomorrow)),
+            ] {
+                let fields = prepare_task(&context, &mut tx, &title, &[], days, assignee).await?;
+                let task =
+                    create_by_system(actor, &mut tx, TaskId::generate(), fields, now).await?;
+                assert_eq!(task.created_by(), None);
+                assert_eq!(task.client_id(), Some(client_id));
+                assert_eq!(task.assignee_id(), assignee_id);
+                assert_eq!(task.due_date, deadline);
+                assert_eq!(task.due_date_end, None);
+                assert_eq!(task.state(), TaskState::Pending);
+                created.push(task);
+            }
+        }
+        tx.commit().await?;
+        let stranger = f.db.ctx().await?;
+        let mut conn = f.db.pool.acquire().await?;
+        for task in created {
+            assert_eq!(by_id(&f.ctx, &mut conn, task.id()).await?, task);
+            assert_eq!(
+                code(by_id(&stranger, &mut conn, task.id()).await),
+                "TASK_NOT_FOUND"
+            );
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn system_task_rejects_unavailable_assignees_foreign_clients_and_employee_actor() {
+        let f = Fixture::new().await;
+        let stranger = f.db.ctx().await.unwrap();
+        f.db.insert_employee(&stranger).await.unwrap();
+        let blocked = colleague(&f.db, f.ctx.org_id, HashSet::new()).await;
+        let without_login = colleague(&f.db, f.ctx.org_id, HashSet::new()).await;
+        sqlx::query("UPDATE employees SET blocked_at = $1 WHERE id = $2")
+            .bind(NOW.to_sqlx())
+            .bind(blocked.employee.id)
+            .execute(&f.db.pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE employees SET user_id = NULL WHERE id = $1")
+            .bind(without_login.employee.id)
+            .execute(&f.db.pool)
+            .await
+            .unwrap();
+        let client_id = f.client(f.ctx.org_id).await;
+        let foreign_client = f.client(stranger.org_id).await;
+        let system = SystemCtx {
+            org_id: f.ctx.org_id,
+            currency: f.ctx.currency,
+        };
+        let actor = Actor::System(&system);
+        let fields = SystemTaskFields {
+            title: fields(None).title,
+            description: String::new(),
+            client_id,
+            assignee_id: None,
+            due_in_days: None,
+        };
+        let mut tx = f.db.pool.begin().await.unwrap();
+        let id = TaskId::generate();
+        for assignee in [
+            blocked.employee.id,
+            without_login.employee.id,
+            stranger.employee.id,
+            EmployeeId::generate(),
+        ] {
+            let fields = SystemTaskFields {
+                assignee_id: Some(assignee),
+                ..fields.clone()
+            };
+            assert_eq!(
+                code(create_by_system(actor, &mut tx, id, fields, NOW).await),
+                "BUSINESS_PROCESS_RECIPIENT_UNAVAILABLE"
+            );
+        }
+        let foreign = SystemTaskFields {
+            client_id: foreign_client,
+            ..fields.clone()
+        };
+        assert_eq!(
+            code(create_by_system(actor, &mut tx, id, foreign, NOW).await),
+            "CLIENT_NOT_FOUND"
+        );
+        let huge = SystemTaskFields {
+            due_in_days: Some(u32::MAX),
+            ..fields.clone()
+        };
+        assert_eq!(
+            code(create_by_system(actor, &mut tx, id, huge, NOW).await),
+            "TASK_DUE_DATE_OUT_OF_RANGE"
+        );
+        assert_eq!(
+            code(create_by_system(Actor::Employee(&f.manager), &mut tx, id, fields, NOW).await),
+            "PERMISSION_DENIED"
+        );
+        tx.commit().await.unwrap();
+        assert_eq!(f.count("SELECT COUNT(*) FROM tasks").await, 0);
+    }
+
+    #[tokio::test]
+    async fn system_task_rejects_assignee_when_concurrent_block_commits_first() {
+        let f = Fixture::new().await;
+        let system = SystemCtx {
+            org_id: f.ctx.org_id,
+            currency: f.ctx.currency,
+        };
+        let fields = SystemTaskFields {
+            title: fields(None).title,
+            description: String::new(),
+            client_id: f.client(f.ctx.org_id).await,
+            assignee_id: Some(f.other.employee.id),
+            due_in_days: None,
+        };
+        let mut block_tx = f.db.pool.begin().await.unwrap();
+        sqlx::query("UPDATE employees SET blocked_at = $1 WHERE id = $2")
+            .bind(NOW.to_sqlx())
+            .bind(f.other.employee.id)
+            .execute(&mut *block_tx)
+            .await
+            .unwrap();
+        let mut task_tx = f.db.pool.begin().await.unwrap();
+        let task_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *task_tx)
+            .await
+            .unwrap();
+
+        let create_task = async {
+            let result = create_by_system(
+                Actor::System(&system),
+                &mut task_tx,
+                TaskId::generate(),
+                fields,
+                NOW,
+            )
+            .await;
+            assert_eq!(code(result), "BUSINESS_PROCESS_RECIPIENT_UNAVAILABLE");
+            task_tx.commit().await.unwrap();
+        };
+        let commit_block = async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    let waiting: bool =
+                        sqlx::query_scalar("SELECT cardinality(pg_blocking_pids($1)) > 0")
+                            .bind(task_pid)
+                            .fetch_one(&f.db.pool)
+                            .await
+                            .unwrap();
+                    if waiting {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .expect("создание задачи должно ждать блокировку сотрудника");
+            block_tx.commit().await.unwrap();
+        };
+        tokio::join!(create_task, commit_block);
+        assert_eq!(f.count("SELECT COUNT(*) FROM tasks").await, 0);
     }
 
     #[tokio::test]

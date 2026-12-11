@@ -63,7 +63,8 @@ cargo fmt --all                       # форматирование
 `check-clock` (design.md, D8) запрещает `Timestamp::now()`, `Zoned::now()`, `SystemTime::now()` вне
 `server/src/main.rs`, реализаций часов `core/src/clock*`, каталогов `security/`, `auth/`, `clientapp/codes/`
 и `assistant/provider/`, а также `now()`/`CURRENT_DATE`/`CURRENT_TIMESTAMP` (ключевые слова SQL — заглавными) в `domain` и `read`, кроме
-очередей `domain/src/events/` и `domain/src/mail/`.
+файлов очередей `domain/src/events/outbox.rs`, `domain/src/mail/outbox.rs`, `domain/src/business_processes/runs.rs`
+и служебной отметки `channel_bindings.last_inbound_at`.
 
 ## Сгенерированный код
 
@@ -889,9 +890,17 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
   12-й — `failed_at`; `outbox::retry_failed` — `FailedDomainEvents.retry` для `admin events retry-failed` (14.2).
   Подписчики Kotlin — только `DebitReconciliation` (`SessionCompleted`, `AttendanceChanged`, `AttendanceMarked`);
   в Rust — `workers::memberships::subscribe` (14.1c, ниже).
-- **Почта** — `workers::mail::EmailDispatcher` (`DbEmailDispatcher`) поверх трейта `domain::mail::Mailbox`: захват до
-  20 писем `org_emails` с арендой 10 минут, отправка вне транзакции, `SENT`; ошибка — повтор через минуту, на пятой —
-  `FAILED` с текстом ошибки. Других почтовых очередей нет: системные письма тоже идут через `org_emails`. SMTP —
+- **Почта** — `workers::mail::EmailDispatcher` поверх трейта `domain::mail::Mailbox` обслуживает `org_emails`,
+  включая системные письма. Диспетчер захватывает письма через `FOR UPDATE SKIP LOCKED` под свободные слоты
+  (до четырёх на экземпляр), фиксирует токен аренды на 10 минут и вызывает SMTP вне транзакции. Только действующий
+  токен позволяет записать результат. По истечении аренды другой воркер может захватить письмо. Ошибка даёт
+  повтор через минуту, пятая зафиксированная ошибка переводит письмо в `FAILED`. Операция
+  `domain::mail::outbox::retry_failed` возвращает письмо своей организации из `FAILED` в `PENDING` с прежним
+  id, адресами и содержимым, сбрасывает ошибку и даёт пять новых попыток, начиная сразу. `SENT` сохраняется.
+  Этот статус означает зафиксированный приём письма SMTP-сервером. Доставка во входящие и прочтение остаются
+  неизвестными. Если сервер принял письмо перед сбоем записи `SENT`, повтор может отправить вторую копию.
+  `Message-ID` строится из id письма и сохраняется при повторе. Получатель может принять обе копии даже с
+  одинаковым заголовком. SMTP —
   [`smtp.rs`](crates/server/src/smtp.rs) на lettre: порт 587, вход по логину, STARTTLS, если сервер его предлагает
   (как `starttls.enable` без `required` у Jakarta Mail), `multipart/alternative`, соединение на письмо; корни
   сертификатов — системные (`rustls-platform-verifier`, в образе distroless — `/etc/ssl/certs`). Настройки, как в
@@ -920,10 +929,26 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
   отдельным `senderById`, поэтому ветки `CHANNEL_NOT_FOUND` нет (интеграцию с доставками не удалить — внешний ключ);
   `NoResponse` SMS Aero — только таймаут после установки соединения, таймаут соединения — недоступность (повтор);
   у воркеров свой экземпляр `TelegramBotApi` (индекс удачного прокси не общий с проверкой настроек).
+- **Бизнес-процессы** — исполнитель выбирает готовые запуски из `business_process_runs` независимо от результата
+  доставки события другим подписчикам. Фоновый проход выполняет до четырёх коротких транзакций одновременно.
+  В каждой обрабатывается один узел или исход отправки письма. `READY` с будущим `next_attempt_at` ждёт
+  технического повтора. Временный локальный сбой даёт до 12 попыток с задержкой от 10 секунд до часа.
+  `WAITING_EMAIL` ссылается на сохранённое письмо. Исполнитель продолжает после `SENT` или фиксирует отказ после
+  `FAILED` в почтовой очереди. Запуск завершается в `SUCCEEDED` либо `FAILED`. У шага до результата есть
+  состояния `PENDING` и `WAITING_EMAIL`, после результата — `SUCCEEDED` или `FAILED`. Ручной повтор возобновляет
+  отказавший узел и сохраняет историю. Для письма используется прежний id.
+  Захват запуска через `FOR UPDATE SKIP LOCKED`, локальный эффект, история и перенос указателя входят в одну
+  транзакцию. PostgreSQL ограничивает запрос пятью секундами, транзакцию — 30 секундами. После обрыва
+  блокировка освобождается, а новый проход читает сохранённый указатель.
+  Ожидание SMTP переживает перезапуск, включая случай, когда результат отправки уже записан в почтовой очереди.
 - **Хуки** — `POST /api/test/jobs/run` (`{"job": …}`, неизвестное имя — 400 `TEST_JOB_UNKNOWN`) и `POST
-  /api/test/drain` (события, письма, сообщения в каналы по кругу, пока круг что-то обработал, не больше 50 кругов) в
+  /api/test/drain` (события, письма, сообщения в каналы и один шаг БП за круг). Успешный ответ означает, что
+  последний круг был пустым. Если каждый из 200 кругов обработал работу, хук возвращает 400 `TEST_DRAIN_LIMIT`.
+  Следующий вызов продолжит с сохранённого состояния. При будущем повторе или письме без окончательного
+  исхода пустой круг завершает `drain`. Хуки находятся в
   [`test_hooks.rs`](crates/server/src/test_hooks.rs), токен и 404 — как у `clock`.
-- **Время** очередей — `now()` базы (исключение `check-clock` только для `domain/src/events/outbox.rs` и `domain/src/mail/outbox.rs`).
+- **Время** готовности и повторов очередей и аренды писем берётся из PostgreSQL. Доменные действия и отображаемая
+  история бизнес-процессов используют `Clock`.
 - Отличия от Kotlin: `last_error` события и письма хранит ошибку Rust с цепочкой причин (`{:#}`), у бизнес-ошибки —
   с кодом (`CODE: текст`), у Kotlin только текст; `payload` с `type`, не совпадающим с `event_type`, — явная ошибка
   (в Kotlin — ошибка приведения типа, итог тот же: повтор); паника шага ловится, как исключение. **Таймаут SMTP:** у
@@ -937,18 +962,19 @@ Kotlin): `AssistantApi` (все 8 маршрутов) поверх `AssistantSer
   имени системы (`SystemCtx`), «сегодня» — `domain::org::today_of` момента `clock.now()`; ошибка одной единицы в
   планировщике пишется в лог, в обработчике события — откатывает и повторяется шиной.
   - `workers::memberships` — `DebitReconciliation`: `domain::memberships::reconcile_debit` по текущему журналу
-    (повтор события не дублирует списание), затем уведомление «к закрытию» и задача «Проверить клиента» при
-    активации списанием; `MembershipScheduler` (`memberships`, 15 мин): выборка `read::memberships::due_memberships`,
-    переход `Membership::advance_calendar` (активация «с даты» и по крайней дате, снятие истёкшей заморозки,
-    закрытие по сроку), уведомление `ActiveMembership::mark_close_notified` (история `CLOSE_NOTIFIED` с
-    `recipientId`), задача при долгах — `read::memberships::unpaid_sessions` (принимает `Actor`).
+    (повтор события не дублирует списание), затем уведомление «к закрытию» при исчерпании ручного абонемента в срок
+    и задача «Проверить клиента» при активации списанием. `MembershipScheduler` (`memberships`, 15 мин) выбирает
+    абонементы через `read::memberships::due_memberships`, выполняет `Membership::advance_calendar` (активация
+    «с даты» и по крайней дате, снятие истёкшей заморозки) и публикует `MembershipExpired`. Реакцию на истечение
+    определяет БП организации. Уведомление об исчерпании
+    записывается в историю как `CLOSE_NOTIFIED` с `recipientId`. Долги проверяет
+    `read::memberships::unpaid_sessions` (принимает `Actor`).
   - `workers::journals` — `OverdueJournalScheduler` (`overdue-journals`, 5 мин): выборка
     `read::sessions::due_journal_sessions`, резервирование `domain::attendance_control::reserve_overdue_journal_task`,
     правило срока — `athletica_core::journal_window` (`JournalWindowSql`; значения по умолчанию — литералы).
   - `workers::schedules` — `syncAllSchedules` (`schedule-sync`, 24 ч): организации с группами,
     `domain::schedule_sync::sync` (теперь принимает организацию, а не сотрудника).
-  - Новых доменных событий эти задачи не ставят. Отличий в поведении от Kotlin нет; утечек между организациями не
-    найдено (выборки идут по всем организациям, каждая единица — под своей организацией).
+  - Выборки идут по всем организациям, каждая единица работы обрабатывается в контексте своей организации.
 - Тесты: `domain::events::outbox`, `domain::mail::outbox` (SQL очередей), `server::workers` (исполнитель, `drain`,
   `jobs/run`), `server::workers::events` (каждый тип события в формате Kotlin — эталоны `domain/testdata/events`,
   повторы, `failed_at`), `server::workers::mail` (ящик-заглушка), `server::workers::messages` (строки Kotlin по

@@ -1,0 +1,15 @@
+# Третий файл после docker-compose.prod.yaml и docker-compose.e2e.yaml.
+services:
+  server:
+    image: ${REHEARSAL_SERVER_IMAGE:?set the pinned rehearsal server image}
+    build: !reset null
+  frontend:
+    image: ${REHEARSAL_FRONTEND_IMAGE:?set the pinned rehearsal CRM image}
+    build: !reset null
+  cabinet:
+    image: ${REHEARSAL_CABINET_IMAGE:?set the pinned rehearsal cabinet image}
+    build: !reset null
+
+networks:
+  default:
+    internal: true

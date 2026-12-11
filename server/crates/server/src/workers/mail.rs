@@ -1,7 +1,6 @@
 //! Отправка писем из очереди `org_emails` — аналог `DbEmailDispatcher.pollOnce`. Успех переводит письмо в `SENT`;
 //! ошибка отправки считается временной: письмо остаётся `PENDING` и повторяется через минуту, а на пятой неудаче
-//! переходит в `FAILED`. SMTP вызывается вне транзакции: от двойной отправки защищает аренда в
-//! [`outbox::claim_pending`].
+//! переходит в `FAILED`. SMTP вызывается вне транзакции; токен аренды защищает запись результата.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,9 +9,11 @@ use athletica_core::errors::AppError;
 use domain::mail::Mailbox;
 use domain::mail::outbox::{self, PendingEmail};
 use sqlx::PgPool;
+use tokio::sync::Mutex;
+use tokio::task::JoinSet;
 
-/// Сколько писем захватывается за проход.
-const BATCH_SIZE: i64 = 20;
+/// Число одновременных отправок на экземпляр воркера.
+pub(super) const SMTP_SLOTS: i64 = 4;
 /// Сколько попыток отправки даётся письму.
 const MAX_ATTEMPTS: i32 = 5;
 /// Пауза перед повторной попыткой.
@@ -24,34 +25,53 @@ const LEASE: Duration = Duration::from_secs(600);
 pub struct EmailDispatcher {
     /// Ящик, через который уходят письма.
     mailbox: Arc<dyn Mailbox>,
+    /// Общие слоты фонового прохода и синхронного drain.
+    poll_lock: Mutex<()>,
 }
 
 impl EmailDispatcher {
     /// Диспетчер, отправляющий через [mailbox].
     pub fn new(mailbox: Arc<dyn Mailbox>) -> Self {
-        Self { mailbox }
+        Self {
+            mailbox,
+            poll_lock: Mutex::new(()),
+        }
     }
 
     /// Отправляет одну порцию писем из очереди и возвращает число захваченных писем.
     pub async fn poll_once(&self, db: &PgPool) -> Result<usize, AppError> {
+        let _poll = self.poll_lock.lock().await;
         let claimed = {
             let mut tx = db.begin().await?;
-            let claimed = outbox::claim_pending(&mut tx, BATCH_SIZE, LEASE).await?;
+            let claimed = outbox::claim_pending(&mut tx, SMTP_SLOTS, LEASE).await?;
             tx.commit().await?;
             claimed
         };
-        for pending in &claimed {
-            self.dispatch(db, pending).await?;
+        let count = claimed.len();
+        let mut sends = JoinSet::new();
+        for pending in claimed {
+            let mailbox = self.mailbox.clone();
+            let db = db.clone();
+            sends.spawn(async move { Self::dispatch(&db, mailbox.as_ref(), &pending).await });
         }
-        Ok(claimed.len())
+        let mut result = Ok(());
+        while let Some(sent) = sends.join_next().await {
+            result = result.and(sent.map_err(|err| AppError::Internal(err.into())).flatten());
+        }
+        result?;
+        Ok(count)
     }
 
     /// Отправляет письмо [pending] и отмечает результат.
-    async fn dispatch(&self, db: &PgPool, pending: &PendingEmail) -> Result<(), AppError> {
-        let sent = self.mailbox.send(&pending.email).await;
+    async fn dispatch(
+        db: &PgPool,
+        mailbox: &dyn Mailbox,
+        pending: &PendingEmail,
+    ) -> Result<(), AppError> {
+        let sent = mailbox.send(pending.id, &pending.email).await;
         let mut conn = db.acquire().await?;
         match sent {
-            Ok(()) => outbox::mark_sent(&mut conn, pending.id).await,
+            Ok(()) => outbox::mark_sent(&mut conn, pending).await,
             Err(err) => {
                 let attempt = pending.attempt_count + 1;
                 let error = format!("{err:#}");
@@ -60,9 +80,9 @@ impl EmailDispatcher {
                     pending.id
                 );
                 if attempt >= MAX_ATTEMPTS {
-                    outbox::mark_failed(&mut conn, pending.id, &error).await
+                    outbox::mark_failed(&mut conn, pending, &error).await
                 } else {
-                    outbox::retry_later(&mut conn, pending.id, RETRY_DELAY).await
+                    outbox::retry_later(&mut conn, pending, RETRY_DELAY).await
                 }
             }
         }
@@ -73,10 +93,29 @@ impl EmailDispatcher {
 mod tests {
     use athletica_core::ids::OrgEmailId;
     use athletica_core::testing::TestDb;
-    use domain::mail::Email;
+    use domain::mail::{Email, MailFuture, enqueue};
+    use tokio::sync::Semaphore;
 
     use super::*;
     use crate::workers::testing::StubMailbox;
+
+    /// Ящик для проверки числа отправок до завершения прохода.
+    struct PausedMailbox {
+        /// Запущенные отправки.
+        started: Semaphore,
+        /// Разрешения завершить отправку.
+        finish: Semaphore,
+    }
+
+    impl Mailbox for PausedMailbox {
+        fn send<'a>(&'a self, _: OrgEmailId, _: &'a Email) -> MailFuture<'a> {
+            Box::pin(async move {
+                self.started.add_permits(1);
+                self.finish.acquire().await.unwrap().forget();
+                Ok(())
+            })
+        }
+    }
 
     /// Письмо на адрес [to].
     fn email(to: &str) -> Email {
@@ -92,12 +131,7 @@ mod tests {
     async fn schedule(db: &TestDb, to: &str) -> OrgEmailId {
         let org = db.ctx().await.unwrap().org_id;
         let mut conn = db.pool.acquire().await.unwrap();
-        email(to).schedule(&mut conn, org).await.unwrap();
-        sqlx::query_scalar("SELECT id FROM org_emails WHERE $1 = ANY(to_addresses)")
-            .bind(to)
-            .fetch_one(&db.pool)
-            .await
-            .unwrap()
+        enqueue(&mut conn, org, &email(to)).await.unwrap()
     }
 
     /// Статус, число попыток, ошибка и секунды до следующей попытки письма [id].
@@ -125,6 +159,43 @@ mod tests {
         let (status, attempts, error, _) = state(&db, id).await;
         assert_eq!((status.as_str(), attempts, error), ("SENT", 1, None));
         assert_eq!(dispatcher.poll_once(&db.pool).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn claims_only_enough_letters_for_concurrent_sends() {
+        let db = TestDb::new().await.unwrap();
+        for index in 0..=SMTP_SLOTS {
+            schedule(&db, &format!("letter{index}@example.com")).await;
+        }
+        let mailbox = Arc::new(PausedMailbox {
+            started: Semaphore::new(0),
+            finish: Semaphore::new(0),
+        });
+        let dispatcher = Arc::new(EmailDispatcher::new(mailbox.clone()));
+        let poll = tokio::spawn({
+            let dispatcher = dispatcher.clone();
+            let pool = db.pool.clone();
+            async move { dispatcher.poll_once(&pool).await.unwrap() }
+        });
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            mailbox.started.acquire_many(SMTP_SLOTS as u32),
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .forget();
+
+        let leased: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM org_emails WHERE lease_token IS NOT NULL")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(leased, SMTP_SLOTS);
+
+        mailbox.finish.add_permits(SMTP_SLOTS as usize + 1);
+        assert_eq!(poll.await.unwrap(), SMTP_SLOTS as usize);
+        assert_eq!(dispatcher.poll_once(&db.pool).await.unwrap(), 1);
     }
 
     #[tokio::test]

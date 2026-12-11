@@ -221,7 +221,7 @@ fn minor_units(amount: Decimal, currency: Currency) -> anyhow::Result<i64> {
 /// Наполняет организацию [org_id] профилем [size] с зерном [seed] от имени владельца на сегодняшнюю дату
 /// организации по системным часам (`SeedCommand`; у CLI нет часов стенда).
 async fn fill(
-    tx: &mut sqlx::PgConnection,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org_id: OrgId,
     size: DemoProfile,
     seed: i32,

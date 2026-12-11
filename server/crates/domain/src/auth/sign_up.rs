@@ -1,7 +1,9 @@
 //! Регистрация организации и владельца — `DbAuth.signup` с `AuditAuth`: организация, пользователь, сотрудник-
 //! владелец, филиал и зал, стартовые справочники (`DefaultAttendanceLabels`, `DefaultLeadSources`,
-//! `seedCashArticles`), настройки отображения, подтверждение почты и журнал действий — одной транзакцией.
+//! `seedCashArticles`), настройки отображения, подтверждение почты, аудит и стартовый процесс — одной транзакцией.
 
+use athletica_core::auth::{BranchAccess, EmployeeActor, EmployeeCtx};
+use athletica_core::clock::Clock;
 use athletica_core::errors::{AppError, OnViolation};
 use athletica_core::ids::{
     AttendanceLabelId, BranchId, EmployeeId, HallId, LeadSourceId, OrgId, UserId,
@@ -14,10 +16,11 @@ use i18n::auth::{
     INVALID_REGISTRATION_EMAIL, SEED_CASH_ARTICLES,
 };
 use jiff::Timestamp;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::{AuthUser, audit, email_verifications};
 use crate::audit::AuditAction;
+use crate::business_processes::templates::install_default_process;
 use crate::passwords::password_hash;
 
 /// Данные регистрации новой организации и её владельца — `SignUp`.
@@ -40,13 +43,15 @@ pub struct SignUp {
 /// Регистрирует организацию и владельца по [request] с текстами на языке [lang] и ставит письмо подтверждения
 /// почты со ссылкой на [crm_public_url]; срок ссылки — от системного момента [now]. Негодный логин —
 /// `INVALID_EMAIL`, занятый — `USER_ALREADY_REGISTERED`. [client_ip] попадает в журнал действий.
+/// Стартовый процесс публикуется в той же [tx] по времени [clock].
 pub async fn sign_up(
-    tx: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     request: &SignUp,
     lang: Lang,
     client_ip: Option<&str>,
     now: Timestamp,
     crm_public_url: &str,
+    clock: &dyn Clock,
 ) -> Result<AuthUser, AppError> {
     athletica_core::ensure!(
         valid_registration_email(&request.login),
@@ -65,7 +70,7 @@ pub async fn sign_up(
         .bind(request.company_name.as_str())
         .bind(&request.timezone)
         .bind(request.currency.code())
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .on_violation("ck_organizations_timezone", || {
             AppError::domain("INVALID_TIMEZONE", "Неизвестный часовой пояс")
@@ -74,7 +79,7 @@ pub async fn sign_up(
         .bind(user.id)
         .bind(&request.login)
         .bind(password_hash(&request.password)?)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .on_violation("users_login_key", || {
             AppError::domain(
@@ -89,27 +94,27 @@ pub async fn sign_up(
     .bind(user.id)
     .bind(user.org_id)
     .bind(request.user_name.as_str())
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
     sqlx::query("INSERT INTO branches (id, org_id, name) VALUES ($1, $2, $3)")
         .bind(user.branch_id)
         .bind(user.org_id)
         .bind(DEFAULT_BRANCH_NAME.get(lang))
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     sqlx::query("INSERT INTO halls (id, org_id, branch_id, name) VALUES ($1, $2, $3, $4)")
         .bind(HallId::generate())
         .bind(user.org_id)
         .bind(user.branch_id)
         .bind(DEFAULT_HALL_NAME.get(lang))
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     seed_reference_data(tx, user.org_id, lang).await?;
     sqlx::query(
         "INSERT INTO user_display_settings (user_id, settings) VALUES ($1, '{}') ON CONFLICT DO NOTHING",
     )
     .bind(user.id)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
     email_verifications::register(
         tx,
@@ -130,6 +135,25 @@ pub async fn sign_up(
         None,
     )
     .await?;
+    let owner = EmployeeCtx {
+        lang,
+        org_id: user.org_id,
+        currency: request.currency,
+        user_id: user.id,
+        branch_id: user.branch_id,
+        username: user.username.clone(),
+        client_ip: client_ip.map(str::to_owned),
+        employee: EmployeeActor {
+            id: user.employee_id,
+            name: request.user_name.as_str().to_owned(),
+            is_owner: true,
+            is_active: true,
+            permissions: Default::default(),
+            available_branches: BranchAccess::All,
+        },
+        session_id: None,
+    };
+    install_default_process(&owner, tx, clock.now()).await?;
     Ok(user)
 }
 
@@ -267,7 +291,15 @@ pub fn valid_registration_email(login: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use athletica_core::clock::SystemClock;
     use athletica_core::testing::TestDb;
+    use sqlx::types::Json;
+
+    use crate::business_processes::{
+        PublishedDefinition,
+        nodes::{PublishedNode, TaskAssignee},
+        templates::Template,
+    };
 
     fn request(login: &str) -> SignUp {
         SignUp {
@@ -289,6 +321,7 @@ mod tests {
             Some("10.0.0.1"),
             Timestamp::now(),
             "https://app.example.com",
+            &SystemClock,
         )
         .await?;
         tx.commit().await.unwrap();
@@ -426,7 +459,7 @@ mod tests {
                 .unwrap();
         assert_eq!(settings, serde_json::json!({}));
         let audit: (String, String, Option<String>) =
-            sqlx::query_as("SELECT username, action_type, ip_address FROM audit_logs")
+            sqlx::query_as("SELECT username, action_type, ip_address FROM audit_logs WHERE action_type = 'auth_signup'")
                 .fetch_one(&db.pool)
                 .await
                 .unwrap();
@@ -450,6 +483,44 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(events, 0, "регистрация доменных событий не ставит");
+    }
+
+    #[tokio::test]
+    async fn sign_up_activates_one_process_with_an_unassigned_task() {
+        type ProcessRow = (
+            String,
+            Option<String>,
+            Option<i32>,
+            Option<Json<PublishedDefinition>>,
+        );
+        let db = TestDb::new().await.unwrap();
+        let user = signed_up(&db, "user@example.com", Lang::En).await.unwrap();
+        let processes: Vec<ProcessRow> = sqlx::query_as(
+                "SELECT p.name, p.template_key, v.version_number, v.definition
+                 FROM business_processes p
+                 LEFT JOIN business_process_bindings b ON b.org_id = p.org_id AND b.event_type = p.event_type
+                 LEFT JOIN business_process_versions v ON v.org_id = p.org_id
+                     AND v.process_id = p.id AND v.id = b.active_version_id
+                 WHERE p.org_id = $1",
+            )
+            .bind(user.org_id)
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+        let [(name, Some(key), Some(1), Some(Json(definition)))] = processes.as_slice() else {
+            panic!("ожидался один процесс с активной первой версией: {processes:?}");
+        };
+        assert_eq!(name, Template::DEFAULT.name(Lang::En));
+        assert_eq!(key, Template::DEFAULT.key());
+        let assignees: Vec<_> = definition
+            .nodes
+            .iter()
+            .filter_map(|node| match node {
+                PublishedNode::TaskCreate { assignee, .. } => Some(assignee),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(assignees, [&TaskAssignee::Unassigned]);
     }
 
     #[tokio::test]

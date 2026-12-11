@@ -10,10 +10,10 @@ use std::sync::Arc;
 use api::generated::models::{
     AssignTaskRequest, AttachTaskUploadRequest, BulkUpdateTasksResponse, CreateTaskRequest,
     DetachTaskUploadRequest, MarkNotificationsReadRequest, NotificationItem,
-    NotificationSubjectSchema, NotificationSubjectSchemaClient, NotificationSubjectSchemaGroup,
-    NotificationSubjectSchemaNone, NotificationsResponse, TaskDetailRequest, TaskDetailResponse,
-    TaskListRequest, TaskListResponse, UnassignTaskRequest, UpdateTaskRequest,
-    UpdateTaskStatusRequest,
+    NotificationSubjectSchema, NotificationSubjectSchemaBusinessProcessRun,
+    NotificationSubjectSchemaClient, NotificationSubjectSchemaGroup, NotificationSubjectSchemaNone,
+    NotificationsResponse, TaskDetailRequest, TaskDetailResponse, TaskListRequest,
+    TaskListResponse, UnassignTaskRequest, UpdateTaskRequest, UpdateTaskStatusRequest,
 };
 use api::generated::notifications::{NotificationsApi, notifications_routes};
 use api::generated::tasks::{TasksApi, tasks_routes};
@@ -263,9 +263,10 @@ impl NotificationsApi for AppState {
         _: &mut Call,
         ctx: EmployeeCtx,
         is_read: Option<bool>,
+        id: Option<NotificationId>,
     ) -> Result<NotificationsResponse, AppError> {
         let mut conn = self.db.acquire().await?;
-        let notifications = notifications::of(&ctx, &mut conn, is_read)
+        let notifications = notifications::of(&ctx, &mut conn, is_read, id)
             .await?
             .into_iter()
             .map(|it| NotificationItem {
@@ -317,12 +318,20 @@ fn subject_schema(subject: NotificationSubject) -> NotificationSubjectSchema {
         NotificationSubject::Client(id) => {
             NotificationSubjectSchema::Client(NotificationSubjectSchemaClient { id })
         }
+        NotificationSubject::BusinessProcessRun(id) => {
+            NotificationSubjectSchema::BusinessProcessRun(
+                NotificationSubjectSchemaBusinessProcessRun { id },
+            )
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use athletica_core::ids::{ClientId, GroupId, OrgId, RawUuid, UploadId, UserId};
+    use athletica_core::auth::SystemCtx;
+    use athletica_core::ids::{
+        BusinessProcessRunId, ClientId, EmployeeId, GroupId, OrgId, RawUuid, UploadId, UserId,
+    };
     use athletica_core::lang::Lang;
     use athletica_core::testing::{TestDb, employee_ctx};
     use athletica_core::time::LocalDate;
@@ -331,6 +340,7 @@ mod tests {
     use axum::http::{Method, Request, StatusCode};
     use domain::notifications::NotificationContent;
     use jiff::civil::date;
+    use jiff_sqlx::ToSqlx;
     use sqlx::postgres::PgPoolOptions;
     use tower::ServiceExt;
 
@@ -726,7 +736,7 @@ mod tests {
             ..ctx.clone()
         };
 
-        let list = NotificationsApi::list(&state, &mut call(), en.clone(), None)
+        let list = NotificationsApi::list(&state, &mut call(), en.clone(), None, None)
             .await
             .unwrap();
         assert_eq!(list.unread_count, 2);
@@ -749,8 +759,15 @@ mod tests {
             NotificationSubjectSchema::Group(NotificationSubjectSchemaGroup { id: group })
         );
         assert_eq!(schedule.created_at, Instant(NOW));
+        let schedule_id = NotificationId::from(schedule.id.0);
+        let selected =
+            NotificationsApi::list(&state, &mut call(), en.clone(), None, Some(schedule_id))
+                .await
+                .unwrap();
+        assert_eq!(selected.notifications.len(), 1);
+        assert_eq!(selected.notifications[0].id, schedule.id);
         assert!(
-            NotificationsApi::list(&state, &mut call(), other, None)
+            NotificationsApi::list(&state, &mut call(), other, None, Some(schedule_id))
                 .await
                 .unwrap()
                 .notifications
@@ -767,7 +784,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let unread = NotificationsApi::list(&state, &mut call(), en.clone(), Some(false))
+        let unread = NotificationsApi::list(&state, &mut call(), en.clone(), Some(false), None)
             .await
             .unwrap();
         assert_eq!(unread.notifications.len(), 1);
@@ -777,11 +794,178 @@ mod tests {
         );
         state.mark_all_read(&mut call(), en.clone()).await.unwrap();
         assert_eq!(
-            NotificationsApi::list(&state, &mut call(), en, None)
+            NotificationsApi::list(&state, &mut call(), en, None, None)
                 .await
                 .unwrap()
                 .unread_count,
             0
         );
+    }
+
+    #[tokio::test]
+    async fn business_process_notifications_preserve_content_and_scope() {
+        let (db, ctx, recipient, stranger) = fixture().await;
+        let state = state(db.pool.clone());
+        let system = SystemCtx {
+            org_id: ctx.org_id,
+            currency: ctx.currency,
+        };
+        let mut tx = db.pool.begin().await.unwrap();
+        let run_id: BusinessProcessRunId = sqlx::query_scalar(
+            "WITH process AS (
+                INSERT INTO business_processes (org_id, event_type, name, draft_definition, draft_layout)
+                VALUES ($1, 'MembershipExpired', 'Истечение', '{}', '{}')
+                RETURNING id, event_type
+             ), node AS (
+                SELECT gen_random_uuid() AS id
+             ), version AS (
+                INSERT INTO business_process_versions
+                    (org_id, process_id, event_type, version_number, start_node_id, definition, layout, published_at)
+                SELECT $1, process.id, event_type, 1, node.id,
+                       jsonb_build_object('startNodeId', node.id), '{}', $2
+                FROM process, node RETURNING id, process_id, event_type
+             ), event AS (
+                INSERT INTO domain_events (id, org_id, event_type, payload, created_at)
+                SELECT gen_random_uuid(), $1, event_type, '{\"type\":\"MembershipExpired\"}', $2
+                FROM version RETURNING id
+             )
+             INSERT INTO business_process_runs
+                 (org_id, source_event_id, process_id, version_id, state, created_at)
+             SELECT $1, event.id, process_id, version.id, 'FAILED', $2
+             FROM event, version RETURNING id",
+        )
+        .bind(ctx.org_id)
+        .bind(NOW.to_sqlx())
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let actor = Actor::System(&system);
+        let message = NotificationContent::BusinessProcessMessage {
+            title: "Проверьте абонемент".into(),
+            body: "<Анна> & семья".into(),
+        };
+        let failure = NotificationContent::BusinessProcessFailed {
+            run_id,
+            error_code: "RECIPIENT_UNAVAILABLE".into(),
+            explanation_ru: "Получатель недоступен.".into(),
+            explanation_en: "The recipient is unavailable.".into(),
+        };
+        let missing = EmployeeId::generate();
+        sqlx::query("UPDATE employees SET blocked_at = $1 WHERE id = $2")
+            .bind(NOW.to_sqlx())
+            .bind(ctx.employee.id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        for recipients in [
+            &[][..],
+            &[stranger.employee.id],
+            &[ctx.employee.id],
+            &[missing],
+        ] {
+            let error = notifications::send(actor, &mut tx, &message, recipients, NOW)
+                .await
+                .unwrap_err();
+            assert_eq!(
+                error.code(),
+                "BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE"
+            );
+        }
+        let error = notifications::send(
+            actor,
+            &mut tx,
+            &failure,
+            &[recipient.employee.id, stranger.employee.id],
+            NOW,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            error.code(),
+            "BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE"
+        );
+        let foreign = SystemCtx {
+            org_id: stranger.org_id,
+            ..system
+        };
+        let error = notifications::send(
+            Actor::System(&foreign),
+            &mut tx,
+            &failure,
+            &[stranger.employee.id],
+            NOW,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code(), "BUSINESS_PROCESS_RUN_NOT_FOUND");
+        notifications::send(actor, &mut tx, &failure, &[], NOW)
+            .await
+            .unwrap();
+        let message_id =
+            notifications::send(actor, &mut tx, &message, &[recipient.employee.id], NOW)
+                .await
+                .unwrap();
+        let failure_id =
+            notifications::send(actor, &mut tx, &failure, &[recipient.employee.id], NOW)
+                .await
+                .unwrap();
+        tx.commit().await.unwrap();
+
+        for (lang, failure_title, failure_body) in [
+            (
+                Lang::Ru,
+                "Бизнес-процесс завершился с ошибкой",
+                "Причина (RECIPIENT_UNAVAILABLE): Получатель недоступен.",
+            ),
+            (
+                Lang::En,
+                "Business process failed",
+                "Reason (RECIPIENT_UNAVAILABLE): The recipient is unavailable.",
+            ),
+        ] {
+            let reader = EmployeeCtx {
+                lang,
+                ..recipient.clone()
+            };
+            let list = NotificationsApi::list(&state, &mut call(), reader, None, None)
+                .await
+                .unwrap();
+            assert_eq!(list.unread_count, 2);
+            assert_eq!(list.notifications.len(), 2);
+            let message = list
+                .notifications
+                .iter()
+                .find(|it| it.id.0 == message_id.0)
+                .unwrap();
+            assert_eq!(message.title, "Проверьте абонемент");
+            assert_eq!(message.body, "<Анна> & семья");
+            assert_eq!(
+                message.subject,
+                NotificationSubjectSchema::None(NotificationSubjectSchemaNone {})
+            );
+            let failure = list
+                .notifications
+                .iter()
+                .find(|it| it.id.0 == failure_id.0)
+                .unwrap();
+            assert_eq!(failure.title, failure_title);
+            assert_eq!(failure.body, failure_body);
+            assert_eq!(
+                serde_json::to_value(&failure.subject).unwrap(),
+                serde_json::json!({ "type": "business_process_run", "id": run_id })
+            );
+        }
+        for other in [ctx, stranger] {
+            let list = NotificationsApi::list(&state, &mut call(), other, None, None)
+                .await
+                .unwrap();
+            assert_eq!(list.unread_count, 0);
+            assert!(list.notifications.is_empty());
+        }
+        let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notifications")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(stored, 2);
     }
 }

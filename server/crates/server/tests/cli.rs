@@ -8,6 +8,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+use athletica_core::clock::SystemClock;
 use athletica_core::ids::OrgId;
 use athletica_core::lang::Lang;
 use athletica_core::money::{Currency, Money};
@@ -441,6 +442,7 @@ async fn signed_up(db: &TestDb, name: &str) -> OrgId {
         None,
         Timestamp::now(),
         "https://crm.test",
+        &SystemClock,
     )
     .await
     .unwrap();
@@ -452,6 +454,20 @@ async fn signed_up(db: &TestDb, name: &str) -> OrgId {
 async fn seed_fills_empty_org_without_credentials() {
     let db = TestDb::new().await.unwrap();
     let org_id = signed_up(&db, "Клуб Демо").await;
+    // У организации, созданной до появления процессов, справочники уже есть.
+    let mut tx = db.pool.begin().await.unwrap();
+    for table in [
+        "business_process_bindings",
+        "business_process_versions",
+        "business_processes",
+    ] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE org_id = $1"))
+            .bind(org_id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
 
     let run = athletica(
         Some(&db),
@@ -480,6 +496,9 @@ async fn seed_fills_empty_org_without_credentials() {
     );
     let accounts = "SELECT count(*) FROM employees WHERE org_id = $1 AND user_id IS NOT NULL";
     assert_eq!(count(&db, accounts, org_id).await, 1);
+    let active_processes = "SELECT count(*) FROM business_process_bindings
+                            WHERE org_id = $1 AND active_version_id IS NOT NULL";
+    assert_eq!(count(&db, active_processes, org_id).await, 1);
 }
 
 #[tokio::test]

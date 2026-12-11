@@ -7,6 +7,8 @@ use athletica_core::enums::ActivationMode;
 use athletica_core::enums::ActivationReason;
 use athletica_core::enums::AttendanceLabelScope;
 use athletica_core::enums::AttendancePresence;
+use athletica_core::enums::BusinessProcessRunState;
+use athletica_core::enums::BusinessProcessStepState;
 use athletica_core::enums::CashAccountKind;
 use athletica_core::enums::CashDirection;
 use athletica_core::enums::ClientAppAccessStatus;
@@ -30,6 +32,12 @@ use athletica_core::enums::UnfreezeReason;
 use athletica_core::ids::AttendanceLabelId;
 use athletica_core::ids::AuthSessionId;
 use athletica_core::ids::BranchId;
+use athletica_core::ids::BusinessProcessFailureId;
+use athletica_core::ids::BusinessProcessId;
+use athletica_core::ids::BusinessProcessNodeId;
+use athletica_core::ids::BusinessProcessRunId;
+use athletica_core::ids::BusinessProcessStepId;
+use athletica_core::ids::BusinessProcessVersionId;
 use athletica_core::ids::CashAccountId;
 use athletica_core::ids::CashArticleId;
 use athletica_core::ids::ChannelIntegrationId;
@@ -48,6 +56,8 @@ use athletica_core::ids::LeadSourceId;
 use athletica_core::ids::LedgerTransactionId;
 use athletica_core::ids::MembershipId;
 use athletica_core::ids::MessageId;
+use athletica_core::ids::NotificationId;
+use athletica_core::ids::OrgEmailId;
 use athletica_core::ids::OrgId;
 use athletica_core::ids::RawUuid;
 use athletica_core::ids::SaleId;
@@ -2752,6 +2762,14 @@ pub struct MembershipGroupSchema {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MembershipHistoryBusinessProcess {
+    #[serde(rename = "runId")]
+    pub run_id: BusinessProcessRunId,
+    #[serde(rename = "stepId")]
+    pub step_id: BusinessProcessStepId,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MembershipHistoryEntrySchema {
     pub id: RawUuid,
     #[serde(rename = "occurredAt")]
@@ -2761,6 +2779,9 @@ pub struct MembershipHistoryEntrySchema {
     #[serde(rename = "actorName", deserialize_with = "Option::deserialize")]
     pub actor_name: Option<String>,
     pub event: MembershipEventSchema,
+    /// Связанный запуск и шаг доступны сотруднику с правом управления бизнес-процессами.
+    #[serde(rename = "businessProcess", deserialize_with = "Option::deserialize")]
+    pub business_process: Option<MembershipHistoryBusinessProcess>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2872,6 +2893,858 @@ pub struct NotificationSubjectSchemaClient {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NotificationSubjectSchemaGroup {
     pub id: GroupId,
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessComparisonValueBoolean as "BusinessProcessComparisonValueBoolean" {
+        pub value: bool,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessComparisonValueNumber as "BusinessProcessComparisonValueNumber" {
+        pub value: u32,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessComparisonValueMembershipState as "BusinessProcessComparisonValueMembershipState" {
+        #[serde(deserialize_with = "crate::support::deserialize_string_enum")]
+        pub value: BusinessProcessMembershipState,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessComparisonValueTermPosition as "BusinessProcessComparisonValueTermPosition" {
+        #[serde(deserialize_with = "crate::support::deserialize_string_enum")]
+        pub value: TermPosition,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessComparisonValueFreezeState as "BusinessProcessComparisonValueFreezeState" {
+        #[serde(deserialize_with = "crate::support::deserialize_string_enum")]
+        pub value: BusinessProcessFreezeState,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessTextFragmentText as "BusinessProcessTextFragmentText" {
+        pub text: String,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessTextFragmentField as "BusinessProcessTextFragmentField" {
+        #[serde(deserialize_with = "crate::support::deserialize_string_enum")]
+        pub field: BusinessProcessTextField,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftComparison as "BusinessProcessDraftComparison" {
+        #[serde(default, deserialize_with = "crate::support::deserialize_optional_string_enum")]
+        pub field: Option<BusinessProcessComparisonField>,
+        #[serde(default, deserialize_with = "crate::support::deserialize_optional_string_enum")]
+        pub operator: Option<BusinessProcessComparisonOperator>,
+        #[serde(default)]
+        pub value: Option<BusinessProcessComparisonValue>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftConditionAll as "BusinessProcessDraftConditionAll" {
+        pub conditions: Vec<BusinessProcessDraftCondition>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftConditionAny as "BusinessProcessDraftConditionAny" {
+        pub conditions: Vec<BusinessProcessDraftCondition>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftConditionCompare as "BusinessProcessDraftConditionCompare" {
+        pub comparison: BusinessProcessDraftComparison,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftTaskAssigneeUnassigned as "BusinessProcessDraftTaskAssigneeUnassigned" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftTaskAssigneeEmployee as "BusinessProcessDraftTaskAssigneeEmployee" {
+        #[serde(rename = "employeeId", default)]
+        pub employee_id: Option<EmployeeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftTaskAssigneeIssuer as "BusinessProcessDraftTaskAssigneeIssuer" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNotificationRecipientEmployee as "BusinessProcessDraftNotificationRecipientEmployee" {
+        #[serde(rename = "employeeId", default)]
+        pub employee_id: Option<EmployeeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNotificationRecipientIssuer as "BusinessProcessDraftNotificationRecipientIssuer" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftEmailRecipientClientPrimaryEmail as "BusinessProcessDraftEmailRecipientClientPrimaryEmail" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftEmailRecipientEmployee as "BusinessProcessDraftEmailRecipientEmployee" {
+        #[serde(rename = "employeeId", default)]
+        pub employee_id: Option<EmployeeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftEmailRecipientIssuer as "BusinessProcessDraftEmailRecipientIssuer" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNodeStart as "BusinessProcessDraftNodeStart" {
+        pub id: BusinessProcessNodeId,
+        #[serde(default)]
+        pub next: Option<BusinessProcessNodeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNodeCondition as "BusinessProcessDraftNodeCondition" {
+        pub id: BusinessProcessNodeId,
+        #[serde(default)]
+        pub condition: Option<BusinessProcessDraftCondition>,
+        #[serde(rename = "onTrue", default)]
+        pub on_true: Option<BusinessProcessNodeId>,
+        #[serde(rename = "onFalse", default)]
+        pub on_false: Option<BusinessProcessNodeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNodeMembershipClose as "BusinessProcessDraftNodeMembershipClose" {
+        pub id: BusinessProcessNodeId,
+        #[serde(default)]
+        pub next: Option<BusinessProcessNodeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNodeMembershipExtend as "BusinessProcessDraftNodeMembershipExtend" {
+        pub id: BusinessProcessNodeId,
+        #[serde(default)]
+        pub days: Option<PositiveInt>,
+        #[serde(default)]
+        pub reason: Option<Vec<BusinessProcessTextFragment>>,
+        #[serde(default)]
+        pub next: Option<BusinessProcessNodeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNodeTaskCreate as "BusinessProcessDraftNodeTaskCreate" {
+        pub id: BusinessProcessNodeId,
+        #[serde(default)]
+        pub title: Option<Vec<BusinessProcessTextFragment>>,
+        #[serde(default)]
+        pub description: Option<Vec<BusinessProcessTextFragment>>,
+        #[serde(rename = "dueInDays", default)]
+        pub due_in_days: Option<u32>,
+        #[serde(default)]
+        pub assignee: Option<BusinessProcessDraftTaskAssignee>,
+        #[serde(default)]
+        pub next: Option<BusinessProcessNodeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNodeNotificationSend as "BusinessProcessDraftNodeNotificationSend" {
+        pub id: BusinessProcessNodeId,
+        #[serde(default)]
+        pub recipient: Option<BusinessProcessDraftNotificationRecipient>,
+        #[serde(default)]
+        pub title: Option<Vec<BusinessProcessTextFragment>>,
+        #[serde(default)]
+        pub text: Option<Vec<BusinessProcessTextFragment>>,
+        #[serde(default)]
+        pub next: Option<BusinessProcessNodeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNodeEmailSend as "BusinessProcessDraftNodeEmailSend" {
+        pub id: BusinessProcessNodeId,
+        #[serde(default)]
+        pub recipient: Option<BusinessProcessDraftEmailRecipient>,
+        #[serde(default)]
+        pub subject: Option<Vec<BusinessProcessTextFragment>>,
+        #[serde(default)]
+        pub text: Option<Vec<BusinessProcessTextFragment>>,
+        #[serde(default)]
+        pub next: Option<BusinessProcessNodeId>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftNodeEnd as "BusinessProcessDraftNodeEnd" {
+        pub id: BusinessProcessNodeId,
+    }
+}
+
+crate::support::json_object! {
+    /// Редактируемое определение процесса.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDraftDefinition as "BusinessProcessDraftDefinition" {
+        #[serde(rename = "schemaVersion", deserialize_with = "crate::support::deserialize_literal_i32::<_, 1>")]
+        pub schema_version: i32,
+        #[serde(rename = "eventType", deserialize_with = "crate::support::deserialize_string_enum")]
+        pub event_type: BusinessProcessEventType,
+        #[serde(rename = "startNodeId", default)]
+        pub start_node_id: Option<BusinessProcessNodeId>,
+        pub nodes: Vec<BusinessProcessDraftNode>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedComparison as "BusinessProcessPublishedComparison" {
+        #[serde(deserialize_with = "crate::support::deserialize_string_enum")]
+        pub field: BusinessProcessComparisonField,
+        #[serde(deserialize_with = "crate::support::deserialize_string_enum")]
+        pub operator: BusinessProcessComparisonOperator,
+        pub value: BusinessProcessComparisonValue,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedConditionAll as "BusinessProcessPublishedConditionAll" {
+        pub conditions: Vec<BusinessProcessPublishedCondition>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedConditionAny as "BusinessProcessPublishedConditionAny" {
+        pub conditions: Vec<BusinessProcessPublishedCondition>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedConditionCompare as "BusinessProcessPublishedConditionCompare" {
+        pub comparison: BusinessProcessPublishedComparison,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedTaskAssigneeUnassigned as "BusinessProcessPublishedTaskAssigneeUnassigned" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedTaskAssigneeEmployee as "BusinessProcessPublishedTaskAssigneeEmployee" {
+        #[serde(rename = "employeeId")]
+        pub employee_id: EmployeeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedTaskAssigneeIssuer as "BusinessProcessPublishedTaskAssigneeIssuer" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNotificationRecipientEmployee as "BusinessProcessPublishedNotificationRecipientEmployee" {
+        #[serde(rename = "employeeId")]
+        pub employee_id: EmployeeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNotificationRecipientIssuer as "BusinessProcessPublishedNotificationRecipientIssuer" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedEmailRecipientClientPrimaryEmail as "BusinessProcessPublishedEmailRecipientClientPrimaryEmail" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedEmailRecipientEmployee as "BusinessProcessPublishedEmailRecipientEmployee" {
+        #[serde(rename = "employeeId")]
+        pub employee_id: EmployeeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedEmailRecipientIssuer as "BusinessProcessPublishedEmailRecipientIssuer" {}
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNodeStart as "BusinessProcessPublishedNodeStart" {
+        pub id: BusinessProcessNodeId,
+        pub next: BusinessProcessNodeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNodeCondition as "BusinessProcessPublishedNodeCondition" {
+        pub id: BusinessProcessNodeId,
+        pub condition: BusinessProcessPublishedCondition,
+        #[serde(rename = "onTrue")]
+        pub on_true: BusinessProcessNodeId,
+        #[serde(rename = "onFalse")]
+        pub on_false: BusinessProcessNodeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNodeMembershipClose as "BusinessProcessPublishedNodeMembershipClose" {
+        pub id: BusinessProcessNodeId,
+        pub next: BusinessProcessNodeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNodeMembershipExtend as "BusinessProcessPublishedNodeMembershipExtend" {
+        pub id: BusinessProcessNodeId,
+        pub days: PositiveInt,
+        pub reason: Vec<BusinessProcessTextFragment>,
+        pub next: BusinessProcessNodeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNodeTaskCreate as "BusinessProcessPublishedNodeTaskCreate" {
+        pub id: BusinessProcessNodeId,
+        pub title: Vec<BusinessProcessTextFragment>,
+        pub description: Vec<BusinessProcessTextFragment>,
+        #[serde(rename = "dueInDays", deserialize_with = "Option::deserialize")]
+        pub due_in_days: Option<u32>,
+        pub assignee: BusinessProcessPublishedTaskAssignee,
+        pub next: BusinessProcessNodeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNodeNotificationSend as "BusinessProcessPublishedNodeNotificationSend" {
+        pub id: BusinessProcessNodeId,
+        pub recipient: BusinessProcessPublishedNotificationRecipient,
+        pub title: Vec<BusinessProcessTextFragment>,
+        pub text: Vec<BusinessProcessTextFragment>,
+        pub next: BusinessProcessNodeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNodeEmailSend as "BusinessProcessPublishedNodeEmailSend" {
+        pub id: BusinessProcessNodeId,
+        pub recipient: BusinessProcessPublishedEmailRecipient,
+        pub subject: Vec<BusinessProcessTextFragment>,
+        pub text: Vec<BusinessProcessTextFragment>,
+        pub next: BusinessProcessNodeId,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedNodeEnd as "BusinessProcessPublishedNodeEnd" {
+        pub id: BusinessProcessNodeId,
+    }
+}
+
+crate::support::json_object! {
+    /// Неизменяемое определение опубликованной версии.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishedDefinition as "BusinessProcessPublishedDefinition" {
+        #[serde(rename = "schemaVersion", deserialize_with = "crate::support::deserialize_literal_i32::<_, 1>")]
+        pub schema_version: i32,
+        #[serde(rename = "eventType", deserialize_with = "crate::support::deserialize_string_enum")]
+        pub event_type: BusinessProcessEventType,
+        #[serde(rename = "startNodeId")]
+        pub start_node_id: BusinessProcessNodeId,
+        pub nodes: Vec<BusinessProcessPublishedNode>,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPosition as "BusinessProcessPosition" {
+        pub x: f64,
+        pub y: f64,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessViewport as "BusinessProcessViewport" {
+        pub x: f64,
+        pub y: f64,
+        pub zoom: f64,
+    }
+}
+
+crate::support::json_object! {
+    /// Координаты по идентификатору узла и сохранённое положение камеры.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessLayout as "BusinessProcessLayout" {
+        pub positions: IndexMap<BusinessProcessNodeId, BusinessProcessPosition>,
+        #[serde(default)]
+        pub viewport: Option<BusinessProcessViewport>,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessDraft {
+    pub id: BusinessProcessId,
+    pub name: String,
+    #[serde(rename = "draftRevision")]
+    pub draft_revision: i64,
+    pub definition: BusinessProcessDraftDefinition,
+    pub layout: BusinessProcessLayout,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessVersionSummary {
+    pub id: BusinessProcessVersionId,
+    #[serde(rename = "versionNumber")]
+    pub version_number: i32,
+    #[serde(rename = "publishedAt")]
+    pub published_at: Instant,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPublishedVersion {
+    pub id: BusinessProcessVersionId,
+    #[serde(rename = "versionNumber")]
+    pub version_number: i32,
+    #[serde(rename = "publishedAt")]
+    pub published_at: Instant,
+    pub definition: BusinessProcessPublishedDefinition,
+    pub layout: BusinessProcessLayout,
+}
+
+/// Активная версия для события. Может принадлежать соседнему процессу того же события.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessActiveVersion {
+    pub id: BusinessProcessVersionId,
+    #[serde(rename = "versionNumber")]
+    pub version_number: i32,
+    #[serde(rename = "publishedAt")]
+    pub published_at: Instant,
+    #[serde(rename = "processId")]
+    pub process_id: BusinessProcessId,
+    #[serde(rename = "processName")]
+    pub process_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessListItem {
+    pub id: BusinessProcessId,
+    pub name: String,
+    #[serde(rename = "eventType")]
+    pub event_type: BusinessProcessEventType,
+    #[serde(rename = "latestVersion", deserialize_with = "Option::deserialize")]
+    pub latest_version: Option<BusinessProcessVersionSummary>,
+    #[serde(rename = "isActive")]
+    pub is_active: bool,
+    #[serde(rename = "hasUnpublishedChanges")]
+    pub has_unpublished_changes: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessListResponse {
+    pub items: Vec<BusinessProcessListItem>,
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessDetailResponse {
+    pub draft: BusinessProcessDraft,
+    #[serde(rename = "latestVersion", deserialize_with = "Option::deserialize")]
+    pub latest_version: Option<BusinessProcessPublishedVersion>,
+    #[serde(rename = "hasUnpublishedChanges")]
+    pub has_unpublished_changes: bool,
+    #[serde(rename = "bindingRevision")]
+    pub binding_revision: i64,
+    #[serde(rename = "activeVersion", deserialize_with = "Option::deserialize")]
+    pub active_version: Option<BusinessProcessActiveVersion>,
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessCreateRequest as "BusinessProcessCreateRequest" {
+        pub name: NonBlankName,
+        #[serde(rename = "eventType", deserialize_with = "crate::support::deserialize_string_enum")]
+        pub event_type: BusinessProcessEventType,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessSaveDraftRequest as "BusinessProcessSaveDraftRequest" {
+        pub id: BusinessProcessId,
+        pub name: NonBlankName,
+        #[serde(rename = "expectedDraftRevision")]
+        pub expected_draft_revision: i64,
+        pub definition: BusinessProcessDraftDefinition,
+        pub layout: BusinessProcessLayout,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPublishRequest {
+    pub id: BusinessProcessId,
+    #[serde(rename = "expectedDraftRevision")]
+    pub expected_draft_revision: i64,
+    #[serde(rename = "expectedBindingRevision")]
+    pub expected_binding_revision: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPublishResponse {
+    #[serde(rename = "versionId")]
+    pub version_id: BusinessProcessVersionId,
+    #[serde(rename = "versionNumber")]
+    pub version_number: i32,
+    #[serde(rename = "draftRevision")]
+    pub draft_revision: i64,
+    #[serde(rename = "bindingRevision")]
+    pub binding_revision: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessDisableRequest {
+    pub id: BusinessProcessId,
+    #[serde(rename = "expectedBindingRevision")]
+    pub expected_binding_revision: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessDisableResponse {
+    #[serde(rename = "bindingRevision")]
+    pub binding_revision: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessTemplate {
+    pub key: String,
+    pub revision: i32,
+    pub name: String,
+    pub description: String,
+    #[serde(rename = "eventType")]
+    pub event_type: BusinessProcessEventType,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessCatalogResponse {
+    pub templates: Vec<BusinessProcessTemplate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessInstallTemplateRequest {
+    #[serde(rename = "templateKey")]
+    pub template_key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessComparisonFieldCapability {
+    pub field: BusinessProcessComparisonField,
+    #[serde(rename = "valueType")]
+    pub value_type: BusinessProcessComparisonValueType,
+    pub operators: Vec<BusinessProcessComparisonOperator>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessEventCapabilities {
+    #[serde(rename = "eventType")]
+    pub event_type: BusinessProcessEventType,
+    #[serde(rename = "nodeTypes")]
+    pub node_types: Vec<BusinessProcessNodeType>,
+    #[serde(rename = "comparisonFields")]
+    pub comparison_fields: Vec<BusinessProcessComparisonFieldCapability>,
+    #[serde(rename = "textFields")]
+    pub text_fields: Vec<BusinessProcessTextField>,
+    #[serde(rename = "taskAssignees")]
+    pub task_assignees: Vec<BusinessProcessTaskAssigneeType>,
+    #[serde(rename = "notificationRecipients")]
+    pub notification_recipients: Vec<BusinessProcessNotificationRecipientType>,
+    #[serde(rename = "emailRecipients")]
+    pub email_recipients: Vec<BusinessProcessEmailRecipientType>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessEditorCapabilitiesResponse {
+    pub events: Vec<BusinessProcessEventType>,
+    #[serde(rename = "selectedEvent", deserialize_with = "Option::deserialize")]
+    pub selected_event: Option<BusinessProcessEventCapabilities>,
+}
+
+crate::support::json_object! {
+    /// Предпросмотр текущей схемы редактора на абонементе организации.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPreviewRequest as "BusinessProcessPreviewRequest" {
+        pub definition: BusinessProcessDraftDefinition,
+        #[serde(rename = "membershipId")]
+        pub membership_id: MembershipId,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewOutcomeStart {}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewOutcomeCondition {
+    pub matched: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewOutcomeMembershipClose {
+    #[serde(rename = "closedOn")]
+    pub closed_on: LocalDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewOutcomeMembershipExtend {
+    #[serde(rename = "endDate")]
+    pub end_date: LocalDate,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewOutcomeTaskCreate {
+    #[serde(rename = "clientId")]
+    pub client_id: ClientId,
+    pub title: String,
+    pub description: String,
+    #[serde(rename = "dueDate", deserialize_with = "Option::deserialize")]
+    pub due_date: Option<Instant>,
+    #[serde(rename = "assigneeId", deserialize_with = "Option::deserialize")]
+    pub assignee_id: Option<EmployeeId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewOutcomeNotificationSend {
+    #[serde(rename = "employeeId")]
+    pub employee_id: EmployeeId,
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewOutcomeEmailSend {
+    pub to: Vec<String>,
+    pub subject: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewOutcomeEnd {}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewStep {
+    #[serde(rename = "nodeId")]
+    pub node_id: BusinessProcessNodeId,
+    pub outcome: BusinessProcessPreviewOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewResponse {
+    pub steps: Vec<BusinessProcessPreviewStep>,
+}
+
+/// Абонемент и клиент, связанные с исходным событием.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessRunSource {
+    #[serde(rename = "membershipId")]
+    pub membership_id: MembershipId,
+    #[serde(rename = "membershipName")]
+    pub membership_name: String,
+    #[serde(rename = "clientId")]
+    pub client_id: ClientId,
+    #[serde(rename = "clientName")]
+    pub client_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessRunListItem {
+    pub id: BusinessProcessRunId,
+    #[serde(rename = "processId")]
+    pub process_id: BusinessProcessId,
+    #[serde(rename = "processName")]
+    pub process_name: String,
+    #[serde(rename = "eventType")]
+    pub event_type: BusinessProcessEventType,
+    pub version: BusinessProcessVersionSummary,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub source: Option<BusinessProcessRunSource>,
+    pub state: BusinessProcessRunState,
+    #[serde(rename = "createdAt")]
+    pub created_at: Instant,
+    #[serde(rename = "startedAt", deserialize_with = "Option::deserialize")]
+    pub started_at: Option<Instant>,
+    #[serde(rename = "finishedAt", deserialize_with = "Option::deserialize")]
+    pub finished_at: Option<Instant>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessRunListResponse {
+    pub items: Vec<BusinessProcessRunListItem>,
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessAttemptError {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessStepAttempt {
+    #[serde(rename = "attemptNumber")]
+    pub attempt_number: i32,
+    #[serde(rename = "startedAt")]
+    pub started_at: Instant,
+    #[serde(rename = "finishedAt", deserialize_with = "Option::deserialize")]
+    pub finished_at: Option<Instant>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub outcome: Option<String>,
+    /// Разрешённые параметры конкретной попытки.
+    #[serde(rename = "inputValues", deserialize_with = "Option::deserialize")]
+    pub input_values: Option<IndexMap<String, Value>>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub error: Option<BusinessProcessAttemptError>,
+}
+
+/// Результат шлюза или ссылки и изменения, зафиксированные предметным шагом.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessStepResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub matched: Option<bool>,
+    #[serde(rename = "nextNodeId", deserialize_with = "Option::deserialize")]
+    pub next_node_id: Option<BusinessProcessNodeId>,
+    #[serde(rename = "membershipId", deserialize_with = "Option::deserialize")]
+    pub membership_id: Option<MembershipId>,
+    #[serde(rename = "endDate", deserialize_with = "Option::deserialize")]
+    pub end_date: Option<LocalDate>,
+    #[serde(rename = "taskId", deserialize_with = "Option::deserialize")]
+    pub task_id: Option<TaskId>,
+    #[serde(rename = "notificationId", deserialize_with = "Option::deserialize")]
+    pub notification_id: Option<NotificationId>,
+}
+
+/// SENT означает подтверждённый приём сообщения сервером SMTP.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessStepEmail {
+    pub id: OrgEmailId,
+    pub status: BusinessProcessEmailStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessStep {
+    pub id: BusinessProcessStepId,
+    #[serde(rename = "nodeId")]
+    pub node_id: BusinessProcessNodeId,
+    pub state: BusinessProcessStepState,
+    #[serde(rename = "startedAt")]
+    pub started_at: Instant,
+    #[serde(rename = "finishedAt", deserialize_with = "Option::deserialize")]
+    pub finished_at: Option<Instant>,
+    #[serde(rename = "lastFailureId", deserialize_with = "Option::deserialize")]
+    pub last_failure_id: Option<BusinessProcessFailureId>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub result: Option<BusinessProcessStepResult>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub email: Option<BusinessProcessStepEmail>,
+    pub attempts: Vec<BusinessProcessStepAttempt>,
+}
+
+/// Снимок версии запуска. При неподдерживаемой схеме оба поля графа равны null.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessRunVersion {
+    pub id: BusinessProcessVersionId,
+    #[serde(rename = "versionNumber")]
+    pub version_number: i32,
+    #[serde(rename = "publishedAt")]
+    pub published_at: Instant,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub definition: Option<BusinessProcessPublishedDefinition>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub layout: Option<BusinessProcessLayout>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessRunDetailResponse {
+    pub run: BusinessProcessRunListItem,
+    pub version: BusinessProcessRunVersion,
+    #[serde(rename = "currentNodeId", deserialize_with = "Option::deserialize")]
+    pub current_node_id: Option<BusinessProcessNodeId>,
+    #[serde(rename = "nextAttemptAt", deserialize_with = "Option::deserialize")]
+    pub next_attempt_at: Option<Instant>,
+    pub steps: Vec<BusinessProcessStep>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessRetryRequest {
+    #[serde(rename = "runId")]
+    pub run_id: BusinessProcessRunId,
+    #[serde(rename = "lastFailureId")]
+    pub last_failure_id: BusinessProcessFailureId,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationSubjectSchemaBusinessProcessRun {
+    pub id: BusinessProcessRunId,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4175,6 +5048,155 @@ pub enum InboxMessageDirectionSchema {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessEventType {
+    MembershipExpired,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessNodeType {
+    #[serde(rename = "start")]
+    Start,
+    #[serde(rename = "condition")]
+    Condition,
+    #[serde(rename = "membership_close")]
+    MembershipClose,
+    #[serde(rename = "membership_extend")]
+    MembershipExtend,
+    #[serde(rename = "task_create")]
+    TaskCreate,
+    #[serde(rename = "notification_send")]
+    NotificationSend,
+    #[serde(rename = "email_send")]
+    EmailSend,
+    #[serde(rename = "end")]
+    End,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessComparisonField {
+    #[serde(rename = "membership_state")]
+    MembershipState,
+    #[serde(rename = "term_position")]
+    TermPosition,
+    #[serde(rename = "remaining_sessions")]
+    RemainingSessions,
+    #[serde(rename = "unlimited")]
+    Unlimited,
+    #[serde(rename = "freeze_state")]
+    FreezeState,
+    #[serde(rename = "issuer_present")]
+    IssuerPresent,
+    #[serde(rename = "issuer_available")]
+    IssuerAvailable,
+    #[serde(rename = "client_email_present")]
+    ClientEmailPresent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessComparisonOperator {
+    #[serde(rename = "eq")]
+    Eq,
+    #[serde(rename = "ne")]
+    Ne,
+    #[serde(rename = "lt")]
+    Lt,
+    #[serde(rename = "le")]
+    Le,
+    #[serde(rename = "gt")]
+    Gt,
+    #[serde(rename = "ge")]
+    Ge,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessComparisonValueType {
+    #[serde(rename = "boolean")]
+    Boolean,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "membership_state")]
+    MembershipState,
+    #[serde(rename = "term_position")]
+    TermPosition,
+    #[serde(rename = "freeze_state")]
+    FreezeState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessMembershipState {
+    #[serde(rename = "INACTIVE")]
+    Inactive,
+    #[serde(rename = "ACTIVE")]
+    Active,
+    #[serde(rename = "CLOSED")]
+    Closed,
+    #[serde(rename = "REVOKED")]
+    Revoked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessFreezeState {
+    #[serde(rename = "NONE")]
+    None,
+    #[serde(rename = "SCHEDULED")]
+    Scheduled,
+    #[serde(rename = "ACTIVE")]
+    Active,
+    #[serde(rename = "EXPIRED")]
+    Expired,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessTextField {
+    #[serde(rename = "client_name")]
+    ClientName,
+    #[serde(rename = "membership_name")]
+    MembershipName,
+    #[serde(rename = "remaining_sessions")]
+    RemainingSessions,
+    #[serde(rename = "membership_end_date")]
+    MembershipEndDate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessTaskAssigneeType {
+    #[serde(rename = "unassigned")]
+    Unassigned,
+    #[serde(rename = "employee")]
+    Employee,
+    #[serde(rename = "issuer")]
+    Issuer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessNotificationRecipientType {
+    #[serde(rename = "employee")]
+    Employee,
+    #[serde(rename = "issuer")]
+    Issuer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessEmailRecipientType {
+    #[serde(rename = "client_primary_email")]
+    ClientPrimaryEmail,
+    #[serde(rename = "employee")]
+    Employee,
+    #[serde(rename = "issuer")]
+    Issuer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessEmailStatus {
+    #[serde(rename = "PENDING")]
+    Pending,
+    #[serde(rename = "SENT")]
+    Sent,
+    #[serde(rename = "FAILED")]
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ExportFormat {
     #[serde(rename = "csv")]
     Csv,
@@ -4393,6 +5415,190 @@ pub enum MembershipStateSchema {
     Revoked(MembershipStateSchemaRevoked),
 }
 
+/// Типизированное значение сравнения.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessComparisonValue {
+    #[serde(rename = "boolean")]
+    Boolean(BusinessProcessComparisonValueBoolean),
+    #[serde(rename = "number")]
+    Number(BusinessProcessComparisonValueNumber),
+    #[serde(rename = "membership_state")]
+    MembershipState(BusinessProcessComparisonValueMembershipState),
+    #[serde(rename = "term_position")]
+    TermPosition(BusinessProcessComparisonValueTermPosition),
+    #[serde(rename = "freeze_state")]
+    FreezeState(BusinessProcessComparisonValueFreezeState),
+}
+
+/// Фрагмент шаблона текста.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessTextFragment {
+    #[serde(rename = "text")]
+    Text(BusinessProcessTextFragmentText),
+    #[serde(rename = "field")]
+    Field(BusinessProcessTextFragmentField),
+}
+
+/// Условие шлюза в черновике.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessDraftCondition {
+    #[serde(rename = "all")]
+    All(BusinessProcessDraftConditionAll),
+    #[serde(rename = "any")]
+    Any(BusinessProcessDraftConditionAny),
+    #[serde(rename = "compare")]
+    Compare(BusinessProcessDraftConditionCompare),
+}
+
+/// Настройка исполнителя задачи.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessDraftTaskAssignee {
+    #[serde(rename = "unassigned")]
+    Unassigned(BusinessProcessDraftTaskAssigneeUnassigned),
+    #[serde(rename = "employee")]
+    Employee(BusinessProcessDraftTaskAssigneeEmployee),
+    #[serde(rename = "issuer")]
+    Issuer(BusinessProcessDraftTaskAssigneeIssuer),
+}
+
+/// Получатель внутреннего уведомления.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessDraftNotificationRecipient {
+    #[serde(rename = "employee")]
+    Employee(BusinessProcessDraftNotificationRecipientEmployee),
+    #[serde(rename = "issuer")]
+    Issuer(BusinessProcessDraftNotificationRecipientIssuer),
+}
+
+/// Получатель письма.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessDraftEmailRecipient {
+    #[serde(rename = "client_primary_email")]
+    ClientPrimaryEmail(BusinessProcessDraftEmailRecipientClientPrimaryEmail),
+    #[serde(rename = "employee")]
+    Employee(BusinessProcessDraftEmailRecipientEmployee),
+    #[serde(rename = "issuer")]
+    Issuer(BusinessProcessDraftEmailRecipientIssuer),
+}
+
+/// Узел редактируемого графа с незавершёнными настройками.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessDraftNode {
+    #[serde(rename = "start")]
+    Start(BusinessProcessDraftNodeStart),
+    #[serde(rename = "condition")]
+    Condition(BusinessProcessDraftNodeCondition),
+    #[serde(rename = "membership_close")]
+    MembershipClose(BusinessProcessDraftNodeMembershipClose),
+    #[serde(rename = "membership_extend")]
+    MembershipExtend(BusinessProcessDraftNodeMembershipExtend),
+    #[serde(rename = "task_create")]
+    TaskCreate(BusinessProcessDraftNodeTaskCreate),
+    #[serde(rename = "notification_send")]
+    NotificationSend(BusinessProcessDraftNodeNotificationSend),
+    #[serde(rename = "email_send")]
+    EmailSend(BusinessProcessDraftNodeEmailSend),
+    #[serde(rename = "end")]
+    End(BusinessProcessDraftNodeEnd),
+}
+
+/// Условие шлюза в опубликованном графе.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessPublishedCondition {
+    #[serde(rename = "all")]
+    All(BusinessProcessPublishedConditionAll),
+    #[serde(rename = "any")]
+    Any(BusinessProcessPublishedConditionAny),
+    #[serde(rename = "compare")]
+    Compare(BusinessProcessPublishedConditionCompare),
+}
+
+/// Настройка исполнителя задачи.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessPublishedTaskAssignee {
+    #[serde(rename = "unassigned")]
+    Unassigned(BusinessProcessPublishedTaskAssigneeUnassigned),
+    #[serde(rename = "employee")]
+    Employee(BusinessProcessPublishedTaskAssigneeEmployee),
+    #[serde(rename = "issuer")]
+    Issuer(BusinessProcessPublishedTaskAssigneeIssuer),
+}
+
+/// Получатель внутреннего уведомления.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessPublishedNotificationRecipient {
+    #[serde(rename = "employee")]
+    Employee(BusinessProcessPublishedNotificationRecipientEmployee),
+    #[serde(rename = "issuer")]
+    Issuer(BusinessProcessPublishedNotificationRecipientIssuer),
+}
+
+/// Получатель письма.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessPublishedEmailRecipient {
+    #[serde(rename = "client_primary_email")]
+    ClientPrimaryEmail(BusinessProcessPublishedEmailRecipientClientPrimaryEmail),
+    #[serde(rename = "employee")]
+    Employee(BusinessProcessPublishedEmailRecipientEmployee),
+    #[serde(rename = "issuer")]
+    Issuer(BusinessProcessPublishedEmailRecipientIssuer),
+}
+
+/// Узел опубликованного графа.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessPublishedNode {
+    #[serde(rename = "start")]
+    Start(BusinessProcessPublishedNodeStart),
+    #[serde(rename = "condition")]
+    Condition(BusinessProcessPublishedNodeCondition),
+    #[serde(rename = "membership_close")]
+    MembershipClose(BusinessProcessPublishedNodeMembershipClose),
+    #[serde(rename = "membership_extend")]
+    MembershipExtend(BusinessProcessPublishedNodeMembershipExtend),
+    #[serde(rename = "task_create")]
+    TaskCreate(BusinessProcessPublishedNodeTaskCreate),
+    #[serde(rename = "notification_send")]
+    NotificationSend(BusinessProcessPublishedNodeNotificationSend),
+    #[serde(rename = "email_send")]
+    EmailSend(BusinessProcessPublishedNodeEmailSend),
+    #[serde(rename = "end")]
+    End(BusinessProcessPublishedNodeEnd),
+}
+
+/// Рассчитанный эффект узла.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum BusinessProcessPreviewOutcome {
+    #[serde(rename = "start")]
+    Start(BusinessProcessPreviewOutcomeStart),
+    #[serde(rename = "condition")]
+    Condition(BusinessProcessPreviewOutcomeCondition),
+    #[serde(rename = "membership_close")]
+    MembershipClose(BusinessProcessPreviewOutcomeMembershipClose),
+    #[serde(rename = "membership_extend")]
+    MembershipExtend(BusinessProcessPreviewOutcomeMembershipExtend),
+    #[serde(rename = "task_create")]
+    TaskCreate(BusinessProcessPreviewOutcomeTaskCreate),
+    #[serde(rename = "notification_send")]
+    NotificationSend(BusinessProcessPreviewOutcomeNotificationSend),
+    #[serde(rename = "email_send")]
+    EmailSend(BusinessProcessPreviewOutcomeEmailSend),
+    #[serde(rename = "end")]
+    End(BusinessProcessPreviewOutcomeEnd),
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum NotificationSubjectSchema {
@@ -4400,6 +5606,8 @@ pub enum NotificationSubjectSchema {
     Client(NotificationSubjectSchemaClient),
     #[serde(rename = "group")]
     Group(NotificationSubjectSchemaGroup),
+    #[serde(rename = "business_process_run")]
+    BusinessProcessRun(NotificationSubjectSchemaBusinessProcessRun),
     #[serde(rename = "none")]
     None(NotificationSubjectSchemaNone),
 }

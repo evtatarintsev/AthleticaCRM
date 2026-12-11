@@ -4,6 +4,7 @@
 pub mod assistant;
 pub mod attendance;
 pub mod auth;
+mod business_processes;
 #[cfg(test)]
 mod candidate_scenarios;
 pub mod cash_accounts;
@@ -74,6 +75,7 @@ pub fn app(state: Arc<AppState>) -> Router {
         .merge(widgets::routes(&state))
         .merge(tariffs::routes(&state))
         .merge(memberships::routes(&state))
+        .merge(business_processes::routes(&state))
         .merge(sales::routes(&state))
         .merge(finance::routes(&state))
         .merge(cash_accounts::routes(&state))

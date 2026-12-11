@@ -75,13 +75,13 @@ fn participations(event: DomainEvent) -> Vec<(SessionId, ClientId)> {
             client_id,
             ..
         } => vec![(session_id, client_id)],
-        DomainEvent::SessionCancelled { .. } => Vec::new(),
+        DomainEvent::SessionCancelled { .. } | DomainEvent::MembershipExpired { .. } => Vec::new(),
     }
 }
 
 /// Сверяет списание за участие клиента [client_id] в занятии [session_id] организации [org_id] с журналом в
-/// отдельной транзакции от имени системы (`DebitReconciliation.reconcile`): после списания уведомляет выдавшего,
-/// если абонемент стал «к закрытию», а после активации списанием — создаёт задачу «Проверить клиента» при долгах.
+/// отдельной транзакции от имени системы (`DebitReconciliation.reconcile`): уведомляет выдавшего при исчерпании
+/// ручного абонемента в пределах срока, а после активации списанием создаёт задачу «Проверить клиента» при долгах.
 pub async fn reconcile(
     db: &PgPool,
     clock: &dyn Clock,
@@ -135,7 +135,7 @@ pub async fn process_due(db: &PgPool, clock: &dyn Clock) -> Result<(), AppError>
 
 /// Применяет к абонементу [id] организации [org_id] положенное на сегодня действие по его текущему состоянию
 /// (`MembershipScheduler.process`): календарный переход, после активации — задачу «Проверить клиента» при
-/// долгах, у активного — уведомление «к закрытию».
+/// долгах, у активного — публикацию истечения или уведомление об исчерпании.
 async fn process(
     db: &PgPool,
     clock: &dyn Clock,
@@ -152,6 +152,9 @@ async fn process(
     let was_active = matches!(previous, Membership::Active(_));
     let updated = previous.advance_calendar(actor, &mut tx, today).await?;
     if let Membership::Active(active) = &updated {
+        active
+            .report_expiration_if_due(actor, &mut tx, today, now)
+            .await?;
         if was_inactive {
             create_check_client_task_if_debts(actor, &mut tx, &updated, now).await?;
         } else if was_active {
@@ -222,15 +225,19 @@ pub async fn create_check_client_task_if_debts(
 mod tests {
     use athletica_core::enums::{ActivationReason, CloseMode, CloseReason};
     use athletica_core::ids::EmployeeId;
+    use domain::business_processes::{publication, templates};
     use domain::memberships::Activation;
     use domain::testing::{Issue, MembershipFixture};
     use jiff::civil::date;
+    use jiff_sqlx::ToSqlx;
     use serde_json::{Value, json};
     use uuid::Uuid;
 
     use super::*;
     use crate::workers::Workers;
     use crate::workers::testing::{SettableClock, StubMailbox};
+
+    mod expiration_episode;
 
     /// Окружение: фикстура абонементов и часы стенда.
     struct Env {
@@ -281,6 +288,43 @@ mod tests {
                 "SELECT COUNT(*) FROM notification_recipients WHERE employee_id = $1",
             )
             .bind(self.f.ctx.employee.id)
+            .fetch_one(&self.f.db.pool)
+            .await
+            .unwrap()
+        }
+
+        /// Включает процесс истечения в организации фикстуры.
+        async fn enable_expiration_process(&self) {
+            let ctx = &self.f.ctx;
+            let mut tx = self.f.db.pool.begin().await.unwrap();
+            let draft = templates::install_template(
+                ctx.into(),
+                &mut tx,
+                templates::Template::CloseExpired,
+                ctx.lang,
+            )
+            .await
+            .unwrap();
+            publication::publish(ctx, &mut tx, draft.id, draft.revision, 0, self.clock.now())
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+
+        /// Сохранённая отметка истечения, число событий и готовых запусков абонемента [id].
+        async fn expiration(&self, id: MembershipId) -> (Option<jiff_sqlx::Timestamp>, i64, i64) {
+            sqlx::query_as(
+                "SELECT m.expiration_reported_at, COUNT(e.id),
+                        COUNT(r.id) FILTER (WHERE r.state = 'READY')
+                 FROM memberships m
+                 LEFT JOIN domain_events e ON e.org_id = m.org_id
+                     AND e.event_type = 'MembershipExpired' AND e.payload->>'membershipId' = m.id::text
+                 LEFT JOIN business_process_runs r ON (r.org_id, r.source_event_id) = (e.org_id, e.id)
+                 WHERE m.id = $1 AND m.org_id = $2
+                 GROUP BY m.id",
+            )
+            .bind(id)
+            .bind(self.f.ctx.org_id)
             .fetch_one(&self.f.db.pool)
             .await
             .unwrap()
@@ -377,6 +421,59 @@ mod tests {
         use super::*;
 
         #[tokio::test]
+        async fn late_first_visit_reports_expiry_only_if_membership_stays_active() {
+            let env = Env::new().await;
+            env.enable_expiration_process().await;
+            env.at(nov(20));
+
+            for close_mode in [CloseMode::Manual, CloseMode::OnLastSession] {
+                let client = env.f.client().await.unwrap();
+                let id = env
+                    .issue(client, |it| {
+                        it.activation = Activation::OnFirstVisit(None);
+                        it.close_mode = close_mode;
+                        it.sessions = Some(1);
+                    })
+                    .await;
+                let session_id = env.attended(client, oct(17)).await;
+                reconcile(
+                    &env.f.db.pool,
+                    env.clock.as_ref(),
+                    env.f.ctx.org_id,
+                    session_id,
+                    client,
+                )
+                .await
+                .unwrap();
+                assert_eq!(env.f.debit_rows(session_id, client).await.unwrap(), 1);
+
+                if close_mode == CloseMode::Manual {
+                    let membership = active(env.f.reload(id).await.unwrap());
+                    assert_eq!(membership.end_date, nov(16));
+                    assert_eq!(membership.terms.sessions_remaining, Some(0));
+                    assert_eq!(
+                        env.expiration(id).await,
+                        (Some(env.clock.now().to_sqlx()), 1, 1)
+                    );
+                } else {
+                    assert!(matches!(
+                        env.f.reload(id).await.unwrap(),
+                        Membership::Closed(_)
+                    ));
+                    assert_eq!(env.expiration(id).await, (None, 0, 0));
+                    let mut conn = env.f.db.pool.acquire().await.unwrap();
+                    assert!(
+                        !read::memberships::due_memberships(&mut conn, env.clock.now())
+                            .await
+                            .unwrap()
+                            .contains(&(env.f.ctx.org_id, id))
+                    );
+                }
+            }
+            assert_eq!(env.notifications().await, 0);
+        }
+
+        #[tokio::test]
         async fn session_completed_in_kotlin_format_debits_present_participant_once() {
             let env = Env::new().await;
             let client = env.f.client().await.unwrap();
@@ -432,6 +529,7 @@ mod tests {
         #[tokio::test]
         async fn exhausting_debit_notifies_and_reverse_opens_new_episode() {
             let env = Env::new().await;
+            env.enable_expiration_process().await;
             let client = env.f.client().await.unwrap();
             let id = env.issue(client, |it| it.sessions = Some(1)).await;
             let session = env.attended(client, oct(16)).await;
@@ -439,6 +537,7 @@ mod tests {
             env.deliver(env.f.ctx.org_id, &marked(session, client))
                 .await;
             assert_eq!(env.notifications().await, 1);
+            assert_eq!(env.expiration(id).await, (None, 0, 0));
             assert!(
                 active(env.f.reload(id).await.unwrap())
                     .close_notified_at
@@ -660,35 +759,60 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn on_expiry_closes_the_day_after_end_by_org_local_date() {
+        async fn expiry_is_reported_once_the_day_after_end_by_org_local_date() {
             let env = Env::new().await;
+            env.enable_expiration_process().await;
             sqlx::query("UPDATE organizations SET timezone = 'Asia/Yekaterinburg' WHERE id = $1")
                 .bind(env.f.ctx.org_id)
                 .execute(&env.f.db.pool)
                 .await
                 .unwrap();
             let client = env.f.client().await.unwrap();
-            let id = env
-                .issue(client, |it| it.close_mode = CloseMode::OnExpiry)
-                .await;
+            let id = env.issue(client, |_| {}).await;
 
             env.clock.set("2026-11-15T18:59:00Z".parse().unwrap());
             env.pass().await;
+            assert_eq!(env.expiration(id).await, (None, 0, 0));
+
+            env.clock.set("2026-11-15T19:00:00Z".parse().unwrap());
+            tokio::join!(env.pass(), env.pass());
+            assert_eq!(
+                env.expiration(id).await,
+                (Some(env.clock.now().to_sqlx()), 1, 1)
+            );
+            let mut conn = env.f.db.pool.acquire().await.unwrap();
+            assert!(
+                read::memberships::due_memberships(&mut conn, env.clock.now())
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
             assert!(matches!(
                 env.f.reload(id).await.unwrap(),
                 Membership::Active(_)
             ));
-
-            env.clock.set("2026-11-15T19:00:00Z".parse().unwrap());
-            env.pass().await;
-            match env.f.reload(id).await.unwrap() {
-                Membership::Closed(it) => {
-                    assert_eq!(it.close_reason, CloseReason::Expiry);
-                    assert_eq!(it.closed_on, nov(16));
-                }
-                other => panic!("ожидался закрытый абонемент: {other:?}"),
-            }
+            while domain::business_processes::runs::run_one(&env.f.db.pool, env.clock.now())
+                .await
+                .unwrap()
+            {}
+            let Membership::Closed(closed) = env.f.reload(id).await.unwrap() else {
+                panic!("абонемент должен быть закрыт бизнес-процессом");
+            };
+            assert_eq!(closed.close_reason, CloseReason::BusinessProcess);
+            assert_eq!(closed.closed_on, nov(16));
             assert_eq!(env.notifications().await, 0);
+
+            env.at(nov(17));
+            let session = env.attended(client, nov(15)).await;
+            env.deliver(env.f.ctx.org_id, &marked(session, client))
+                .await;
+            assert_eq!(env.f.debited_from(session, client).await.unwrap(), None);
+            let mut conn = env.f.db.pool.acquire().await.unwrap();
+            let unpaid = read::memberships::unpaid_sessions((&env.f.ctx).into(), &mut conn, id)
+                .await
+                .unwrap();
+            assert_eq!(unpaid.sessions.len(), 1);
+            assert_eq!(unpaid.sessions[0].session_id, session);
         }
 
         #[tokio::test]
@@ -712,16 +836,25 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn manual_is_not_closed_and_issuer_is_notified_once_per_episode() {
+        async fn expiry_is_reported_after_exhaustion_notification() {
             let env = Env::new().await;
+            env.enable_expiration_process().await;
             let client = env.f.client().await.unwrap();
             let id = env.issue(client, |_| {}).await;
+            env.f.set_remaining(id, 0).await.unwrap();
+
+            env.at(nov(15));
+            env.pass().await;
+            assert_eq!(env.expiration(id).await, (None, 0, 0));
+            assert_eq!(env.notifications().await, 1);
 
             env.at(nov(16));
             env.pass().await;
+            let reported_on = env.clock.now().to_sqlx();
             env.at(nov(20));
             env.pass().await;
 
+            assert_eq!(env.expiration(id).await, (Some(reported_on), 1, 1));
             assert!(
                 active(env.f.reload(id).await.unwrap())
                     .close_notified_at
@@ -735,7 +868,7 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn on_last_session_with_expired_term_notifies() {
+        async fn on_last_session_with_expired_term_reports_without_fixed_notification() {
             let env = Env::new().await;
             let client = env.f.client().await.unwrap();
             let id = env
@@ -750,21 +883,26 @@ mod tests {
                 env.f.reload(id).await.unwrap(),
                 Membership::Active(_)
             ));
-            assert_eq!(env.notifications().await, 1);
+            assert_eq!(
+                env.expiration(id).await,
+                (Some(env.clock.now().to_sqlx()), 1, 0)
+            );
+            assert_eq!(env.notifications().await, 0);
         }
 
         #[tokio::test]
-        async fn on_expiry_does_not_notify_about_exhausted_sessions() {
+        async fn manual_membership_exhausted_after_expiry_does_not_notify() {
             let env = Env::new().await;
             let client = env.f.client().await.unwrap();
-            let id = env
-                .issue(client, |it| it.close_mode = CloseMode::OnExpiry)
-                .await;
-            env.f.set_remaining(id, 0).await.unwrap();
+            let id = env.issue(client, |it| it.sessions = Some(1)).await;
+            let session = env.attended(client, nov(15)).await;
 
-            env.at(oct(20));
+            env.at(nov(16));
+            env.deliver(env.f.ctx.org_id, &marked(session, client))
+                .await;
             env.pass().await;
 
+            assert_eq!(env.f.debited_from(session, client).await.unwrap(), Some(id));
             assert!(
                 active(env.f.reload(id).await.unwrap())
                     .close_notified_at
@@ -773,17 +911,18 @@ mod tests {
             assert_eq!(env.notifications().await, 0);
             assert_eq!(
                 env.f.event_kinds(id).await.unwrap(),
-                ["ISSUED", "ACTIVATED"]
+                ["ISSUED", "ACTIVATED", "DEBITED"]
             );
         }
 
         #[tokio::test]
-        async fn blocked_issuer_is_not_notified() {
+        async fn expiry_of_unlimited_membership_without_issuer_is_reported() {
             let env = Env::new().await;
+            env.enable_expiration_process().await;
             let client = env.f.client().await.unwrap();
-            let id = env.issue(client, |_| {}).await;
-            sqlx::query("UPDATE employees SET blocked_at = now() WHERE id = $1")
-                .bind(env.f.ctx.employee.id)
+            let id = env.issue(client, |it| it.sessions = None).await;
+            sqlx::query("UPDATE memberships SET issued_by = NULL WHERE id = $1")
+                .bind(id)
                 .execute(&env.f.db.pool)
                 .await
                 .unwrap();
@@ -796,7 +935,35 @@ mod tests {
                     .close_notified_at
                     .is_none()
             );
+            assert_eq!(
+                env.expiration(id).await,
+                (Some(env.clock.now().to_sqlx()), 1, 1)
+            );
             assert_eq!(env.notifications().await, 0);
+        }
+
+        #[tokio::test]
+        async fn exhaustion_does_not_notify_a_blocked_issuer() {
+            let env = Env::new().await;
+            let client = env.f.client().await.unwrap();
+            let id = env.issue(client, |it| it.sessions = Some(1)).await;
+            sqlx::query("UPDATE employees SET blocked_at = $1 WHERE id = $2")
+                .bind(env.clock.now().to_sqlx())
+                .bind(env.f.ctx.employee.id)
+                .execute(&env.f.db.pool)
+                .await
+                .unwrap();
+            let session = env.attended(client, oct(16)).await;
+            env.deliver(env.f.ctx.org_id, &marked(session, client))
+                .await;
+            env.pass().await;
+
+            assert_eq!(env.f.debited_from(session, client).await.unwrap(), Some(id));
+            assert_eq!(env.notifications().await, 0);
+            assert_eq!(
+                active(env.f.reload(id).await.unwrap()).close_notified_at,
+                None
+            );
         }
 
         #[tokio::test]
@@ -806,9 +973,9 @@ mod tests {
             let ids = [
                 env.issue(client, |it| it.activation = Activation::OnDate(oct(20)))
                     .await,
-                env.issue(client, |it| it.close_mode = CloseMode::OnExpiry)
+                env.issue(client, |it| it.close_mode = CloseMode::OnLastSession)
                     .await,
-                env.issue(client, |_| {}).await,
+                env.issue(client, |it| it.sessions = None).await,
             ];
 
             env.at(nov(16));
@@ -822,7 +989,7 @@ mod tests {
             for (id, kinds) in ids.into_iter().zip(before) {
                 assert_eq!(env.f.event_kinds(id).await.unwrap(), kinds);
             }
-            assert_eq!(env.notifications().await, 1);
+            assert_eq!(env.notifications().await, 0);
         }
 
         #[tokio::test]
@@ -855,12 +1022,8 @@ mod tests {
         async fn failure_of_one_membership_does_not_stop_others() {
             let env = Env::new().await;
             let client = env.f.client().await.unwrap();
-            let broken = env
-                .issue(client, |it| it.close_mode = CloseMode::OnExpiry)
-                .await;
-            let id = env
-                .issue(client, |it| it.close_mode = CloseMode::OnExpiry)
-                .await;
+            let broken = env.issue(client, |_| {}).await;
+            let id = env.issue(client, |_| {}).await;
             sqlx::query("UPDATE memberships SET duration_unit = 'WEEKS' WHERE id = $1")
                 .bind(broken)
                 .execute(&env.f.db.pool)
@@ -870,10 +1033,11 @@ mod tests {
             env.at(nov(16));
             env.pass().await;
 
-            assert!(matches!(
-                env.f.reload(id).await.unwrap(),
-                Membership::Closed(_)
-            ));
+            assert_eq!(env.expiration(broken).await, (None, 0, 0));
+            assert_eq!(
+                env.expiration(id).await,
+                (Some(env.clock.now().to_sqlx()), 1, 0)
+            );
         }
     }
 }

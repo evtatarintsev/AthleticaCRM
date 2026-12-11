@@ -43,6 +43,8 @@ macro_rules! attempt {
     }};
 }
 
+mod business_process;
+
 /// Код ошибки результата.
 fn code<T: std::fmt::Debug>(result: Result<T, AppError>) -> String {
     result.unwrap_err().code().to_owned()
@@ -530,7 +532,7 @@ mod storage {
             .unwrap();
         let actor = Actor::System(&f.system);
         let unfrozen: Result<_, AppError> = attempt!(f, tx => {
-            active(by_id(actor, &mut tx, id).await?).unfreeze(actor, &mut tx, oct(20), UnfreezeReason::Expired).await
+            active(by_id(actor, &mut tx, id).await?).unfreeze(actor, &mut tx, oct(20), oct(20), UnfreezeReason::Expired).await
         });
         unfrozen.unwrap();
 

@@ -28,7 +28,7 @@ use i18n::clients::CLIENT_NOT_FOUND;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff_sqlx::ToSqlx;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::attendance_labels;
@@ -232,7 +232,7 @@ impl SessionJournal {
     pub async fn mark(
         &self,
         ctx: &EmployeeCtx,
-        tx: &mut PgConnection,
+        tx: &mut Transaction<'_, Postgres>,
         client_id: ClientId,
         mark: &AttendanceMark,
         now: Timestamp,
@@ -256,7 +256,7 @@ impl SessionJournal {
     pub async fn mark_remaining_absent(
         &self,
         ctx: &EmployeeCtx,
-        tx: &mut PgConnection,
+        tx: &mut Transaction<'_, Postgres>,
         label_id: AttendanceLabelId,
         now: Timestamp,
     ) -> Result<(), AppError> {
@@ -372,7 +372,7 @@ impl SessionJournal {
     async fn write(
         &self,
         ctx: &EmployeeCtx,
-        tx: &mut PgConnection,
+        tx: &mut Transaction<'_, Postgres>,
         participant: &JournalParticipant,
         mark: &AttendanceMark,
         now: Timestamp,
@@ -392,11 +392,11 @@ impl SessionJournal {
         .bind(mark.presence)
         .bind(ctx.employee.id)
         .bind(now.to_sqlx())
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
         sqlx::query("DELETE FROM session_attendance_labels WHERE attendance_id = $1")
             .bind(attendance_id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
         let label_ids: Vec<Uuid> = mark.label_ids.iter().map(|it| it.0).collect();
         sqlx::query(
@@ -405,7 +405,7 @@ impl SessionJournal {
         )
         .bind(attendance_id)
         .bind(&label_ids)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
         let event = if participant.mark.presence.is_none() {
             DomainEvent::AttendanceMarked {
@@ -423,7 +423,7 @@ impl SessionJournal {
                 changed_by: ctx.employee.id,
             }
         };
-        events::publish(ctx, tx, &event).await
+        events::publish(ctx.into(), tx, &event, now).await
     }
 }
 

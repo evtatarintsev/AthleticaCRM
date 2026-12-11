@@ -1,6 +1,7 @@
 FROM node:24.23.0-alpine3.24 AS builder
 WORKDIR /build
 COPY package.json package-lock.json ./
+COPY scripts/patch-xyflow-types.js ./scripts/
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
 RUN npm run check && npm run build

@@ -54,7 +54,8 @@
         "sessionId": "<id:3>",
         "sessionDate": "2050-03-12",
         "debtRepayment": true
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:10>",
@@ -66,7 +67,8 @@
         "sessionId": "<id:1>",
         "sessionDate": "2050-03-10",
         "debtRepayment": true
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:11>",
@@ -78,7 +80,8 @@
         "sessionId": "<id:12>",
         "sessionDate": "2050-03-15",
         "debtRepayment": false
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:13>",
@@ -90,7 +93,8 @@
         "reason": "ON_DATE",
         "startDate": "2050-03-15",
         "endDate": "2050-04-14"
-      }
+      },
+      "businessProcess": null
     },
     {
       "id": "<id:14>",
@@ -103,7 +107,8 @@
         "activateOn": "2050-03-15",
         "activationDeadline": null,
         "closeMode": "MANUAL"
-      }
+      },
+      "businessProcess": null
     }
   ]
 }

@@ -7,16 +7,19 @@ use api::generated::models::{
     MembershipEventSchema, MembershipEventSchemaActivated, MembershipEventSchemaCloseNotified,
     MembershipEventSchemaClosed, MembershipEventSchemaDebitReversed, MembershipEventSchemaDebited,
     MembershipEventSchemaExtended, MembershipEventSchemaFrozen, MembershipEventSchemaIssued,
-    MembershipEventSchemaRevoked, MembershipEventSchemaUnfrozen, MembershipHistoryEntrySchema,
-    MembershipHistoryResponse, MembershipSaleSchema, UnpaidSessionSchema, UnpaidSessionsResponse,
+    MembershipEventSchemaRevoked, MembershipEventSchemaUnfrozen, MembershipHistoryBusinessProcess,
+    MembershipHistoryEntrySchema, MembershipHistoryResponse, MembershipSaleSchema,
+    UnpaidSessionSchema, UnpaidSessionsResponse,
 };
 use athletica_core::auth::{Actor, EmployeeCtx};
 use athletica_core::enums::SalePaymentState;
 use athletica_core::errors::AppError;
 use athletica_core::ids::{
-    ClientId, EmployeeId, GroupId, MembershipId, OrgId, RawUuid, SaleId, SessionId,
+    BusinessProcessRunId, BusinessProcessStepId, ClientId, EmployeeId, GroupId, MembershipId,
+    OrgId, RawUuid, SaleId, SessionId,
 };
 use athletica_core::money::Money;
+use athletica_core::permissions::UserPermission;
 use athletica_core::time::{Instant, LocalDate, LocalTime};
 use i18n::memberships::MEMBERSHIP_NOT_FOUND;
 use jiff::Timestamp;
@@ -47,7 +50,7 @@ async fn ensure_membership(
     Ok(())
 }
 
-/// Строка истории: запись, момент, автор, его имя, вид и данные.
+/// Строка истории: запись, момент, автор, его имя, вид, данные и связанный запуск со шагом.
 type HistoryRow = (
     RawUuid,
     jiff_sqlx::Timestamp,
@@ -55,6 +58,8 @@ type HistoryRow = (
     Option<String>,
     String,
     Json<Map<String, Value>>,
+    Option<BusinessProcessRunId>,
+    Option<BusinessProcessStepId>,
 );
 
 /// История абонемента [id] от новых записей к старым (`DbMembershipHistoryView.byMembership`): имя автора —
@@ -66,27 +71,35 @@ pub async fn history(
 ) -> Result<MembershipHistoryResponse, AppError> {
     ensure_membership(Actor::Employee(ctx), conn, id).await?;
     let rows: Vec<HistoryRow> = sqlx::query_as(
-        "SELECT e.id, e.occurred_at, e.actor_id, emp.name, e.kind, e.payload
+        "SELECT e.id, e.occurred_at, e.actor_id, emp.name, e.kind, e.payload, s.run_id, s.id
            FROM membership_events e
            LEFT JOIN employees emp ON emp.id = e.actor_id
+           LEFT JOIN business_process_steps s
+             ON $3 AND (s.org_id, s.id) = (e.org_id, e.business_process_step_id)
           WHERE e.membership_id = $1 AND e.org_id = $2
           ORDER BY e.occurred_at DESC, e.id DESC",
     )
     .bind(id)
     .bind(ctx.org_id)
+    .bind(ctx.has_permission(UserPermission::CanManageBusinessProcesses))
     .fetch_all(conn)
     .await?;
     let entries = rows
         .into_iter()
-        .map(|(id, occurred_at, actor_id, actor_name, kind, payload)| {
-            Ok(MembershipHistoryEntrySchema {
-                id,
-                occurred_at: Instant(occurred_at.to_jiff()),
-                actor_id,
-                actor_name,
-                event: event_of(&kind, &payload.0)?,
-            })
-        })
+        .map(
+            |(id, occurred_at, actor_id, actor_name, kind, payload, run_id, step_id)| {
+                Ok(MembershipHistoryEntrySchema {
+                    id,
+                    occurred_at: Instant(occurred_at.to_jiff()),
+                    actor_id,
+                    actor_name,
+                    event: event_of(&kind, &payload.0)?,
+                    business_process: run_id.zip(step_id).map(|(run_id, step_id)| {
+                        MembershipHistoryBusinessProcess { run_id, step_id }
+                    }),
+                })
+            },
+        )
         .collect::<Result<_, AppError>>()?;
     Ok(MembershipHistoryResponse { entries })
 }
@@ -211,7 +224,7 @@ pub async fn unpaid_sessions(
 
 /// Абонементы всех организаций, которым по местной дате организации на момент [now] положено действие
 /// фонового прохода (`dueMemberships`): активация «с даты» и по крайней дате, снятие закончившейся заморозки,
-/// закрытие по сроку и уведомление «к закрытию» выдавшему, если он может работать. Правило по свежему
+/// обнаружение истечения и уведомление об исчерпании выдавшему, если он может работать. Правило по свежему
 /// состоянию абонемента перепроверяет планировщик.
 pub async fn due_memberships(
     conn: &mut PgConnection,
@@ -228,12 +241,12 @@ pub async fn due_memberships(
           WHERE (state = 'INACTIVE' AND activation_mode = 'ON_DATE' AND activate_on <= today)
              OR (state = 'INACTIVE' AND activation_mode = 'ON_FIRST_VISIT' AND activation_deadline <= today)
              OR (state = 'ACTIVE' AND freeze_end < today)
-             OR (state = 'ACTIVE' AND close_mode = 'ON_EXPIRY' AND end_date < today)
-             OR (state = 'ACTIVE' AND close_notified_at IS NULL
+             OR (state = 'ACTIVE' AND end_date < today AND expiration_reported_at IS NULL)
+             OR (state = 'ACTIVE' AND close_mode = 'MANUAL' AND sessions_remaining = 0
+                 AND end_date >= today AND close_notified_at IS NULL
                  AND EXISTS (SELECT 1 FROM employees e
-                              WHERE e.id = issued_by AND e.user_id IS NOT NULL AND e.blocked_at IS NULL)
-                 AND ((close_mode = 'MANUAL' AND (end_date < today OR sessions_remaining = 0))
-                   OR (close_mode = 'ON_LAST_SESSION' AND end_date < today AND sessions_remaining > 0)))
+                              WHERE e.id = issued_by AND e.org_id = local.org_id
+                                AND e.user_id IS NOT NULL AND e.blocked_at IS NULL))
           ORDER BY org_id, id",
     )
     .bind(now.to_sqlx())

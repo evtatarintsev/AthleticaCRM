@@ -22,6 +22,20 @@ export default defineConfig({
     port: 5173,
     host: true,
     allowedHosts: ["app.athletica.crm"],
+    fs: {
+      deny: [
+        // Встроенные ограничения Vite и отдельный вход админки.
+        ".env",
+        ".env.*",
+        "*.{crt,pem,key,p12,pfx,cer,der}",
+        ".npmrc",
+        ".yarnrc.yml",
+        "**/.git/**",
+        "**/platform-admin/**",
+        "**/dist-admin/**",
+        "**/admin-contracts.ts",
+      ],
+    },
     proxy: {
       // через dev-nginx: он отправляет /api на сервер (dev/nginx/dev.conf); сертификат самоподписанный
       "/api": {

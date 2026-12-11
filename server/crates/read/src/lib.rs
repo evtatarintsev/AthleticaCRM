@@ -35,3 +35,5 @@ pub mod widgets;
 
 #[cfg(test)]
 mod testing;
+
+pub mod platform_admin;

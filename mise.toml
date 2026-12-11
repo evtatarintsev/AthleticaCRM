@@ -70,12 +70,6 @@ dir = "server"
 run = "cargo run --bin athletica -- serve"
 env = { PORT = "8081" }
 
-[tasks.admin]
-description = "Административные команды сервера: mise run admin org find ЦР (для --help: mise run admin -- --help)"
-dir = "server"
-run = "cargo run -q --bin athletica -- admin"
-quiet = true
-
 [tasks.web]
 description = "Dev-сервер фронтенда"
 dir = "crm/web"

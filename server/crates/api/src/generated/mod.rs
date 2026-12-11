@@ -46,3 +46,4 @@ pub mod tasks;
 pub mod uploads;
 pub mod client_app;
 pub mod client_app_auth;
+pub mod admin_platform;

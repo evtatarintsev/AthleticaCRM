@@ -2,6 +2,7 @@
 #   ${DOMAIN}              — публичный лендинг
 #   app.${DOMAIN}          — CRM: SPA + REST API
 #   clients.${DOMAIN}      — кабинет клиента: SPA + только /api/client-app/
+#   admin.${DOMAIN}        — веб-админка через VPN и персональный Basic Auth
 #   www.${DOMAIN}          — 301 на ${DOMAIN}
 #   minio.${DOMAIN}        — S3 API хранилища для подписанных ссылок; консоль хранилища наружу не публикуется
 #   любой другой хост      — 301 на тот же путь в app.${DOMAIN}
@@ -277,5 +278,53 @@ server {
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_buffering    off;
+    }
+}
+
+
+# HTTPS: админка. Оба ограничения обязательны для HTML, ассетов и API.
+upstream platform_admin {
+    server unix:/run/athletica-admin/admin.sock;
+}
+
+server {
+    listen 443 ssl;
+    server_name admin.${DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    include             /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+    include             /etc/nginx/snippets/security-headers.conf;
+
+    satisfy all;
+    include /etc/nginx/admin-auth/*.vpn.conf;
+    deny all;
+    auth_basic "Athletica Platform";
+    auth_basic_user_file /etc/nginx/admin-auth/operators.htpasswd;
+
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+    add_header Cache-Control "no-store" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    access_log off;
+
+    location /api/ {
+        proxy_pass http://platform_admin;
+        proxy_set_header Host $host;
+        proxy_set_header X-Platform-Operator $remote_user;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_read_timeout 180s;
+        client_max_body_size 16k;
+    }
+
+    location / {
+        resolver 127.0.0.11 valid=10s;
+        set $admin_frontend http://frontend:8082;
+        proxy_pass $admin_frontend;
+        proxy_set_header Host $host;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_set_header X-Platform-Operator "";
     }
 }

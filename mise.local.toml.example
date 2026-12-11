@@ -39,3 +39,7 @@ STORAGE_PUBLIC_ENDPOINT = "https://minio.athletica.crm"
 
 # Демо-режим
 # DEMO_MODE = "false"
+
+# Dev-профиль admin задаёт сокет и origin внутри Compose. При ручном локальном запуске listener выключен.
+# ADMIN_SOCKET = ""
+# ADMIN_ORIGIN = ""

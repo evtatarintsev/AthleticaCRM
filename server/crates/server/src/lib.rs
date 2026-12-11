@@ -27,6 +27,7 @@ pub mod messaging;
 pub mod org;
 pub mod org_balance;
 pub mod payments;
+pub mod platform_admin;
 pub mod refdata;
 pub mod reports;
 pub mod sales;

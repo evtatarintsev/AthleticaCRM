@@ -10,13 +10,12 @@ LIVE="$OUT/live/e2e.test"
 mkdir -p "$LIVE"
 
 # Сертификат без нового имени (выпущен до появления хоста) перевыпускается.
-if ! grep -qs clients.e2e.test "$LIVE/names"; then
+if [ ! -s "$LIVE/privkey.pem" ] || ! openssl x509 -in "$LIVE/fullchain.pem" -noout -ext subjectAltName 2>/dev/null | grep -Fq 'DNS:admin.e2e.test'; then
   openssl req -x509 -nodes -newkey rsa:2048 -days 825 \
     -keyout "$LIVE/privkey.pem" -out "$LIVE/fullchain.pem" \
     -subj "/CN=e2e.test" \
-    -addext "subjectAltName=DNS:e2e.test,DNS:app.e2e.test,DNS:clients.e2e.test,DNS:minio.e2e.test" \
+    -addext "subjectAltName=DNS:e2e.test,DNS:app.e2e.test,DNS:clients.e2e.test,DNS:minio.e2e.test,DNS:admin.e2e.test" \
     -addext "extendedKeyUsage=serverAuth" 2>/dev/null
-  echo "e2e.test app.e2e.test clients.e2e.test minio.e2e.test" > "$LIVE/names"
 fi
 
 cat > "$OUT/options-ssl-nginx.conf" <<'CONF'

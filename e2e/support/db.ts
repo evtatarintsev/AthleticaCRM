@@ -39,3 +39,19 @@ export async function setKnownCode(phoneDigits: string, code: string): Promise<v
     throw new Error(`Код для номера ${phoneDigits} не найден`);
   }
 }
+
+/** Добавляет неуспешное событие для сценария возврата в очередь. */
+export async function insertFailedAdminEvent(orgId: string): Promise<string> {
+  const result = await withDb((client) =>
+    client.query<{ readonly id: string }>(
+      `INSERT INTO domain_events (id, org_id, event_type, payload, failed_at)
+       VALUES (uuidv7(), $1, 'AdminRehearsal', '{}', CURRENT_TIMESTAMP) RETURNING id`,
+      [orgId],
+    ),
+  );
+  const id = result.rows[0]?.id;
+  if (id === undefined) {
+    throw new Error("Событие для репетиции не создано");
+  }
+  return id;
+}

@@ -33,7 +33,6 @@ lettre = { workspace = true, features = ["smtp-transport", "hostname", "tokio1-r
 object_store.workspace = true
 percent-encoding.workspace = true
 reqwest.workspace = true
-rpassword.workspace = true
 rust_decimal.workspace = true
 rust_xlsxwriter.workspace = true
 serde.workspace = true

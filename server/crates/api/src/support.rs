@@ -111,7 +111,23 @@ pub struct Call {
     pub response_headers: HeaderMap,
 }
 
+/// Признак запроса, данные которого не должны попадать в сообщение об ошибке разбора.
+#[derive(Clone, Copy)]
+pub struct SensitiveRequest;
+
 impl Call {
+    /// Скрывает детали ошибки разбора для запроса с секретами.
+    fn request_error(&self, error: AppError) -> AppError {
+        match error {
+            AppError::InvalidRequest(_)
+                if self.request.extensions.get::<SensitiveRequest>().is_some() =>
+            {
+                AppError::InvalidRequest("некорректный запрос".into())
+            }
+            error => error,
+        }
+    }
+
     /// Разделяет запрос [request] на [`Call`] и тело.
     pub fn new(request: Request) -> (Self, Body) {
         let (request, body) = request.into_parts();
@@ -134,8 +150,10 @@ impl Call {
 
 /// JSON-тело запроса типа `T` — аналог `call.receive<T>()`; неизвестные поля игнорируются.
 pub async fn json<T: DeserializeOwned>(call: &Call, body: Body) -> Result<T, AppError> {
-    let Json(value) = Json::<serde_json::Value>::from_request(call.with_body(body), &()).await?;
-    from_json(value)
+    let Json(value) = Json::<serde_json::Value>::from_request(call.with_body(body), &())
+        .await
+        .map_err(|error| call.request_error(error.into()))?;
+    from_json(value).map_err(|error| call.request_error(error))
 }
 
 /// `T` из разобранного JSON [value]. Через [`serde_json::Value`]: у повторённого ключа объекта остаётся
@@ -152,7 +170,7 @@ pub async fn multipart(call: &Call, body: Body) -> Result<Multipart, AppError> {
 /// Параметры query операции в структуре `T`.
 pub fn query<T: DeserializeOwned>(call: &Call) -> Result<T, AppError> {
     let query = call.request.uri.query().unwrap_or_default();
-    first_wins(form_urlencoded::parse(query.as_bytes()))
+    first_wins(form_urlencoded::parse(query.as_bytes())).map_err(|error| call.request_error(error))
 }
 
 /// Параметры-заголовки операции в структуре `T`; имена полей — в нижнем регистре.

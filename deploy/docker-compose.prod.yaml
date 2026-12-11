@@ -57,6 +57,14 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Каталог доступен серверу (UID 65532) и группе nginx (GID 101).
+  admin-socket-init:
+    image: nginx:1.30.8-alpine3.24
+    entrypoint: ["/bin/sh", "-ec", "chown 65532:101 /run/athletica-admin && chmod 2710 /run/athletica-admin"]
+    volumes:
+      - admin_socket:/run/athletica-admin
+    restart: "no"
+
   # Сервер API (Rust, server/): на старте применяет миграции базы и запускает фоновые воркеры.
   server:
     image: ghcr.io/${GITHUB_REPOSITORY}/server:latest
@@ -65,6 +73,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+      ADMIN_SOCKET: ${ADMIN_SOCKET:-/run/athletica-admin/admin.sock}
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:-https://admin.${DOMAIN}}
       STORAGE_ENDPOINT: http://rustfs:9000
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT}
       STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
@@ -102,7 +112,11 @@ services:
       CLIENT_APP_CALL_COST: ${CLIENT_APP_CALL_COST:-0}
       CLIENT_APP_CALL_MARKUP: ${CLIENT_APP_CALL_MARKUP:-0}
       CLIENT_APP_DEBT_THRESHOLD: ${CLIENT_APP_DEBT_THRESHOLD:-500}
+    volumes:
+      - admin_socket:/run/athletica-admin
     depends_on:
+      admin-socket-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       storage-init:
@@ -133,6 +147,8 @@ services:
       - ./nginx/prod.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro
       - letsencrypt:/etc/letsencrypt:ro
+      - ${ADMIN_AUTH_DIR:-./admin-auth}:/etc/nginx/admin-auth:ro
+      - admin_socket:/run/athletica-admin:ro
       - certbot_www:/var/www/certbot:ro
     depends_on:
       - server
@@ -155,3 +171,4 @@ volumes:
   rustfs_data:
   letsencrypt:
   certbot_www:
+  admin_socket:

@@ -1,7 +1,8 @@
 //! Корень сборки Rust-сервера: CLI `athletica` (`server::cli`). `serve` применяет миграции, запускает воркеры и
-//! поднимает HTTP-сервер (design.md, D12); команды `admin` поднимают только пул базы (D15).
+//! поднимает публичный HTTP-сервер и закрытый listener платформы.
 
 use std::net::SocketAddr;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -26,7 +27,6 @@ async fn main() -> anyhow::Result<ExitCode> {
             serve().await?;
             Ok(ExitCode::SUCCESS)
         }
-        Ok(Command::Admin(command)) => Ok(server::cli::run_admin(command).await),
     }
 }
 
@@ -59,14 +59,38 @@ async fn serve() -> anyhow::Result<()> {
         .await
         .context("хранилище STORAGE_ENDPOINT недоступно")?;
     tracing::info!("Хранилище доступно");
+    let admin = if config.admin_socket.is_empty() {
+        None
+    } else {
+        let origin = url::Url::parse(&config.admin_origin).context("некорректный ADMIN_ORIGIN")?;
+        anyhow::ensure!(
+            origin.scheme() == "https"
+                && origin.origin().ascii_serialization() == config.admin_origin,
+            "ADMIN_ORIGIN должен содержать HTTPS origin без пути"
+        );
+        let listener = server::platform_admin::listener(Path::new(&config.admin_socket)).await?;
+        let router = server::platform_admin::app(
+            state.db.clone(),
+            state.clock.clone(),
+            config.admin_origin.parse()?,
+            config.jwt_secret.into_bytes(),
+        );
+        Some((listener, router))
+    };
     let app = server::app(Arc::new(state));
     let listener =
         tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], config.port))).await?;
     tracing::info!("Слушаю порт {}", config.port);
-    axum::serve(
+    let public = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .await?;
+    );
+    if let Some((listener, router)) = admin {
+        tokio::try_join!(async { public.await }, async {
+            axum::serve(listener, router).await
+        })?;
+    } else {
+        public.await?;
+    }
     Ok(())
 }

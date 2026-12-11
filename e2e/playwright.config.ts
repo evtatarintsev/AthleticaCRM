@@ -59,6 +59,19 @@ export default defineConfig({
       fullyParallel: false,
     },
     {
+      name: "admin",
+      testDir: "admin",
+      timeout: 120_000,
+      use: {
+        ...devices["Desktop Chrome"],
+        actionTimeout: 10_000,
+        trace: "off",
+        screenshot: "off",
+        video: "off",
+        launchOptions: { args: ["--ignore-certificate-errors"] },
+      },
+    },
+    {
       name: "ui",
       testDir: "tests",
       use: {

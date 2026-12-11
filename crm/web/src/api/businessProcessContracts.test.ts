@@ -64,6 +64,7 @@ describe("контракты бизнес-процессов", () => {
         version,
         source: null,
         state: "WAITING_EMAIL",
+        waitingEmailStatus: "PENDING",
         createdAt: version.publishedAt,
         startedAt: version.publishedAt,
         finishedAt: null,

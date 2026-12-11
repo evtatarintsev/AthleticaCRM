@@ -29,6 +29,8 @@ import {
 import { mockProcessEditorCanvas } from "./processEditorTestCanvas";
 
 const startId = "0199a0b2-7c3e-7000-8000-000000000001";
+const closeId = "0199a0b2-7c3e-7000-8000-000000000004";
+const endId = "0199a0b2-7c3e-7000-8000-000000000005";
 const anna = EmployeeListItemSchema.parse({
   id: "0199a0b2-7c3e-7000-8000-000000000002",
   name: "Анна",
@@ -53,6 +55,17 @@ const draft = BusinessProcessDraftSchema.parse({
     nodes: [{ id: startId, type: "start", next: null }],
   },
   layout: { positions: { [startId]: { x: 10, y: 30 } }, viewport: null },
+});
+const chain = BusinessProcessDraftSchema.parse({
+  ...draft,
+  definition: {
+    ...draft.definition,
+    nodes: [
+      { id: startId, type: "start", next: closeId },
+      { id: closeId, type: "membership_close", next: endId },
+      { id: endId, type: "end" },
+    ],
+  },
 });
 const capabilities = {
   events: ["MembershipExpired"],
@@ -94,7 +107,7 @@ function palette() {
 }
 
 function portCommand(
-  command: "addAtOutput" | "chooseTarget" | "edge" | "resetOutput",
+  command: "addAtOutput" | "chooseTarget" | "edge" | "removeEdgeNamed" | "resetOutput",
   name: string,
   branch: string,
 ) {
@@ -131,6 +144,10 @@ function button(name: string) {
   return screen.getByRole("button", { name });
 }
 
+function removeBlockName(name: string) {
+  return ru["businessProcesses.removeBlockNamed"].replace("{name}", name);
+}
+
 function textbox(name: string) {
   return screen.getByRole("textbox", { name });
 }
@@ -139,6 +156,7 @@ function openEditor(
   initial = draft,
   offered = capabilities,
   employees: readonly EmployeeListItem[] = [anna],
+  disabled = false,
 ) {
   const server = fakeServer({
     "business-processes/editor-capabilities": () => json(offered),
@@ -167,7 +185,13 @@ function openEditor(
     const [canvas, setCanvas] = useState(() => toProcessCanvas(initial.definition, initial.layout));
     return (
       <>
-        <ProcessEditor api={api} branchId={branchId} canvas={canvas} onChange={setCanvas} />
+        <ProcessEditor
+          api={api}
+          branchId={branchId}
+          canvas={canvas}
+          onChange={setCanvas}
+          disabled={disabled}
+        />
         <button
           type="button"
           onClick={() => {
@@ -261,14 +285,15 @@ describe("редактор блоков бизнес-процесса", () => {
     });
     const { user } = openEditor(initial);
     const invalidLabel = "Условие. " + ru["businessProcesses.condition.invalidComparison"];
-    expect(await screen.findByLabelText(invalidLabel)).toHaveClass("ring-destructive");
+    const invalidCard = await screen.findByLabelText(invalidLabel);
+    expect(invalidCard.querySelector("[data-process-node]")).toHaveClass("outline-destructive");
 
     await user.click(card(conditionName).getByRole("button", { name: conditionName }));
     expect(screen.getByRole("alert")).toHaveTextContent(
       ru["businessProcesses.condition.invalidComparison"],
     );
     await user.click(card(startName).getByRole("button", { name: startName }));
-    expect(screen.getByLabelText(invalidLabel)).toHaveClass("ring-destructive");
+    expect(invalidCard.querySelector("[data-process-node]")).toHaveClass("outline-destructive");
 
     await user.click(card(conditionName).getByRole("button", { name: conditionName }));
     fireEvent.change(
@@ -276,9 +301,7 @@ describe("редактор блоков бизнес-процесса", () => {
       { target: { value: "0" } },
     );
     expect(screen.queryByLabelText(invalidLabel)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(conditionName, { selector: ".react-flow__node" })).not.toHaveClass(
-      "ring-destructive",
-    );
+    expect(invalidCard.querySelector("[data-process-node]")).not.toHaveClass("outline-destructive");
   });
 
   it("различает одноимённых сотрудников и сохраняет ID выбранного исполнителя", async () => {
@@ -319,8 +342,114 @@ describe("редактор блоков бизнес-процесса", () => {
     expect(
       screen.queryByRole("button", { name: ru["businessProcesses.removeBlock"] }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: removeBlockName(startName) })).toBeNull();
     await user.click(palette().getByRole("button", { name: endName }));
     expect(screen.getByText(ru["businessProcesses.endHint"])).toBeInTheDocument();
+  });
+
+  it("удаляет блок и его переходы с канвы и возвращает фокус на схему", async () => {
+    const editor = openEditor(chain);
+    const { user } = editor;
+    await screen.findByRole("button", { name: closeName });
+    const wrapper = card(closeName);
+    await user.click(wrapper.getByRole("button", { name: closeName }));
+    const remove = wrapper.getByRole("button", { name: removeBlockName(closeName) });
+    expect(remove).toHaveAttribute("title", ru["businessProcesses.removeBlock"]);
+    await user.tab();
+    expect(remove).toHaveFocus();
+    await user.keyboard(" ");
+
+    expect(screen.getByRole("group", { name: ru["businessProcesses.editorCanvas"] })).toHaveFocus();
+    expect(screen.queryByRole("group", { name: /Переход из блока/ })).toBeNull();
+    expect((await editor.save()).definition.nodes).toEqual([
+      { id: startId, type: "start", next: null },
+      { id: endId, type: "end" },
+    ]);
+  });
+
+  it("защищает старт и разрешает удаление лишнего старта после назначения основного", async () => {
+    const extraId = "0199a0b2-7c3e-7000-8000-000000000006";
+    const editor = openEditor(
+      BusinessProcessDraftSchema.parse({
+        ...chain,
+        definition: {
+          ...chain.definition,
+          startNodeId: null,
+          nodes: [...chain.definition.nodes, { id: extraId, type: "start", next: endId }],
+        },
+      }),
+    );
+    const { user } = editor;
+    const [main, extra] = await screen.findAllByRole("button", { name: startName });
+    if (main === undefined || extra === undefined) {
+      throw new Error("Не найдены оба старта");
+    }
+    const mainCard = within(screen.getByTestId(`rf__node-${startId}`));
+    await user.click(main);
+    expect(screen.queryByRole("button", { name: removeBlockName(startName) })).toBeNull();
+    await user.click(mainCard.getByRole("button", { name: ru["businessProcesses.assignStart"] }));
+    expect(screen.queryByRole("button", { name: removeBlockName(startName) })).toBeNull();
+    await user.click(extra);
+    await user.click(button(removeBlockName(startName)));
+    const { definition } = await editor.save();
+    expect(definition.startNodeId).toBe(startId);
+    expect(definition.nodes).toEqual(chain.definition.nodes);
+  });
+
+  it("отменяет добавление к удалённому выходу и добавляет отдельный блок из палитры", async () => {
+    const editor = openEditor(chain);
+    const { user } = editor;
+    const close = within(await screen.findByTestId(`rf__node-${closeId}`)).getByRole("button", {
+      name: closeName,
+    });
+    await user.click(portCommand("edge", closeName, next));
+    await user.click(button(ru["businessProcesses.removeEdge"]));
+    await user.click(close);
+    await user.click(portCommand("addAtOutput", closeName, next));
+    expect(palette().getByRole("button", { name: endName })).toHaveFocus();
+    await user.click(button(removeBlockName(closeName)));
+    await editor.add("end");
+    expect((await editor.save()).definition.nodes).toMatchObject([
+      { id: startId, type: "start", next: null },
+      { id: endId, type: "end" },
+      { type: "end" },
+    ]);
+  });
+
+  it("удаляет обычный переход с клавиатуры и завершает выбор новой цели", async () => {
+    const editor = openEditor(chain);
+    const { user } = editor;
+    await screen.findByRole("button", { name: closeName });
+    arrow(closeName, next).focus();
+    await user.keyboard("{Enter}");
+    const remove = portCommand("removeEdgeNamed", closeName, next);
+    expect(remove).toHaveAttribute("title", ru["businessProcesses.removeEdge"]);
+    await user.tab();
+    expect(remove).toHaveFocus();
+    await user.click(button(ru["businessProcesses.redirect"]));
+    expect(target(endName)).toBeInTheDocument();
+    remove.focus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(portCommand("chooseTarget", closeName, next)).toHaveFocus();
+    });
+    expect(portCommand("addAtOutput", closeName, next)).toBeEnabled();
+    await user.click(card(endName).getByRole("button", { name: endName }));
+    expect(screen.getByText(ru["businessProcesses.endHint"])).toBeInTheDocument();
+    expect((await editor.save()).definition.nodes[1]).toMatchObject({ id: closeId, next: null });
+  });
+
+  it("не показывает иконки удаления на схеме только для чтения", async () => {
+    const { user } = openEditor(chain, capabilities, [anna], true);
+    const close = within(await screen.findByTestId(`rf__node-${closeId}`));
+    await user.click(close.getByRole("button", { name: closeName }));
+    expect(screen.queryByRole("button", { name: removeBlockName(closeName) })).toBeNull();
+    const label = ru["businessProcesses.edge"]
+      .replace("{name}", closeName)
+      .replace("{branch}", next);
+    fireEvent.click(screen.getByLabelText(label, { selector: ".react-flow__edge" }));
+    expect(screen.queryByRole("button", { name: /Удалить переход/ })).toBeNull();
   });
 
   it("добавляет блок к выбранной ветке и редактирует две связи к одному концу", async () => {
@@ -386,6 +515,15 @@ describe("редактор блоков бизнес-процесса", () => {
     expect((await editor.save()).definition.nodes[1]).toMatchObject({
       onTrue: null,
       onFalse: end?.id,
+    });
+    await user.click(portCommand("chooseTarget", conditionName, yes));
+    await user.click(target(endName));
+    await user.click(portCommand("edge", conditionName, no));
+    await user.click(portCommand("removeEdgeNamed", conditionName, no));
+    expect(arrow(conditionName, yes)).toHaveTextContent(yes);
+    expect((await editor.save()).definition.nodes[1]).toMatchObject({
+      onTrue: end?.id,
+      onFalse: null,
     });
   });
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,7 +19,7 @@ interface ConfirmDialogProps {
   /** Вопрос. */
   readonly title: string;
   /** Пояснение последствий. */
-  readonly description: string;
+  readonly description: ReactNode;
   /** Подпись кнопки подтверждения. */
   readonly confirmLabel: string;
   /** Действие; диалог закрывается, когда промис завершится. */

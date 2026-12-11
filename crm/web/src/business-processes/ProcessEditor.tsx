@@ -8,6 +8,7 @@ import {
   ReactFlow,
   type Connection,
   type Edge,
+  type EdgeTypes,
   type NodeDimensionChange,
   type NodeTypes,
   type ReactFlowInstance,
@@ -16,7 +17,7 @@ import {
 } from "@xyflow/react";
 import { useEffect, useRef, useState } from "react";
 import "@xyflow/react/dist/style.css";
-import { LinkIcon, PlusIcon, UnlinkIcon } from "lucide-react";
+import { LinkIcon, PlusIcon, TrashIcon, UnlinkIcon } from "lucide-react";
 import type { ApiClient } from "@/api/client";
 import type {
   BranchId,
@@ -47,6 +48,7 @@ import {
   type Output,
 } from "./processEditorGraph";
 import { blockIcons, blockLabels, eventLabels, outputLabels } from "./processEditorLabels";
+import { ProcessTransitionEdge, type TransitionEdge } from "./ProcessTransitionEdge";
 
 const processNodeTypes = {
   start: BlockNode,
@@ -58,6 +60,8 @@ const processNodeTypes = {
   email_send: BlockNode,
   end: BlockNode,
 } satisfies NodeTypes;
+
+const processEdgeTypes = { transition: ProcessTransitionEdge } satisfies EdgeTypes;
 
 const groups = ["events", "actions", "conditions"] as const;
 
@@ -81,6 +85,38 @@ interface EditorProps {
   readonly jump?: IssueJump | null;
 }
 
+function CanvasDeleteButton({
+  title,
+  label,
+  onRemove,
+}: {
+  readonly title: string;
+  readonly label: string;
+  readonly onRemove: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      size="icon-sm"
+      variant="outline"
+      className="nodrag nopan nokey text-destructive hover:text-destructive"
+      title={title}
+      aria-label={label}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.stopPropagation();
+        }
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        onRemove();
+      }}
+    >
+      <TrashIcon aria-hidden />
+    </Button>
+  );
+}
+
 /** Управляемая канва черновика и формы блоков для его события. */
 export function ProcessEditor({
   api,
@@ -96,7 +132,7 @@ export function ProcessEditor({
   const editor = useRef<HTMLDivElement>(null);
   const palette = useRef<HTMLElement>(null);
   const settings = useRef<HTMLFieldSetElement>(null);
-  const flow = useRef<ReactFlowInstance<EditorNode> | null>(null);
+  const flow = useRef<ReactFlowInstance<EditorNode, TransitionEdge> | null>(null);
   const issueViewport = useRef<Viewport | null>(null);
   const surface = useRef<HTMLDivElement>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -304,17 +340,64 @@ export function ProcessEditor({
     setTargetChoice({ port, origin, replace });
   }
 
-  function removeBlock(id: BusinessProcessNodeId) {
+  function canRemoveBlock(node: ProcessCanvas["nodes"][number]) {
+    return (
+      editing &&
+      (node.data.block.type !== "start" ||
+        (primaryStart !== undefined && primaryStart.id !== node.id))
+    );
+  }
+
+  function removeBlock(node: ProcessCanvas["nodes"][number]) {
+    const { id } = node;
     if (
-      update({
+      !canRemoveBlock(node) ||
+      !update({
         ...canvas,
-        nodes: canvas.nodes.filter((node) => node.id !== id),
+        nodes: canvas.nodes.filter((remaining) => remaining.id !== id),
         edges: canvas.edges.filter((edge) => edge.source !== id && edge.target !== id),
-      }) &&
-      selectedId === id
+      })
     ) {
-      setSelectedId(null);
+      return;
     }
+    if (selectedId === id) {
+      setSelectedId(null);
+      setSettingsOpen(false);
+    }
+    if (selectedEdge?.source === id || selectedEdge?.target === id) {
+      setSelectedEdgeId(null);
+    }
+    if (addFrom?.port.source === id) {
+      setAddFrom(null);
+      setPaletteOpen(false);
+    }
+    if (
+      targetChoice !== null &&
+      (targetChoice.port.source === id || edgeAt(targetChoice.port)?.target === id)
+    ) {
+      setTargetChoice(null);
+      setConnectionError(false);
+    }
+    surface.current?.focus({ preventScroll: true });
+  }
+
+  function removeTransition(port: Port) {
+    if (edgeAt(port) === undefined || !changeLink(port, null, true)) {
+      return;
+    }
+    setSelectedEdgeId(null);
+    if (
+      targetChoice?.port.source === port.source &&
+      targetChoice.port.sourceHandle === port.sourceHandle
+    ) {
+      setTargetChoice(null);
+    }
+    requestAnimationFrame(() => {
+      const output = surface.current?.querySelector<HTMLElement>(
+        `[data-process-node="${port.source}"] [data-process-output="${port.sourceHandle}"]`,
+      );
+      (output ?? surface.current)?.focus({ preventScroll: true });
+    });
   }
 
   function addBlock(type: BusinessProcessNodeType) {
@@ -504,7 +587,7 @@ export function ProcessEditor({
           {t("businessProcesses.editorSettings")}
         </Button>
       </div>
-      <div className="grid items-start gap-3 xl:grid-cols-[11rem_minmax(0,1fr)_minmax(17rem,21rem)]">
+      <div className="grid items-start gap-3 xl:grid-cols-[14rem_minmax(0,1fr)_minmax(17rem,21rem)]">
         <aside
           ref={palette}
           tabIndex={-1}
@@ -518,7 +601,7 @@ export function ProcessEditor({
             <fieldset
               key={group}
               disabled={!editing || canvas.nodes.length >= MAX_NODES}
-              className="space-y-1"
+              className="min-w-0 space-y-1"
             >
               <legend className="pb-1 text-xs font-medium text-muted-foreground">
                 {t(`businessProcesses.${group}`)}
@@ -541,13 +624,15 @@ export function ProcessEditor({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-auto w-full justify-start whitespace-normal text-left"
+                      className="h-auto min-h-8 w-full justify-start py-1 text-left"
                       onClick={() => {
                         addBlock(type);
                       }}
                     >
                       <Icon aria-hidden />
-                      {t(blockLabels[type])}
+                      <span className="min-w-0 wrap-anywhere whitespace-normal">
+                        {t(blockLabels[type])}
+                      </span>
                     </Button>
                   );
                 })}
@@ -574,9 +659,12 @@ export function ProcessEditor({
         </aside>
         <div
           ref={surface}
-          className="h-[32rem] min-w-0 overflow-hidden rounded-lg border bg-background"
+          tabIndex={-1}
+          role="group"
+          aria-label={t("businessProcesses.editorCanvas")}
+          className="h-[32rem] min-w-0 overflow-hidden rounded-lg border bg-background focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ReactFlow<EditorNode>
+          <ReactFlow<EditorNode, TransitionEdge>
             onInit={(instance) => {
               flow.current = instance;
             }}
@@ -612,7 +700,7 @@ export function ProcessEditor({
                   chooseBlock: (
                     <button
                       type="button"
-                      className="nodrag nopan text-left"
+                      className="nodrag nopan min-w-0 wrap-anywhere text-left"
                       aria-label={
                         targetChoice === null ? name : t("businessProcesses.target", { name })
                       }
@@ -639,13 +727,13 @@ export function ProcessEditor({
                         >
                           {t("businessProcesses.assignStart")}
                         </Button>
-                        {primaryStart !== undefined && (
+                        {canRemoveBlock(node) && (
                           <Button
                             type="button"
                             size="xs"
                             variant="outline"
                             onClick={() => {
-                              removeBlock(node.id);
+                              removeBlock(node);
                             }}
                           >
                             {t("businessProcesses.removeExtraStart")}
@@ -653,6 +741,16 @@ export function ProcessEditor({
                         )}
                       </div>
                     ),
+                  remove:
+                    node.id === selectedId && canRemoveBlock(node) ? (
+                      <CanvasDeleteButton
+                        title={t("businessProcesses.removeBlock")}
+                        label={t("businessProcesses.removeBlockNamed", { name })}
+                        onRemove={() => {
+                          removeBlock(node);
+                        }}
+                      />
+                    ) : null,
                   outlet: (output: Output) => outlet(node, output),
                   canDragFrom: (sourceHandle: Output) =>
                     editing && edgeAt({ source: node.id, sourceHandle }) === undefined,
@@ -664,12 +762,6 @@ export function ProcessEditor({
                       ? t("businessProcesses.blockIncomplete", { name })
                       : name
                     : t("businessProcesses.blockError", { name, error }),
-                className: cn(
-                  node.className,
-                  error !== null || highlighted
-                    ? "rounded-lg ring-2 ring-destructive"
-                    : broken && "rounded-lg ring-1 ring-amber-500",
-                ),
                 measured: measurements.get(node.id) ?? {},
               };
             })}
@@ -684,15 +776,29 @@ export function ProcessEditor({
                 return [];
               }
               const branch = t(outputLabels[port.sourceHandle]);
+              const name = nodeLabel(source);
               return [
                 {
                   ...edge,
+                  type: "transition",
                   label: port.sourceHandle === "next" ? undefined : branch,
-                  ariaLabel: t("businessProcesses.edge", { branch, name: nodeLabel(source) }),
+                  ariaLabel: t("businessProcesses.edge", { branch, name }),
                   markerEnd: { type: MarkerType.ArrowClosed },
                   selected: edge.id === selectedEdgeId,
                   focusable: editing,
                   interactionWidth: 12,
+                  data: {
+                    remove:
+                      editing && edge.id === selectedEdgeId ? (
+                        <CanvasDeleteButton
+                          title={t("businessProcesses.removeEdge")}
+                          label={t("businessProcesses.removeEdgeNamed", { name, branch })}
+                          onRemove={() => {
+                            removeTransition(port);
+                          }}
+                        />
+                      ) : null,
+                  },
                   className:
                     edge.id === selectedEdgeId
                       ? "[&>path.react-flow__edge-path]:!stroke-primary"
@@ -701,6 +807,7 @@ export function ProcessEditor({
               ];
             })}
             nodeTypes={processNodeTypes}
+            edgeTypes={processEdgeTypes}
             {...(canvas.viewport === null ? {} : { defaultViewport: canvas.viewport })}
             deleteKeyCode={editing ? ["Backspace", "Delete"] : null}
             nodesDraggable={editing}
@@ -723,11 +830,8 @@ export function ProcessEditor({
               }
             }}
             onBeforeDelete={({ edges }) => {
-              const edge = edges.find(({ id }) => id === selectedEdgeId);
-              const port = edge === undefined ? undefined : portOf(edge);
-              if (port !== undefined) {
-                changeLink(port, null, true);
-                setSelectedEdgeId(null);
+              if (selectedPort !== undefined && edges.some(({ id }) => id === selectedEdgeId)) {
+                removeTransition(selectedPort);
               }
               return Promise.resolve(false);
             }}
@@ -832,9 +936,7 @@ export function ProcessEditor({
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    if (changeLink(selectedPort, null, true)) {
-                      setSelectedEdgeId(null);
-                    }
+                    removeTransition(selectedPort);
                   }}
                 >
                   {t("businessProcesses.removeEdge")}
@@ -876,13 +978,13 @@ export function ProcessEditor({
                   });
                 }}
               />
-              {selected.data.block.type !== "start" && (
+              {canRemoveBlock(selected) && (
                 <Button
                   variant="outline"
                   size="sm"
                   type="button"
                   onClick={() => {
-                    removeBlock(selected.id);
+                    removeBlock(selected);
                   }}
                 >
                   {t("businessProcesses.removeBlock")}

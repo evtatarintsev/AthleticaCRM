@@ -28,8 +28,17 @@ import { fromProcessCanvas, toProcessCanvas } from "./processCanvas";
 import { saveProcessCanvas } from "./processEditorGraph";
 import { eventLabels } from "./processEditorLabels";
 
-type Command =
-  "save" | "prepareOverwrite" | "overwrite" | "publish" | "disable" | "reload" | "refreshBinding";
+type Confirmation =
+  | {
+      command: "publish";
+      bindingRevision: number;
+      draftRevision: number;
+      name: string;
+      replaced: ReturnType<typeof activeSummary>;
+    }
+  | { command: "overwrite" | "disable" | "reload" };
+
+type Command = Confirmation | { command: "save" | "prepareOverwrite" | "refreshBinding" };
 
 /** Карточка процесса открывает черновик по отдельному адресу раздела. */
 export function BusinessProcessDraftPage({
@@ -124,12 +133,11 @@ function DraftEditor({
   });
   const [bindingBlocked, setBindingBlocked] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const [confirm, setConfirm] = useState<"publish" | "disable" | "reload" | "overwrite" | null>(
-    null,
-  );
+  const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [editorKey, setEditorKey] = useState(0);
   const nameId = useId();
   const ownActive = binding.active?.processId === id ? binding.active : null;
+  const replaced = ownActive === null ? binding.active : null;
   const bindingConflict =
     error?.kind === "business" && error.code === "BUSINESS_PROCESS_BINDING_REVISION_CONFLICT";
   const definition = useMemo(() => fromProcessCanvas(canvas).definition, [canvas]);
@@ -247,7 +255,8 @@ function DraftEditor({
   }
 
   const mutation = useMutation({
-    mutationFn: async (command: Command) => {
+    mutationFn: async (request: Command) => {
+      const { command } = request;
       setError(null);
       switch (command) {
         case "prepareOverwrite": {
@@ -257,7 +266,7 @@ function DraftEditor({
             return;
           }
           setOverwriteRevision(latest.value.draft.draftRevision);
-          setConfirm("overwrite");
+          setConfirm({ command: "overwrite" });
           return;
         }
         case "save":
@@ -285,8 +294,8 @@ function DraftEditor({
         case "publish": {
           const result = await api.call("business-processes/publish", {
             id,
-            expectedDraftRevision: saved.draftRevision,
-            expectedBindingRevision: binding.revision,
+            expectedDraftRevision: request.draftRevision,
+            expectedBindingRevision: request.bindingRevision,
           });
           if (!result.ok) {
             await handleFailure(result.error);
@@ -295,11 +304,22 @@ function DraftEditor({
           setSaved({ ...saved, draftRevision: result.value.draftRevision });
           setBinding({
             revision: result.value.bindingRevision,
-            active: { processId: id, processName: name, versionNumber: result.value.versionNumber },
+            active: {
+              processId: id,
+              processName: request.name,
+              versionNumber: result.value.versionNumber,
+            },
           });
           setHasPublished(true);
           setHasUnpublishedChanges(false);
-          toast.success(t("businessProcesses.published"));
+          toast.success(
+            request.replaced === null
+              ? t("businessProcesses.published")
+              : t("businessProcesses.publishedReplacement", {
+                  draft: request.name,
+                  active: request.replaced.processName,
+                }),
+          );
           break;
         }
         case "disable": {
@@ -325,10 +345,11 @@ function DraftEditor({
     },
   });
   const busy = mutation.isPending || confirm !== null;
-  const replace =
-    binding.active !== null && ownActive === null
-      ? t("businessProcesses.publishReplace", { name: binding.active.processName })
-      : null;
+  const event = t(eventLabels[canvas.eventType]);
+  const confirmedReplacement = confirm?.command === "publish" ? confirm.replaced : null;
+  const [beforeLink, afterLink] = t("businessProcesses.publishReplaceDisable", {
+    name: "{activeProcess}",
+  }).split("{activeProcess}");
   const status =
     ownActive !== null
       ? t("businessProcesses.activeVersion", { version: ownActive.versionNumber })
@@ -336,10 +357,7 @@ function DraftEditor({
 
   return (
     <>
-      <PageHeader
-        title={name === "" ? t("businessProcesses.draft") : name}
-        description={t(eventLabels[canvas.eventType])}
-      />
+      <PageHeader title={name === "" ? t("businessProcesses.draft") : name} description={event} />
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">
           {t("businessProcesses.draft")} · {status}
@@ -363,7 +381,7 @@ function DraftEditor({
             variant="outline"
             disabled={busy || draftConflict || !dirty || name.trim() === ""}
             onClick={() => {
-              mutation.mutate("save");
+              mutation.mutate({ command: "save" });
             }}
           >
             {t("businessProcesses.saveDraft")}
@@ -371,7 +389,13 @@ function DraftEditor({
           <Button
             disabled={busy || dirty || draftConflict || bindingBlocked}
             onClick={() => {
-              setConfirm("publish");
+              setConfirm({
+                command: "publish",
+                bindingRevision: binding.revision,
+                draftRevision: saved.draftRevision,
+                name: saved.name,
+                replaced,
+              });
             }}
           >
             {t("businessProcesses.publish")}
@@ -392,7 +416,7 @@ function DraftEditor({
               variant="outline"
               disabled={busy || bindingBlocked}
               onClick={() => {
-                setConfirm("disable");
+                setConfirm({ command: "disable" });
               }}
             >
               {t("businessProcesses.disable")}
@@ -404,7 +428,11 @@ function DraftEditor({
             {t("businessProcesses.saveBeforePublish")}
           </p>
         )}
-        {replace !== null && <p className="text-sm text-muted-foreground">{replace}</p>}
+        {replaced !== null && (
+          <p className="text-sm text-muted-foreground">
+            {t("businessProcesses.publishReplaceWarning", { name: replaced.processName, event })}
+          </p>
+        )}
         {draftConflict && (
           <div className="space-y-2">
             <FormAlert message={t("businessProcesses.draftConflict")} />
@@ -413,7 +441,7 @@ function DraftEditor({
               className="mr-2"
               disabled={busy || !dirty || name.trim() === ""}
               onClick={() => {
-                mutation.mutate("prepareOverwrite");
+                mutation.mutate({ command: "prepareOverwrite" });
               }}
             >
               {t("businessProcesses.overwriteDraft")}
@@ -422,7 +450,7 @@ function DraftEditor({
               variant="outline"
               disabled={busy}
               onClick={() => {
-                setConfirm("reload");
+                setConfirm({ command: "reload" });
               }}
             >
               {t("businessProcesses.reloadDraft")}
@@ -435,7 +463,7 @@ function DraftEditor({
             variant="outline"
             disabled={busy}
             onClick={() => {
-              mutation.mutate("refreshBinding");
+              mutation.mutate({ command: "refreshBinding" });
             }}
           >
             {t("businessProcesses.refreshBinding")}
@@ -487,13 +515,34 @@ function DraftEditor({
       {confirm !== null && (
         <ConfirmDialog
           open
-          title={t(commandLabels[confirm])}
+          title={t(commandLabels[confirm.command])}
           description={
-            confirm === "publish"
-              ? (replace ?? t("businessProcesses.publishConfirm"))
-              : t(confirmDescriptions[confirm])
+            confirm.command === "publish" ? (
+              confirmedReplacement === null ? (
+                t("businessProcesses.publishConfirm")
+              ) : (
+                <>
+                  {t("businessProcesses.publishReplaceDraft", { name: confirm.name, event })}{" "}
+                  {beforeLink}
+                  <Link
+                    to="/business-processes/$processId"
+                    params={{ processId: confirmedReplacement.processId }}
+                    className="text-primary underline"
+                  >
+                    {confirmedReplacement.processName}
+                  </Link>
+                  {afterLink} {t("businessProcesses.publishReplaceRuns")}
+                </>
+              )
+            ) : (
+              t(confirmDescriptions[confirm.command])
+            )
           }
-          confirmLabel={t(commandLabels[confirm])}
+          confirmLabel={t(
+            confirmedReplacement === null
+              ? commandLabels[confirm.command]
+              : "businessProcesses.publishAndReplace",
+          )}
           onOpenChange={(open) => {
             if (!open) {
               setConfirm(null);

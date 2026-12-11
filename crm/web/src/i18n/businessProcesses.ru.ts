@@ -31,7 +31,15 @@ export const businessProcessesRu = {
   "businessProcesses.saveBeforePublish": "Сохраните черновик перед публикацией.",
   "businessProcesses.publishConfirm": "Эта версия процесса будет применяться к новым событиям.",
   "businessProcesses.published": "Процесс опубликован",
-  "businessProcesses.publishReplace": "Для новых событий этот процесс заменит «{name}».",
+  "businessProcesses.publishAndReplace": "Опубликовать и заменить",
+  "businessProcesses.publishReplaceWarning":
+    "Публикация отключит действующий процесс «{name}» для новых событий «{event}».",
+  "businessProcesses.publishReplaceDraft":
+    "Текущий черновик «{name}» будет опубликован и начнёт обрабатывать новые события «{event}».",
+  "businessProcesses.publishReplaceDisable": "Действующий процесс «{name}» будет отключён.",
+  "businessProcesses.publishReplaceRuns": "Уже созданные запуски продолжатся по своим версиям.",
+  "businessProcesses.publishedReplacement":
+    "Текущий процесс «{draft}» активирован. Ранее действовавший процесс «{active}» отключён.",
   "businessProcesses.publishConflict":
     "Активный процесс изменился. Проверьте, какой процесс сейчас включён.",
   "businessProcesses.refreshBinding": "Обновить активный процесс",
@@ -85,6 +93,7 @@ export const businessProcessesRu = {
   "businessProcesses.edge": "Переход из блока «{name}», выход «{branch}»",
   "businessProcesses.redirect": "Перенаправить переход",
   "businessProcesses.removeEdge": "Удалить переход",
+  "businessProcesses.removeEdgeNamed": "Удалить переход из блока «{name}», выход «{branch}»",
   "businessProcesses.resetOutput": "Сбросить выход «{branch}» блока «{name}»",
   "businessProcesses.missingTarget": "Целевой блок отсутствует",
   "businessProcesses.invalidTarget":
@@ -95,6 +104,7 @@ export const businessProcessesRu = {
   "businessProcesses.summaryDays": "Дней: {days}",
   "businessProcesses.summaryChecks": "{mode} ({count})",
   "businessProcesses.editorSettings": "Настройки схемы",
+  "businessProcesses.editorCanvas": "Схема процесса",
   "businessProcesses.nodeLimit": "Достигнут предел в {max} блоков.",
   "businessProcesses.selectedBlock": "Выбранный блок",
   "businessProcesses.nextBlock": "Следующий блок",
@@ -113,6 +123,7 @@ export const businessProcessesRu = {
   "businessProcesses.addBlock": "Добавить блок",
   "businessProcesses.connectBlocks": "Соединить блоки",
   "businessProcesses.removeBlock": "Удалить блок",
+  "businessProcesses.removeBlockNamed": "Удалить блок «{name}»",
   "businessProcesses.block.start": "Начало по событию",
   "businessProcesses.block.condition": "Условие",
   "businessProcesses.block.membershipClose": "Закрыть абонемент",

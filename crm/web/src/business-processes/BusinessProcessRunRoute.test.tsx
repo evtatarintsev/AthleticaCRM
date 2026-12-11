@@ -594,7 +594,7 @@ describe("повтор отказавшего шага", () => {
         400,
       );
     const server = appServer({
-      "auth/me": canManage,
+      "auth/me": () => (revoked ? json(session()) : canManage()),
       "business-processes/runs/detail": () => (revoked ? denied() : json(runWithEmail("FAILED"))),
       "business-processes/runs/retry": denied,
     });
@@ -607,7 +607,12 @@ describe("повтор отказавшего шага", () => {
       expect(server.to("business-processes/runs/retry")).toHaveLength(1);
     });
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(ru["businessProcesses.noAccess"]);
+    expect(await screen.findByText(ru["businessProcesses.noAccess"])).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("link", { name: ru["businessProcesses.title"] }),
+      ).not.toBeInTheDocument();
+    });
     expect(screen.queryByRole("heading", { name: run.processName })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: retryLabel })).not.toBeInTheDocument();
   });

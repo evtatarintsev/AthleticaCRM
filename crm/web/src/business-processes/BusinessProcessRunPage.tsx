@@ -20,7 +20,7 @@ import { FormAlert } from "@/forms/FormAlert";
 import { useI18n, type PlainMessageKey } from "@/i18n/context";
 import { apiErrorMessage } from "@/query/apiErrorMessage";
 import { apiErrorOf } from "@/query/apiFailure";
-import { apiQuery } from "@/query/queries";
+import { apiQuery, sessionQuery } from "@/query/queries";
 import { useSession } from "@/query/session";
 import { BackLink } from "@/ui/BackLink";
 import { PageHeader } from "@/ui/PageHeader";
@@ -46,9 +46,11 @@ export function BusinessProcessRunPage({
   readonly stepId: BusinessProcessStepId | undefined;
 }) {
   const { t } = useI18n();
+  const queryClient = useQueryClient();
   const branchId = useSession(api).currentBranch.id;
   const detail = useQuery({
     ...apiQuery(api, branchId, "business-processes/runs/detail", { id: runId }),
+    gcTime: 0,
     refetchInterval: ({ state }) => {
       const runState = state.data?.run.state;
       return runState === "READY" || runState === "WAITING_EMAIL" ? 5_000 : false;
@@ -59,6 +61,12 @@ export function BusinessProcessRunPage({
   const processingEmailResult =
     result?.run.state === "WAITING_EMAIL" && emailResultPending(currentStep);
   const loadError = detail.error === null ? undefined : apiErrorOf(detail.error);
+  const permissionDenied = loadError?.kind === "business" && loadError.code === "PERMISSION_DENIED";
+  useEffect(() => {
+    if (permissionDenied) {
+      void queryClient.invalidateQueries({ queryKey: sessionQuery(api).queryKey });
+    }
+  }, [api, permissionDenied, queryClient]);
 
   return (
     <section className="space-y-4">
@@ -67,9 +75,7 @@ export function BusinessProcessRunPage({
       {detail.isError && (
         <FormAlert
           message={t(
-            loadError?.kind === "business" && loadError.code === "PERMISSION_DENIED"
-              ? "businessProcesses.noAccess"
-              : "businessProcesses.runLoadError",
+            permissionDenied ? "businessProcesses.noAccess" : "businessProcesses.runLoadError",
           )}
         />
       )}

@@ -314,6 +314,13 @@ test("менеджер открывает отказ из уведомления
     await expect(page).toHaveURL(new RegExp(`${runPath}$`));
     await expect(page.getByRole("heading", { name })).toBeVisible();
 
+    await expect
+      .poll(async () => {
+        const current = await call(manager.api, "notifications", { id: failure.id });
+        return current.notifications[0]?.isRead;
+      })
+      .toBe(true);
+
     await call(request, "business-processes/runs/retry", { runId, lastFailureId: failureId });
     await drain(request);
     const retry = page.getByRole("button", { name: t["businessProcesses.retryStep"] });
@@ -374,6 +381,7 @@ test("менеджер открывает отказ из уведомления
     await expect(paragraph(page, t["businessProcesses.noAccess"])).toBeVisible();
     await expect(page.getByRole("heading", { name })).toHaveCount(0);
     await expect(retry).toHaveCount(0);
+    await expect(page.getByRole("link", { name: openProcesses, exact: true })).toHaveCount(0);
     await page.goto("/business-processes");
     await expect(paragraph(page, t["businessProcesses.noAccess"])).toBeVisible();
     await expect(page.getByRole("link", { name: openProcesses, exact: true })).toHaveCount(0);

@@ -202,7 +202,17 @@ async fn projected_path_uses_virtual_changes_and_produces_no_writes() -> anyhow:
                     reason: "продление".into()
                 }
             ),
-            (term, PreviewOutcome::Condition { matched: true }),
+            (
+                term,
+                PreviewOutcome::Condition {
+                    matched: true,
+                    comparisons: vec![EvaluatedComparison {
+                        path: "condition.comparison".into(),
+                        actual: Some(ComparisonValue::TermPosition(TermPosition::InTerm)),
+                        matched: true,
+                    }]
+                }
+            ),
             (
                 task,
                 PreviewOutcome::TaskCreate {
@@ -235,7 +245,17 @@ async fn projected_path_uses_virtual_changes_and_produces_no_writes() -> anyhow:
                     closed_on: date(2026, 11, 20)
                 }
             ),
-            (state, PreviewOutcome::Condition { matched: true }),
+            (
+                state,
+                PreviewOutcome::Condition {
+                    matched: true,
+                    comparisons: vec![EvaluatedComparison {
+                        path: "condition.comparison".into(),
+                        actual: Some(ComparisonValue::MembershipState(MembershipState::Closed)),
+                        matched: true,
+                    }]
+                }
+            ),
             (end, PreviewOutcome::End),
         ]
         .map(|(node_id, outcome)| PreviewStep { node_id, outcome })
@@ -285,7 +305,7 @@ async fn unavailable_recipient_and_invalid_graph_use_request_language() -> anyho
     ] {
         let result = preview(&fixture.ctx, &mut conn, &definition, membership, now).await;
         assert!(
-            matches!(result, Err(AppError::Domain { code: actual_code, message: actual_message })
+            matches!(result, Err(AppError::Domain { code: actual_code, message: actual_message } | AppError::BusinessProcessValidation { code: actual_code, message: actual_message, .. })
             if actual_code == code && actual_message == message)
         );
     }

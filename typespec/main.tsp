@@ -2950,6 +2950,49 @@ model BusinessProcessEditorCapabilitiesResponse {
   selectedEvent: BusinessProcessEventCapabilities | null;
 }
 
+/** Проверка текущей схемы, включая несохранённые настройки. */
+model BusinessProcessValidateRequest {
+  definition: BusinessProcessDraftDefinition;
+}
+
+enum BusinessProcessIssueScope { process, node }
+enum BusinessProcessOutput { next, onTrue, onFalse }
+
+model BusinessProcessIssueField { kind: "field"; nodeId: BusinessProcessNodeId; path: string; }
+model BusinessProcessIssueOutput { kind: "output"; nodeId: BusinessProcessNodeId; output: BusinessProcessOutput; }
+model BusinessProcessIssueNode { kind: "node"; nodeId: BusinessProcessNodeId; }
+model BusinessProcessIssueStart { kind: "start"; nodeId: BusinessProcessNodeId | null; }
+model BusinessProcessIssuePalette { kind: "palette"; }
+
+@discriminated(#{ discriminatorPropertyName: "kind", envelope: "none" })
+union BusinessProcessIssueTarget {
+  field: BusinessProcessIssueField,
+  output: BusinessProcessIssueOutput,
+  node: BusinessProcessIssueNode,
+  start: BusinessProcessIssueStart,
+  palette: BusinessProcessIssuePalette,
+}
+
+model BusinessProcessIssue {
+  code: string;
+  scope: BusinessProcessIssueScope;
+  target: BusinessProcessIssueTarget;
+}
+
+model BusinessProcessValidationResponse {
+  issues: BusinessProcessIssue[];
+}
+
+model BusinessProcessErrorResponse extends ErrorResponse {
+  issues?: BusinessProcessIssue[];
+}
+
+@error
+model BusinessProcessBadRequest {
+  @statusCode statusCode: 400;
+  @bodyRoot body: BusinessProcessErrorResponse;
+}
+
 /** Предпросмотр текущей схемы редактора на абонементе организации. */
 model BusinessProcessPreviewRequest {
   definition: BusinessProcessDraftDefinition;
@@ -2960,9 +3003,16 @@ model BusinessProcessPreviewOutcomeStart {
   type: "start";
 }
 
+model BusinessProcessPreviewComparison {
+  path: string;
+  actual: BusinessProcessComparisonValue | null;
+  matched: boolean;
+}
+
 model BusinessProcessPreviewOutcomeCondition {
   type: "condition";
   matched: boolean;
+  comparisons?: BusinessProcessPreviewComparison[] = #[];
 }
 
 model BusinessProcessPreviewOutcomeMembershipClose {
@@ -4005,11 +4055,12 @@ namespace Crm {
     @route("/business-processes/editor-capabilities") @get editorCapabilities(@query eventType?: BusinessProcessEventType): BusinessProcessEditorCapabilitiesResponse | BadRequest | Unauthorized;
     @route("/business-processes/create") @post create(@bodyRoot body: BusinessProcessCreateRequest): BusinessProcessDraft | BadRequest | Unauthorized;
     @route("/business-processes/save-draft") @post saveDraft(@bodyRoot body: BusinessProcessSaveDraftRequest): BusinessProcessDraft | BadRequest | Unauthorized;
-    @route("/business-processes/publish") @post publish(@bodyRoot body: BusinessProcessPublishRequest): BusinessProcessPublishResponse | BadRequest | Unauthorized;
+    @route("/business-processes/publish") @post publish(@bodyRoot body: BusinessProcessPublishRequest): BusinessProcessPublishResponse | BusinessProcessBadRequest | Unauthorized;
     @route("/business-processes/disable") @post disable(@bodyRoot body: BusinessProcessDisableRequest): BusinessProcessDisableResponse | BadRequest | Unauthorized;
     @route("/business-processes/catalog") @get catalog(): BusinessProcessCatalogResponse | BadRequest | Unauthorized;
     @route("/business-processes/install-template") @post installTemplate(@bodyRoot body: BusinessProcessInstallTemplateRequest): BusinessProcessDraft | BadRequest | Unauthorized;
-    @route("/business-processes/preview") @post preview(@bodyRoot body: BusinessProcessPreviewRequest): BusinessProcessPreviewResponse | BadRequest | Unauthorized;
+    @route("/business-processes/validate") @post validate(@bodyRoot body: BusinessProcessValidateRequest): BusinessProcessValidationResponse | BadRequest | Unauthorized;
+    @route("/business-processes/preview") @post preview(@bodyRoot body: BusinessProcessPreviewRequest): BusinessProcessPreviewResponse | BusinessProcessBadRequest | Unauthorized;
     @route("/business-processes/runs/list") @get runsList(@query processId?: BusinessProcessId, @query page?: int32 = 0, @query pageSize?: int32 = 50): BusinessProcessRunListResponse | BadRequest | Unauthorized;
     @route("/business-processes/runs/detail") @get runsDetail(@query id: BusinessProcessRunId): BusinessProcessRunDetailResponse | BadRequest | Unauthorized;
     @route("/business-processes/runs/retry") @post runsRetry(@bodyRoot body: BusinessProcessRetryRequest): void | BadRequest | Unauthorized;

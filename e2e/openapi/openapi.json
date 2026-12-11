@@ -5596,11 +5596,11 @@
             }
           },
           "400": {
-            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "description": "The server could not understand the request due to invalid syntax.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/BusinessProcessErrorResponse"
                 }
               }
             }
@@ -5803,6 +5803,59 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BusinessProcessInstallTemplateRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeJwt": []
+          }
+        ]
+      }
+    },
+    "/api/business-processes/validate": {
+      "post": {
+        "operationId": "BusinessProcesses_validate",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProcessValidationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет действующего токена: HTTP 401 с текстом, а не `ErrorResponse`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessProcessValidateRequest"
               }
             }
           }
@@ -6159,11 +6212,11 @@
             }
           },
           "400": {
-            "description": "Бизнес-ошибка: HTTP 400 с кодом и сообщением.",
+            "description": "The server could not understand the request due to invalid syntax.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/BusinessProcessErrorResponse"
                 }
               }
             }
@@ -28759,6 +28812,190 @@
           }
         }
       },
+      "BusinessProcessIssueScope": {
+        "type": "string",
+        "enum": [
+          "process",
+          "node"
+        ]
+      },
+      "BusinessProcessNodeId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "BusinessProcessIssueField": {
+        "type": "object",
+        "required": [
+          "kind",
+          "nodeId",
+          "path"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "field"
+            ]
+          },
+          "nodeId": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessProcessOutput": {
+        "type": "string",
+        "enum": [
+          "next",
+          "onTrue",
+          "onFalse"
+        ]
+      },
+      "BusinessProcessIssueOutput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "nodeId",
+          "output"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "output"
+            ]
+          },
+          "nodeId": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          },
+          "output": {
+            "$ref": "#/components/schemas/BusinessProcessOutput"
+          }
+        }
+      },
+      "BusinessProcessIssueNode": {
+        "type": "object",
+        "required": [
+          "kind",
+          "nodeId"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "node"
+            ]
+          },
+          "nodeId": {
+            "$ref": "#/components/schemas/BusinessProcessNodeId"
+          }
+        }
+      },
+      "BusinessProcessIssueStart": {
+        "type": "object",
+        "required": [
+          "kind",
+          "nodeId"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "start"
+            ]
+          },
+          "nodeId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessNodeId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "BusinessProcessIssuePalette": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "palette"
+            ]
+          }
+        }
+      },
+      "BusinessProcessIssueTarget": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BusinessProcessIssueField"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessIssueOutput"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessIssueNode"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessIssueStart"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessProcessIssuePalette"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "field": "#/components/schemas/BusinessProcessIssueField",
+            "output": "#/components/schemas/BusinessProcessIssueOutput",
+            "node": "#/components/schemas/BusinessProcessIssueNode",
+            "start": "#/components/schemas/BusinessProcessIssueStart",
+            "palette": "#/components/schemas/BusinessProcessIssuePalette"
+          }
+        }
+      },
+      "BusinessProcessIssue": {
+        "type": "object",
+        "required": [
+          "code",
+          "scope",
+          "target"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/BusinessProcessIssueScope"
+          },
+          "target": {
+            "$ref": "#/components/schemas/BusinessProcessIssueTarget"
+          }
+        }
+      },
+      "BusinessProcessErrorResponse": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessIssue"
+            }
+          }
+        },
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ErrorResponse"
+          }
+        ]
+      },
       "ErrorResponse": {
         "type": "object",
         "required": [
@@ -30208,10 +30445,6 @@
             "format": "int64"
           }
         }
-      },
-      "BusinessProcessNodeId": {
-        "type": "string",
-        "format": "uuid"
       },
       "BusinessProcessDraftNodeStart": {
         "type": "object",
@@ -32278,6 +32511,32 @@
           }
         }
       },
+      "BusinessProcessValidationResponse": {
+        "type": "object",
+        "required": [
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessIssue"
+            }
+          }
+        }
+      },
+      "BusinessProcessValidateRequest": {
+        "type": "object",
+        "required": [
+          "definition"
+        ],
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/BusinessProcessDraftDefinition"
+          }
+        },
+        "description": "Проверка текущей схемы, включая несохранённые настройки."
+      },
       "BusinessProcessPreviewOutcomeStart": {
         "type": "object",
         "required": [
@@ -32289,6 +32548,30 @@
             "enum": [
               "start"
             ]
+          }
+        }
+      },
+      "BusinessProcessPreviewComparison": {
+        "type": "object",
+        "required": [
+          "path",
+          "actual",
+          "matched"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "actual": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessComparisonValue"
+              }
+            ],
+            "nullable": true
+          },
+          "matched": {
+            "type": "boolean"
           }
         }
       },
@@ -32307,6 +32590,13 @@
           },
           "matched": {
             "type": "boolean"
+          },
+          "comparisons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessProcessPreviewComparison"
+            },
+            "default": []
           }
         }
       },

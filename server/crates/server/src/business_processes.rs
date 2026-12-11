@@ -16,6 +16,7 @@ use api::generated::models::{
     BusinessProcessPreviewResponse, BusinessProcessPreviewStep, BusinessProcessPublishRequest,
     BusinessProcessPublishResponse, BusinessProcessRetryRequest, BusinessProcessRunDetailResponse,
     BusinessProcessRunListResponse, BusinessProcessSaveDraftRequest, BusinessProcessTemplate,
+    BusinessProcessValidateRequest, BusinessProcessValidationResponse,
 };
 use api::support::Call;
 use athletica_core::auth::{Actor, EmployeeCtx};
@@ -25,7 +26,7 @@ use axum::Router;
 use domain::business_processes::drafts::{self, Draft, SaveDraft, require_manage};
 use domain::business_processes::preview::{self, PreviewOutcome};
 use domain::business_processes::templates::{Template, install_template};
-use domain::business_processes::{publication, registry, runs};
+use domain::business_processes::{publication, registry, runs, validation};
 use read::business_processes as queries;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -177,6 +178,19 @@ impl BusinessProcessesApi for AppState {
         draft_response(draft)
     }
 
+    async fn validate(
+        &self,
+        _: &mut Call,
+        ctx: EmployeeCtx,
+        body: BusinessProcessValidateRequest,
+    ) -> Result<BusinessProcessValidationResponse, AppError> {
+        let mut conn = self.db.acquire().await?;
+        let issues = validation::validate(&ctx, &mut conn, &convert(body.definition)?).await?;
+        Ok(BusinessProcessValidationResponse {
+            issues: convert(issues)?,
+        })
+    }
+
     async fn preview(
         &self,
         _: &mut Call,
@@ -195,11 +209,13 @@ impl BusinessProcessesApi for AppState {
         Ok(BusinessProcessPreviewResponse {
             steps: steps
                 .into_iter()
-                .map(|step| BusinessProcessPreviewStep {
-                    node_id: step.node_id,
-                    outcome: preview_outcome(step.outcome),
+                .map(|step| {
+                    Ok(BusinessProcessPreviewStep {
+                        node_id: step.node_id,
+                        outcome: preview_outcome(step.outcome)?,
+                    })
                 })
-                .collect(),
+                .collect::<Result<_, AppError>>()?,
         })
     }
 
@@ -268,14 +284,18 @@ fn convert<T: DeserializeOwned>(source: impl Serialize) -> Result<T, AppError> {
         .map_err(|error| anyhow::Error::from(error).into())
 }
 
-fn preview_outcome(outcome: PreviewOutcome) -> BusinessProcessPreviewOutcome {
+fn preview_outcome(outcome: PreviewOutcome) -> Result<BusinessProcessPreviewOutcome, AppError> {
     use BusinessProcessPreviewOutcome as Api;
 
-    match outcome {
+    Ok(match outcome {
         PreviewOutcome::Start => Api::Start(BusinessProcessPreviewOutcomeStart {}),
-        PreviewOutcome::Condition { matched } => {
-            Api::Condition(BusinessProcessPreviewOutcomeCondition { matched })
-        }
+        PreviewOutcome::Condition {
+            matched,
+            comparisons,
+        } => Api::Condition(BusinessProcessPreviewOutcomeCondition {
+            matched,
+            comparisons: convert(comparisons)?,
+        }),
         PreviewOutcome::MembershipClose { closed_on } => {
             Api::MembershipClose(BusinessProcessPreviewOutcomeMembershipClose {
                 closed_on: closed_on.into(),
@@ -313,5 +333,5 @@ fn preview_outcome(outcome: PreviewOutcome) -> BusinessProcessPreviewOutcome {
             Api::EmailSend(BusinessProcessPreviewOutcomeEmailSend { to, subject, text })
         }
         PreviewOutcome::End => Api::End(BusinessProcessPreviewOutcomeEnd {}),
-    }
+    })
 }

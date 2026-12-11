@@ -3536,6 +3536,63 @@ pub struct BusinessProcessEditorCapabilitiesResponse {
     pub selected_event: Option<BusinessProcessEventCapabilities>,
 }
 
+/// Проверка текущей схемы, включая несохранённые настройки.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessValidateRequest {
+    pub definition: BusinessProcessDraftDefinition,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessIssueField {
+    #[serde(rename = "nodeId")]
+    pub node_id: BusinessProcessNodeId,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessIssueOutput {
+    #[serde(rename = "nodeId")]
+    pub node_id: BusinessProcessNodeId,
+    pub output: BusinessProcessOutput,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessIssueNode {
+    #[serde(rename = "nodeId")]
+    pub node_id: BusinessProcessNodeId,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessIssueStart {
+    #[serde(rename = "nodeId", deserialize_with = "Option::deserialize")]
+    pub node_id: Option<BusinessProcessNodeId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessIssuePalette {}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessIssue {
+    pub code: String,
+    pub scope: BusinessProcessIssueScope,
+    pub target: BusinessProcessIssueTarget,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessValidationResponse {
+    pub issues: Vec<BusinessProcessIssue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessErrorResponse {
+    pub code: String,
+    pub message: String,
+    #[serde(default)]
+    pub fields: Option<Vec<FieldError>>,
+    #[serde(default)]
+    pub issues: Option<Vec<BusinessProcessIssue>>,
+}
+
 crate::support::json_object! {
     /// Предпросмотр текущей схемы редактора на абонементе организации.
     #[derive(Debug, Clone, PartialEq)]
@@ -3550,8 +3607,18 @@ crate::support::json_object! {
 pub struct BusinessProcessPreviewOutcomeStart {}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessProcessPreviewComparison {
+    pub path: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub actual: Option<BusinessProcessComparisonValue>,
+    pub matched: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BusinessProcessPreviewOutcomeCondition {
     pub matched: bool,
+    #[serde(default)]
+    pub comparisons: Vec<BusinessProcessPreviewComparison>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5198,6 +5265,24 @@ pub enum BusinessProcessEmailRecipientType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessIssueScope {
+    #[serde(rename = "process")]
+    Process,
+    #[serde(rename = "node")]
+    Node,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BusinessProcessOutput {
+    #[serde(rename = "next")]
+    Next,
+    #[serde(rename = "onTrue")]
+    OnTrue,
+    #[serde(rename = "onFalse")]
+    OnFalse,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BusinessProcessEmailStatus {
     #[serde(rename = "PENDING")]
     Pending,
@@ -5586,6 +5671,21 @@ pub enum BusinessProcessPublishedNode {
     EmailSend(BusinessProcessPublishedNodeEmailSend),
     #[serde(rename = "end")]
     End(BusinessProcessPublishedNodeEnd),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum BusinessProcessIssueTarget {
+    #[serde(rename = "field")]
+    Field(BusinessProcessIssueField),
+    #[serde(rename = "output")]
+    Output(BusinessProcessIssueOutput),
+    #[serde(rename = "node")]
+    Node(BusinessProcessIssueNode),
+    #[serde(rename = "start")]
+    Start(BusinessProcessIssueStart),
+    #[serde(rename = "palette")]
+    Palette(BusinessProcessIssuePalette),
 }
 
 /// Рассчитанный эффект узла.

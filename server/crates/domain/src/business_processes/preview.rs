@@ -11,13 +11,12 @@ use crate::{org, tasks};
 
 use super::DraftDefinition;
 use super::context::MembershipContext;
-use super::drafts::{require_manage, validate_employee_references};
-use super::evaluation::evaluate;
+use super::evaluation::{EvaluatedComparison, explain};
 use super::nodes::PublishedNode;
 use super::preparation::{
     prepare_email, prepare_task, render_text, resolve_notification_recipient,
 };
-use super::validation::validate_for_execution;
+use super::validation::prepare_execution;
 
 /// Посещённый узел и его результат в прогнозируемом пути.
 #[derive(Debug, PartialEq, Eq)]
@@ -37,6 +36,8 @@ pub enum PreviewOutcome {
     Condition {
         /// Истинность условия.
         matched: bool,
+        /// Пояснения сравнений в контексте этого шага.
+        comparisons: Vec<EvaluatedComparison>,
     },
     /// Планируемое закрытие абонемента.
     MembershipClose {
@@ -94,9 +95,7 @@ pub async fn preview(
     membership_id: MembershipId,
     now: Timestamp,
 ) -> Result<Vec<PreviewStep>, AppError> {
-    require_manage(ctx)?;
-    let definition = validate_for_execution(draft, ctx.lang)?;
-    validate_employee_references(ctx, conn, draft, false).await?;
+    let definition = prepare_execution(ctx, conn, draft, false).await?;
 
     let actor = Actor::Employee(ctx);
     let today = org::today_of(actor, conn, now).await?;
@@ -117,9 +116,15 @@ pub async fn preview(
                 on_false,
                 ..
             } => {
-                let matched = evaluate(&context, condition)?;
+                let (matched, comparisons) = explain(&context, condition)?;
                 let next = if matched { *on_true } else { *on_false };
-                (next, PreviewOutcome::Condition { matched })
+                (
+                    next,
+                    PreviewOutcome::Condition {
+                        matched,
+                        comparisons,
+                    },
+                )
             }
             PublishedNode::MembershipClose { next, .. } => {
                 let closed = context

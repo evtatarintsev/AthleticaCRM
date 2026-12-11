@@ -31,6 +31,16 @@ pub enum AppError {
         /// Описание ошибки для пользователя.
         message: String,
     },
+    /// Ошибки схемы процесса с адресами исправления.
+    #[error("{code}: {message}")]
+    BusinessProcessValidation {
+        /// Код первой проблемы для прежних клиентов.
+        code: String,
+        /// Локализованное описание первой проблемы.
+        message: String,
+        /// Типизированные проблемы, сериализованные на границе предметной области.
+        issues: serde_json::Value,
+    },
     /// Значение, которое PostgreSQL отверг как данные (SQLSTATE из списка класса 22); текст драйвера — только в лог.
     #[error("INVALID_VALUE: {0}")]
     InvalidValue(String),
@@ -74,7 +84,7 @@ impl AppError {
     /// Машиночитаемый код ошибки, как у Kotlin `AppError.code`.
     pub fn code(&self) -> &str {
         match self {
-            Self::Domain { code, .. } => code,
+            Self::Domain { code, .. } | Self::BusinessProcessValidation { code, .. } => code,
             Self::InvalidValue(_) => "INVALID_VALUE",
             Self::InvalidRequest(_) => "INVALID_REQUEST",
             Self::NotFound => "NOT_FOUND",
@@ -103,6 +113,10 @@ impl IntoResponse for AppError {
             Self::Domain { code, message } => {
                 error_response(StatusCode::BAD_REQUEST, &code, &message)
             }
+            Self::BusinessProcessValidation { code, message, issues } => (
+                StatusCode::BAD_REQUEST,
+                axum::Json(serde_json::json!({ "code": code, "message": message, "fields": null, "issues": issues })),
+            ).into_response(),
             Self::InvalidValue(detail) => {
                 tracing::warn!("Rejected value: {detail}");
                 error_response(StatusCode::BAD_REQUEST, "INVALID_VALUE", "Invalid value")

@@ -25,6 +25,7 @@ pub trait BusinessProcessesApi: Send + Sync + 'static {
     fn disable(&self, call: &mut Call, ctx: EmployeeCtx, body: BusinessProcessDisableRequest) -> impl Future<Output = Result<BusinessProcessDisableResponse, AppError>> + Send;
     fn catalog(&self, call: &mut Call, ctx: EmployeeCtx) -> impl Future<Output = Result<BusinessProcessCatalogResponse, AppError>> + Send;
     fn install_template(&self, call: &mut Call, ctx: EmployeeCtx, body: BusinessProcessInstallTemplateRequest) -> impl Future<Output = Result<BusinessProcessDraft, AppError>> + Send;
+    fn validate(&self, call: &mut Call, ctx: EmployeeCtx, body: BusinessProcessValidateRequest) -> impl Future<Output = Result<BusinessProcessValidationResponse, AppError>> + Send;
     fn preview(&self, call: &mut Call, ctx: EmployeeCtx, body: BusinessProcessPreviewRequest) -> impl Future<Output = Result<BusinessProcessPreviewResponse, AppError>> + Send;
     fn runs_list(&self, call: &mut Call, ctx: EmployeeCtx, process_id: Option<BusinessProcessId>, page: i32, page_size: i32) -> impl Future<Output = Result<BusinessProcessRunListResponse, AppError>> + Send;
     fn runs_detail(&self, call: &mut Call, ctx: EmployeeCtx, id: BusinessProcessRunId) -> impl Future<Output = Result<BusinessProcessRunDetailResponse, AppError>> + Send;
@@ -146,6 +147,19 @@ pub fn business_processes_routes<S: BusinessProcessesApi, R: AuthResolver>(api: 
                     let ctx = auth.employee(&call.request).await?;
                     let body = support::json(&call, body).await?;
                     let result = api.install_template(&mut call, ctx, body).await?;
+                    Ok::<Response, AppError>(support::json_response(call, StatusCode::OK, &result))
+                }
+            }),
+        )
+        .route(
+            "/api/business-processes/validate",
+            post({
+                let (api, auth) = (Arc::clone(&api), Arc::clone(&auth));
+                move |request: Request| async move {
+                    let (mut call, body) = Call::new(request);
+                    let ctx = auth.employee(&call.request).await?;
+                    let body = support::json(&call, body).await?;
+                    let result = api.validate(&mut call, ctx, body).await?;
                     Ok::<Response, AppError>(support::json_response(call, StatusCode::OK, &result))
                 }
             }),

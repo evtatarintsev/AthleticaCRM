@@ -17,6 +17,7 @@ export interface SelectOption<T extends string> {
 
 export function DraftSelect<T extends string>({
   label,
+  path,
   value,
   options,
   onChange,
@@ -24,6 +25,7 @@ export function DraftSelect<T extends string>({
   invalid,
 }: {
   readonly label: string;
+  readonly path?: string;
   readonly value: T | null;
   readonly options: readonly SelectOption<T>[];
   readonly onChange: (value: T | null) => void;
@@ -39,6 +41,7 @@ export function DraftSelect<T extends string>({
       </label>
       <NativeSelect
         id={id}
+        data-process-field={path}
         value={value ?? ""}
         aria-invalid={invalid}
         onChange={(event) => {
@@ -58,6 +61,7 @@ export function DraftSelect<T extends string>({
 
 export function DraftNumber({
   label,
+  path,
   value,
   min,
   max,
@@ -65,6 +69,7 @@ export function DraftNumber({
   hint,
 }: {
   readonly label: string;
+  readonly path?: string;
   readonly value: number | null;
   readonly min: number;
   readonly max: number;
@@ -81,6 +86,7 @@ export function DraftNumber({
       </label>
       <Input
         id={id}
+        data-process-field={path}
         type="number"
         min={min}
         max={max}
@@ -135,6 +141,7 @@ function textLength(parts: readonly (TextPart | BusinessProcessTextField)[]) {
 
 export function DraftText({
   label,
+  path,
   value,
   fields,
   onChange,
@@ -142,6 +149,7 @@ export function DraftText({
   required,
 }: {
   readonly label: string;
+  readonly path?: string;
   readonly value: readonly BusinessProcessTextFragment[] | null;
   readonly fields: readonly BusinessProcessTextField[];
   readonly onChange: (value: BusinessProcessTextFragment[]) => void;
@@ -199,6 +207,7 @@ export function DraftText({
           </span>
         ) : (
           <Component
+            data-process-field={index === 0 ? path : undefined}
             key={index}
             aria-label={
               index === 0

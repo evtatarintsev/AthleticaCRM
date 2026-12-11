@@ -8,10 +8,13 @@ import {
   ClientListRequestSchema,
   BusinessProcessPreviewRequestSchema,
   BusinessProcessPreviewResponseSchema,
+  BusinessProcessValidateRequestSchema,
 } from "@/api/generated/contracts";
 import { ru } from "@/i18n/ru";
 import { appServer, json, openApp, session, type FakeHandler } from "@/test/app";
 import { activeState, testMembership } from "@/test/memberships";
+
+import { mockProcessEditorCanvas } from "./processEditorTestCanvas";
 
 const id = "0199a0b2-7c3e-7000-8000-000000000003";
 const start = "0199a0b2-7c3e-7000-8000-000000000004";
@@ -53,10 +56,31 @@ const detail = BusinessProcessDetailResponseSchema.parse({
 const publish = ru["businessProcesses.publish"];
 const save = ru["businessProcesses.saveDraft"];
 const disable = ru["businessProcesses.disable"];
-const blockType = ru["businessProcesses.blockType"];
+const endName = ru["businessProcesses.block.end"];
+const paletteName = ru["businessProcesses.palette"];
+const checkLabel = ru["businessProcesses.check"];
+
+function block(name: string) {
+  return within(screen.getByRole("application")).getByRole("button", { name });
+}
+
+async function addEnd(user: ReturnType<typeof userEvent.setup>) {
+  const palette = await screen.findByRole("complementary", { name: paletteName });
+  await user.click(within(palette).getByRole("button", { name: endName }));
+}
+
+const missingNext = {
+  code: "BUSINESS_PROCESS_INCOMPLETE",
+  scope: "node",
+  target: { kind: "output", nodeId: start, output: "next" },
+};
 const processName = ru["businessProcesses.name"];
 
-function workspace(handlers: Readonly<Record<string, FakeHandler>>, path = route) {
+function workspace(
+  handlers: Readonly<Record<string, FakeHandler>>,
+  path = route,
+  holdSecondCheck?: Promise<Response>,
+) {
   const server = appServer({
     "auth/me": () =>
       json(session(undefined, undefined, undefined, ["CAN_MANAGE_BUSINESS_PROCESSES"])),
@@ -80,7 +104,14 @@ function workspace(handlers: Readonly<Record<string, FakeHandler>>, path = route
       }),
     ...handlers,
   });
-  const { history } = openApp(path, server.fetch);
+  const { history } = openApp(path, (url, init) => {
+    const response = server.fetch(url, init);
+    return url === "/api/business-processes/validate" &&
+      server.to("business-processes/validate").length === 2 &&
+      holdSecondCheck !== undefined
+      ? holdSecondCheck
+      : response;
+  });
   return { server, history, user: userEvent.setup() };
 }
 
@@ -98,19 +129,12 @@ async function confirm(user: ReturnType<typeof userEvent.setup>, label: string) 
   await user.click(within(dialog).getByRole("button", { name: label }));
 }
 
-beforeEach(() => {
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe = vi.fn<() => void>();
-      unobserve = vi.fn<() => void>();
-      disconnect = vi.fn<() => void>();
-    },
-  );
-});
+beforeEach(mockProcessEditorCanvas);
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(SVGElement.prototype, "getBBox");
 });
 
 describe("жизненный цикл черновика бизнес-процесса", () => {
@@ -134,7 +158,16 @@ describe("жизненный цикл черновика бизнес-проце
           return json(saved);
         },
         "business-processes/publish": () =>
-          businessError("BUSINESS_PROCESS_INCOMPLETE", `Узел ${start}. Заполните поле next`),
+          json(
+            {
+              code: missingNext.code,
+              message: `Узел ${start}. Заполните поле next`,
+              fields: null,
+              issues: [missingNext],
+            },
+            400,
+          ),
+        "business-processes/validate": () => json({ issues: [missingNext] }),
       },
       "/business-processes",
     );
@@ -152,7 +185,7 @@ describe("жизненный цикл черновика бизнес-проце
     );
     await user.click(within(form).getByRole("button", { name: create }));
 
-    const blocks = await screen.findByRole("combobox", { name: blockType });
+    await screen.findByRole("complementary", { name: paletteName });
     expect(history.location.pathname).toBe(route);
     expect(server.to("business-processes/create").map(({ body }) => body)).toEqual([
       { name: draft.name, eventType: "MembershipExpired" },
@@ -160,8 +193,7 @@ describe("жизненный цикл черновика бизнес-проце
     expect(await screen.findByText(/заменит «Действующая схема»/)).toBeInTheDocument();
     expect(server.to("business-processes/publish")).toHaveLength(0);
 
-    await user.selectOptions(blocks, "end");
-    await user.click(button(ru["businessProcesses.addBlock"]));
+    await addEnd(user);
     expect(button(publish)).toBeDisabled();
     await user.click(button(save));
     await waitFor(() => {
@@ -176,10 +208,13 @@ describe("жизненный цикл черновика бизнес-проце
     });
 
     await confirm(user, publish);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Заполните поле next");
-    expect(
-      screen.getByRole("combobox", { name: ru["businessProcesses.selectedBlock"] }),
-    ).toHaveValue(start);
+    const issue = await screen.findByRole("button", {
+      name: /Перейти к исправлению:.*Переход не задан/,
+    });
+    await user.click(issue);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Выбрать цель выхода/ })).toHaveFocus();
+    });
     expect(screen.getByText(/заменит «Действующая схема»/)).toBeInTheDocument();
     expect(server.to("business-processes/publish").map(({ body }) => body)).toEqual([
       { id, expectedDraftRevision: 8, expectedBindingRevision: 12 },
@@ -300,21 +335,16 @@ describe("жизненный цикл черновика бизнес-проце
         return businessError("BUSINESS_PROCESS_DRAFT_REVISION_CONFLICT", "Черновик изменился");
       },
     });
-    const blocks = await screen.findByRole("combobox", { name: blockType });
+    await screen.findByRole("complementary", { name: paletteName });
     const name = screen.getByRole("textbox", { name: processName });
     await user.clear(name);
     await user.type(name, "Моя схема");
-    await user.selectOptions(blocks, "end");
-    await user.click(button(ru["businessProcesses.addBlock"]));
+    await addEnd(user);
     await user.click(button(save));
 
     expect(await screen.findByText(ru["businessProcesses.draftConflict"])).toBeInTheDocument();
     expect(name).toHaveValue("Моя схема");
-    expect(
-      within(
-        screen.getByRole("combobox", { name: ru["businessProcesses.selectedBlock"] }),
-      ).getByRole("option", { name: "2. Завершение" }),
-    ).toBeInTheDocument();
+    expect(block(endName)).toBeInTheDocument();
     expect(server.to("business-processes/publish")).toHaveLength(0);
 
     const reload = ru["businessProcesses.reloadDraft"];
@@ -322,7 +352,7 @@ describe("жизненный цикл черновика бизнес-проце
     expect(await screen.findByText(ru["error.serviceUnavailable"])).toBeInTheDocument();
     expect(screen.getByText(ru["businessProcesses.draftConflict"])).toBeInTheDocument();
     expect(name).toHaveValue("Моя схема");
-    expect(screen.getByRole("option", { name: "2. Завершение" })).toBeInTheDocument();
+    expect(block(endName)).toBeInTheDocument();
     await waitFor(() => {
       expect(button(reload)).toBeEnabled();
     });
@@ -331,7 +361,9 @@ describe("жизненный цикл черновика бизнес-проце
     await waitFor(() => {
       expect(name).toHaveValue("Параллельная правка");
     });
-    expect(screen.queryByRole("option", { name: "2. Завершение" })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("application")).queryByRole("button", { name: endName }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(ru["businessProcesses.draftConflict"])).not.toBeInTheDocument();
     expect(server.to("business-processes/save-draft")).toHaveLength(1);
   });
@@ -553,7 +585,20 @@ it("показывает путь и параметры предпросмотр
         nodeId: node(1),
         outcome: { type: "membership_extend", endDate, reason: "Пробное продление" },
       },
-      { nodeId: node(2), outcome: { type: "condition", matched: true } },
+      {
+        nodeId: node(2),
+        outcome: {
+          type: "condition",
+          matched: true,
+          comparisons: [
+            {
+              path: "condition.comparison",
+              actual: { type: "boolean", value: true },
+              matched: true,
+            },
+          ],
+        },
+      },
       {
         nodeId: node(3),
         outcome: {
@@ -596,22 +641,25 @@ it("показывает путь и параметры предпросмотр
         : json({ clients: [], total: 0 }),
     "memberships/list": () => json({ memberships: [membership, invalid, duplicate] }),
     "employees/list": () => json({ employees: [employee], total: 1 }),
+    "business-processes/validate": () => json({ issues: [] }),
     "business-processes/preview": ({ body }) =>
       BusinessProcessPreviewRequestSchema.parse(body).membershipId === membership.id
         ? json(result)
         : businessError("BUSINESS_PROCESS_RECIPIENT_UNAVAILABLE", error),
   });
 
-  await user.selectOptions(
-    await screen.findByRole("combobox", { name: ru["businessProcesses.selectedBlock"] }),
-    node(1),
-  );
+  await waitFor(() => {
+    expect(block(ru["businessProcesses.block.membershipExtend"])).toBeVisible();
+  });
+  await user.click(block(ru["businessProcesses.block.membershipExtend"]));
   const days = screen.getByRole("spinbutton", { name: ru["businessProcesses.extendDays"] });
   await user.clear(days);
   await user.type(days, "8");
   expect(button(save)).toBeEnabled();
 
-  await user.click(await screen.findByRole("button", { name: ru["businessProcesses.preview"] }));
+  await user.click(button(checkLabel));
+  await screen.findByText(ru["businessProcesses.valid"]);
+  await user.click(button(ru["businessProcesses.preview"]));
   const dialog = screen.getByRole("dialog", { name: ru["businessProcesses.preview"] });
   expect(dialog).toHaveTextContent(ru["businessProcesses.previewHint"]);
   await user.click(
@@ -635,17 +683,25 @@ it("показывает путь и параметры предпросмотр
     choices.getByRole("option", { name: new RegExp(membership.id) }),
   );
   await user.click(run);
-  const path = await within(dialog).findByRole("list");
-  const steps = within(path).getAllByRole("listitem");
+  const heading = await within(dialog).findByRole("heading", {
+    name: ru["businessProcesses.previewPath"],
+  });
+  const path = heading.nextElementSibling;
+  if (!(path instanceof HTMLElement)) {
+    throw new Error("Путь не найден");
+  }
+  const steps = within(path)
+    .getAllByRole("listitem")
+    .filter((step) => within(step).queryByRole("heading") !== null);
   expect(steps.map((step) => within(step).getByRole("heading").textContent)).toEqual([
-    "1. Начало по событию",
-    "2. Продлить абонемент",
-    "3. Условие",
-    "4. Создать задачу",
-    "5. Отправить внутреннее уведомление",
-    "6. Отправить email",
-    "7. Закрыть абонемент",
-    "8. Завершение",
+    "Абонемент истёк",
+    "Продлить абонемент",
+    "Условие",
+    "Создать задачу",
+    "Отправить внутреннее уведомление",
+    "Отправить email",
+    "Закрыть абонемент",
+    "Завершение",
   ]);
   expect(path).toHaveTextContent("Выбрана ветка «Да»");
   expect(Array.from(path.querySelectorAll("time"), (date) => date.dateTime)).toEqual([
@@ -669,32 +725,214 @@ it("показывает путь и параметры предпросмотр
     expect(path).toHaveTextContent(value);
   }
 
-  const remainingOne = choices.getByRole("option", { name: /Осталось 1 из 8/ });
+  expect(path).toHaveTextContent("Безлимитный абонемент: фактически Да");
+  await user.click(within(dialog).getByRole("button", { name: ru["action.close"] }));
+  await user.clear(days);
+  await user.type(days, "9");
+  const again = button(ru["businessProcesses.previewAgain"]);
+  await waitFor(() => {
+    expect(again).toBeEnabled();
+  });
+  await user.click(again);
+  const reopened = screen.getByRole("dialog", { name: ru["businessProcesses.preview"] });
+  const retained = await within(reopened).findByRole("combobox", {
+    name: ru["businessProcesses.previewSubscription"],
+  });
+  expect(retained).toHaveValue(membership.id);
+  await within(reopened).findByRole("heading", { name: ru["businessProcesses.previewSummary"] });
+
+  const remainingOne = within(retained).getByRole("option", { name: /Осталось 1 из 8/ });
   expect(remainingOne).not.toHaveTextContent(invalid.id);
-  await user.selectOptions(subscriptions, remainingOne);
-  expect(within(dialog).queryByRole("list")).not.toBeInTheDocument();
-  await user.click(run);
-  expect(await within(dialog).findByRole("alert")).toHaveTextContent(error);
-  expect(within(dialog).queryByRole("list")).not.toBeInTheDocument();
+  await user.selectOptions(retained, remainingOne);
+  expect(within(reopened).queryByRole("list")).not.toBeInTheDocument();
+  await user.click(
+    within(reopened).getByRole("button", { name: ru["businessProcesses.previewRun"] }),
+  );
+  expect(await within(reopened).findByRole("alert")).toHaveTextContent(error);
+  expect(within(reopened).queryByRole("list")).not.toBeInTheDocument();
   const editedDefinition = {
     ...definition,
     nodes: definition.nodes.map((block) =>
       block.type === "membership_extend" ? { ...block, days: 8 } : block,
     ),
   };
+  const recheckedDefinition = {
+    ...editedDefinition,
+    nodes: editedDefinition.nodes.map((block) =>
+      block.type === "membership_extend" ? { ...block, days: 9 } : block,
+    ),
+  };
   expect(server.to("business-processes/preview").map(({ body }) => body)).toEqual([
     { definition: editedDefinition, membershipId: membership.id },
-    { definition: editedDefinition, membershipId: invalid.id },
+    { definition: recheckedDefinition, membershipId: membership.id },
+    { definition: recheckedDefinition, membershipId: invalid.id },
   ]);
-  expect(
-    server.requests
-      .map(({ path }) => path)
-      .filter((path) => /^(business-processes|tasks|memberships|notifications)\//.test(path)),
-  ).toEqual([
-    "business-processes/detail",
-    "business-processes/editor-capabilities",
-    "memberships/list",
-    "business-processes/preview",
-    "business-processes/preview",
-  ]);
+  expect(server.to("business-processes/save-draft")).toHaveLength(0);
+  expect(server.to("business-processes/publish")).toHaveLength(0);
+});
+
+it("автоматически центрирует проблемный блок, а ручное масштабирование меняет раскладку", async () => {
+  const { user, server } = workspace({
+    "business-processes/validate": () => json({ issues: [missingNext] }),
+    "business-processes/save-draft": ({ body }) => {
+      const { name, definition, layout } = BusinessProcessSaveDraftRequestSchema.parse(body);
+      return json({ ...draft, name, definition, layout, draftRevision: 8 });
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: checkLabel }));
+  expect(button(save)).toBeDisabled();
+  await user.click(await screen.findByRole("button", { name: /Перейти к исправлению/ }));
+  const outlet = screen.getByRole("button", { name: /Выбрать цель выхода/ });
+  await waitFor(() => {
+    expect(outlet).toHaveFocus();
+  });
+  expect(button(save)).toBeDisabled();
+  expect(button(publish)).toBeEnabled();
+
+  await user.click(button(ru["businessProcesses.canvasZoomIn"]));
+  await waitFor(() => {
+    expect(button(save)).toBeEnabled();
+  });
+  await user.click(button(save));
+  await waitFor(() => {
+    expect(button(save)).toBeDisabled();
+  });
+  const request = BusinessProcessSaveDraftRequestSchema.parse(
+    server.to("business-processes/save-draft")[0]?.body,
+  );
+  expect(request.layout.viewport?.zoom).toBeCloseTo(1.2);
+  expect(request.definition).toEqual(draft.definition);
+});
+
+it("переходит к нужному письму и выходу, а запоздалый ответ проверки не возвращает исправленные проблемы", async () => {
+  const [first, second, gateway, unused] = [11, 12, 13, 14].map(
+    (n) => `0199a0b2-7c3e-7000-8000-${String(n).padStart(12, "0")}`,
+  );
+  const recipient = { type: "client_primary_email" };
+  const literal = [{ type: "text", text: "Готово" }];
+  const definition = BusinessProcessDraftSchema.parse({
+    ...draft,
+    definition: {
+      ...draft.definition,
+      nodes: [
+        { type: "start", id: start, next: gateway },
+        {
+          type: "condition",
+          id: gateway,
+          onTrue: first,
+          onFalse: null,
+          condition: {
+            type: "compare",
+            comparison: {
+              field: "remaining_sessions",
+              operator: "eq",
+              value: { type: "number", value: 0 },
+            },
+          },
+        },
+        { type: "email_send", id: first, next: second, recipient, subject: literal, text: literal },
+        {
+          type: "email_send",
+          id: second,
+          next: end,
+          recipient: null,
+          subject: null,
+          text: literal,
+        },
+        { type: "end", id: end },
+        { type: "end", id: unused },
+      ],
+    },
+  }).definition;
+  const recipientIssue = {
+    code: "BUSINESS_PROCESS_INCOMPLETE",
+    scope: "node",
+    target: { kind: "field", nodeId: second, path: "recipient" },
+  };
+  const subjectIssue = { ...recipientIssue, target: { ...recipientIssue.target, path: "subject" } };
+  const branchIssue = {
+    ...missingNext,
+    target: { kind: "output", nodeId: gateway, output: "onFalse" },
+  };
+  const unreachable = {
+    code: "BUSINESS_PROCESS_UNREACHABLE",
+    scope: "node",
+    target: { kind: "node", nodeId: unused },
+  };
+  let resolveDelayed: ((response: Response) => void) | undefined;
+  const delayed = new Promise<Response>((resolve) => {
+    resolveDelayed = resolve;
+  });
+  const { user, server } = workspace(
+    {
+      "business-processes/detail": () => json({ ...detail, draft: { ...draft, definition } }),
+      "business-processes/editor-capabilities": () =>
+        json({
+          events: ["MembershipExpired"],
+          selectedEvent: {
+            eventType: "MembershipExpired",
+            nodeTypes: ["start", "end", "condition", "email_send"],
+            comparisonFields: [
+              { field: "remaining_sessions", valueType: "number", operators: ["eq"] },
+            ],
+            textFields: [],
+            taskAssignees: [],
+            notificationRecipients: [],
+            emailRecipients: ["client_primary_email"],
+          },
+        }),
+      "business-processes/validate": ({ body }) => {
+        const current = BusinessProcessValidateRequestSchema.parse(body).definition;
+        const email = current.nodes.find(
+          (node) => node.id === second && node.type === "email_send",
+        );
+        if (email?.type !== "email_send") {
+          throw new Error("Письмо отсутствует");
+        }
+        return json({
+          issues: [
+            ...(email.recipient == null ? [recipientIssue] : []),
+            ...(email.subject == null ? [subjectIssue] : []),
+            branchIssue,
+            unreachable,
+          ],
+        });
+      },
+    },
+    route,
+    delayed,
+  );
+  await user.click(await screen.findByRole("button", { name: checkLabel }));
+  expect(await screen.findByText("Найдено проблем: 4")).toBeInTheDocument();
+  await user.click(
+    screen.getByRole("button", { name: /Перейти к исправлению:.*Переход не задан/ }),
+  );
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /Выбрать цель выхода «Нет»/ })).toHaveFocus();
+  });
+  const endings = screen.getAllByLabelText(/^Завершение$/, { selector: ".react-flow__node" });
+  expect(endings[1]).toHaveClass("ring-destructive");
+  await user.click(
+    screen.getByRole("button", { name: /Перейти к исправлению:.*Выберите, кому отправить письмо/ }),
+  );
+  const to = await screen.findByRole("combobox", { name: ru["businessProcesses.recipient"] });
+  await waitFor(() => {
+    expect(to).toHaveFocus();
+  });
+  expect(to).toHaveValue("");
+  await user.selectOptions(to, "client_primary_email");
+  await waitFor(() => {
+    expect(server.to("business-processes/validate")).toHaveLength(2);
+  });
+  expect(screen.getByRole("button", { name: ru["businessProcesses.preview"] })).toBeDisabled();
+  await user.type(
+    screen.getByRole("textbox", { name: ru["businessProcesses.emailSubject"] }),
+    "Тема",
+  );
+  expect(await screen.findByText("Найдено проблем: 2")).toBeInTheDocument();
+  resolveDelayed?.(json({ issues: [subjectIssue, branchIssue, unreachable] }));
+  await waitFor(() => {
+    expect(screen.queryByText(/Укажите тему письма/)).not.toBeInTheDocument();
+    expect(screen.getByText("Найдено проблем: 2")).toBeInTheDocument();
+  });
 });

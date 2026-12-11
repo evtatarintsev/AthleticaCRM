@@ -7,13 +7,19 @@ Open **Business processes**. The section is available to the organization owner 
 ## Set up and enable a process
 
 1. Create a draft for the event or install a template from the catalog. An installed template becomes a separate draft you can edit.
-2. Begin at **Subscription expired**. Press **+** on an open output and choose a block from **Events**, **Actions**, or **Conditions**. To connect existing blocks, drag from the output to the target or choose the output command and then the target card. Select an arrow to redirect or remove it. Press **Escape** to cancel target selection. If a target is missing, reset the link or choose a new target at the output.
+2. Begin at **Subscription expired**. Press **+** on an open output and choose a block from **Events**, **Actions**, or **Conditions**. To connect existing blocks, drag from the output to the target or choose the output command and then the target card. Select an arrow to redirect it. Press **Escape** to cancel target selection. If a target is missing, reset the link or choose a new target at the output.
 3. Select a card to open its settings. In **Condition**, set the comparisons and connect the **Yes** and **No** outputs. Both branches can lead to the same **End** block. Insert values such as the client's name, remaining sessions, or end date from the list of placeholders. On narrow screens, use the buttons to open the palette and settings.
 4. Select **Check process**. Open an issue to jump to its field, output, or start recovery command. The list refreshes after edits. You can save an unfinished draft.
 5. Select **Check with an example** and choose a subscription in your organization. CRM shows the expected actions and explains which branches it takes using the subscription's actual values. **Check again** recalculates the preview for that subscription with the current edits. The preview leaves the subscription intact and creates no tasks or messages.
-6. Save the draft and **publish** the completed process. Only one process can be active for an event. If publishing will replace another active process, CRM shows it before you publish. Saving a draft leaves the current response to the event in place.
+6. Save the draft and **publish** the completed process. Only one process can be active for an event. If another process is active for this event, the dialog names both processes. You can open the active process from the link, even when both copies have the same name. Choose **Publish and replace** to send new events to this draft once it is published. Existing runs continue with their original version. Saving a draft leaves the current response to the event in place.
 
 Disabling a process stops new events from creating runs. Existing runs continue with their original version. Conditions check the subscription's current state, so you can account for a closure or extension that happened after the event.
+
+## Remove a block or transition
+
+In the draft diagram, select a block to reveal **Remove block**. Removing it also removes its incoming and outgoing arrows. To remove the current start, first designate another start as primary.
+
+To disconnect one branch, select its arrow and choose **Remove transition**. The output is immediately available for a new connection. Other branches keep their connections, even when they lead to the same block.
 
 ## The default process and unassigned tasks
 

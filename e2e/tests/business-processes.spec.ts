@@ -30,7 +30,12 @@ function block(page: Page, name: string) {
   return page.getByRole("application").getByRole("button", { name, exact: true });
 }
 
-function port(page: Page, command: "addAtOutput" | "chooseTarget", source: string, branch: string) {
+function port(
+  page: Page,
+  command: "addAtOutput" | "chooseTarget" | "edge" | "removeEdgeNamed",
+  source: string,
+  branch: string,
+) {
   return page.getByRole("button", {
     name: t[`businessProcesses.${command}`].replace("{name}", source).replace("{branch}", branch),
     exact: true,
@@ -77,11 +82,26 @@ async function checkProcess(page: Page) {
   ).toBeVisible();
 }
 
-async function publish(page: Page, description: string, version: string) {
+async function publish(
+  page: Page,
+  version: string,
+  replacement?: { draft: string; active: string },
+) {
   await page.getByRole("button", { name: publishLabel, exact: true }).click();
   const confirm = page.getByRole("dialog", { name: publishLabel, exact: true });
+  const description =
+    replacement === undefined
+      ? t["businessProcesses.publishConfirm"]
+      : [
+          t["businessProcesses.publishReplaceDraft"]
+            .replace("{name}", replacement.draft)
+            .replace("{event}", startName),
+          t["businessProcesses.publishReplaceDisable"].replace("{name}", replacement.active),
+          t["businessProcesses.publishReplaceRuns"],
+        ].join(" ");
   await expect(confirm).toHaveAccessibleDescription(description);
-  await confirm.getByRole("button", { name: publishLabel, exact: true }).click();
+  const label = replacement === undefined ? publishLabel : t["businessProcesses.publishAndReplace"];
+  await confirm.getByRole("button", { name: label, exact: true }).click();
   await expect(
     paragraph(page, t["businessProcesses.activeVersion"].replace("{version}", version)),
   ).toBeVisible();
@@ -204,7 +224,7 @@ test("владелец редактирует, проверяет и публи�
   ).toEqual([]);
   await preview.getByRole("button", { name: t["action.close"], exact: true }).click();
 
-  await publish(page, t["businessProcesses.publishReplace"].replace("{name}", active.name), "1");
+  await publish(page, "1", { draft: process, active: active.name });
   const expiredName = "Истёкший абонемент";
   const expiredId = await expire(api, clientId, groupId, expiredName);
   const runEnd = "2020-01-08";
@@ -241,7 +261,7 @@ test("владелец редактирует, проверяет и публи�
   await block(page, extend).click();
   await days.fill("14");
   await save.click();
-  await publish(page, t["businessProcesses.publishConfirm"], "2");
+  await publish(page, "2");
   await page.goto(runUrl);
   await expect(paragraph(page, versionOne)).toBeVisible();
   await expect(
@@ -417,7 +437,120 @@ test("собирает развилку, исправляет ошибки по 
   ).toBeVisible();
   await preview.getByRole("button", { name: t["action.close"], exact: true }).click();
   await save.click();
-  await publish(page, t["businessProcesses.publishReplace"].replace("{name}", active.name), "1");
+  await publish(page, "1", { draft: draft.name, active: active.name });
+});
+
+test.describe("Удаление на схеме", () => {
+  test.use({ hasTouch: true });
+
+  test("удаляет блок касанием и сохраняет вторую ветку к общей цели", async ({ page, owner }) => {
+    const closeName = t["businessProcesses.block.membershipClose"];
+    const draft = await call(owner.api, "business-processes/create", {
+      name: "Удаление со схемы",
+      eventType: "MembershipExpired",
+    });
+    const start = draft.definition.startNodeId;
+    if (start == null) {
+      throw new Error("Черновик без стартового узла");
+    }
+    const [close, gateway, finish] = [uuidv7(), uuidv7(), uuidv7()] as const;
+    await call(owner.api, "business-processes/save-draft", {
+      id: draft.id,
+      name: draft.name,
+      expectedDraftRevision: draft.draftRevision,
+      layout: {
+        positions: {
+          [start]: { x: 65, y: 30 },
+          [close]: { x: 65, y: 120 },
+          [gateway]: { x: 65, y: 220 },
+          [finish]: { x: 260, y: 410 },
+        },
+        viewport: { x: 10, y: 10, zoom: 0.9 },
+      },
+      definition: {
+        ...draft.definition,
+        nodes: [
+          { type: "start", id: start, next: close },
+          { type: "membership_close", id: close, next: gateway },
+          { type: "condition", id: gateway, condition: null, onTrue: finish, onFalse: finish },
+          { type: "end", id: finish },
+        ],
+      },
+    });
+
+    await page.setViewportSize({ width: 1440, height: 980 });
+    await page.goto(`/business-processes/${draft.id}`);
+    const removeBlock = (name: string) =>
+      page.getByRole("button", {
+        name: t["businessProcesses.removeBlockNamed"].replace("{name}", name),
+        exact: true,
+      });
+    const removeYes = port(page, "removeEdgeNamed", condition, yes);
+    await port(page, "edge", condition, yes).click();
+    await expect(removeYes).toBeVisible();
+    const noLabel = page
+      .getByTestId(`rf__edge-${gateway}:onFalse`)
+      .locator(".react-flow__edge-textbg");
+    await noLabel.click({ position: { x: 1, y: 5 } });
+    await expect(port(page, "removeEdgeNamed", condition, no)).toBeVisible();
+    await port(page, "edge", condition, yes).click();
+    const beforeZoom = await removeYes.boundingBox();
+    if (beforeZoom === null) {
+      throw new Error("Иконка удаления перехода не видна");
+    }
+    await page
+      .getByRole("button", { name: t["businessProcesses.canvasZoomOut"], exact: true })
+      .click();
+    await expect
+      .poll(async () => (await removeYes.boundingBox())?.width)
+      .toBeLessThan(beforeZoom.width);
+    const beforePan = await removeYes.boundingBox();
+    const pane = await page.locator(".react-flow__pane").boundingBox();
+    if (beforePan === null || pane === null) {
+      throw new Error("Иконка или схема не видна");
+    }
+    await page.mouse.move(pane.x + pane.width - 30, pane.y + 35);
+    await page.mouse.down();
+    await page.mouse.move(pane.x + pane.width - 65, pane.y + 62, { steps: 5 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await removeYes.boundingBox())?.x)
+      .toBeLessThan(beforePan.x - 20);
+    await removeYes.tap();
+    await expect(port(page, "chooseTarget", condition, yes)).toBeFocused();
+    await expect(port(page, "edge", condition, no)).toBeVisible();
+
+    await block(page, closeName).tap();
+    await removeBlock(closeName).tap();
+    await expect(block(page, closeName)).toHaveCount(0);
+    await expect(port(page, "addAtOutput", startName, next)).toBeVisible();
+    const save = page.getByRole("button", { name: t["businessProcesses.saveDraft"], exact: true });
+    const saved = page.waitForResponse((response) =>
+      response.url().endsWith("/api/business-processes/save-draft"),
+    );
+    await save.click();
+    expect((await saved).ok()).toBe(true);
+    await expect(page.getByRole("button", { name: publishLabel, exact: true })).toBeEnabled();
+    await page.reload();
+    await expect(block(page, condition)).toBeVisible();
+    await expect(block(page, end)).toBeVisible();
+    await expect(block(page, closeName)).toHaveCount(0);
+    await expect(port(page, "edge", condition, no)).toBeVisible();
+    await expect(port(page, "addAtOutput", startName, next)).toBeEnabled();
+    const reopened = await call(owner.api, "business-processes/detail", { id: draft.id });
+    expect(reopened.draft.definition.nodes).toEqual([
+      { type: "start", id: start, next: null },
+      { type: "condition", id: gateway, condition: null, onTrue: null, onFalse: finish },
+      { type: "end", id: finish },
+    ]);
+    await port(page, "addAtOutput", condition, yes).click();
+    await page
+      .getByRole("complementary", { name: t["businessProcesses.palette"] })
+      .getByRole("button", { name: closeName, exact: true })
+      .click();
+    await expect(port(page, "edge", condition, yes)).toBeVisible();
+    await expect(port(page, "edge", condition, no)).toBeVisible();
+  });
 });
 
 test("менеджер открывает отказ из уведомления и повторяет шаг, персональный отзыв закрывает доступ", async ({

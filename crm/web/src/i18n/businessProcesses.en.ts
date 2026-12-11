@@ -34,7 +34,16 @@ export const businessProcessesEn = {
   "businessProcesses.saveBeforePublish": "Save the draft before publishing.",
   "businessProcesses.publishConfirm": "This version of the process will apply to new events.",
   "businessProcesses.published": "Process published",
-  "businessProcesses.publishReplace": "This process will replace “{name}” for new events.",
+  "businessProcesses.publishAndReplace": "Publish and replace",
+  "businessProcesses.publishReplaceWarning":
+    "Publishing will disable the active process “{name}” for new “{event}” events.",
+  "businessProcesses.publishReplaceDraft":
+    "The current draft “{name}” will be published and will handle new “{event}” events.",
+  "businessProcesses.publishReplaceDisable": "The active process “{name}” will be disabled.",
+  "businessProcesses.publishReplaceRuns":
+    "Existing runs will continue using their original versions.",
+  "businessProcesses.publishedReplacement":
+    "The current process “{draft}” is now active. The previously active process “{active}” has been disabled.",
   "businessProcesses.publishConflict":
     "The active process has changed. Check which process is enabled.",
   "businessProcesses.refreshBinding": "Refresh the active process",
@@ -88,6 +97,7 @@ export const businessProcessesEn = {
   "businessProcesses.edge": "Transition from {name}, {branch}",
   "businessProcesses.redirect": "Redirect transition",
   "businessProcesses.removeEdge": "Remove transition",
+  "businessProcesses.removeEdgeNamed": "Remove transition from {name}, {branch}",
   "businessProcesses.resetOutput": "Reset {branch} from {name}",
   "businessProcesses.missingTarget": "The target block is missing",
   "businessProcesses.invalidTarget":
@@ -98,6 +108,7 @@ export const businessProcessesEn = {
   "businessProcesses.summaryDays": "{days} days",
   "businessProcesses.summaryChecks": "{mode} ({count})",
   "businessProcesses.editorSettings": "Process settings",
+  "businessProcesses.editorCanvas": "Process diagram",
   "businessProcesses.nodeLimit": "The limit of {max} blocks has been reached.",
   "businessProcesses.selectedBlock": "Selected block",
   "businessProcesses.nextBlock": "Next block",
@@ -116,6 +127,7 @@ export const businessProcessesEn = {
   "businessProcesses.addBlock": "Add block",
   "businessProcesses.connectBlocks": "Connect blocks",
   "businessProcesses.removeBlock": "Remove block",
+  "businessProcesses.removeBlockNamed": "Remove block “{name}”",
   "businessProcesses.block.start": "Start on event",
   "businessProcesses.block.condition": "Condition",
   "businessProcesses.block.membershipClose": "Close subscription",

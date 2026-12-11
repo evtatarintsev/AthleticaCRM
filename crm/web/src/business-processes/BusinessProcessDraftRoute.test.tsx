@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import {
   BusinessProcessDetailResponseSchema,
   BusinessProcessDraftSchema,
@@ -54,6 +55,7 @@ const detail = BusinessProcessDetailResponseSchema.parse({
   activeVersion,
 });
 const publish = ru["businessProcesses.publish"];
+const publishAndReplace = ru["businessProcesses.publishAndReplace"];
 const save = ru["businessProcesses.saveDraft"];
 const disable = ru["businessProcesses.disable"];
 const endName = ru["businessProcesses.block.end"];
@@ -80,6 +82,7 @@ function workspace(
   handlers: Readonly<Record<string, FakeHandler>>,
   path = route,
   holdSecondCheck?: Promise<Response>,
+  locale: "ru" | "en" = "ru",
 ) {
   const server = appServer({
     "auth/me": () =>
@@ -104,14 +107,19 @@ function workspace(
       }),
     ...handlers,
   });
-  const { history } = openApp(path, (url, init) => {
-    const response = server.fetch(url, init);
-    return url === "/api/business-processes/validate" &&
-      server.to("business-processes/validate").length === 2 &&
-      holdSecondCheck !== undefined
-      ? holdSecondCheck
-      : response;
-  });
+  const { history } = openApp(
+    path,
+    (url, init) => {
+      const response = server.fetch(url, init);
+      return url === "/api/business-processes/validate" &&
+        server.to("business-processes/validate").length === 2 &&
+        holdSecondCheck !== undefined
+        ? holdSecondCheck
+        : response;
+    },
+    undefined,
+    locale,
+  );
   return { server, history, user: userEvent.setup() };
 }
 
@@ -123,10 +131,10 @@ function businessError(code: string, message: string) {
   return json({ code, message, fields: null }, 400);
 }
 
-async function confirm(user: ReturnType<typeof userEvent.setup>, label: string) {
+async function confirm(user: ReturnType<typeof userEvent.setup>, label: string, action = label) {
   await user.click(button(label));
   const dialog = await screen.findByRole("dialog");
-  await user.click(within(dialog).getByRole("button", { name: label }));
+  await user.click(within(dialog).getByRole("button", { name: action }));
 }
 
 beforeEach(mockProcessEditorCanvas);
@@ -190,7 +198,9 @@ describe("жизненный цикл черновика бизнес-проце
     expect(server.to("business-processes/create").map(({ body }) => body)).toEqual([
       { name: draft.name, eventType: "MembershipExpired" },
     ]);
-    expect(await screen.findByText(/заменит «Действующая схема»/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/отключит действующий процесс «Действующая схема»/),
+    ).toBeInTheDocument();
     expect(server.to("business-processes/publish")).toHaveLength(0);
 
     await addEnd(user);
@@ -207,7 +217,7 @@ describe("жизненный цикл черновика бизнес-проце
       expectedDraftRevision: 7,
     });
 
-    await confirm(user, publish);
+    await confirm(user, publish, publishAndReplace);
     const issue = await screen.findByRole("button", {
       name: /Перейти к исправлению:.*Переход не задан/,
     });
@@ -215,7 +225,9 @@ describe("жизненный цикл черновика бизнес-проце
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Выбрать цель выхода/ })).toHaveFocus();
     });
-    expect(screen.getByText(/заменит «Действующая схема»/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/отключит действующий процесс «Действующая схема»/),
+    ).toBeInTheDocument();
     expect(server.to("business-processes/publish").map(({ body }) => body)).toEqual([
       { id, expectedDraftRevision: 8, expectedBindingRevision: 12 },
     ]);
@@ -292,16 +304,30 @@ describe("жизненный цикл черновика бизнес-проце
 
     await user.click(button(publish));
     const first = await screen.findByRole("dialog");
-    expect(first).toHaveTextContent("Для новых событий этот процесс заменит «Действующая схема».");
-    await user.click(within(first).getByRole("button", { name: publish }));
+    expect(first).toHaveAccessibleDescription(
+      /Текущий черновик «Проверка срока».*Абонемент истёк.*Действующая схема.*будет отключён.*Уже созданные запуски продолжатся/,
+    );
+    expect(within(first).getByRole("link", { name: activeVersion.processName })).toHaveAttribute(
+      "href",
+      `/business-processes/${oldProcess}`,
+    );
+    await user.click(within(first).getByRole("button", { name: ru["action.cancel"] }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(server.to("business-processes/publish")).toHaveLength(0);
+
+    await confirm(user, publish, publishAndReplace);
     expect(await screen.findByText(ru["businessProcesses.publishConflict"])).toBeInTheDocument();
     expect(server.to("business-processes/publish")).toHaveLength(1);
     expect(screen.getByRole("textbox", { name: processName })).toHaveValue(draft.name);
 
     await user.click(button(publish));
     const second = await screen.findByRole("dialog");
-    expect(second).toHaveTextContent("Для новых событий этот процесс заменит «Новая схема».");
-    await user.click(within(second).getByRole("button", { name: publish }));
+    expect(second).toHaveAccessibleDescription(/Действующий процесс.*Новая схема.*будет отключён/);
+    expect(within(second).getByRole("link", { name: "Новая схема" })).toHaveAttribute(
+      "href",
+      `/business-processes/${newProcess}`,
+    );
+    await user.click(within(second).getByRole("button", { name: publishAndReplace }));
 
     expect(await screen.findByText("Черновик · Активная версия 1")).toBeInTheDocument();
     expect(server.to("business-processes/publish").map(({ body }) => body)).toEqual([
@@ -313,6 +339,130 @@ describe("жизненный цикл черновика бизнес-проце
     expect(server.to("business-processes/disable").map(({ body }) => body)).toEqual([
       { id, expectedBindingRevision: 14 },
     ]);
+  });
+
+  it("различает одноимённые копии в диалоге, уведомлении и списке", async () => {
+    const previous = {
+      ...activeVersion,
+      processName: draft.name,
+      definition: {
+        ...draft.definition,
+        nodes: [
+          { type: "start", id: start, next: end },
+          { type: "end", id: end },
+        ],
+      },
+      layout: draft.layout,
+    };
+    const publishedVersion = { ...previous, id: newProcess, versionNumber: 1, processId: id };
+    let active = previous;
+    let published = false;
+    const notice = vi.spyOn(toast, "success");
+    const { user, history, server } = workspace(
+      {
+        "business-processes/detail": ({ query }) => {
+          const currentId = query.get("id");
+          return json({
+            ...detail,
+            draft: { ...draft, id: currentId },
+            latestVersion:
+              currentId === oldProcess ? previous : published ? publishedVersion : null,
+            hasUnpublishedChanges: currentId === id && !published,
+            bindingRevision: published ? 13 : 12,
+            activeVersion: active,
+          });
+        },
+        "business-processes/list": () =>
+          json({
+            items: [
+              {
+                ...draft,
+                id: oldProcess,
+                eventType: "MembershipExpired",
+                latestVersion: previous,
+                isActive: !published,
+                hasUnpublishedChanges: false,
+              },
+              {
+                ...draft,
+                eventType: "MembershipExpired",
+                latestVersion: published ? publishedVersion : null,
+                isActive: published,
+                hasUnpublishedChanges: !published,
+              },
+            ],
+            total: 2,
+          }),
+        "business-processes/publish": () => {
+          active = publishedVersion;
+          published = true;
+          return json({
+            versionId: newProcess,
+            versionNumber: 1,
+            draftRevision: 8,
+            bindingRevision: 13,
+          });
+        },
+      },
+      "/business-processes",
+    );
+    const copies = () => screen.findAllByRole("link", { name: draft.name });
+    const openDraft = async () => {
+      const link = (await copies()).find((copy) => copy.getAttribute("href") === route);
+      if (link === undefined) {
+        throw new Error("Черновик не найден в списке");
+      }
+      await user.click(link);
+      await user.click(await screen.findByRole("button", { name: publish }));
+      return screen.findByRole("dialog");
+    };
+    const dialog = await openDraft();
+    expect(dialog).toHaveAccessibleDescription(
+      /Текущий черновик «Проверка срока».*Абонемент истёк.*Действующий процесс.*Проверка срока.*будет отключён/,
+    );
+    await user.click(within(dialog).getByRole("link", { name: draft.name }));
+    expect(history.location.pathname).toBe(`/business-processes/${oldProcess}`);
+    expect(await screen.findByText("Черновик · Активная версия 2")).toBeVisible();
+    expect(server.to("business-processes/publish")).toHaveLength(0);
+    const back = () =>
+      within(screen.getByRole("main")).getByRole("link", {
+        name: ru["businessProcesses.title"],
+      });
+    await user.click(back());
+
+    const replacement = await openDraft();
+    await user.click(within(replacement).getByRole("button", { name: publishAndReplace }));
+    await waitFor(() => {
+      expect(notice).toHaveBeenCalledWith(
+        "Текущий процесс «Проверка срока» активирован. Ранее действовавший процесс «Проверка срока» отключён.",
+      );
+    });
+    expect(server.to("business-processes/publish").map(({ body }) => body)).toEqual([
+      { id, expectedDraftRevision: 7, expectedBindingRevision: 12 },
+    ]);
+
+    await user.click(button(publish));
+    const ownVersion = await screen.findByRole("dialog");
+    expect(ownVersion).toHaveAccessibleDescription(ru["businessProcesses.publishConfirm"]);
+    expect(within(ownVersion).getByRole("button", { name: publish })).toBeVisible();
+    expect(within(ownVersion).queryByRole("link")).toBeNull();
+    await user.click(within(ownVersion).getByRole("button", { name: ru["action.cancel"] }));
+    await user.click(back());
+    const [oldCopy, newCopy] = await copies();
+    expect(oldCopy).toHaveAttribute("href", `/business-processes/${oldProcess}`);
+    expect(oldCopy?.closest("li")).toHaveTextContent("Отключён");
+    expect(newCopy).toHaveAttribute("href", route);
+    expect(newCopy?.closest("li")).toHaveTextContent("Активная версия 1");
+  });
+
+  it("объясняет замену и судьбу прежних запусков на английском", async () => {
+    const { user } = workspace({}, route, undefined, "en");
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAccessibleDescription(
+      /The current draft “Проверка срока”.*Subscription expired.*The active process.*Действующая схема.*will be disabled.*Existing runs will continue using their original versions/,
+    );
+    expect(within(dialog).getByRole("button", { name: "Publish and replace" })).toBeVisible();
   });
 
   it("после конфликта сохраняет правки и позволяет повторить загрузку после 503", async () => {
@@ -911,7 +1061,7 @@ it("переходит к нужному письму и выходу, а зап
     expect(screen.getByRole("button", { name: /Выбрать цель выхода «Нет»/ })).toHaveFocus();
   });
   const endings = screen.getAllByLabelText(/^Завершение$/, { selector: ".react-flow__node" });
-  expect(endings[1]).toHaveClass("ring-destructive");
+  expect(endings[1]?.querySelector(".rounded-full")).toHaveClass("outline-destructive");
   await user.click(
     screen.getByRole("button", { name: /Перейти к исправлению:.*Выберите, кому отправить письмо/ }),
   );

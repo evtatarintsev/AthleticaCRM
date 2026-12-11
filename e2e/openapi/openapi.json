@@ -43365,6 +43365,459 @@
           }
         }
       },
+      "PlatformAdmin.AdminStats": {
+        "type": "object",
+        "required": [
+          "total",
+          "recent",
+          "negative"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "negative": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PlatformAdmin.AdminOrganization": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "ownerLogin",
+          "currency",
+          "balance"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OrgId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerLogin": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "balance": {
+            "type": "string",
+            "description": "Целое число в минимальных единицах, строкой для точной передачи сумм."
+          }
+        }
+      },
+      "PlatformAdmin.AdminAction": {
+        "type": "string",
+        "enum": [
+          "CREDIT",
+          "DEBIT",
+          "SEED",
+          "RESET_PASSWORD",
+          "RETRY_FAILED"
+        ]
+      },
+      "PlatformAdmin.AdminTargetKind": {
+        "type": "string",
+        "enum": [
+          "ORGANIZATION",
+          "USER",
+          "EVENT",
+          "PLATFORM",
+          "UNKNOWN"
+        ]
+      },
+      "PlatformAdmin.AdminAdjustment": {
+        "type": "object",
+        "required": [
+          "currency",
+          "amount",
+          "description",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformAdmin.AdminSeedResult": {
+        "type": "object",
+        "required": [
+          "clients",
+          "groups",
+          "sessions",
+          "sales"
+        ],
+        "properties": {
+          "clients": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "groups": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sales": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PlatformAdmin.AdminRetryScope": {
+        "type": "string",
+        "enum": [
+          "EVENT",
+          "ORGANIZATION",
+          "PLATFORM"
+        ]
+      },
+      "PlatformAdmin.AdminRetryResult": {
+        "type": "object",
+        "required": [
+          "scope",
+          "orgId",
+          "eventId",
+          "count"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/PlatformAdmin.AdminRetryScope"
+          },
+          "orgId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrgId"
+              }
+            ],
+            "nullable": true
+          },
+          "eventId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              }
+            ],
+            "nullable": true
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PlatformAdmin.AdminAuditEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "time",
+          "operator",
+          "action",
+          "target",
+          "orgId",
+          "userId",
+          "login",
+          "eventId",
+          "succeeded",
+          "reason",
+          "adjustment",
+          "demo",
+          "retry"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "time": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "operator": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/components/schemas/PlatformAdmin.AdminAction"
+          },
+          "target": {
+            "$ref": "#/components/schemas/PlatformAdmin.AdminTargetKind"
+          },
+          "orgId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrgId"
+              }
+            ],
+            "nullable": true
+          },
+          "userId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserId"
+              }
+            ],
+            "nullable": true
+          },
+          "login": {
+            "type": "string",
+            "nullable": true
+          },
+          "eventId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              }
+            ],
+            "nullable": true
+          },
+          "succeeded": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "adjustment": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlatformAdmin.AdminAdjustment"
+              }
+            ],
+            "nullable": true
+          },
+          "demo": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlatformAdmin.AdminSeedResult"
+              }
+            ],
+            "nullable": true
+          },
+          "retry": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlatformAdmin.AdminRetryResult"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "PlatformAdmin.AdminDirection": {
+        "type": "string",
+        "enum": [
+          "CREDIT",
+          "DEBIT"
+        ]
+      },
+      "PlatformAdmin.AdminAdjustmentInput": {
+        "type": "object",
+        "required": [
+          "amount",
+          "description"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformAdmin.AdminAdjustmentConfirmation": {
+        "type": "object",
+        "required": [
+          "amount",
+          "description",
+          "key",
+          "currency",
+          "before"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "description": {
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "before": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformAdmin.AdminDemoProfile": {
+        "type": "string",
+        "enum": [
+          "SMALL",
+          "MEDIUM",
+          "LARGE"
+        ]
+      },
+      "PlatformAdmin.AdminSeedInput": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/PlatformAdmin.AdminDemoProfile"
+          },
+          "seed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlatformAdmin.AdminUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "login"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "login": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformAdmin.AdminPasswordInput": {
+        "type": "object",
+        "required": [
+          "password",
+          "confirmation"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "confirmation": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformAdmin.AdminRetryPreview": {
+        "type": "object",
+        "required": [
+          "scope",
+          "orgId",
+          "eventId",
+          "count",
+          "confirmation"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/PlatformAdmin.AdminRetryScope"
+          },
+          "orgId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrgId"
+              }
+            ],
+            "nullable": true
+          },
+          "eventId": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              }
+            ],
+            "nullable": true
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "confirmation": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformAdmin.AdminRetryInput": {
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/PlatformAdmin.AdminRetryScope"
+          },
+          "orgId": {
+            "$ref": "#/components/schemas/OrgId"
+          },
+          "eventId": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      },
+      "PlatformAdmin.AdminRetryConfirmation": {
+        "type": "object",
+        "required": [
+          "scope",
+          "confirmation"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/PlatformAdmin.AdminRetryScope"
+          },
+          "orgId": {
+            "$ref": "#/components/schemas/OrgId"
+          },
+          "eventId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "confirmation": {
+            "type": "string"
+          }
+        }
+      },
       "YookassaAmount": {
         "type": "object",
         "required": [

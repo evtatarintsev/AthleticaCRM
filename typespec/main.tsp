@@ -4384,3 +4384,126 @@ namespace Cabinet {
     @route("/client-app/sessions/terminate-others") @noFuzz("завершает параллельные сессии прогона") @post sessionsTerminateOthers(): void | BadRequest | Unauthorized;
   }
 }
+
+/** API операторов. Basic Auth проверяет nginx, маршруты доступны только через закрытый сокет. */
+@route("/platform-admin")
+namespace PlatformAdmin {
+  enum AdminDirection { CREDIT, DEBIT }
+  enum AdminDemoProfile { SMALL, MEDIUM, LARGE }
+  enum AdminRetryScope { EVENT, ORGANIZATION, PLATFORM }
+  enum AdminAction { CREDIT, DEBIT, SEED, RESET_PASSWORD, RETRY_FAILED }
+  enum AdminTargetKind { ORGANIZATION, USER, EVENT, PLATFORM, UNKNOWN }
+
+  model AdminStats {
+    total: int64;
+    recent: int64;
+    negative: int64;
+  }
+
+  model AdminOrganization {
+    id: OrgId;
+    name: string;
+    ownerLogin: string | null;
+    currency: Currency;
+    /** Целое число в минимальных единицах, строкой для точной передачи сумм. */
+    balance: string;
+  }
+
+  model AdminUser {
+    id: UserId;
+    login: string;
+  }
+
+  model AdminAdjustmentInput {
+    @minValue(1) @maxValue(9007199254740991) amount: int64;
+    description: string;
+  }
+
+  model AdminAdjustmentConfirmation {
+    ...AdminAdjustmentInput;
+    key: Uuid;
+    currency: Currency;
+    before: string;
+  }
+
+  model AdminAdjustment {
+    currency: Currency;
+    amount: string;
+    description: string;
+    before: string;
+    after: string;
+  }
+
+  model AdminSeedInput {
+    profile?: AdminDemoProfile;
+    seed?: int32;
+  }
+
+  model AdminSeedResult {
+    clients: int64;
+    groups: int64;
+    sessions: int64;
+    sales: int64;
+  }
+
+  model AdminPasswordInput {
+    password: string;
+    confirmation: string;
+  }
+
+  model AdminRetryInput {
+    scope: AdminRetryScope;
+    orgId?: OrgId;
+    eventId?: Uuid;
+  }
+
+  model AdminRetryResult {
+    scope: AdminRetryScope;
+    orgId: OrgId | null;
+    eventId: Uuid | null;
+    count: int64;
+  }
+
+  model AdminRetryPreview {
+    ...AdminRetryResult;
+    confirmation: string;
+  }
+
+  model AdminRetryConfirmation {
+    ...AdminRetryInput;
+    confirmation: string;
+  }
+
+  model AdminAuditEntry {
+    id: Uuid;
+    time: Instant;
+    operator: string;
+    action: AdminAction;
+    target: AdminTargetKind;
+    orgId: OrgId | null;
+    userId: UserId | null;
+    login: string | null;
+    eventId: Uuid | null;
+    succeeded: boolean;
+    reason: string | null;
+    adjustment: AdminAdjustment | null;
+    demo: AdminSeedResult | null;
+    retry: AdminRetryResult | null;
+  }
+
+  @noFuzz("административный listener отделён от публичного стенда")
+  interface AdminPlatform {
+    @route("/stats") @get stats(): AdminStats;
+    @route("/organizations") @get organizations(@query q?: string, @query negative?: boolean): AdminOrganization[];
+    @route("/organization") @get organization(@query orgId: OrgId): AdminOrganization;
+    @route("/audit") @get audit(@query operator?: string, @query orgId?: OrgId, @query user?: string, @query action?: AdminAction, @query before?: Uuid): AdminAuditEntry[];
+    @route("/balance/preview") @post previewAdjustment(@query orgId: OrgId, @query direction: AdminDirection, @bodyRoot body: AdminAdjustmentInput): AdminAdjustment | BadRequest;
+    @route("/balance/credit") @post credit(@query orgId: OrgId, @bodyRoot body: AdminAdjustmentConfirmation): AdminAdjustment | BadRequest;
+    @route("/balance/debit") @post debit(@query orgId: OrgId, @bodyRoot body: AdminAdjustmentConfirmation): AdminAdjustment | BadRequest;
+    @route("/organization/seed") @post seed(@query orgId: OrgId, @bodyRoot body: AdminSeedInput): AdminSeedResult | BadRequest;
+    @route("/user") @get user(@query login: string): AdminUser | BadRequest;
+    @route("/user/reset-password") @post resetPassword(@query userId: UserId, @query login: string, @bodyRoot body: AdminPasswordInput): void | BadRequest;
+    @route("/events/preview") @post previewRetry(@bodyRoot body: AdminRetryInput): AdminRetryPreview | BadRequest;
+    @route("/events/retry") @post retry(@bodyRoot body: AdminRetryConfirmation): AdminRetryResult | BadRequest;
+  }
+}

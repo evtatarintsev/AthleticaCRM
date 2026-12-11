@@ -9,5 +9,5 @@
     },
     "allowImportingTsExtensions": true
   },
-  "include": ["*.ts", "support", "tests", "scenarios", "fuzz"]
+  "include": ["*.ts", "support", "admin", "tests", "scenarios", "fuzz"]
 }

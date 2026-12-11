@@ -1,5 +1,8 @@
 # Третий файл после docker-compose.prod.yaml и docker-compose.e2e.yaml.
 services:
+  nginx:
+    volumes:
+      - ../e2e/stand/.admin-auth:/etc/nginx/admin-auth:ro
   server:
     image: ${REHEARSAL_SERVER_IMAGE:?set the pinned rehearsal server image}
     build: !reset null

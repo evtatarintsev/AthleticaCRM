@@ -143,10 +143,8 @@ mise run e2e
 Tooling (Rust, Node 24, Java 25 для Android-кабинета) and tasks live in `mise.toml`; `mise tasks` lists them.
 ```bash
 mise run server              # = cargo run --bin athletica -- serve (порт 8081, dev-nginx шлёт на него /api/)
-mise run admin org find ЦР   # = cargo run -q --bin athletica -- admin org find ЦР
-mise run admin -- --help
 ```
-Подкоманды, вывод и коды возврата — `docs/cli.md`; переменные окружения — `server/README.md`, «Запуск».
+Запуск — `docs/cli.md`, операции платформы — `docs/platform-admin.md`, переменные окружения — `server/README.md`, «Запуск».
 
 ## Project Structure
 
@@ -179,7 +177,7 @@ mise run admin -- --help
 │              # трейты внешних систем (storage::FileStorage, mail::Mailbox, payments::PaymentGateway, …)
 ├── read/      # проекции под экраны: функции с одним SQL, возвращают модели api
 └── server/    # бинарник athletica:
-    ├── src/main.rs          # корень сборки: Config::from_env, пул, AppState, serve / admin
+    ├── src/main.rs          # serve: конфигурация, пул, AppState, публичный порт и сокет админки
     ├── src/lib.rs           # app(): все роутеры разделов + тестовые хуки
     ├── src/state.rs         # AppState — зависимости обработчиков (db, clock, jwt, хранилище, провайдеры)
     ├── src/config.rs        # переменные окружения
@@ -187,7 +185,8 @@ mise run admin -- --help
     ├── src/http.rs, lang.rs # fallback 404, паника → 500, Accept-Language
     ├── src/<раздел>.rs      # impl XxxApi for AppState (refdata, org, clients, groups, sessions, finance/, …)
     ├── src/workers/         # шина событий, почта, сообщения в каналы, опрос Telegram, периодические задачи
-    ├── src/cli/, demo/      # подкоманды admin, наполнение демо-данными
+    ├── src/platform_admin/  # HTTP API и аудит операций платформы
+    ├── src/cli/, demo/      # разбор команды serve и наполнение демоданными
     └── src/<провайдер>.rs   # адаптеры: storage (S3), smtp, yookassa, telegram, smsaero, smsru, assistant/provider
 ```
 
@@ -495,7 +494,7 @@ Located in `server/crates/server/src/state.rs` and `main.rs`:
 - **Config**: `Config::from_env()` — все переменные окружения
 - **AppState**: пул `PgPool`, `Arc<dyn Clock>` (`SystemClock` или `TestClock` с тестовыми хуками), JWT, хранилище,
   провайдеры, воркеры; собирается в `main` и передаётся роутерам как `Arc<AppState>`
-- Команды `admin` поднимают только пул базы — без HTTP-порта, хранилища, миграций и воркеров
+- Обработчики веб-админки используют пул и часы сервера через отдельный Unix-сокет
 - Routes registered in `app()` (`server/crates/server/src/lib.rs`): `routes(&state)` каждого раздела
 
 No DI framework; all wiring is explicit and visible.
@@ -541,7 +540,7 @@ No DI framework; all wiring is explicit and visible.
 - **Use Cases**: See `docs/USECASES_CORE.md` for all 28+ business flows
 - **Finance Ledger**: See `docs/ledger.md` for accounting rules
 - **Quick Reference**: See `docs/QUICK_REFERENCE.md` for developer cheat sheet
-- **CLI**: See `docs/cli.md` for run modes (`serve`) and admin commands (`admin org ...`)
+- **CLI**: See `docs/cli.md` for `serve` and `docs/platform-admin.md` for operator workflows
 
 ## Code Style & Conventions
 

@@ -31,6 +31,7 @@ services:
         aliases:
           - e2e.test
           - app.e2e.test
+          - admin.e2e.test
           - clients.e2e.test
           - minio.e2e.test
 

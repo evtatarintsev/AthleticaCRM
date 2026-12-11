@@ -13,7 +13,8 @@
 
 **Другие документы**:
 - [`server/README.md`](./server/README.md) — сервер API на Rust: крейты, команды, тесты, воркеры, схема базы
-- [`docs/cli.md`](./docs/cli.md) — командная строка сервера (`serve`, `admin …`)
+- [Веб-админка](./docs/platform-admin.md) — операции платформы
+- [`docs/cli.md`](./docs/cli.md) — запуск сервера
 - [`docs/ledger.md`](./docs/ledger.md) — главная книга, кассы, продажи и баланс клиентов
 - [`docs/employee-access-flow.md`](./docs/employee-access-flow.md) — доступы сотрудников
 
@@ -39,10 +40,10 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
    (перечень — `server/README.md`, «Запуск»).
 2. Хосты в `/etc/hosts`:
    ```
-   127.0.0.1 athletica.crm app.athletica.crm clients.athletica.crm minio.athletica.crm console.minio.athletica.crm
+   127.0.0.1 athletica.crm app.athletica.crm admin.athletica.crm clients.athletica.crm minio.athletica.crm console.minio.athletica.crm
    ```
 3. Сертификат (кладётся в `dev/nginx/certs/`, в git не попадает; перевыпустить, если в нём нет
-   `app.athletica.crm`):
+   `admin.athletica.crm`):
    ```bash
    ./dev/nginx/gen-dev-cert.sh
    ```
@@ -73,6 +74,30 @@ Dev-nginx отдаёт лендинг на `athletica.crm` и проксируе
    (cd crm/web && npm ci) && mise run web
    ```
 8. Открыть https://app.athletica.crm/ (CRM) или https://athletica.crm/ (лендинг).
+
+#### Веб-админка в dev
+
+Выполните шаги с hosts и сертификатом выше. Создайте локальную учётную запись и соберите интерфейс.
+
+```bash
+touch dev/nginx/certs/admin.htpasswd
+htpasswd -B dev/nginx/certs/admin.htpasswd LOGIN
+chmod 644 dev/nginx/certs/admin.htpasswd
+(cd crm/web && npm run build:admin)
+```
+
+Админка использует Unix-сокет внутри Docker, в том числе в Docker Desktop. Остановите
+локальный `mise run server`, если он запущен. В шелле с `mise activate` запустите основной
+сервер из корня проекта через Compose. Сервер занимает тот же порт 8081.
+
+```bash
+docker compose -f dev/docker-compose.yaml --profile admin up -d --build
+```
+
+Откройте [admin.athletica.crm](https://admin.athletica.crm). VPN для dev не нужен.
+Для возврата к запуску с хоста остановите контейнер `server` командой
+`docker compose -f dev/docker-compose.yaml --profile admin stop server`, затем запустите
+`mise run server`. После правок интерфейса повторите `npm run build:admin`.
 
 #### Переход со старой раскладки
 

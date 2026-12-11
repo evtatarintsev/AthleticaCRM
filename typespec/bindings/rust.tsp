@@ -104,3 +104,10 @@ using TypeSpec.Axum;
 // Дискриминированные union'ы core: вместе с ними не генерируются и их варианты.
 @@rustType(Athletica.CustomFieldValue, "athletica_core::customfields::CustomFieldValue");
 @@rustType(Athletica.CustomFieldDefinition, "athletica_core::customfields::CustomFieldDefinition");
+
+@@strictJson(Athletica.PlatformAdmin.AdminAdjustmentInput);
+@@strictJson(Athletica.PlatformAdmin.AdminAdjustmentConfirmation);
+@@strictJson(Athletica.PlatformAdmin.AdminSeedInput);
+@@strictJson(Athletica.PlatformAdmin.AdminPasswordInput);
+@@strictJson(Athletica.PlatformAdmin.AdminRetryInput);
+@@strictJson(Athletica.PlatformAdmin.AdminRetryConfirmation);

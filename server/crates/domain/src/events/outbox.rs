@@ -95,21 +95,36 @@ pub fn retry_delay(failed_attempts: i32) -> Duration {
     }
 }
 
+/// Общая область выборки для просмотра и возврата событий в очередь.
+const FAILED_IN_SCOPE: &str = "WHERE failed_at IS NOT NULL
+           AND ($1::uuid IS NULL OR org_id = $1)
+           AND ($2::uuid IS NULL OR id = $2)";
+
+/// Число неуспешных событий с ограничениями [org_id] и [event_id].
+pub async fn count_failed(
+    conn: &mut PgConnection,
+    org_id: Option<OrgId>,
+    event_id: Option<Uuid>,
+) -> Result<i64, AppError> {
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT count(*) FROM domain_events {FAILED_IN_SCOPE}"
+    ))
+    .bind(org_id)
+    .bind(event_id)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Возвращает неуспешные события в обработку (`FailedDomainEvents.retry`): сбрасывает `failed_at`, счётчик
 /// попыток и время следующей попытки. [org_id] ограничивает организацией, [event_id] — одним событием;
-/// `None` — без ограничения. Возвращает число перезапущенных событий. Используется командой
-/// `admin events retry-failed` (задача 14.2).
+/// `None` — без ограничения. Возвращает число перезапущенных событий.
 pub async fn retry_failed(
     conn: &mut PgConnection,
     org_id: Option<OrgId>,
     event_id: Option<Uuid>,
 ) -> Result<u64, AppError> {
     Ok(sqlx::query(
-        "UPDATE domain_events
-         SET failed_at = NULL, retry_count = 0, next_attempt_at = now()
-         WHERE failed_at IS NOT NULL
-           AND ($1::uuid IS NULL OR org_id = $1)
-           AND ($2::uuid IS NULL OR id = $2)",
+        &format!("UPDATE domain_events SET failed_at = NULL, retry_count = 0, next_attempt_at = now() {FAILED_IN_SCOPE}"),
     )
     .bind(org_id)
     .bind(event_id)

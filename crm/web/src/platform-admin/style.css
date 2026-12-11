@@ -1,0 +1,288 @@
+:root {
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  color: #172541;
+  background: #f3f5fa;
+  --line: #dce3ee;
+  --muted: #53617b;
+  --primary: #2a4dbe;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: var(--primary);
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button,
+input,
+select,
+textarea {
+  border-radius: 0.45rem;
+}
+button {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: white;
+  padding: 0.52rem 1rem;
+  cursor: pointer;
+}
+button.secondary {
+  background: white;
+  color: var(--primary);
+  border-color: var(--line);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #6b8bf5;
+  outline-offset: 3px;
+}
+.top {
+  background: #14213b;
+  color: white;
+}
+.top-inner,
+main {
+  width: min(100% - 2.5rem, 76rem);
+  margin: auto;
+}
+.top-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.8rem 0;
+}
+.brand {
+  color: white;
+  text-decoration: none;
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+.product {
+  color: #cad3ec;
+  border-left: 1px solid #53617b;
+  padding-left: 1rem;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  margin-left: auto;
+}
+nav a {
+  color: #e0e6f4;
+  padding: 0.46rem 0.7rem;
+  border-radius: 0.45rem;
+  text-decoration: none;
+}
+nav a:hover,
+nav a[aria-current] {
+  color: white;
+  background: #304468;
+}
+main {
+  padding-block: 2rem 4rem;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.22;
+  margin: 0 0 0.9rem;
+}
+h1 {
+  font-size: clamp(1.7rem, 5vw, 2.2rem);
+}
+h2 {
+  font-size: 1.2rem;
+}
+h3 {
+  font-size: 1.03rem;
+}
+.stats,
+.columns {
+  display: grid;
+  gap: 1rem;
+}
+.stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  margin-block: 1.3rem;
+}
+.stats > *,
+.panel {
+  background: white;
+  padding: 1.2rem;
+  border-radius: 0.8rem;
+  border: 1px solid var(--line);
+}
+.stats > * {
+  text-decoration: none;
+}
+.stats span,
+.org-heading span {
+  color: var(--muted);
+}
+.stats strong,
+.org-heading strong {
+  display: block;
+  font-size: 1.75rem;
+}
+.stats a:hover,
+.stats a[aria-current] {
+  border-color: var(--primary);
+}
+.columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+}
+.inline-form,
+.choices,
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  align-items: end;
+}
+.inline-form label {
+  flex: 1 1 13rem;
+}
+.filters label {
+  flex-basis: 10rem;
+}
+label {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 550;
+}
+input:not([type="radio"]),
+select,
+textarea {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  color: inherit;
+  background: white;
+  border: 1px solid #9faec7;
+}
+.choices label {
+  display: flex;
+  align-items: center;
+}
+fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.stack,
+fieldset {
+  display: grid;
+  gap: 0.8rem;
+  justify-items: start;
+}
+.stack label,
+fieldset,
+fieldset details {
+  width: 100%;
+}
+fieldset details label {
+  margin-top: 0.7rem;
+}
+summary {
+  cursor: pointer;
+}
+.narrow {
+  max-width: 42rem;
+}
+.confirmation {
+  margin-top: 1rem;
+  padding: 0.95rem;
+  background: #f1f5ff;
+  border: 1px solid #d5e0f9;
+  border-radius: 0.6rem;
+}
+.confirmation p,
+.confirmation h2 {
+  margin-block: 0;
+}
+.error {
+  color: #9c202a;
+  background: #fff2f3;
+  padding: 0.65rem;
+  border-radius: 0.4rem;
+}
+.error-text {
+  color: #9c202a;
+}
+.org-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block: 0.8rem 1.4rem;
+}
+.org-heading p,
+small {
+  color: var(--muted);
+  margin: 0;
+}
+small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.8rem;
+  text-align: left;
+}
+th,
+td {
+  padding: 0.7rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+th {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+td time {
+  white-space: nowrap;
+}
+dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 0.65rem;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.paging {
+  margin-top: 1rem;
+}
+
+@media (max-width: 52rem) {
+  nav {
+    width: 100%;
+    margin-left: 0;
+  }
+}

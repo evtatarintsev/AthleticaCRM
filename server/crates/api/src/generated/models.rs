@@ -4901,6 +4901,157 @@ pub struct YookassaWebhook {
     pub object: YookassaWebhookPayment,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminStats {
+    pub total: i64,
+    pub recent: i64,
+    pub negative: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminOrganization {
+    pub id: OrgId,
+    pub name: String,
+    #[serde(rename = "ownerLogin", deserialize_with = "Option::deserialize")]
+    pub owner_login: Option<String>,
+    pub currency: Currency,
+    /// Целое число в минимальных единицах, строкой для точной передачи сумм.
+    pub balance: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminUser {
+    pub id: UserId,
+    pub login: String,
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AdminAdjustmentInput as "AdminAdjustmentInput" {
+        pub amount: i64,
+        pub description: String,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AdminAdjustmentConfirmation as "AdminAdjustmentConfirmation" {
+        pub amount: i64,
+        pub description: String,
+        pub key: RawUuid,
+        #[serde(deserialize_with = "crate::support::deserialize_string_enum")]
+        pub currency: Currency,
+        pub before: String,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminAdjustment {
+    pub currency: Currency,
+    pub amount: String,
+    pub description: String,
+    pub before: String,
+    pub after: String,
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AdminSeedInput as "AdminSeedInput" {
+        #[serde(default, deserialize_with = "crate::support::deserialize_optional_string_enum")]
+        pub profile: Option<AdminDemoProfile>,
+        #[serde(default)]
+        pub seed: Option<i32>,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminSeedResult {
+    pub clients: i64,
+    pub groups: i64,
+    pub sessions: i64,
+    pub sales: i64,
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AdminPasswordInput as "AdminPasswordInput" {
+        pub password: String,
+        pub confirmation: String,
+    }
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AdminRetryInput as "AdminRetryInput" {
+        #[serde(deserialize_with = "crate::support::deserialize_string_enum")]
+        pub scope: AdminRetryScope,
+        #[serde(rename = "orgId", default)]
+        pub org_id: Option<OrgId>,
+        #[serde(rename = "eventId", default)]
+        pub event_id: Option<RawUuid>,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminRetryResult {
+    pub scope: AdminRetryScope,
+    #[serde(rename = "orgId", deserialize_with = "Option::deserialize")]
+    pub org_id: Option<OrgId>,
+    #[serde(rename = "eventId", deserialize_with = "Option::deserialize")]
+    pub event_id: Option<RawUuid>,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminRetryPreview {
+    pub scope: AdminRetryScope,
+    #[serde(rename = "orgId", deserialize_with = "Option::deserialize")]
+    pub org_id: Option<OrgId>,
+    #[serde(rename = "eventId", deserialize_with = "Option::deserialize")]
+    pub event_id: Option<RawUuid>,
+    pub count: i64,
+    pub confirmation: String,
+}
+
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AdminRetryConfirmation as "AdminRetryConfirmation" {
+        #[serde(deserialize_with = "crate::support::deserialize_string_enum")]
+        pub scope: AdminRetryScope,
+        #[serde(rename = "orgId", default)]
+        pub org_id: Option<OrgId>,
+        #[serde(rename = "eventId", default)]
+        pub event_id: Option<RawUuid>,
+        pub confirmation: String,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdminAuditEntry {
+    pub id: RawUuid,
+    pub time: Instant,
+    pub operator: String,
+    pub action: AdminAction,
+    pub target: AdminTargetKind,
+    #[serde(rename = "orgId", deserialize_with = "Option::deserialize")]
+    pub org_id: Option<OrgId>,
+    #[serde(rename = "userId", deserialize_with = "Option::deserialize")]
+    pub user_id: Option<UserId>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub login: Option<String>,
+    #[serde(rename = "eventId", deserialize_with = "Option::deserialize")]
+    pub event_id: Option<RawUuid>,
+    pub succeeded: bool,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub reason: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub adjustment: Option<AdminAdjustment>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub demo: Option<AdminSeedResult>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub retry: Option<AdminRetryResult>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AssistantDraftStatus {
     #[serde(rename = "pending")]
@@ -5336,6 +5487,62 @@ pub enum SessionColorKey {
     Lilac,
     #[serde(rename = "GREY")]
     Grey,
+    #[serde(rename = "UNKNOWN")]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AdminDirection {
+    #[serde(rename = "CREDIT")]
+    Credit,
+    #[serde(rename = "DEBIT")]
+    Debit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AdminDemoProfile {
+    #[serde(rename = "SMALL")]
+    Small,
+    #[serde(rename = "MEDIUM")]
+    Medium,
+    #[serde(rename = "LARGE")]
+    Large,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AdminRetryScope {
+    #[serde(rename = "EVENT")]
+    Event,
+    #[serde(rename = "ORGANIZATION")]
+    Organization,
+    #[serde(rename = "PLATFORM")]
+    Platform,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AdminAction {
+    #[serde(rename = "CREDIT")]
+    Credit,
+    #[serde(rename = "DEBIT")]
+    Debit,
+    #[serde(rename = "SEED")]
+    Seed,
+    #[serde(rename = "RESET_PASSWORD")]
+    ResetPassword,
+    #[serde(rename = "RETRY_FAILED")]
+    RetryFailed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AdminTargetKind {
+    #[serde(rename = "ORGANIZATION")]
+    Organization,
+    #[serde(rename = "USER")]
+    User,
+    #[serde(rename = "EVENT")]
+    Event,
+    #[serde(rename = "PLATFORM")]
+    Platform,
     #[serde(rename = "UNKNOWN")]
     Unknown,
 }

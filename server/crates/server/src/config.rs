@@ -25,6 +25,10 @@ const TERMS_VERSION: &str = "2026-11-26";
 /// Настройки сервера.
 #[derive(Debug, Clone)]
 pub struct Config {
+    /// Путь к Unix-сокету административного прокси. Пустое значение отключает listener.
+    pub admin_socket: String,
+    /// Точный HTTPS origin административного хоста.
+    pub admin_origin: String,
     /// Порт HTTP — `PORT`, по умолчанию 8080.
     pub port: u16,
     /// JDBC-адрес базы — `POSTGRES_URL`, как у Kotlin (`jdbc:postgresql://…`).
@@ -184,6 +188,8 @@ impl Config {
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> anyhow::Result<Self> {
         let var = |name: &str, default: &str| lookup(name).unwrap_or_else(|| default.to_owned());
         Ok(Self {
+            admin_socket: var("ADMIN_SOCKET", ""),
+            admin_origin: var("ADMIN_ORIGIN", ""),
             port: var("PORT", "8080")
                 .parse()
                 .context("PORT должен быть номером порта")?,
@@ -310,7 +316,7 @@ impl Config {
 }
 
 /// Параметры подключения к базе по адресу [url] (`POSTGRES_URL`, префикс `jdbc:` необязателен), пользователю
-/// [user] и паролю [password]; общие для `serve` и команд `admin`.
+/// [user] и паролю [password]; общие для `serve`.
 pub fn database_options(url: &str, user: &str, password: &str) -> anyhow::Result<PgConnectOptions> {
     let url = url.strip_prefix("jdbc:").unwrap_or(url);
     Ok(PgConnectOptions::from_str(url)

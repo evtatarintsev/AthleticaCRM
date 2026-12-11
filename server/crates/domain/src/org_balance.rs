@@ -1,11 +1,11 @@
-//! Баланс организации, запись — аналог `DbOrgBalance`: корректировка администратором из CLI (`adjust`), пополнение
+//! Баланс организации, запись — аналог `DbOrgBalance`: корректировка оператором (`adjust`), пополнение
 //! из платёжного шлюза (`replenish`) и списание за подтверждение входа в кабинет (`charge`). Чтение баланса —
 //! проекция `read::org_balance`.
 
 use athletica_core::auth::SystemCtx;
 use athletica_core::enums::{OrgBalanceOperationType, db_code};
 use athletica_core::errors::AppError;
-use athletica_core::ids::RawUuid;
+use athletica_core::ids::{OrgId, RawUuid};
 use athletica_core::money::Money;
 use athletica_core::values::kotlin_trim;
 use i18n::payments::{
@@ -15,9 +15,9 @@ use i18n::payments::{
 use sqlx::PgConnection;
 
 /// Корректирует баланс организации [ctx] на [amount] с описанием [description] и возвращает баланс после
-/// корректировки (`DbOrgBalance.adjust`, команды `admin org credit|debit`): положительная сумма — `admin_credit`,
+/// корректировки: положительная сумма — `admin_credit`,
 /// отрицательная — `admin_debit`. Сумма в валюте организации и не нулевая, описание не пустое; тексты ошибок —
-/// русские, как у `AdminRequestContext` Kotlin. Записи аудита нет, как в Kotlin: у CLI нет пользователя.
+/// русские. Платформенный аудит записывает вызывающий обработчик в этой же транзакции.
 pub async fn adjust(
     ctx: &SystemCtx,
     tx: &mut PgConnection,
@@ -114,6 +114,15 @@ pub async fn charge(
     .await
 }
 
+/// Блокирует записи баланса [org_id] до завершения транзакции.
+pub async fn lock(tx: &mut PgConnection, org_id: OrgId) -> Result<(), AppError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('org_balance'), hashtext($1::text))")
+        .bind(org_id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
+}
+
 /// Пишет в журнал организации [ctx] операцию [amount] типа [kind] с описанием [description] и возвращает баланс
 /// после неё. Записи одной
 /// организации идут по очереди под тем же `pg_advisory_xact_lock`, что у Kotlin, поэтому `balance_after`
@@ -125,10 +134,7 @@ async fn journaled(
     kind: OrgBalanceOperationType,
     description: &str,
 ) -> Result<Money, AppError> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('org_balance'), hashtext($1::text))")
-        .bind(ctx.org_id)
-        .execute(&mut *tx)
-        .await?;
+    lock(tx, ctx.org_id).await?;
     let after: rust_decimal::Decimal = sqlx::query_scalar(
         "INSERT INTO org_balance_journal (id, org_id, amount, balance_after, operation_type, description)
          VALUES (

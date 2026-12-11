@@ -63,9 +63,8 @@ use uuid::Uuid;
 
 pub use random::DemoRandom;
 
-/// Профиль объёма наполнения — `DemoProfile`. Регистрация берёт `Small`; все три — опция `--size` команды
-/// `admin org seed`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+/// Профиль объёма наполнения. Регистрация берёт `Small`; в веб-админке доступны все три.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DemoProfile {
     /// Небольшая организация: локальная проверка и демо-доступ.
     Small,
@@ -172,6 +171,10 @@ pub async fn fill(
     random: &mut DemoRandom,
     today: Date,
 ) -> Result<DemoSummary, AppError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('demo_data'), hashtext($1::text))")
+        .bind(ctx.org_id)
+        .execute(&mut **tx)
+        .await?;
     ensure_empty(ctx, tx).await?;
     install_default_process(ctx, tx, clock.now()).await?;
     let (clients, groups, branches, months) = profile.sizes();

@@ -167,7 +167,7 @@ done
 # Docker Compose называет тома по имени каталога проекта.
 VOLUME_LETSENCRYPT="${PROJECT_NAME}_letsencrypt"
 
-CERT_DOMAINS="$DOMAIN www.$DOMAIN app.$DOMAIN clients.$DOMAIN minio.$DOMAIN"
+CERT_DOMAINS="$DOMAIN www.$DOMAIN app.$DOMAIN clients.$DOMAIN minio.$DOMAIN admin.$DOMAIN"
 
 printf '\n'
 ok "Том с сертификатами будет называться: $VOLUME_LETSENCRYPT"

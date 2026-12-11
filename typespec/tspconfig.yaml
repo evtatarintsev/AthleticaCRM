@@ -26,6 +26,7 @@ options:
     files:
       Crm: crm/web/src/api/generated/contracts.ts
       Cabinet: cabinet/web/src/api/generated/contracts.ts
+      PlatformAdmin: crm/web/src/api/generated/admin-contracts.ts
   typespec-kotlin-client-emitter:
     # клиент API Android-кабинета: только операции namespace Cabinet; пути — от базового адреса `…/api/`
     emitter-output-dir: "{project-root}/.."

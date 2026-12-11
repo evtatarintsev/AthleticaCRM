@@ -13,7 +13,7 @@ import tseslint from "typescript-eslint";
  * с комментарием о причине.
  */
 export default tseslint.config(
-  { ignores: ["dist", "node_modules"] },
+  { ignores: ["dist", "dist-admin", "node_modules"] },
   {
     linterOptions: {
       noInlineConfig: true,

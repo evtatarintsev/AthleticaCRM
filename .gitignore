@@ -20,3 +20,5 @@ e2e/test-results/
 e2e/stand/.letsencrypt/
 e2e/fuzz/.run/
 e2e/fuzz-report/
+/deploy/admin-auth/
+/e2e/stand/.admin-auth/

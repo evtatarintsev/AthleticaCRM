@@ -18818,6 +18818,7 @@
     "/api/notifications": {
       "get": {
         "operationId": "Notifications_list",
+        "description": "Возвращает уведомления получателя. Фильтр id ограничивает список, unreadCount остаётся общим.",
         "parameters": [
           {
             "name": "isRead",
@@ -32589,6 +32590,14 @@
           "SUCCEEDED"
         ]
       },
+      "BusinessProcessEmailStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "SENT",
+          "FAILED"
+        ]
+      },
       "BusinessProcessRunListItem": {
         "type": "object",
         "required": [
@@ -32599,6 +32608,7 @@
           "version",
           "source",
           "state",
+          "waitingEmailStatus",
           "createdAt",
           "startedAt",
           "finishedAt"
@@ -32630,6 +32640,15 @@
           },
           "state": {
             "$ref": "#/components/schemas/BusinessProcessRunState"
+          },
+          "waitingEmailStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessProcessEmailStatus"
+              }
+            ],
+            "nullable": true,
+            "description": "Статус письма текущего шага, пока запуск ожидает отправки или обработки её исхода."
           },
           "createdAt": {
             "$ref": "#/components/schemas/Instant"
@@ -32805,14 +32824,6 @@
       "OrgEmailId": {
         "type": "string",
         "format": "uuid"
-      },
-      "BusinessProcessEmailStatus": {
-        "type": "string",
-        "enum": [
-          "PENDING",
-          "SENT",
-          "FAILED"
-        ]
       },
       "BusinessProcessStepEmail": {
         "type": "object",

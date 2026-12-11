@@ -163,7 +163,7 @@ pub async fn publish(
     .execute(&mut **tx)
     .await?;
     if let Some(version) = version {
-        sqlx::query(
+        let result = sqlx::query(
             "INSERT INTO business_process_runs
                 (org_id, source_event_id, process_id, version_id, state, current_node_id,
                  created_at)
@@ -176,6 +176,11 @@ pub async fn publish(
         .bind(now.to_sqlx())
         .execute(&mut **tx)
         .await?;
+        if result.rows_affected() != 1 {
+            return Err(AppError::Internal(anyhow::anyhow!(
+                "Active business process version {version} missing for organization {org_id}"
+            )));
+        }
     }
     Ok(())
 }

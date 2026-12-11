@@ -25,9 +25,13 @@ export function BusinessProcessRunHistoryPage({
 }) {
   const { t, format } = useI18n();
   const branchId = useSession(api).currentBranch.id;
-  const list = useQuery(
-    apiQuery(api, branchId, "business-processes/runs/list", { page, pageSize: PAGE_SIZE }),
-  );
+  const list = useQuery({
+    ...apiQuery(api, branchId, "business-processes/runs/list", { page, pageSize: PAGE_SIZE }),
+    refetchInterval: ({ state }) =>
+      state.data?.items.some(({ state }) => state === "READY" || state === "WAITING_EMAIL") === true
+        ? 5_000
+        : false,
+  });
   const result = list.isError ? undefined : list.data;
   const hasNext = result !== undefined && (page + 1) * PAGE_SIZE < result.total;
 
@@ -65,7 +69,7 @@ export function BusinessProcessRunHistoryPage({
               <div className="text-sm">
                 <p>
                   {t(
-                    run.state === "WAITING_EMAIL"
+                    run.waitingEmailStatus === "SENT" || run.waitingEmailStatus === "FAILED"
                       ? "businessProcesses.runStatus.emailInProgress"
                       : runStateLabels[run.state],
                   )}

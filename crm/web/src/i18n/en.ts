@@ -981,7 +981,7 @@ export const en: Messages<typeof ru> = {
   "membership.activation.ON_FIRST_VISIT": "On first visit",
   "membership.close.MANUAL": "Manually",
   "membership.close.ON_LAST_SESSION": "On the last session",
-  "membership.close.ON_EXPIRY": "When the term ends",
+  "membership.linkedNotFound": "The linked membership could not be found",
   "membership.activationReason.ON_ISSUE": "on issue",
   "membership.activationReason.ON_DATE": "on the date",
   "membership.activationReason.ON_DEADLINE": "on the deadline",

@@ -121,7 +121,22 @@ pub(super) async fn observe_one(
         definition,
         sent,
     } = delivery;
-    let send_error = (!sent).then_some(("BUSINESS_PROCESS_EMAIL_SEND_FAILED", EMAIL_SEND_FAILED));
+    let next = if sent {
+        published_node(definition, node_id)
+            .and_then(|node| match node {
+                PublishedNode::EmailSend { next, .. } => Ok(next),
+                _ => Err(invalid_definition()),
+            })
+            .map_err(|_| {
+                (
+                    "BUSINESS_PROCESS_DEFINITION",
+                    super::EXECUTION_DEFINITION_INVALID,
+                )
+            })
+    } else {
+        Err(("BUSINESS_PROCESS_EMAIL_SEND_FAILED", EMAIL_SEND_FAILED))
+    };
+    let error = next.as_ref().err().copied();
     sqlx::query(
         "UPDATE business_process_step_attempts
          SET finished_at = $4, outcome = $5, error_code = $6, error_message = $7
@@ -131,18 +146,14 @@ pub(super) async fn observe_one(
     .bind(step_id)
     .bind(attempt_number)
     .bind(now.to_sqlx())
-    .bind(if sent { "SUCCEEDED" } else { "FAILED" })
-    .bind(send_error.map(|(code, _)| code))
-    .bind(send_error.map(|(_, explanation)| explanation.ru))
+    .bind(if next.is_ok() { "SUCCEEDED" } else { "FAILED" })
+    .bind(error.map(|(code, _)| code))
+    .bind(error.map(|(_, explanation)| explanation.ru))
     .execute(&mut **tx)
     .await?;
-    if let Some(error) = send_error {
-        failure::finish(tx, org_id, run_id, step_id, error, now).await?;
-    } else {
-        let PublishedNode::EmailSend { next, .. } = published_node(definition, node_id)? else {
-            return Err(invalid_definition());
-        };
-        advance(tx, org_id, run_id, step_id, Some(next), json!({}), now).await?;
+    match next {
+        Ok(next) => advance(tx, org_id, run_id, step_id, Some(next), json!({}), now).await?,
+        Err(error) => failure::finish(tx, org_id, run_id, step_id, error, now).await?,
     }
     Ok(true)
 }

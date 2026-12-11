@@ -1,9 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "@/api/client";
 import type { NotificationId } from "@/api/generated/contracts";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormAlert } from "@/forms/FormAlert";
 import { useI18n } from "@/i18n/context";
+import { apiErrorMessage } from "@/query/apiErrorMessage";
 import { apiQuery } from "@/query/queries";
 import { useSession } from "@/query/session";
 import { BackLink } from "@/ui/BackLink";
@@ -21,6 +23,15 @@ export function NotificationDetailPage({
 }) {
   const { t, format } = useI18n();
   const branchId = useSession(api).currentBranch.id;
+  const queryClient = useQueryClient();
+  const markRead = useMutation({
+    mutationFn: () => api.call("notifications/mark-as-read", { ids: [notificationId] }),
+    onSuccess: async (result) => {
+      if (result.ok) {
+        await queryClient.invalidateQueries({ queryKey: ["api", branchId, "notifications"] });
+      }
+    },
+  });
   const query = useQuery({
     ...apiQuery(api, branchId, "notifications", { id: notificationId }),
     staleTime: 0,
@@ -44,6 +55,22 @@ export function NotificationDetailPage({
             <time className="text-sm text-muted-foreground" dateTime={notification.createdAt}>
               {format.dateTime(notification.createdAt)}
             </time>
+            {!notification.isRead && (
+              <div>
+                <Button
+                  variant="outline"
+                  disabled={markRead.isPending}
+                  onClick={() => {
+                    markRead.mutate();
+                  }}
+                >
+                  {t("notifications.markRead")}
+                </Button>
+                {markRead.data?.ok === false && (
+                  <FormAlert message={apiErrorMessage(t, markRead.data.error)} />
+                )}
+              </div>
+            )}
           </article>
         ))}
     </section>

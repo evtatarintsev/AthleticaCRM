@@ -8,6 +8,7 @@ import {
   type BusinessProcessEventCapabilities,
   type BusinessProcessDraftNode,
   type BusinessProcessNodeType,
+  type BusinessProcessTextFragment,
 } from "@/api/generated/contracts";
 import { uuidv7 } from "@/lib/uuid";
 import { fromProcessCanvas, type ProcessCanvas } from "./processCanvas";
@@ -120,6 +121,56 @@ export function hasInvalidComparison(
     return invalidField || invalidOperator || invalidValue;
   }
   return condition.conditions.some((child) => hasInvalidComparison(child, fields));
+}
+
+function hasMissingCondition(condition: BusinessProcessDraftCondition | null): boolean {
+  if (condition === null) {
+    return true;
+  }
+  if (condition.type === "compare") {
+    const { field, operator, value } = condition.comparison;
+    return field === null || operator === null || value === null;
+  }
+  return condition.conditions.length === 0 || condition.conditions.some(hasMissingCondition);
+}
+
+function missingText(parts: readonly BusinessProcessTextFragment[] | null): boolean {
+  return parts?.some((part) => part.type === "field" || part.text.trim() !== "") !== true;
+}
+
+function missingRecipient(
+  recipient:
+    | { type: "employee"; employeeId: string | null }
+    | { type: "issuer" | "client_primary_email" | "unassigned" }
+    | null,
+): boolean {
+  return recipient === null || (recipient.type === "employee" && recipient.employeeId === null);
+}
+
+/** Отмечает незаполненные обязательные настройки перед публикацией. */
+export function hasMissingSettings(block: BusinessProcessDraftNode): boolean {
+  switch (block.type) {
+    case "condition":
+      return hasMissingCondition(block.condition);
+    case "membership_extend":
+      return block.days === null || missingText(block.reason);
+    case "task_create":
+      return (
+        missingText(block.title) || block.description === null || missingRecipient(block.assignee)
+      );
+    case "notification_send":
+      return (
+        missingText(block.title) || missingText(block.text) || missingRecipient(block.recipient)
+      );
+    case "email_send":
+      return (
+        missingText(block.subject) || missingText(block.text) || missingRecipient(block.recipient)
+      );
+    case "start":
+    case "membership_close":
+    case "end":
+      return false;
+  }
 }
 
 export function comparisonCount(condition: BusinessProcessDraftCondition | null): number {

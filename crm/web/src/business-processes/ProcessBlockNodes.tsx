@@ -9,6 +9,7 @@ import {
   ListTodoIcon,
   MailIcon,
   PlayIcon,
+  TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
 import type { BusinessProcessNodeType } from "@/api/generated/contracts";
@@ -39,8 +40,12 @@ function BlockNode({
       <div className="flex items-center gap-2 text-sm font-medium">
         <Icon aria-hidden size={16} className="shrink-0 text-muted-foreground" />
         {t(blockLabels[type])}
-        {data["hasError"] === true && (
+        {data["hasError"] === true ? (
           <CircleAlertIcon aria-hidden size={16} className="ml-auto shrink-0 text-destructive" />
+        ) : (
+          data["missingTransition"] === true && (
+            <TriangleAlertIcon aria-hidden size={16} className="ml-auto shrink-0 text-amber-600" />
+          )
         )}
       </div>
       {branches.length > 0 && (

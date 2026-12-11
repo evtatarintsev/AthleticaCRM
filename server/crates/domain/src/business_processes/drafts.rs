@@ -13,7 +13,7 @@ use sqlx::types::Json;
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::nodes::{DraftNode, EmailRecipient, NotificationRecipient, TaskAssignee};
-use super::validation::validate_draft;
+use super::validation::{MAX_NODES, validate_draft};
 use super::{DraftDefinition, EventType, Layout, SchemaVersion};
 
 /// Сохранённая редакция бизнес-процесса.
@@ -188,8 +188,13 @@ fn validate_name(name: &NonBlankName, lang: Lang) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Проверяет числа, которые JSON не сможет сохранить как координаты или масштаб.
+/// Ограничивает число позиций и проверяет координаты и масштаб.
 fn validate_layout(layout: &Layout, lang: Lang) -> Result<(), AppError> {
+    ensure!(
+        layout.positions.len() <= MAX_NODES,
+        "BUSINESS_PROCESS_LAYOUT_LIMIT",
+        messages::layout_position_limit(lang, MAX_NODES)
+    );
     let positions_valid = layout
         .positions
         .values()

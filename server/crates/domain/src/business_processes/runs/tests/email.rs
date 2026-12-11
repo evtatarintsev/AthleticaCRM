@@ -148,6 +148,104 @@ async fn email_is_prepared_on_retry_and_waits_for_sent_across_restarts() -> anyh
 }
 
 #[tokio::test]
+async fn sent_email_on_unsupported_version_records_failure_and_unblocks_queue() -> anyhow::Result<()>
+{
+    let fixture = fixture().await?;
+    let pool = fixture.pool();
+    MessagingFixture::new(pool)
+        .contact(
+            fixture.membership.ctx.org_id,
+            fixture.client_id,
+            ContactType::Email,
+            "sent@example.org",
+        )
+        .await;
+    assert!(run_one(pool, fixture.now).await?);
+    assert!(run_one(pool, fixture.now).await?);
+    let email_id = assert_waiting(&fixture).await?;
+    let mut conn = pool.acquire().await?;
+    let sent = claim(&mut conn).await?;
+    outbox::mark_sent(&mut conn, &sent).await?;
+    let original_version: BusinessProcessVersionId =
+        sqlx::query_scalar("SELECT version_id FROM business_process_runs WHERE id = $1")
+            .bind(fixture.run_id)
+            .fetch_one(pool)
+            .await?;
+    let unsupported: BusinessProcessVersionId = sqlx::query_scalar(
+        "INSERT INTO business_process_versions
+             (org_id, process_id, event_type, version_number, start_node_id, definition, layout, published_at)
+         SELECT org_id, process_id, event_type, 2, start_node_id,
+                jsonb_set(definition, '{schemaVersion}', '99'), layout, published_at
+         FROM business_process_versions WHERE id = $1 RETURNING id",
+    )
+    .bind(original_version)
+    .fetch_one(pool)
+    .await?;
+    sqlx::query("UPDATE business_process_runs SET version_id = $2 WHERE id = $1")
+        .bind(fixture.run_id)
+        .bind(unsupported)
+        .execute(pool)
+        .await?;
+    let next_run: BusinessProcessRunId = sqlx::query_scalar(
+        "WITH event AS (
+             INSERT INTO domain_events (id, org_id, event_type, payload)
+             SELECT uuidv7(), e.org_id, e.event_type, e.payload
+             FROM business_process_runs r JOIN domain_events e ON e.id = r.source_event_id
+             WHERE r.id = $1 RETURNING id, org_id
+         )
+         INSERT INTO business_process_runs
+             (org_id, source_event_id, process_id, version_id, state, current_node_id, created_at)
+         SELECT e.org_id, e.id, v.process_id, v.id, 'READY', $3, $4
+         FROM event e JOIN business_process_versions v ON v.id = $2
+         RETURNING id",
+    )
+    .bind(fixture.run_id)
+    .bind(original_version)
+    .bind(fixture.nodes[3])
+    .bind(fixture.now.to_sqlx())
+    .fetch_one(pool)
+    .await?;
+
+    assert!(run_one(pool, fixture.now).await?);
+    let (step_id, failure_id) = current_failure(&fixture).await?;
+    let attempt: (String, String) = sqlx::query_as(
+        "SELECT outcome, error_code FROM business_process_step_attempts WHERE step_id = $1",
+    )
+    .bind(step_id)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(
+        attempt,
+        ("FAILED".into(), "BUSINESS_PROCESS_DEFINITION".into())
+    );
+    assert!(run_one(pool, fixture.now).await?);
+    let next_state: String =
+        sqlx::query_scalar("SELECT state FROM business_process_runs WHERE id = $1")
+            .bind(next_run)
+            .fetch_one(pool)
+            .await?;
+    assert_eq!(next_state, "SUCCEEDED");
+
+    let mut tx = pool.begin().await?;
+    retry(&fixture, &mut tx, failure_id).await?;
+    tx.commit().await?;
+    assert!(
+        outbox::claim_pending(&mut conn, 1, Duration::from_secs(60))
+            .await?
+            .is_empty()
+    );
+    assert!(run_one(pool, fixture.now).await?);
+    let (_, second_failure) = current_failure(&fixture).await?;
+    assert_ne!(failure_id, second_failure);
+    let stored_status: String = sqlx::query_scalar("SELECT status FROM org_emails WHERE id = $1")
+        .bind(email_id)
+        .fetch_one(pool)
+        .await?;
+    assert_eq!(stored_status, "SENT");
+    Ok(())
+}
+
+#[tokio::test]
 async fn smtp_failure_restarts_delivery_of_the_same_email_and_preserves_attempts()
 -> anyhow::Result<()> {
     let fixture = fixture().await?;

@@ -1669,6 +1669,7 @@ export const BusinessProcessRunListItemSchema = z
     version: BusinessProcessVersionSummarySchema,
     source: BusinessProcessRunSourceSchema.nullable(),
     state: BusinessProcessRunStateSchema,
+    waitingEmailStatus: BusinessProcessEmailStatusSchema.nullable(),
     createdAt: InstantSchema,
     startedAt: InstantSchema.nullable(),
     finishedAt: InstantSchema.nullable(),

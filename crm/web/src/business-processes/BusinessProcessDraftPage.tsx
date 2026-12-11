@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import type { ApiClient, ApiError } from "@/api/client";
@@ -25,7 +25,8 @@ import { toProcessCanvas } from "./processCanvas";
 import { saveProcessCanvas } from "./processEditorGraph";
 import { eventLabels } from "./processEditorLabels";
 
-type Command = "save" | "publish" | "disable" | "reload" | "refreshBinding";
+type Command =
+  "save" | "prepareOverwrite" | "overwrite" | "publish" | "disable" | "reload" | "refreshBinding";
 
 /** Карточка процесса открывает черновик по отдельному адресу раздела. */
 export function BusinessProcessDraftPage({
@@ -105,7 +106,13 @@ function DraftEditor({
   const [canvas, setCanvas] = useState(saved.canvas);
   const [name, setName] = useState(saved.name);
   const dirty = canvas !== saved.canvas || name !== saved.name;
+  const leave = useBlocker({
+    shouldBlockFn: () => dirty,
+    enableBeforeUnload: dirty,
+    withResolver: true,
+  });
   const [draftConflict, setDraftConflict] = useState(false);
+  const [overwriteRevision, setOverwriteRevision] = useState<number | null>(null);
   const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState(initial.hasUnpublishedChanges);
   const [hasPublished, setHasPublished] = useState(initial.latestVersion !== null);
   const [binding, setBinding] = useState({
@@ -114,7 +121,9 @@ function DraftEditor({
   });
   const [bindingBlocked, setBindingBlocked] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const [confirm, setConfirm] = useState<"publish" | "disable" | "reload" | null>(null);
+  const [confirm, setConfirm] = useState<"publish" | "disable" | "reload" | "overwrite" | null>(
+    null,
+  );
   const [editorKey, setEditorKey] = useState(0);
   const nameId = useId();
   const ownActive = binding.active?.processId === id ? binding.active : null;
@@ -177,16 +186,32 @@ function DraftEditor({
     mutationFn: async (command: Command) => {
       setError(null);
       switch (command) {
-        case "save": {
+        case "prepareOverwrite": {
+          const latest = await api.call("business-processes/detail", { id });
+          if (!latest.ok) {
+            setError(latest.error);
+            return;
+          }
+          setOverwriteRevision(latest.value.draft.draftRevision);
+          setConfirm("overwrite");
+          return;
+        }
+        case "save":
+        case "overwrite": {
+          const draftRevision = command === "overwrite" ? overwriteRevision : saved.draftRevision;
+          if (draftRevision === null) {
+            return;
+          }
           const result = await saveProcessCanvas(
             api,
-            { id, name: name.trim(), draftRevision: saved.draftRevision },
+            { id, name: name.trim(), draftRevision },
             canvas,
           );
           if (!result.ok) {
             await handleFailure(result.error);
             return;
           }
+          setDraftConflict(false);
           setName(result.value.name);
           setSaved({ canvas, name: result.value.name, draftRevision: result.value.draftRevision });
           setHasUnpublishedChanges(true);
@@ -272,7 +297,7 @@ function DraftEditor({
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
-            disabled={busy || !dirty || name.trim() === ""}
+            disabled={busy || draftConflict || !dirty || name.trim() === ""}
             onClick={() => {
               mutation.mutate("save");
             }}
@@ -280,7 +305,7 @@ function DraftEditor({
             {t("businessProcesses.saveDraft")}
           </Button>
           <Button
-            disabled={busy || dirty || bindingBlocked}
+            disabled={busy || dirty || draftConflict || bindingBlocked}
             onClick={() => {
               setConfirm("publish");
             }}
@@ -309,6 +334,16 @@ function DraftEditor({
         {draftConflict && (
           <div className="space-y-2">
             <FormAlert message={t("businessProcesses.draftConflict")} />
+            <Button
+              variant="outline"
+              className="mr-2"
+              disabled={busy || !dirty || name.trim() === ""}
+              onClick={() => {
+                mutation.mutate("prepareOverwrite");
+              }}
+            >
+              {t("businessProcesses.overwriteDraft")}
+            </Button>
             <Button
               variant="outline"
               disabled={busy}
@@ -345,6 +380,23 @@ function DraftEditor({
           nodeError={nodeError ?? null}
         />
       </div>
+      {leave.status === "blocked" && (
+        <ConfirmDialog
+          open
+          title={t("businessProcesses.leaveDraft")}
+          description={t("businessProcesses.leaveDraftConfirm")}
+          confirmLabel={t("businessProcesses.leaveDraft")}
+          onOpenChange={(open) => {
+            if (!open) {
+              leave.reset();
+            }
+          }}
+          onConfirm={() => {
+            leave.proceed();
+            return Promise.resolve();
+          }}
+        />
+      )}
       {confirm !== null && (
         <ConfirmDialog
           open
@@ -352,11 +404,7 @@ function DraftEditor({
           description={
             confirm === "publish"
               ? (replace ?? t("businessProcesses.publishConfirm"))
-              : t(
-                  confirm === "disable"
-                    ? "businessProcesses.disableConfirm"
-                    : "businessProcesses.reloadConfirm",
-                )
+              : t(confirmDescriptions[confirm])
           }
           confirmLabel={t(commandLabels[confirm])}
           onOpenChange={(open) => {
@@ -375,6 +423,13 @@ const commandLabels = {
   publish: "businessProcesses.publish",
   disable: "businessProcesses.disable",
   reload: "businessProcesses.reloadDraft",
+  overwrite: "businessProcesses.overwriteDraft",
+} as const;
+
+const confirmDescriptions = {
+  disable: "businessProcesses.disableConfirm",
+  reload: "businessProcesses.reloadConfirm",
+  overwrite: "businessProcesses.overwriteDraftConfirm",
 } as const;
 
 function activeSummary(active: BusinessProcessDetailResponse["activeVersion"]) {

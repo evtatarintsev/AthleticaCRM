@@ -241,9 +241,10 @@ export async function $onEmit(context: EmitContext<ZodEmitterOptions>) {
           def.fields = props(type).map((p) => {
             const field = expr(p.type, p);
             const key: Scalar | undefined = program.stateMap(recordKey).get(p);
-            if (key && field.kind === "record") {
+            const inner = field.kind === "nullable" ? field.inner : field;
+            if (key && inner.kind === "record") {
               const schema = scalarExpr(key);
-              field.key = schema.kind === "ref" && schema.def.kind === "scalar"
+              inner.key = schema.kind === "ref" && schema.def.kind === "scalar"
                 ? unbranded(schema.def.zod)
                 : inlineZod(schema);
             }

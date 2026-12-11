@@ -218,7 +218,9 @@ Change visibility), иначе `pull` получит `denied` и деплой у
 ### Разовый ручной выпуск бизнес-процессов
 
 Сначала отрепетируйте выпуск и откат на [изолированном стенде](#репетиция-на-изолированном-стенде).
-Перенос старых настроек реакции на истечение и истории процессов не требуется.
+Выпуск рассчитан на базу без существующих организаций, которым нужно сохранить автоматическую
+реакцию на истечение. Миграция переводит старый режим `ON_EXPIRY` в ручной, а стартовый процесс
+устанавливается при регистрации. Сверьте это условие с целевой БД до запуска нового сервера.
 
 1. Дождитесь завершения предыдущих автодеплоев. В релизном коммите под `jobs.deploy` в
    `.github/workflows/docker.yml` добавьте `if: ${{ false }}`. Проверьте в Actions для SHA релиза,
@@ -246,7 +248,8 @@ Change visibility), иначе `pull` получит `denied` и деплой у
 3. Закройте внешний доступ ко всем хостам nginx на 80/443, включая вебхуки, сохранив приватный
    маршрут для проверки. Блокировка должна действовать и для портов, опубликованных Docker.
    Убедитесь с внешней точки, что приложение недоступно. Запускайте команды из каталога
-   действующего Compose-проекта, с его `.env` и прежним именем проекта.
+   действующего Compose-проекта, с его `.env` и прежним именем проекта. Положите
+   `release-old.yaml` и `release-new.yaml` рядом с `docker-compose.prod.yaml`.
 
    ```bash
    old() { docker compose -f docker-compose.prod.yaml -f release-old.yaml "$@"; }
@@ -273,7 +276,19 @@ Change visibility), иначе `pull` получит `denied` и деплой у
    old exec -T postgres pg_restore --exit-on-error --file=/dev/null < "$backup_dir/pre-release.dump"
    ```
 
-4. Запустите новый сервер при закрытом доступе. `serve` применяет миграции до запуска воркеров.
+4. Перед запуском нового сервера проверьте число существующих организаций:
+
+   ```bash
+   old exec -T postgres sh -ec 'psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+     -c "SELECT count(*) FROM organizations"'
+   ```
+
+   Если результат больше нуля, подтвердите, что это тестовые организации, либо остановите выпуск
+   до подготовки миграции для реальных организаций. Стартовые процессы должны быть опубликованы
+   до начала обработки истечений: календарный воркер сохраняет отметку об истечении даже при
+   отсутствии активного процесса, и последующая публикация не создаст запуск для этого события.
+
+   Запустите новый сервер при закрытом доступе. `serve` применяет миграции до запуска воркеров.
    Проверьте журнал `server` до сообщения `Слушаю порт`, версии миграций и устойчивый старт контейнера.
    Поднимите новую CRM и nginx, сохраняя блокировку внешнего доступа. БД, хранилище и `cabinet`
    остаются запущенными. Флаг `--no-deps` ограничивает запуск указанным сервисом.
@@ -293,11 +308,12 @@ Change visibility), иначе `pull` получит `denied` и деплой у
 #### Откат до открытия доступа
 
 Оставьте внешний доступ закрытым. Перед восстановлением проверьте имя Compose-проекта и целевую
-БД. Блок ниже останавливает новую пару и nginx, требует, чтобы контейнер `server` вместе с
-почтовым воркером завершился, и проверяет чтение всего архива до удаления БД.
+БД. Восстановите архив в отдельную БД и сравните журнал миграций. Затем переименуйте обе БД
+одной транзакцией. Сохраните БД после выпуска до завершения проверки старой пары.
 
 ```bash
 (
+  set -e
   if ! new stop nginx server frontend ||
      ! server_state=$(new ps -a --format '{{.State}}' server) ||
      [ "$server_state" != exited ]; then
@@ -305,16 +321,38 @@ Change visibility), иначе `pull` получит `denied` и деплой у
     exit 1
   fi
 
-  test -s "$backup_dir/pre-release.dump" &&
-  old exec -T postgres pg_restore --exit-on-error --file=/dev/null < "$backup_dir/pre-release.dump" &&
+  if ! test -s "$backup_dir/pre-release.dump"; then
+    printf '%s\n' 'Откат прерван: предрелизный архив пуст или отсутствует.' >&2
+    exit 1
+  fi
+  rollback_stamp=$(date -u +%Y%m%d%H%M%S)
+  restored_db="athletica_restore_$rollback_stamp"
+  retained_db="athletica_retained_$rollback_stamp"
+
+  old exec -T postgres sh -ec 'createdb -U "$POSTGRES_USER" --template=template0 "$1"' sh "$restored_db"
   old exec -T postgres sh -ec '
-    dropdb --force -U "$POSTGRES_USER" "$POSTGRES_DB"
-    pg_restore --create --exit-on-error -U "$POSTGRES_USER" -d postgres
-  ' < "$backup_dir/pre-release.dump" &&
-  migration_log old > "$backup_dir/restored-migrations.txt" &&
+    pg_restore --single-transaction --exit-on-error -U "$POSTGRES_USER" -d "$1"
+  ' sh "$restored_db" < "$backup_dir/pre-release.dump"
+  old exec -T postgres sh -ec '
+    psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" \
+      -c "SELECT version, success, checksum FROM _sqlx_migrations ORDER BY version"
+  ' sh "$restored_db" > "$backup_dir/restored-migrations.txt"
   cmp "$backup_dir/pre-release-migrations.txt" "$backup_dir/restored-migrations.txt"
+
+  old exec -T postgres sh -ec '
+    exec psql -X -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+      -v live="$POSTGRES_DB" -v restored="$1" -v retained="$2"
+  ' sh "$restored_db" "$retained_db" <<'SQL'
+ALTER DATABASE :"live" RENAME TO :"retained";
+ALTER DATABASE :"restored" RENAME TO :"live";
+SQL
+  printf 'Предрелизная база восстановлена. База после выпуска сохранена как %s.\n' "$retained_db"
 )
 ```
+
+При ошибке остановите переключение и оставьте доступ закрытым. Если восстановление не дошло до
+переименования, исходная БД остаётся под прежним именем. Для повторной попытки используйте новые
+имена временных БД.
 
 Продолжайте только после успешного восстановления и сверки `_sqlx_migrations` с предрелизным
 списком. Запустите закреплённый старый `server`, подтвердите успешный старт на восстановленной
@@ -333,20 +371,22 @@ Change visibility), иначе `pull` получит `denied` и деплой у
 `cabinet` для всей репетиции. Для старой пары возьмите одну предрелизную ревизию, для новой —
 один снимок релизной рабочей копии. Запишите ID образов и присвойте им отдельные локальные теги
 для репетиции. Зафиксируйте их в аргументах функций ниже. Перед первым стартом убедитесь, что
-проекта `athletica-release-rehearsal-104` ещё нет в Docker Desktop. Выполните `e2e/stand/certs.sh`
+выбранного проекта репетиции ещё нет в указанном контексте Docker. Выполните `e2e/stand/certs.sh`
 после завершения параллельного E2E-прогона, с которым этот скрипт делит каталог сертификатов.
 На чистой копии до запуска контейнеров установите зависимости Playwright на хосте командой
 `(cd e2e && npm ci --no-audit --no-fund)`. Изолированный раннер использует готовый `e2e/node_modules`.
 
 ```bash
+rehearsal_context=${REHEARSAL_DOCKER_CONTEXT:-$(docker context show)}
+rehearsal_project=${REHEARSAL_PROJECT:-athletica-release-rehearsal-104}
 stand() {
   local server_image="$1" frontend_image="$2"
   shift 2
   env -i PATH="$PATH" \
     REHEARSAL_SERVER_IMAGE="$server_image" REHEARSAL_FRONTEND_IMAGE="$frontend_image" \
     REHEARSAL_CABINET_IMAGE=athletica-cabinet:rehearsal-104 \
-    docker --config "$HOME/.docker" --context desktop-linux compose \
-      -p athletica-release-rehearsal-104 --env-file e2e/stand/e2e.env \
+    docker --config "${DOCKER_CONFIG:-$HOME/.docker}" --context "$rehearsal_context" compose \
+      -p "$rehearsal_project" --env-file e2e/stand/e2e.env \
       -f deploy/docker-compose.prod.yaml -f e2e/stand/docker-compose.e2e.yaml \
       -f deploy/docker-compose.release-rehearsal.yaml "$@"
 }

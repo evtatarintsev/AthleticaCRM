@@ -11,7 +11,7 @@ use athletica_core::ids::{BusinessProcessId, BusinessProcessNodeId, BusinessProc
 use athletica_core::permissions::UserPermission;
 use athletica_core::time::Instant;
 use athletica_core::{ensure, ensure_some};
-use i18n::business_processes::{MANAGE_ACCESS_DENIED, PROCESS_NOT_FOUND};
+use i18n::business_processes::{MANAGE_ACCESS_DENIED, PROCESS_NOT_FOUND, execution_error};
 use i18n::notifications::BUSINESS_PROCESS_RUN_NOT_FOUND;
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -140,7 +140,13 @@ fn run_item() -> String {
             'source', CASE WHEN c.id IS NOT NULL THEN jsonb_build_object(
                 'membershipId', m.id, 'membershipName', m.name, 'clientId', c.id, 'clientName', c.name
             ) END,
-            'state', r.state, 'createdAt', r.created_at, 'startedAt', r.started_at, 'finishedAt', r.finished_at
+            'state', r.state,
+            'waitingEmailStatus', CASE WHEN r.state = 'WAITING_EMAIL' THEN (
+                SELECT mail.status FROM business_process_steps s
+                JOIN org_emails mail ON (mail.org_id, mail.id) = (s.org_id, s.email_id)
+                WHERE (s.org_id, s.run_id, s.node_id) = (r.org_id, r.id, r.current_node_id)
+            ) END,
+            'createdAt', r.created_at, 'startedAt', r.started_at, 'finishedAt', r.finished_at
         )"
     )
 }
@@ -235,7 +241,7 @@ pub async fn runs_detail(
     .bind(id)
     .fetch_optional(conn)
     .await?;
-    let detail = ensure_some!(
+    let mut detail = ensure_some!(
         detail,
         "BUSINESS_PROCESS_RUN_NOT_FOUND",
         BUSINESS_PROCESS_RUN_NOT_FOUND.get(ctx.lang)
@@ -248,6 +254,13 @@ pub async fn runs_detail(
         (Ok(definition), Ok(layout)) => (Some(definition), Some(layout)),
         _ => (None, None),
     };
+    for attempt in detail.steps.iter_mut().flat_map(|step| &mut step.attempts) {
+        if let Some(error) = &mut attempt.error
+            && let Some(message) = execution_error(&error.code)
+        {
+            error.message = message.get(ctx.lang).to_owned();
+        }
+    }
     let summary = &detail.run.version;
     Ok(BusinessProcessRunDetailResponse {
         version: BusinessProcessRunVersion {

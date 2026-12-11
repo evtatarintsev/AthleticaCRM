@@ -1048,7 +1048,7 @@ export const ru = {
   "membership.activation.ON_FIRST_VISIT": "При первом посещении",
   "membership.close.MANUAL": "Вручную",
   "membership.close.ON_LAST_SESSION": "При списании последнего занятия",
-  "membership.close.ON_EXPIRY": "По истечении срока",
+  "membership.linkedNotFound": "Абонемент по ссылке не найден",
   "membership.activationReason.ON_ISSUE": "при выдаче",
   "membership.activationReason.ON_DATE": "по дате",
   "membership.activationReason.ON_DEADLINE": "по крайней дате",

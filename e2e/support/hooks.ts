@@ -11,8 +11,17 @@ const HEADERS = { "X-Test-Hooks-Token": process.env["E2E_TEST_HOOKS_TOKEN"] ?? "
  * После неё письмо уже лежит в Mailpit, а вызов провайдера — в журнале заглушки.
  */
 export async function drain(request: APIRequestContext): Promise<void> {
-  const response = await request.post("/api/test/drain", { headers: HEADERS });
-  expect(response.status(), `drain: ${await response.text()}`).toBe(200);
+  const maxBatches = 10;
+  for (let batch = 1; batch <= maxBatches; batch += 1) {
+    const response = await request.post("/api/test/drain", { headers: HEADERS });
+    if (response.status() === 200) {
+      return;
+    }
+    const body = await response.text();
+    if (response.status() !== 400 || !body.includes('"TEST_DRAIN_LIMIT"') || batch === maxBatches) {
+      throw new Error(`drain: HTTP ${String(response.status())}, batch ${String(batch)}: ${body}`);
+    }
+  }
 }
 
 /**

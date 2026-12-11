@@ -14,6 +14,12 @@ export const businessProcessesRu = {
   "businessProcesses.draftSaved": "Черновик сохранён",
   "businessProcesses.draftConflict":
     "Другой сотрудник изменил черновик. Ваши правки ещё в редакторе.",
+  "businessProcesses.overwriteDraft": "Сохранить мои правки",
+  "businessProcesses.overwriteDraftConfirm":
+    "Ваши правки заменят черновик, который сейчас хранится на сервере.",
+  "businessProcesses.leaveDraft": "Уйти из редактора",
+  "businessProcesses.leaveDraftConfirm": "Несохранённые правки будут потеряны.",
+  "businessProcesses.blockSettingsIncomplete": "Заполните обязательные настройки блока.",
   "businessProcesses.reloadDraft": "Загрузить сохранённый черновик",
   "businessProcesses.reloadConfirm":
     "Откроется черновик с сервера. Несохранённые правки будут потеряны.",
@@ -34,6 +40,7 @@ export const businessProcessesRu = {
     "Новые события перестанут запускать процесс. Уже созданные запуски продолжатся.",
   "businessProcesses.catalog": "Каталог шаблонов",
   "businessProcesses.installTemplate": "Установить шаблон",
+  "businessProcesses.installNamedTemplate": "Установить шаблон «{name}»",
   "businessProcesses.installTemplateHint":
     "Шаблон откроется как отдельный черновик. Опубликуйте его, чтобы включить процесс.",
   "businessProcesses.selectOption": "Выберите вариант",
@@ -133,7 +140,6 @@ export const businessProcessesRu = {
   "businessProcesses.notificationTitle": "Заголовок уведомления",
   "businessProcesses.messageText": "Текст сообщения",
   "businessProcesses.emailSubject": "Тема письма",
-  "businessProcesses.insertPlaceholder": "Вставить подстановку",
   "businessProcesses.placeholder.clientName": "Имя клиента",
   "businessProcesses.placeholder.membershipName": "Название абонемента",
   "businessProcesses.placeholder.remainingSessions": "Остаток занятий",
@@ -174,6 +180,8 @@ export const businessProcessesRu = {
   "businessProcesses.branchNotTaken": "Переход не выполнен",
   "businessProcesses.chosenBranch": "Выбрана ветка «{branch}»",
   "businessProcesses.runSteps": "Шаги запуска",
+  "businessProcesses.currentStepInvalid":
+    "Запуск остановлен. Не удалось определить текущий шаг процесса.",
   "businessProcesses.runNoSteps": "Выполнение первого шага ещё не началось",
   "businessProcesses.runEndDate": "Новая дата окончания",
   "businessProcesses.nextAttemptAt": "Следующая попытка",
@@ -183,10 +191,8 @@ export const businessProcessesRu = {
   "businessProcesses.attempts": "Попытки",
   "businessProcesses.attempt": "Попытка {number}",
   "businessProcesses.attemptInProgress": "В процессе",
-  "businessProcesses.failureReason": "Причина отказа",
   "businessProcesses.relatedRecords": "Связанные объекты",
   "businessProcesses.retryStep": "Повторить шаг",
-  "businessProcesses.retryQueued": "Шаг поставлен в очередь на повтор",
   "businessProcesses.retryConflict": "Отказ изменился. Проверьте обновлённую карточку запуска.",
   "businessProcesses.emailAccepted": "Принято SMTP",
   "businessProcesses.emailAcceptedHint":
@@ -195,8 +201,4 @@ export const businessProcessesRu = {
   "businessProcesses.emailResultPending": "Процесс обрабатывает результат отправки",
   "businessProcesses.emailRetryHint":
     "Если подтверждение SMTP потерялось после приёма письма, получатель может получить вторую копию.",
-  "membership.expiryProcessHint":
-    "Реакцию на истечение срока определяет бизнес-процесс организации.",
-  "membership.closeReason.BUSINESS_PROCESS": "бизнес-процессом",
-  "membership.history.openProcessStep": "Открыть шаг бизнес-процесса",
 } as const;

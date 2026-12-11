@@ -7,7 +7,6 @@ import type { BranchId, NotificationItem } from "@/api/generated/contracts";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BASE_PATH } from "@/config";
 import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/utils";
 import { apiQuery } from "@/query/queries";
@@ -226,13 +225,14 @@ function NotificationTitle({
       );
     case "business_process_run":
       return (
-        <a
-          href={`${BASE_PATH}/business-processes/runs/${subject.id}`}
+        <Link
+          to="/business-processes/runs/$runId"
+          params={{ runId: subject.id }}
           className="hover:underline"
           onClick={onOpenSubject}
         >
           {title}
-        </a>
+        </Link>
       );
   }
 }

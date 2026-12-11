@@ -205,7 +205,7 @@ export function DraftText({
                 ? label
                 : t("businessProcesses.textContinuation", { label, number: index / 2 + 1 })
             }
-            aria-required={required === true && index === 0 && parts.length === 1}
+            aria-required={required === true && index === 0}
             aria-invalid={error !== null}
             aria-describedby={`${id}-hint`}
             className={

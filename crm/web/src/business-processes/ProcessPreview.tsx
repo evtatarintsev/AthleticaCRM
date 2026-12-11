@@ -223,6 +223,7 @@ function PreviewPath({
   return (
     <section className="space-y-2 border-t pt-3">
       <h3 className="font-medium">{t("businessProcesses.previewPath")}</h3>
+      {employees.isError && <FormAlert message={t("businessProcesses.employeeLoadError")} />}
       <ol role="list" className="space-y-2">
         {steps.map(({ nodeId, outcome }) => {
           const index = definition.nodes.findIndex(({ id }) => id === nodeId);

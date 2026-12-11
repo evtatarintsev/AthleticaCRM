@@ -15,6 +15,7 @@ use std::sync::Arc;
 use super::models::*;
 
 pub trait NotificationsApi: Send + Sync + 'static {
+    /// Возвращает уведомления получателя. Фильтр id ограничивает список, unreadCount остаётся общим.
     fn list(&self, call: &mut Call, ctx: EmployeeCtx, is_read: Option<bool>, id: Option<NotificationId>) -> impl Future<Output = Result<NotificationsResponse, AppError>> + Send;
     fn mark_all_read(&self, call: &mut Call, ctx: EmployeeCtx) -> impl Future<Output = Result<(), AppError>> + Send;
     fn mark_as_read(&self, call: &mut Call, ctx: EmployeeCtx, body: MarkNotificationsReadRequest) -> impl Future<Output = Result<(), AppError>> + Send;

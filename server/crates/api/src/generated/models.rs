@@ -3442,13 +3442,15 @@ crate::support::json_object! {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BusinessProcessPublishRequest {
-    pub id: BusinessProcessId,
-    #[serde(rename = "expectedDraftRevision")]
-    pub expected_draft_revision: i64,
-    #[serde(rename = "expectedBindingRevision")]
-    pub expected_binding_revision: i64,
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessPublishRequest as "BusinessProcessPublishRequest" {
+        pub id: BusinessProcessId,
+        #[serde(rename = "expectedDraftRevision")]
+        pub expected_draft_revision: i64,
+        #[serde(rename = "expectedBindingRevision")]
+        pub expected_binding_revision: i64,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3463,11 +3465,13 @@ pub struct BusinessProcessPublishResponse {
     pub binding_revision: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BusinessProcessDisableRequest {
-    pub id: BusinessProcessId,
-    #[serde(rename = "expectedBindingRevision")]
-    pub expected_binding_revision: i64,
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessDisableRequest as "BusinessProcessDisableRequest" {
+        pub id: BusinessProcessId,
+        #[serde(rename = "expectedBindingRevision")]
+        pub expected_binding_revision: i64,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3491,10 +3495,12 @@ pub struct BusinessProcessCatalogResponse {
     pub templates: Vec<BusinessProcessTemplate>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BusinessProcessInstallTemplateRequest {
-    #[serde(rename = "templateKey")]
-    pub template_key: String,
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessInstallTemplateRequest as "BusinessProcessInstallTemplateRequest" {
+        #[serde(rename = "templateKey")]
+        pub template_key: String,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3629,6 +3635,9 @@ pub struct BusinessProcessRunListItem {
     #[serde(deserialize_with = "Option::deserialize")]
     pub source: Option<BusinessProcessRunSource>,
     pub state: BusinessProcessRunState,
+    /// Статус письма текущего шага, пока запуск ожидает отправки или обработки её исхода.
+    #[serde(rename = "waitingEmailStatus", deserialize_with = "Option::deserialize")]
+    pub waiting_email_status: Option<BusinessProcessEmailStatus>,
     #[serde(rename = "createdAt")]
     pub created_at: Instant,
     #[serde(rename = "startedAt", deserialize_with = "Option::deserialize")]
@@ -3734,12 +3743,14 @@ pub struct BusinessProcessRunDetailResponse {
     pub steps: Vec<BusinessProcessStep>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BusinessProcessRetryRequest {
-    #[serde(rename = "runId")]
-    pub run_id: BusinessProcessRunId,
-    #[serde(rename = "lastFailureId")]
-    pub last_failure_id: BusinessProcessFailureId,
+crate::support::json_object! {
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BusinessProcessRetryRequest as "BusinessProcessRetryRequest" {
+        #[serde(rename = "runId")]
+        pub run_id: BusinessProcessRunId,
+        #[serde(rename = "lastFailureId")]
+        pub last_failure_id: BusinessProcessFailureId,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

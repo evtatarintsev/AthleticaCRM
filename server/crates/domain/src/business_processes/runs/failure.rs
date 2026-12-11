@@ -6,7 +6,7 @@ use athletica_core::ids::{
     BusinessProcessFailureId, BusinessProcessRunId, BusinessProcessStepId, EmployeeId, OrgId,
 };
 use athletica_core::permissions::UserPermission;
-use i18n::{Text, business_processes as texts, memberships as membership_texts};
+use i18n::{Text, business_processes as texts};
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
 use sqlx::{Postgres, Transaction};
@@ -19,32 +19,9 @@ use crate::{org, roles};
 pub(super) fn public_error(error: &AppError) -> (&str, Text) {
     let code = error.code();
     let explanation = match error {
-        AppError::Domain { .. } => match code {
-            "BUSINESS_PROCESS_DEFINITION" => texts::EXECUTION_DEFINITION_INVALID,
-            "BUSINESS_PROCESS_SOURCE_EVENT" => texts::EXECUTION_SOURCE_EVENT_INVALID,
-            "BUSINESS_PROCESS_CONDITION" => texts::COMPARISON_INCOMPATIBLE,
-            "BUSINESS_PROCESS_RECIPIENT_UNAVAILABLE" => texts::EMPLOYEE_RECIPIENT_UNAVAILABLE,
-            "BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE" => {
-                i18n::notifications::BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE
-            }
-            "BUSINESS_PROCESS_EMAIL_ADDRESS" => texts::EMAIL_ADDRESS_UNAVAILABLE,
-            "BUSINESS_PROCESS_EMAIL_SUBJECT" => texts::EMAIL_SUBJECT_INVALID,
-            "MEMBERSHIP_NOT_FOUND" => membership_texts::MEMBERSHIP_NOT_FOUND,
-            "MEMBERSHIP_NOT_ACTIVE" => membership_texts::MEMBERSHIP_NOT_ACTIVE,
-            "MEMBERSHIP_FINAL" => membership_texts::MEMBERSHIP_FINAL,
-            "MEMBERSHIP_CHANGED_CONCURRENTLY" => membership_texts::MEMBERSHIP_CHANGED_CONCURRENTLY,
-            "MEMBERSHIP_FROZEN" => membership_texts::MEMBERSHIP_EXTENSION_FROZEN,
-            "EXTENSION_DATE_OUT_OF_RANGE" => {
-                membership_texts::MEMBERSHIP_EXTENSION_DATE_OUT_OF_RANGE
-            }
-            "EXTENSION_REASON_REQUIRED" => membership_texts::MEMBERSHIP_EXTENSION_REASON_REQUIRED,
-            "EXTENSION_NOT_LATER" => membership_texts::MEMBERSHIP_EXTENSION_NOT_LATER,
-            "CLIENT_NOT_FOUND" => i18n::clients::CLIENT_NOT_FOUND,
-            "NAME_REQUIRED" => texts::EXECUTION_TASK_TITLE_REQUIRED,
-            "TASK_DUE_DATE_OUT_OF_RANGE" => i18n::tasks::TASK_DUE_DATE_OUT_OF_RANGE,
-            "TASK_ALREADY_EXISTS" => i18n::tasks::TASK_ALREADY_EXISTS,
-            "ORG_NOT_FOUND" => i18n::org::ORG_NOT_FOUND,
-            _ => return ("INTERNAL_ERROR", texts::EXECUTION_TECHNICAL_FAILURE),
+        AppError::Domain { .. } => match texts::execution_error(code) {
+            Some(explanation) => explanation,
+            None => return ("INTERNAL_ERROR", texts::EXECUTION_TECHNICAL_FAILURE),
         },
         _ => texts::EXECUTION_TECHNICAL_FAILURE,
     };
@@ -57,7 +34,7 @@ pub(super) async fn finish(
     org_id: OrgId,
     run_id: BusinessProcessRunId,
     step_id: BusinessProcessStepId,
-    (code, explanation): (&str, Text),
+    error: (&str, Text),
     now: Timestamp,
 ) -> Result<(), AppError> {
     sqlx::query(
@@ -70,6 +47,16 @@ pub(super) async fn finish(
     .bind(BusinessProcessFailureId::generate())
     .execute(&mut **tx)
     .await?;
+    finish_run(tx, org_id, run_id, error, now).await
+}
+
+pub(super) async fn finish_run(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: OrgId,
+    run_id: BusinessProcessRunId,
+    (code, explanation): (&str, Text),
+    now: Timestamp,
+) -> Result<(), AppError> {
     sqlx::query(
         "UPDATE business_process_runs
          SET state = 'FAILED', started_at = COALESCE(started_at, $3), finished_at = $3

@@ -216,6 +216,48 @@ scenario("BP02 отказ первого действия виден, повто
   await mailFor(request, address, /Срок вашего абонемента закончился\./u, 2_000);
 });
 
+scenario("BP03 отключение прекращает новые запуски истечения", async ({ request }) => {
+  await setClock(request, "2053-01-01T09:00:00Z");
+  const [capabilities, catalog] = await Promise.all([
+    call(request, "business-processes/editor-capabilities", { eventType: "MembershipExpired" }),
+    call(request, "business-processes/catalog", undefined),
+  ]);
+  expect(capabilities.selectedEvent).toMatchObject({ eventType: "MembershipExpired" });
+  expect(capabilities.selectedEvent?.nodeTypes).toContain("membership_close");
+  expect(catalog.templates).toContainEqual(
+    expect.objectContaining({ key: "close_expired", eventType: "MembershipExpired" }),
+  );
+
+  const draft = await call(request, "business-processes/install-template", {
+    templateKey: "close_expired",
+  });
+  const detail = await call(request, "business-processes/detail", { id: draft.id });
+  const published = await call(request, "business-processes/publish", {
+    id: draft.id,
+    expectedDraftRevision: draft.draftRevision,
+    expectedBindingRevision: detail.bindingRevision,
+  });
+  const disable = { id: draft.id, expectedBindingRevision: published.bindingRevision };
+  await call(request, "business-processes/disable", disable);
+  expect(await callError(request, "business-processes/disable", disable)).toMatchObject({
+    code: "BUSINESS_PROCESS_BINDING_REVISION_CONFLICT",
+  });
+
+  const { clientId, groupId } = await clientInGroup(request);
+  const membershipId = await issue(request, clientId, groupId, { durationUnit: "DAYS" });
+  await setClock(request, "2053-01-02T09:00:00Z");
+  await runJob(request, "memberships");
+  await drain(request);
+  expect(await call(request, "business-processes/runs/list", { processId: draft.id })).toEqual({
+    items: [],
+    total: 0,
+  });
+  expect(await stateOf(request, clientId, membershipId)).toMatchObject({
+    type: "active",
+    termPosition: "EXPIRED",
+  });
+});
+
 /** История единственного запуска организации, включая шаги. */
 async function onlyRun(request: APIRequestContext) {
   const { items, total } = await call(request, "business-processes/runs/list", {});

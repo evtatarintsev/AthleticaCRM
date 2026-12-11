@@ -245,7 +245,9 @@ describe("жизненный цикл черновика бизнес-проце
     expect(
       await screen.findByText("Заканчивает обработку события", { exact: false }),
     ).toBeVisible();
-    await user.click(button(ru["businessProcesses.installTemplate"]));
+    await user.click(
+      button(ru["businessProcesses.installNamedTemplate"].replace("{name}", "Пример из каталога")),
+    );
     expect(await screen.findByRole("heading", { name: draft.name })).toBeInTheDocument();
     expect(history.location.pathname).toBe(route);
     expect(server.to("business-processes/install-template").map(({ body }) => body)).toEqual([
@@ -334,7 +336,65 @@ describe("жизненный цикл черновика бизнес-проце
     expect(server.to("business-processes/save-draft")).toHaveLength(1);
   });
 
-  it("сохраняет новый масштаб следующим запросом, если приближение произошло во время сохранения", async () => {
+  it("сохраняет свои правки поверх подтверждённой серверной ревизии", async () => {
+    let current = detail;
+    const { user, server } = workspace({
+      "business-processes/detail": () => json(current),
+      "business-processes/save-draft": ({ body }) => {
+        const request = BusinessProcessSaveDraftRequestSchema.parse(body);
+        if (request.expectedDraftRevision !== 8) {
+          current = { ...detail, draft: { ...draft, name: "Правки коллеги", draftRevision: 8 } };
+          return businessError("BUSINESS_PROCESS_DRAFT_REVISION_CONFLICT", "Черновик изменился");
+        }
+        return json(BusinessProcessDraftSchema.parse({ ...request, draftRevision: 9 }));
+      },
+    });
+    const name = await screen.findByRole("textbox", { name: processName });
+    await user.clear(name);
+    await user.type(name, "Мои правки");
+    await user.click(button(save));
+    const overwrite = ru["businessProcesses.overwriteDraft"];
+    await screen.findByText(ru["businessProcesses.draftConflict"]);
+    expect(button(save)).toBeDisabled();
+
+    await confirm(user, overwrite);
+    await waitFor(() => {
+      expect(button(publish)).toBeEnabled();
+    });
+    expect(name).toHaveValue("Мои правки");
+    expect(server.to("business-processes/save-draft")[1]?.body).toMatchObject({
+      name: "Мои правки",
+      expectedDraftRevision: 8,
+    });
+  });
+
+  it("защищает несохранённые правки при уходе из редактора", async () => {
+    const { user, history } = workspace({});
+    const name = await screen.findByRole("textbox", { name: processName });
+    await user.type(name, " 2");
+    const back = screen.getAllByRole("link", { name: ru["businessProcesses.title"] }).at(-1);
+    expect(back).toBeDefined();
+    if (back === undefined) {
+      return;
+    }
+    await user.click(back);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: ru["action.cancel"] }));
+    expect(history.location.pathname).toBe(route);
+    expect(name).toHaveValue(`${draft.name} 2`);
+
+    await user.click(back);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: ru["businessProcesses.leaveDraft"],
+      }),
+    );
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/business-processes");
+    });
+  });
+
+  it("блокирует изменение масштаба во время сохранения", async () => {
     const stream = new TransformStream<Uint8Array, Uint8Array>();
     let saved = draft;
     const { user, server } = workspace({
@@ -358,21 +418,23 @@ describe("жизненный цикл черновика бизнес-проце
       layout: { viewport: { zoom: 1 } },
     });
 
-    await user.click(
-      await screen.findByRole("button", { name: ru["businessProcesses.canvasZoomIn"] }),
-    );
-    const viewport = screen.getByTestId("rf__wrapper").querySelector(".react-flow__viewport");
-    await waitFor(() => {
-      expect(viewport?.getAttribute("style")).toContain("scale(1.2)");
-    });
+    expect(
+      screen.queryByRole("button", { name: ru["businessProcesses.canvasZoomIn"] }),
+    ).not.toBeInTheDocument();
     const writer = stream.writable.getWriter();
     await writer.write(new TextEncoder().encode(JSON.stringify(saved)));
     await writer.close();
 
     await waitFor(() => {
+      expect(button(publish)).toBeEnabled();
+    });
+    expect(button(save)).toBeDisabled();
+    await user.click(
+      await screen.findByRole("button", { name: ru["businessProcesses.canvasZoomIn"] }),
+    );
+    await waitFor(() => {
       expect(button(save)).toBeEnabled();
     });
-    expect(button(publish)).toBeDisabled();
     await user.click(button(save));
     expect(server.to("business-processes/save-draft")[1]?.body).toMatchObject({
       expectedDraftRevision: 8,

@@ -29,6 +29,7 @@ const run = {
     membershipName: "Абонемент на 8 занятий",
   },
   state: "READY",
+  waitingEmailStatus: null,
   createdAt,
   startedAt: null,
   finishedAt: null,
@@ -114,7 +115,13 @@ function runWithEmail(status: BusinessProcessEmailStatus, processingResult = fal
     attempts: [],
   };
   return BusinessProcessRunDetailResponseSchema.parse({
-    run: { ...run, state, startedAt, finishedAt },
+    run: {
+      ...run,
+      state,
+      startedAt,
+      finishedAt,
+      waitingEmailStatus: state === "WAITING_EMAIL" ? status : null,
+    },
     version,
     currentNodeId: state === "SUCCEEDED" ? null : email,
     nextAttemptAt: null,
@@ -231,6 +238,7 @@ describe("история запусков бизнес-процессов", () =
     await user.click(screen.getByRole("button", { name: ru["audit.prevPage"] }));
     await user.click(await screen.findByRole("link", { name: run.processName }));
 
+    expect(await screen.findByText(ru["businessProcesses.nextAttemptAt"])).toBeInTheDocument();
     expect(await screen.findByText(ru["businessProcesses.runNoSteps"])).toBeInTheDocument();
     expect(server.to("business-processes/runs/detail")[0]?.query.get("id")).toBe(run.id);
     expect(
@@ -423,6 +431,10 @@ describe("результаты шагов бизнес-процесса", () => 
       });
       const server = appServer({
         "auth/me": canManage,
+        "notifications/mark-as-read": () => {
+          notification.isRead = true;
+          return empty();
+        },
         "business-processes/runs/detail": () => json(withNotification),
         notifications: ({ query }) =>
           json({
@@ -442,6 +454,17 @@ describe("результаты шагов бизнес-процесса", () => 
           await screen.findByRole("heading", { name: notification.title }),
         ).toBeInTheDocument();
         expect(screen.getByText(notification.body)).toBeInTheDocument();
+        await userEvent
+          .setup()
+          .click(screen.getByRole("button", { name: ru["notifications.markRead"] }));
+        expect(server.to("notifications/mark-as-read")[0]?.body).toEqual({
+          ids: [notification.id],
+        });
+        await waitFor(() => {
+          expect(
+            screen.queryByRole("button", { name: ru["notifications.markRead"] }),
+          ).not.toBeInTheDocument();
+        });
       } else {
         expect(await screen.findByText(ru["notifications.unavailable"])).toBeInTheDocument();
         expect(screen.queryByText(notification.body)).not.toBeInTheDocument();

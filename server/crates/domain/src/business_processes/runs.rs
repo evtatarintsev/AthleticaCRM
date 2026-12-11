@@ -90,8 +90,14 @@ async fn execute_one(tx: &mut Transaction<'_, Postgres>, now: Timestamp) -> Resu
     let Some(run) = run else {
         return Ok(false);
     };
-    let node_id = run.current_node_id.ok_or_else(invalid_definition)?;
-    let (step_id, attempt_number, cycle_attempt): (BusinessProcessStepId, i32, i32) = sqlx::query_as(
+    let org_id = run.org_id;
+    let run_id = run.id;
+    let invalid_run = ("BUSINESS_PROCESS_DEFINITION", EXECUTION_DEFINITION_INVALID);
+    let Some(node_id) = run.current_node_id else {
+        failure::finish_run(tx, org_id, run_id, invalid_run, now).await?;
+        return Ok(true);
+    };
+    let attempt: Option<(BusinessProcessStepId, i32, i32)> = sqlx::query_as(
         "INSERT INTO business_process_steps (org_id, run_id, node_id, state, attempt_count, started_at)
          VALUES ($1, $2, $3, 'PENDING', 1, $4)
          ON CONFLICT (org_id, run_id, node_id)
@@ -103,11 +109,14 @@ async fn execute_one(tx: &mut Transaction<'_, Postgres>, now: Timestamp) -> Resu
     .bind(run.id)
     .bind(node_id)
     .bind(now.to_sqlx())
-    .fetch_one(&mut **tx)
+    .fetch_optional(&mut **tx)
     .await?;
+    let Some((step_id, attempt_number, cycle_attempt)) = attempt else {
+        // Сохраняем историю уже завершённого шага, на который ошибочно указывает запуск.
+        failure::finish_run(tx, org_id, run_id, invalid_run, now).await?;
+        return Ok(true);
+    };
 
-    let org_id = run.org_id;
-    let run_id = run.id;
     let mut step = tx.begin().await?;
     let success = match execute_step(&mut step, run, step_id, node_id, now).await {
         Ok(StepSuccess::Local(success)) => {

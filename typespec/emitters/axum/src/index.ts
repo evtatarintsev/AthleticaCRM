@@ -354,9 +354,14 @@ export async function $onEmit(context: EmitContext<AxumEmitterOptions>) {
       .map((p) => {
         const name = fieldName(p.name, p);
         const key: Scalar | undefined = program.stateMap(recordKey).get(p);
-        let type = key && p.type.kind === "Model" && isRecordModelType(p.type)
-          ? generic(usePath("indexmap::IndexMap"), `${rustType(key, p)}, ${rustType(p.type.indexer.value, p)}`)
-          : rustType(p.type, p);
+        const inner = nonNull(p.type);
+        let type: string;
+        if (key && inner.kind === "Model" && isRecordModelType(inner)) {
+          const record = generic(usePath("indexmap::IndexMap"), `${rustType(key, p)}, ${rustType(inner.indexer.value, p)}`);
+          type = inner === p.type ? record : generic("Option", record);
+        } else {
+          type = rustType(p.type, p);
+        }
         const attrs = renamed(name, p.name);
         const stringEnum = strictJson.has(model) && nonNull(p.type).kind === "Enum";
         let init: string | undefined;

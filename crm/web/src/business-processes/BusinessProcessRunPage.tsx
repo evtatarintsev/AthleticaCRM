@@ -93,7 +93,7 @@ export function BusinessProcessRunPage({
             <TimeField label="businessProcesses.runCreatedAt" value={result.run.createdAt} />
             <TimeField label="businessProcesses.runStartedAt" value={result.run.startedAt} />
             <TimeField label="businessProcesses.runFinishedAt" value={result.run.finishedAt} />
-            {result.run.state === "READY" && result.steps.length > 0 && (
+            {result.nextAttemptAt !== null && (
               <TimeField label="businessProcesses.nextAttemptAt" value={result.nextAttemptAt} />
             )}
             {result.run.source !== null && (
@@ -184,6 +184,9 @@ function RunRetry({
   const failureChanged =
     error?.kind === "business" && error.code === "BUSINESS_PROCESS_FAILURE_CHANGED";
 
+  if (run.state === "FAILED" && failedStep === undefined) {
+    return <FormAlert message={t("businessProcesses.currentStepInvalid")} />;
+  }
   if (lastFailureId == null && error === undefined) {
     return null;
   }

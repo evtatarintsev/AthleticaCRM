@@ -69,9 +69,19 @@ pub async fn retry_run(
     if let Some(email_id) = email_id
         && !outbox::retry_failed(tx, ctx.org_id, email_id).await?
     {
-        return Err(failure_changed());
+        // После подтверждённой отправки повторно проверяем переход, сохраняя исходное письмо.
+        let sent: bool = sqlx::query_scalar(
+            "SELECT status = 'SENT' FROM org_emails WHERE org_id = $1 AND id = $2",
+        )
+        .bind(ctx.org_id)
+        .bind(email_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        if !sent {
+            return Err(failure_changed());
+        }
     }
-    let resend = email_id.is_some();
+    let observe_email = email_id.is_some();
     let attempt_number: i32 = sqlx::query_scalar(
         "UPDATE business_process_steps
          SET state = CASE WHEN $3 THEN 'WAITING_EMAIL' ELSE 'PENDING' END,
@@ -83,7 +93,7 @@ pub async fn retry_run(
     )
     .bind(ctx.org_id)
     .bind(step_id)
-    .bind(resend)
+    .bind(observe_email)
     .fetch_one(&mut **tx)
     .await?;
     if let Some(email_id) = email_id {
@@ -98,7 +108,7 @@ pub async fn retry_run(
     )
     .bind(ctx.org_id)
     .bind(run_id)
-    .bind(resend)
+    .bind(observe_email)
     .execute(&mut **tx)
     .await?;
     audit::log(

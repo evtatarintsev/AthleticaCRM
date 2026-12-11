@@ -2,6 +2,37 @@
 
 use crate::{Lang, Text};
 
+/// Возвращает пользовательское пояснение сохранённого кода ошибки исполнителя.
+pub fn execution_error(code: &str) -> Option<Text> {
+    Some(match code {
+        "BUSINESS_PROCESS_EMAIL_SEND_FAILED" => EMAIL_SEND_FAILED,
+        "INTERNAL_ERROR" => EXECUTION_TECHNICAL_FAILURE,
+        "BUSINESS_PROCESS_DEFINITION" => EXECUTION_DEFINITION_INVALID,
+        "BUSINESS_PROCESS_SOURCE_EVENT" => EXECUTION_SOURCE_EVENT_INVALID,
+        "BUSINESS_PROCESS_CONDITION" => COMPARISON_INCOMPATIBLE,
+        "BUSINESS_PROCESS_RECIPIENT_UNAVAILABLE" => EMPLOYEE_RECIPIENT_UNAVAILABLE,
+        "BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE" => {
+            crate::notifications::BUSINESS_PROCESS_NOTIFICATION_RECIPIENT_UNAVAILABLE
+        }
+        "BUSINESS_PROCESS_EMAIL_ADDRESS" => EMAIL_ADDRESS_UNAVAILABLE,
+        "BUSINESS_PROCESS_EMAIL_SUBJECT" => EMAIL_SUBJECT_INVALID,
+        "MEMBERSHIP_NOT_FOUND" => crate::memberships::MEMBERSHIP_NOT_FOUND,
+        "MEMBERSHIP_NOT_ACTIVE" => crate::memberships::MEMBERSHIP_NOT_ACTIVE,
+        "MEMBERSHIP_FINAL" => crate::memberships::MEMBERSHIP_FINAL,
+        "MEMBERSHIP_CHANGED_CONCURRENTLY" => crate::memberships::MEMBERSHIP_CHANGED_CONCURRENTLY,
+        "MEMBERSHIP_FROZEN" => crate::memberships::MEMBERSHIP_EXTENSION_FROZEN,
+        "EXTENSION_DATE_OUT_OF_RANGE" => crate::memberships::MEMBERSHIP_EXTENSION_DATE_OUT_OF_RANGE,
+        "EXTENSION_REASON_REQUIRED" => crate::memberships::MEMBERSHIP_EXTENSION_REASON_REQUIRED,
+        "EXTENSION_NOT_LATER" => crate::memberships::MEMBERSHIP_EXTENSION_NOT_LATER,
+        "CLIENT_NOT_FOUND" => crate::clients::CLIENT_NOT_FOUND,
+        "NAME_REQUIRED" => EXECUTION_TASK_TITLE_REQUIRED,
+        "TASK_DUE_DATE_OUT_OF_RANGE" => crate::tasks::TASK_DUE_DATE_OUT_OF_RANGE,
+        "TASK_ALREADY_EXISTS" => crate::tasks::TASK_ALREADY_EXISTS,
+        "ORG_NOT_FOUND" => crate::org::ORG_NOT_FOUND,
+        _ => return None,
+    })
+}
+
 /// У сотрудника нет права управлять бизнес-процессами.
 pub const MANAGE_ACCESS_DENIED: Text = Text {
     ru: "Нет права управлять бизнес-процессами",
@@ -37,6 +68,14 @@ pub const DRAFT_EVENT_MISMATCH: Text = Text {
     ru: "Нельзя изменить событие бизнес-процесса",
     en: "The business process event cannot be changed",
 };
+
+/// Максимальное число сохранённых позиций на канве.
+pub fn layout_position_limit(lang: Lang, max: usize) -> String {
+    match lang {
+        Lang::Ru => format!("На канве можно сохранить не более {max} позиций узлов"),
+        Lang::En => format!("The layout can contain at most {max} node positions"),
+    }
+}
 
 /// Расположение узлов или камеры содержит недопустимое число.
 pub const DRAFT_LAYOUT_INVALID: Text = Text {

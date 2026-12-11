@@ -149,6 +149,7 @@ export function ProcessDraftActions({
               <Button
                 variant="outline"
                 disabled={create.isPending}
+                aria-label={t("businessProcesses.installNamedTemplate", { name: template.name })}
                 onClick={() => {
                   create.mutate({ templateKey: template.key });
                 }}

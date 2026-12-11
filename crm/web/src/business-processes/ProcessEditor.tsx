@@ -41,6 +41,7 @@ import {
   comparisonCount,
   fitsDefinition,
   hasInvalidComparison,
+  hasMissingSettings,
   MAX_NODES,
   newBlock,
   outputs,
@@ -181,15 +182,18 @@ export function ProcessEditor({
               const invalidComparison =
                 block.type === "condition" &&
                 hasInvalidComparison(block.condition, capabilities.comparisonFields);
+              const incomplete = hasMissingSettings(block);
               const error =
                 nodeError?.id === node.id
                   ? nodeError.message
                   : invalidComparison
                     ? t("businessProcesses.condition.invalidComparison")
-                    : null;
+                    : incomplete
+                      ? t("businessProcesses.blockSettingsIncomplete")
+                      : null;
               return {
                 ...node,
-                data: { ...node.data, hasError: error !== null },
+                data: { ...node.data, hasError: error !== null, missingTransition: broken },
                 selected: node.id === selected?.id,
                 ariaLabel:
                   error === null
@@ -220,6 +224,11 @@ export function ProcessEditor({
             {...(canvas.viewport === null ? {} : { defaultViewport: canvas.viewport })}
             deleteKeyCode={null}
             nodesDraggable={editing}
+            {...(editing ? {} : { panActivationKeyCode: null, zoomActivationKeyCode: null })}
+            panOnDrag={editing}
+            zoomOnScroll={editing}
+            zoomOnPinch={editing}
+            zoomOnDoubleClick={editing}
             nodesConnectable={editing}
             edgesReconnectable={false}
             edgesFocusable={false}
@@ -259,9 +268,10 @@ export function ProcessEditor({
             onMoveEnd={(_, viewport) => {
               const previous = canvas.viewport;
               if (
-                previous?.x !== viewport.x ||
-                previous.y !== viewport.y ||
-                previous.zoom !== viewport.zoom
+                editing &&
+                (previous?.x !== viewport.x ||
+                  previous.y !== viewport.y ||
+                  previous.zoom !== viewport.zoom)
               ) {
                 onChange({ ...canvas, viewport });
               }
@@ -276,7 +286,7 @@ export function ProcessEditor({
             }}
           >
             <Background />
-            <Controls showInteractive={false} />
+            {editing && <Controls showInteractive={false} />}
           </ReactFlow>
         </div>
 
@@ -335,7 +345,15 @@ export function ProcessEditor({
           />
           {selected !== undefined && (
             <div className="space-y-3 border-t pt-3" key={selected.id}>
-              {nodeError?.id === selected.id && <FormAlert message={nodeError.message} />}
+              {nodeError?.id === selected.id ? (
+                <FormAlert message={nodeError.message} />
+              ) : (
+                hasMissingSettings(selected.data.block) && (
+                  <p className="text-sm text-muted-foreground">
+                    {t("businessProcesses.blockSettingsIncomplete")}
+                  </p>
+                )
+              )}
               <ProcessBlockForm
                 api={api}
                 branchId={branchId}

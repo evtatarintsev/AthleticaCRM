@@ -91,7 +91,9 @@ fn unreachable_and_duplicate_nodes_are_rejected() {
     assert_execution_error(definition.clone(), "BUSINESS_PROCESS_UNREACHABLE", 6);
 
     definition["nodes"][5]["id"] = json!(node(5));
-    assert_execution_error(definition, "BUSINESS_PROCESS_DUPLICATE_NODE", 5);
+    let error = validate_draft(&draft(definition), Lang::Ru).unwrap_err();
+    assert_eq!(error.code(), "BUSINESS_PROCESS_DUPLICATE_NODE");
+    assert!(error.to_string().contains(&node(5).to_string()), "{error}");
 }
 
 #[test]

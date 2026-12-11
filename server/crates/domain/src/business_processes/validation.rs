@@ -18,7 +18,7 @@ use super::preparation::unsafe_header_char;
 use super::registry::{self, EventCapabilities, NodeType, RecipientType, ValueType};
 use super::{DraftDefinition, EventType, PublishedDefinition};
 
-const MAX_NODES: usize = 100;
+pub(super) const MAX_NODES: usize = 100;
 const MAX_CONDITION_DEPTH: usize = 5;
 const MAX_COMPARISONS: usize = 100;
 const MAX_TEXT_CHARS: usize = 10_000;
@@ -32,10 +32,19 @@ pub fn validate_draft(draft: &DraftDefinition, lang: Lang) -> Result<(), AppErro
         messages::node_limit(lang, MAX_NODES)
     );
 
+    let mut ids = HashSet::new();
     let capabilities = registry::for_event(draft.event_type);
     let mut comparisons = 0;
     for node in &draft.nodes {
         let id = node.id();
+        if !ids.insert(id) {
+            return Err(node_error(
+                lang,
+                id,
+                "BUSINESS_PROCESS_DUPLICATE_NODE",
+                messages::DUPLICATE_NODE.get(lang),
+            ));
+        }
         ensure!(
             capabilities.node_types.contains(&NodeType::from(node)),
             "BUSINESS_PROCESS_UNSUPPORTED_NODE",
@@ -189,17 +198,8 @@ pub fn validate_for_execution(
 
     let mut start = None;
     let mut nodes = Vec::with_capacity(draft.nodes.len());
-    let mut ids = HashSet::new();
     for node in &draft.nodes {
         let id = node.id();
-        if !ids.insert(id) {
-            return Err(node_error(
-                lang,
-                id,
-                "BUSINESS_PROCESS_DUPLICATE_NODE",
-                messages::DUPLICATE_NODE.get(lang),
-            ));
-        }
         if matches!(node, DraftNode::Start { .. }) && start.replace(id).is_some() {
             return Err(node_error(
                 lang,

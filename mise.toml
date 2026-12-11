@@ -145,7 +145,7 @@ fi
 # SQL-время — привязанные $now / $today от Clock; исключения — технические сроки очередей событий, почты и бизнес-процессов
 # и служебная отметка channel_bindings.last_inbound_at (порядок «последний писавший»).
 # CURRENT_DATE/CURRENT_TIMESTAMP ищутся заглавными, как пишется SQL: строчные current_date — обычное имя переменной в Rust
-if grep -rnE --include='*.rs' '(^|[^.:[:alnum:]_])(now|NOW)\(\)|CURRENT_(DATE|TIMESTAMP)|(clock|statement|transaction)_timestamp\(\)' domain/src read/src | grep -vE '^domain/src/((events|mail)/outbox|business_processes/runs)\.rs:|^domain/src/channels\.rs:[0-9]+: +SET last_inbound_at = clock_timestamp\(\)$'; then
+if grep -rnE --include='*.rs' '(^|[^.:[:alnum:]_])(now|NOW)\(\)|CURRENT_(DATE|TIMESTAMP)|(clock|statement|transaction)_timestamp\(\)' domain/src read/src | grep -vE '^domain/src/(events|mail)/outbox\.rs:|^domain/src/business_processes/runs\.rs:[0-9]+: +(WHERE r\.state = .READY. AND r\.next_attempt_at <= statement_timestamp\(\)|SET next_attempt_at = statement_timestamp\(\) \+ make_interval\(secs => \$3\),)$|^domain/src/channels\.rs:[0-9]+: +SET last_inbound_at = clock_timestamp\(\)$'; then
   echo "now()/CURRENT_DATE/CURRENT_TIMESTAMP/*_timestamp() в SQL: привяжите время от Clock параметром запроса"
   fail=1
 fi

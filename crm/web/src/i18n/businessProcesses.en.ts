@@ -17,6 +17,12 @@ export const businessProcessesEn = {
   "businessProcesses.draftSaved": "Draft saved",
   "businessProcesses.draftConflict":
     "Another employee changed the draft. Your edits are still in the editor.",
+  "businessProcesses.overwriteDraft": "Save my edits",
+  "businessProcesses.overwriteDraftConfirm":
+    "Your edits will replace the draft currently saved on the server.",
+  "businessProcesses.leaveDraft": "Leave editor",
+  "businessProcesses.leaveDraftConfirm": "Unsaved edits will be lost.",
+  "businessProcesses.blockSettingsIncomplete": "Fill in the required block settings.",
   "businessProcesses.reloadDraft": "Load saved draft",
   "businessProcesses.reloadConfirm":
     "This opens the draft from the server and discards unsaved edits.",
@@ -37,6 +43,7 @@ export const businessProcessesEn = {
     "New events will stop triggering this process. Existing runs will continue.",
   "businessProcesses.catalog": "Template catalog",
   "businessProcesses.installTemplate": "Install template",
+  "businessProcesses.installNamedTemplate": "Install template “{name}”",
   "businessProcesses.installTemplateHint":
     "The template opens as a separate draft. Publish it to enable the process.",
   "businessProcesses.selectOption": "Choose an option",
@@ -137,7 +144,6 @@ export const businessProcessesEn = {
   "businessProcesses.notificationTitle": "Notification title",
   "businessProcesses.messageText": "Message text",
   "businessProcesses.emailSubject": "Email subject",
-  "businessProcesses.insertPlaceholder": "Insert placeholder",
   "businessProcesses.placeholder.clientName": "Client name",
   "businessProcesses.placeholder.membershipName": "Subscription name",
   "businessProcesses.placeholder.remainingSessions": "Remaining sessions",
@@ -178,6 +184,8 @@ export const businessProcessesEn = {
   "businessProcesses.branchNotTaken": "Transition not taken",
   "businessProcesses.chosenBranch": "Branch taken: {branch}",
   "businessProcesses.runSteps": "Run steps",
+  "businessProcesses.currentStepInvalid":
+    "The run stopped because its current step could not be determined.",
   "businessProcesses.runNoSteps": "The first step hasn't started yet",
   "businessProcesses.runEndDate": "New end date",
   "businessProcesses.nextAttemptAt": "Next attempt",
@@ -187,10 +195,8 @@ export const businessProcessesEn = {
   "businessProcesses.attempts": "Attempts",
   "businessProcesses.attempt": "Attempt {number}",
   "businessProcesses.attemptInProgress": "In progress",
-  "businessProcesses.failureReason": "Reason for failure",
   "businessProcesses.relatedRecords": "Related records",
   "businessProcesses.retryStep": "Retry step",
-  "businessProcesses.retryQueued": "Step queued for retry",
   "businessProcesses.retryConflict": "The failure has changed. Review the refreshed run details.",
   "businessProcesses.emailAccepted": "Accepted by SMTP",
   "businessProcesses.emailAcceptedHint":
@@ -199,8 +205,4 @@ export const businessProcessesEn = {
   "businessProcesses.emailResultPending": "Process is handling the email result",
   "businessProcesses.emailRetryHint":
     "If SMTP confirmation was lost after the server accepted the email, the recipient may receive a second copy.",
-  "membership.expiryProcessHint":
-    "Your organization's business process determines what happens when subscriptions expire.",
-  "membership.closeReason.BUSINESS_PROCESS": "by a business process",
-  "membership.history.openProcessStep": "Open business process step",
 } satisfies Messages<typeof businessProcessesRu>;

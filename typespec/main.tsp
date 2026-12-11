@@ -3047,6 +3047,8 @@ model BusinessProcessRunListItem {
   version: BusinessProcessVersionSummary;
   source: BusinessProcessRunSource | null;
   state: BusinessProcessRunState;
+  /** Статус письма текущего шага, пока запуск ожидает отправки или обработки её исхода. */
+  waitingEmailStatus: BusinessProcessEmailStatus | null;
   createdAt: Instant;
   startedAt: Instant | null;
   finishedAt: Instant | null;
@@ -4186,6 +4188,7 @@ namespace Crm {
   }
 
   interface Notifications {
+    /** Возвращает уведомления получателя. Фильтр id ограничивает список, unreadCount остаётся общим. */
     @route("/notifications") @get list(@query isRead?: boolean | null, @query id?: NotificationId): NotificationsResponse | BadRequest | Unauthorized;
     @route("/notifications/mark-all-read") @post markAllRead(): void | BadRequest | Unauthorized;
     @route("/notifications/mark-as-read") @post markAsRead(@bodyRoot body: MarkNotificationsReadRequest): void | BadRequest | Unauthorized;

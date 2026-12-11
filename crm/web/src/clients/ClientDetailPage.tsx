@@ -143,14 +143,19 @@ export function ClientDetailPage({
     setSheet({ kind: "task", id });
   };
   const membershipId = sheet?.kind === "membership" ? sheet.id : linkedMembershipId;
+  const selectedMembership = memberships.data?.memberships.find(
+    (membership) => membership.id === membershipId,
+  );
+  const missingLinkedMembership =
+    linkedMembershipId !== undefined &&
+    membershipId === linkedMembershipId &&
+    memberships.isSuccess &&
+    selectedMembership === undefined;
   const detailPanels = (
     <>
-      {membershipId !== undefined && (
+      {selectedMembership !== undefined && (
         <MembershipSheet
-          membership={
-            memberships.data?.memberships.find((membership) => membership.id === membershipId) ??
-            null
-          }
+          membership={selectedMembership}
           open
           api={api}
           branchId={branchId}
@@ -210,6 +215,14 @@ export function ClientDetailPage({
         onIssueSubscription={show({ kind: "issue" })}
         onOpenChat={show({ kind: "chat" })}
       />
+      {missingLinkedMembership && (
+        <div className="space-y-2">
+          <FormAlert message={t("membership.linkedNotFound")} />
+          <Button variant="outline" onClick={onCloseLinkedMembership}>
+            {t("action.close")}
+          </Button>
+        </div>
+      )}
       {(sections.isError || unpaid.isError) && <FormAlert message={t("clients.loadClientError")} />}
       {data.state === "ACTIVE" && (
         <Button type="button" variant="outline" onClick={show({ kind: "saleCreate" })}>
